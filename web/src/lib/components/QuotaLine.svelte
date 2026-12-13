@@ -1,29 +1,26 @@
 <script lang="ts">
+  import { Popover } from 'bits-ui';
+  import PopoverContent from '$lib/components/ui/popover/popover-content.svelte';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import { api } from '$lib/api';
   import type { UsageView } from '$lib/api/types';
 
   let { provider, working = false }: { provider: string | null; working?: boolean } = $props();
 
   let windows = $state<UsageView['windows']>([]);
-  let picked = $state('');
+  let now = $state(Date.now());
 
   const shown = $derived(
-    windows.find((entry) => entry.label === picked) ??
-      windows.find((entry) => entry.label.endsWith('5-hour')) ??
-      windows[0]
+    windows.find((entry) => entry.label.endsWith('5-hour')) ?? windows[0]
   );
-  const tone = (percent: number) => (percent >= 90 ? 'bg-status-failed' : percent >= 70 ? 'bg-status-needs' : 'bg-status-done');
+  const tone = (percent: number) =>
+    percent >= 90 ? 'bg-status-failed' : percent >= 70 ? 'bg-status-needs' : 'bg-status-done';
 
   function resets(value: string | null | undefined) {
     const at = new Date(value && /^\d+$/.test(value) ? Number(value) * 1000 : (value ?? NaN));
-    const minutes = Math.round((at.getTime() - Date.now()) / 60000);
-    if (Number.isNaN(minutes) || minutes <= 0) return '';
-    return minutes < 60 ? `resets in ${minutes}m` : `resets in ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-  }
-
-  function next() {
-    if (!shown) return;
-    picked = windows[(windows.indexOf(shown) + 1) % windows.length].label;
+    const minutes = Math.round((at.getTime() - now) / 60000);
+    if (Number.isNaN(minutes) || minutes <= 0) return 'resetting';
+    return minutes < 60 ? `in ${minutes}m` : `in ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
   }
 
   $effect(() => {
@@ -36,20 +33,59 @@
     );
     return () => { stale = true; };
   });
+
+  $effect(() => {
+    const timer = setInterval(() => (now = Date.now()), 60_000);
+    return () => clearInterval(timer);
+  });
 </script>
 
 {#if provider && shown}
-  <button
-    type="button"
-    class="flex h-6 w-full shrink-0 items-center gap-2 border-b border-border px-4 text-[11px] text-fg-3 hover:bg-surface-2"
-    title="Show the next quota window"
-    onclick={next}
-  >
-    <span>{shown.label}</span>
-    <span class="font-mono text-fg-2">{Math.round(shown.usedPercent)}%</span>
-    <span class="h-[3px] max-w-40 flex-1 overflow-hidden rounded-full bg-surface-3">
-      <span class="block h-full {tone(shown.usedPercent)}" style="width:{Math.min(100, shown.usedPercent)}%"></span>
-    </span>
-    <span class="truncate">{resets(shown.resetsAt)}</span>
-  </button>
+  <Popover.Root>
+    <Popover.Trigger
+      class="group flex h-8 w-full shrink-0 items-center gap-2 border-b border-border px-4 text-[11px] text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-2"
+      aria-label="Quota windows"
+    >
+      <span class="shrink-0 font-medium text-fg-2">{shown.label}</span>
+      <span class="shrink-0 font-mono tabular-nums text-fg-2">{Math.round(shown.usedPercent)}%</span>
+      <span class="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-surface-3">
+        <span
+          class="block h-full rounded-full {tone(shown.usedPercent)}"
+          style:width={`${Math.min(100, shown.usedPercent)}%`}
+        ></span>
+      </span>
+      <span class="truncate text-fg-4">resets {resets(shown.resetsAt)}</span>
+      <ChevronDown class="size-3.5 shrink-0 text-fg-4 transition-transform group-aria-expanded:rotate-180" />
+    </Popover.Trigger>
+    <PopoverContent side="bottom" align="start" alignOffset={12} sideOffset={4} class="w-80 gap-0 border border-border-strong bg-surface-2 p-0">
+      <div class="border-b border-border px-3.5 py-2.5">
+        <p class="text-[12px] font-medium text-fg-1">Quota</p>
+        <p class="mt-0.5 text-[10.5px] text-fg-4">Provider limits for this Session.</p>
+      </div>
+      <div class="grid gap-3 px-3.5 py-3">
+        {#each windows as window (window.label)}
+          <div>
+            <div class="flex items-baseline justify-between gap-2 text-[11.5px]">
+              <span class="text-fg-2">{window.label}</span>
+              <span class="tabular-nums text-fg-3">{Math.round(window.usedPercent)}% used</span>
+            </div>
+            <div
+              class="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-3"
+              role="progressbar"
+              aria-label={window.label}
+              aria-valuenow={window.usedPercent}
+              aria-valuemin="0"
+              aria-valuemax="100"
+            >
+              <div
+                class="h-full rounded-full {tone(window.usedPercent)}"
+                style:width={`${Math.min(100, window.usedPercent)}%`}
+              ></div>
+            </div>
+            <p class="mt-1 text-[10.5px] text-fg-4">Resets {resets(window.resetsAt)}</p>
+          </div>
+        {/each}
+      </div>
+    </PopoverContent>
+  </Popover.Root>
 {/if}

@@ -576,6 +576,7 @@
   const paletteCommands = $derived<Command[]>([
     { id: 'new', label: 'New session', group: 'Actions', icon: Plus, run: startSession },
     { id: 'sidebar', label: sidebarOpen ? 'Hide sidebar' : 'Show sidebar', group: 'Actions', hint: '⌘B', icon: PanelLeft, run: toggleSidebar },
+    { id: 'reload', label: 'Reload app', group: 'Actions', hint: 'Refresh', icon: RotateCw, run: () => window.location.reload() },
     ...(current
       ? [
           {
@@ -706,15 +707,6 @@
         </div>
       </SessionMenu>
 
-      <button
-        type="button"
-        class="grid size-8 shrink-0 place-items-center rounded-xl border border-border bg-surface-1 text-fg-2 hover:bg-surface-3 hover:text-fg-1"
-        aria-label="Reload app"
-        title="Reload"
-        onclick={() => window.location.reload()}
-      >
-        <RotateCw class="size-4" />
-      </button>
       {#if activeProject}
         <div class="lg:hidden">
           <ProjectHeaderActions
