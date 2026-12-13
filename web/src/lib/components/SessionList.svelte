@@ -1,13 +1,15 @@
 <script lang="ts">
   import type { BuildSummary, Model, Project, Session, SessionStatus } from '$lib/api/types';
   import { fade } from 'svelte/transition';
-  import { flip, flipAnimation, flipReady, motionParams, rowEnter, slide } from '$lib/motion';
+  import { flip, flipAnimation, flipReady, motionParams, rise, rowEnter, slide } from '$lib/motion';
   import { marqueeShift } from '$lib/marquee';
   import { cn } from '$lib/utils';
   import BuildLine from './BuildLine.svelte';
-  import { specPath } from '$lib/route';
+  import { sessionPath, specPath } from '$lib/route';
   import { holdToLift } from '$lib/hold';
   import * as AlertDialog from './ui/alert-dialog';
+  import { DropdownMenu } from 'bits-ui';
+  import Ellipsis from '@lucide/svelte/icons/ellipsis';
 
   let {
     projects,
@@ -213,11 +215,12 @@
   let draft = $state('');
   let holding = $state<string | null>(null);
   let dragging = $state<Session | null>(null);
-  let overTrash = $state(false);
-  let pending = $state<Session | null>(null);
   let trashEl: HTMLElement | undefined = $state();
+  let pending = $state<Session | null>(null);
+  let overTrash = $state(false);
   let moreOpen = $state(false);
   let moreBox: HTMLElement | undefined = $state();
+  const menuItem = 'flex h-8 w-full cursor-pointer items-center rounded-md px-2 text-[13px] text-fg-2 outline-none select-none data-highlighted:bg-surface-3 data-highlighted:text-fg-1';
 
   const COLLAPSED_KEY = 'wick-loop:collapsed-families';
   const readCollapsed = (): Set<string> => {
@@ -389,6 +392,35 @@
     </AlertDialog.Footer>
   </AlertDialog.Content>
 </AlertDialog.Root>
+{#snippet rowMenu(session: Session)}
+  <DropdownMenu.Root>
+    <DropdownMenu.Trigger
+      class="ml-1 grid size-6 shrink-0 place-items-center rounded-md text-fg-3 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-surface-2 hover:text-fg-1 focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100"
+      aria-label="Session actions"
+    >
+      <Ellipsis class="size-4" />
+    </DropdownMenu.Trigger>
+    <DropdownMenu.Portal>
+      <DropdownMenu.Content sideOffset={4} align="end" class="z-50 outline-none">
+        <div transition:rise class="min-w-40 rounded-lg border border-border bg-surface-2 p-1 shadow-popover">
+          <DropdownMenu.Item class={menuItem} onSelect={() => startRename(session)}>Rename</DropdownMenu.Item>
+          <DropdownMenu.Item
+            class={menuItem}
+            onSelect={() =>
+              void navigator.clipboard?.writeText(
+                `${location.origin}${sessionPath(session.projectId, session.id)}`
+              )}
+          >
+            Copy link
+          </DropdownMenu.Item>
+          <DropdownMenu.Item class={cn(menuItem, 'text-status-failed')} onSelect={() => (pending = session)}>
+            Delete
+          </DropdownMenu.Item>
+        </div>
+      </DropdownMenu.Content>
+    </DropdownMenu.Portal>
+  </DropdownMenu.Root>
+{/snippet}
 
 {#snippet sessionRow(row: Row, family: Family, open: boolean)}
   {@const session = row.session}
@@ -413,6 +445,7 @@
       {@render renameRow(session)}
     {:else}
       {@render sessionButton(session, status)}
+      {@render rowMenu(session)}
     {/if}
     {#if row.parent && family.children.length > 0}
       {@render familyToggle(family, open)}

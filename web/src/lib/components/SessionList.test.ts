@@ -335,3 +335,29 @@ it('says so when no Session matches the sidebar filters', async () => {
   expect(view.getByText('No Sessions match.')).toBeTruthy();
 });
 
+it('offers rename, copy link and delete from the Session row menu', async () => {
+  const writeText = vi.fn();
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  const ondelete = vi.fn();
+  const view = render(SessionList, {
+    ...base,
+    ondelete,
+    projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+    projectId: 'p',
+    sessions: [{ id: 's', projectId: 'p', title: 'Menu', model: 'x', createdAt: 0, updatedAt: Date.now() }]
+  });
+  await fireEvent.click(view.getByRole('button', { name: 'Session actions' }));
+  expect(view.getByRole('menuitem', { name: 'Copy link' })).toBeTruthy();
+  await fireEvent.click(view.getByRole('menuitem', { name: 'Rename' }));
+  const input = view.getByLabelText('Session title');
+  expect((input as HTMLInputElement).value).toBe('Menu');
+  await fireEvent.keyDown(input, { key: 'Escape' });
+  await fireEvent.click(view.getByRole('button', { name: 'Session actions' }));
+  await fireEvent.click(view.getByRole('menuitem', { name: 'Copy link' }));
+  expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/p/p/s/s'));
+  await fireEvent.click(view.getByRole('button', { name: 'Session actions' }));
+  await fireEvent.click(view.getByRole('menuitem', { name: 'Delete' }));
+  await fireEvent.click(view.getByRole('button', { name: 'Delete' }));
+  expect(ondelete).toHaveBeenCalledWith(expect.objectContaining({ id: 's' }));
+});
+
