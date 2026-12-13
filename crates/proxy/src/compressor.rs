@@ -835,15 +835,17 @@ fn brief(turn: &Value) -> String {
     text.chars().take(80).collect()
 }
 
-/// The maximal runs of foldable turns in `1..end`, oldest first. A protected turn ends a run, and
-/// turn 0 is never a start, because ranges begin at 1. The nudge and the preflight backstop count
-/// and fold these runs, never a protected turn.
+/// The maximal runs of foldable turns in `1..end`, oldest first. A protected turn ends a run, and so
+/// does the latest user message, which a fold carves instead: turn 0 is never a start, because
+/// ranges begin at 1. The nudge and the preflight backstop count and fold these runs.
 pub fn foldable_runs(contents: &[Value], end: usize) -> Vec<Range<usize>> {
     let end = end.min(contents.len());
+    let latest = latest_user_turn(contents).filter(|&latest| latest > 0);
     let mut runs = Vec::new();
     let mut start = None;
     for (index, turn) in contents.iter().enumerate().take(end).skip(1) {
-        match (is_protected(turn) || is_summary_turn(turn), start) {
+        let barrier = is_protected(turn) || is_summary_turn(turn) || latest == Some(index);
+        match (barrier, start) {
             (false, None) => start = Some(index),
             (true, Some(first)) => {
                 runs.push(first..index);
@@ -873,15 +875,9 @@ pub fn summary_runs(contents: &[Value], end: usize) -> Vec<Range<usize>> {
     runs
 }
 
-/// The exclusive end of the foldable range `1..end`: never the latest user message, never the tail.
+/// The exclusive end of the foldable range `1..end`: never the tail. The latest user message is not a cap; it splits the runs, so the turns after it fold.
 pub(crate) fn compressible_end(turns: &[Value], preserve_recent_messages: usize) -> usize {
-    let latest = latest_user_turn(turns)
-        .filter(|&latest| latest > 0)
-        .unwrap_or(usize::MAX);
-    turns
-        .len()
-        .saturating_sub(preserve_recent_messages)
-        .min(latest)
+    turns.len().saturating_sub(preserve_recent_messages)
 }
 
 pub(crate) fn run_label(run: &Range<usize>) -> String {
@@ -977,9 +973,14 @@ fn is_user_message(turn: &Value) -> bool {
             })
 }
 
-/// Text the daemon injects as a user turn (sub-agent reports, batch notices). It is not something
-/// the user typed, so it is neither kept verbatim nor the latest user message.
-const INJECTED_PREFIXES: [&str; 2] = ["Sub-agent report from", "Batch \""];
+/// Text the daemon injects as a user turn (sub-agent reports, batch notices, background exits and
+/// retry continuations): never the latest user message, never kept verbatim.
+const INJECTED_PREFIXES: [&str; 4] = [
+    "Sub-agent report from",
+    "Batch \"",
+    "background ",
+    "The previous model attempt was interrupted",
+];
 
 const HUMAN_TURN_FOLDABLE_TOKENS: u64 = 8_000;
 
@@ -1026,8 +1027,15 @@ fn validate_shape(call: &CompressCall, contents: &[Value]) -> Result<(), String>
             call.start, call.end
         ));
     }
-    if call.summary.trim().is_empty() {
+    let summary = call.summary.trim();
+    if summary.is_empty() {
         return Err("summary must not be empty".into());
+    }
+    if ["(stored in block ", "[archived to block "]
+        .iter()
+        .any(|placeholder| summary.starts_with(placeholder))
+    {
+        return Err("summary is a placeholder left by an earlier fold: write the real self-contained summary of the folded turns, with the facts that must survive".into());
     }
     Ok(())
 }
@@ -1940,17 +1948,100 @@ mod tests {
     fn an_injected_report_is_not_a_human_turn_and_does_not_pin_the_latest_user_guard() {
         let report = json!({"role": "user", "parts": [{"text": "Sub-agent report from x: done"}]});
         let batch = json!({"role": "user", "parts": [{"text": "Batch \"b\" finished"}]});
+        let background = json!({"role": "user", "parts": [{"text": "background bg_1 exited (0)"}]});
+        let retry = json!({"role": "user", "parts": [{"text": "The previous model attempt was interrupted after partial progress. Continue the task."}]});
         let human = json!({"role": "user", "parts": [{"text": "do the thing"}]});
         assert!(!is_human_turn(&report));
         assert!(!is_human_turn(&batch));
+        assert!(!is_human_turn(&background));
+        assert!(!is_human_turn(&retry));
         assert!(is_human_turn(&human));
         let contents = vec![
             human.clone(),
             json!({"role": "model", "parts": [{"text": "a"}]}),
             human,
             report,
+            background,
+            retry,
         ];
         assert_eq!(latest_user_turn(&contents), Some(2));
+    }
+
+    #[test]
+    fn turns_after_the_latest_user_message_stay_foldable() {
+        let mut contents = vec![
+            json!({"role": "user", "parts": [{"text": "start the task"}]}),
+            json!({"role": "model", "parts": [{"text": "ok"}]}),
+            json!({"role": "user", "parts": [{"text": "steer: measure first"}]}),
+        ];
+        for index in 0..200 {
+            let id = format!("tool_{index}");
+            contents.push(json!({"role": "model", "parts": [{"functionCall": {"id": id, "name": "read", "args": {}}}]}));
+            contents.push(json!({"role": "model", "parts": [{"functionResponse": {"id": id, "name": "read", "response": {"output": format!("result {index}")}}}]}));
+        }
+        let len = contents.len();
+        assert_eq!(
+            foldable_runs(&contents, len),
+            vec![1..2, 3..len],
+            "the steer at 2 splits the runs; the turns after it still fold"
+        );
+        assert_eq!(compressible_end(&contents, 0), len);
+        assert_eq!(compressible_end(&contents, 4), len - 4);
+
+        let mut containing = contents.clone();
+        assert!(
+            compress_error(&mut containing, 1, 4).contains("includes the latest user message"),
+            "a range holding the steer is refused"
+        );
+        assert_eq!(containing, contents, "a refused range folds nothing");
+
+        let dir = tempdir().unwrap();
+        let mut compressor = NativeCompressor::new(dir.path()).unwrap();
+        let folded = compressor
+            .compress_batch(&mut contents, vec![range(3, 7)], &CompressPolicy::default())
+            .unwrap();
+        assert!(folded.contains("Compressed turns 3–6"), "{folded}");
+    }
+
+    #[test]
+    fn a_placeholder_summary_is_refused_with_what_to_write() {
+        let dir = tempdir().unwrap();
+        let mut compressor = NativeCompressor::new(dir.path()).unwrap();
+        let mut contents = turns();
+        for placeholder in [
+            "(stored in block b1)",
+            "  [archived to block b3; write full summary text when calling compress]",
+        ] {
+            let error = compressor
+                .compress_batch(
+                    &mut contents,
+                    vec![CompressCall {
+                        start: 1,
+                        end: 3,
+                        summary: placeholder.into(),
+                        topic: None,
+                    }],
+                    &CompressPolicy::default(),
+                )
+                .unwrap_err();
+            assert!(
+                error.starts_with("summary is a placeholder"),
+                "{placeholder}: {error}"
+            );
+        }
+        assert_eq!(contents, turns(), "no placeholder folded anything");
+        assert!(compressor
+            .compress_batch(
+                &mut contents,
+                vec![CompressCall {
+                    start: 1,
+                    end: 3,
+                    summary: "**second** and **third** agreed on `x=1`".into(),
+                    topic: None,
+                }],
+                &CompressPolicy::default(),
+            )
+            .is_ok());
     }
 
     #[test]

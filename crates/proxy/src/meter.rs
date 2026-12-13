@@ -12,13 +12,16 @@ pub struct Usage {
 }
 
 impl Usage {
-    /// Whether two readings of one request fill the context the same way. An Anthropic stream
-    /// reports the prompt at `message_start` and only the output again at `message_delta`, so
-    /// a later reading that differs in output alone is not a new event.
-    pub fn same_context(&self, other: &Usage) -> bool {
-        self.input_tokens == other.input_tokens
-            && self.cached_tokens == other.cached_tokens
-            && self.cache_creation_tokens == other.cache_creation_tokens
+    /// One reading of a stream merged with the next. Every wire reports its counts cumulatively, so
+    /// the largest of each field is the request's total: Anthropic states the prompt at
+    /// `message_start` and the answer length at `message_delta`, and neither alone is the request.
+    pub fn merged(self, other: Usage) -> Usage {
+        Usage {
+            input_tokens: self.input_tokens.max(other.input_tokens),
+            output_tokens: self.output_tokens.max(other.output_tokens),
+            cached_tokens: self.cached_tokens.max(other.cached_tokens),
+            cache_creation_tokens: self.cache_creation_tokens.max(other.cache_creation_tokens),
+        }
     }
 }
 
@@ -354,25 +357,30 @@ mod tests {
 }
 
 #[cfg(test)]
-mod same_context_tests {
+mod merged_tests {
     use super::Usage;
 
     #[test]
-    fn a_reading_that_differs_in_output_alone_is_the_same_context() {
+    fn a_stream_reading_keeps_both_halves_of_one_request() {
         let start = Usage {
-            input_tokens: 100,
-            output_tokens: 1,
-            cached_tokens: 90,
-            cache_creation_tokens: 10,
+            input_tokens: 10_000,
+            output_tokens: 4,
+            cached_tokens: 9_000,
+            cache_creation_tokens: 500,
         };
-        let end = Usage {
-            output_tokens: 55,
-            ..start
+        let delta = Usage {
+            output_tokens: 450,
+            ..Usage::default()
         };
-        assert!(start.same_context(&end));
-        assert!(!start.same_context(&Usage {
-            input_tokens: 101,
-            ..end
-        }));
+        assert_eq!(
+            start.merged(delta),
+            Usage {
+                input_tokens: 10_000,
+                output_tokens: 450,
+                cached_tokens: 9_000,
+                cache_creation_tokens: 500,
+            }
+        );
+        assert_eq!(Usage::default().merged(start), start);
     }
 }

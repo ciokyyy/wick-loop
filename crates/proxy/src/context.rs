@@ -6,6 +6,8 @@ use crate::marker;
 use crate::tokens::{json_tokens, text_tokens};
 use crate::wire::WireKind;
 
+pub const IMAGE_TOKENS_ESTIMATE: u64 = 1_600; // a picture costs more than its alt text and far less than its base64
+
 #[derive(Debug, Default, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContextBreakdown {
@@ -57,7 +59,8 @@ impl ContextBreakdown {
             + out.tool_calls
             + out.tool_results
             + out.compression
-            + out.conversation;
+            + out.conversation
+            + out.images;
         out
     }
 
@@ -75,7 +78,7 @@ impl ContextBreakdown {
         if matches!(category, Category::ToolResult) {
             let (tokens, images) = result_tokens(value);
             self.tool_results += tokens;
-            self.image_count += images;
+            self.count_images(images);
             return;
         }
         match value {
@@ -90,10 +93,15 @@ impl ContextBreakdown {
         }
     }
 
+    fn count_images(&mut self, count: u64) {
+        self.image_count += count;
+        self.images += count * IMAGE_TOKENS_ESTIMATE;
+    }
+
     fn block(&mut self, value: &Value, category: Category) {
         let kind = value["type"].as_str().unwrap_or("");
         if is_image(value, kind) {
-            self.image_count += 1;
+            self.count_images(1);
             return;
         }
         if matches!(kind, "tool_use" | "function_call") || value.get("functionCall").is_some() {

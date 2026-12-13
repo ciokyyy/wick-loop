@@ -16,7 +16,10 @@ fn chat_counts_system_tools_summaries_and_images_without_base64() {
     assert!(b.system > 0 && b.tool_definitions > 0 && b.tool_calls > 0 && b.tool_results > 0);
     assert!(b.compression > 0 && b.conversation > 0);
     assert_eq!(b.image_count, 1);
-    assert!(b.estimated_tokens < 200);
+    assert_eq!(
+        b.images, 1_600,
+        "an image costs its estimate, not its base64"
+    );
     assert_eq!(
         b.estimated_tokens,
         b.system
@@ -25,6 +28,7 @@ fn chat_counts_system_tools_summaries_and_images_without_base64() {
             + b.tool_results
             + b.compression
             + b.conversation
+            + b.images
     );
 }
 
@@ -46,6 +50,7 @@ fn google_wrapper_and_anthropic_blocks_are_classified() {
             "{b:?}"
         );
         assert_eq!(b.image_count, 1);
+        assert_eq!(b.images, 1_600);
     }
 }
 
@@ -63,6 +68,7 @@ fn responses_instructions_and_function_outputs_are_not_conversation() {
     assert!(b.system > 0 && b.tool_calls > 0 && b.tool_results > 0);
     assert_eq!(b.conversation, 0);
     assert_eq!(b.image_count, 1);
+    assert_eq!(b.images, 1_600);
 }
 
 #[test]

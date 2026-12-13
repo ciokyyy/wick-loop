@@ -2172,3 +2172,146 @@ async fn a_refused_turn_escalates_the_ladder_without_a_nudge_and_reports_when_ex
     assert_eq!(driver.prompts.lock().unwrap().len(), 2, "no nudge");
     watcher.abort();
 }
+
+async fn reports(state: &AppState) -> Vec<wick_core::steer::SubagentReport> {
+    state
+        .steers
+        .queue("parent")
+        .entries()
+        .await
+        .into_iter()
+        .filter_map(|entry| entry.report)
+        .collect()
+}
+
+async fn reports_until(state: &AppState, count: usize) -> Vec<wick_core::steer::SubagentReport> {
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        loop {
+            let reports = reports(state).await;
+            if reports.len() >= count {
+                return reports;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_terminal_error_report_suppresses_the_stopped_report() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, _) = setup(dir.path()).await;
+    let id = spawn(&state, "spec", "ticket.md").await;
+    state.steers.queue("parent").set_turn_active(true).await;
+    let watcher = state.supervisor.start(state.clone()).expect("watcher");
+
+    emit(
+        &state,
+        &id,
+        1,
+        EventKind::Error,
+        json!({ "message": "401 Unauthorized" }),
+    );
+    let terminal = reports_until(&state, 1).await;
+    assert_eq!(terminal[0].status, "error");
+
+    let (status, body) = call(&state, "parent", json!({"action":"stop","id":id})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
+
+    let after = reports(&state).await;
+    assert_eq!(after.len(), 1, "one terminal report per run: {after:?}");
+    watcher.abort();
+}
+
+#[tokio::test]
+async fn a_stopped_report_suppresses_a_late_error_report() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, _) = setup(dir.path()).await;
+    let id = spawn(&state, "spec", "ticket.md").await;
+    state.steers.queue("parent").set_turn_active(true).await;
+    let watcher = state.supervisor.start(state.clone()).expect("watcher");
+
+    let (status, body) = call(&state, "parent", json!({"action":"stop","id":id})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let terminal = reports_until(&state, 1).await;
+    assert_eq!(terminal[0].status, "stopped");
+
+    emit(
+        &state,
+        &id,
+        1,
+        EventKind::Error,
+        json!({ "message": "401 Unauthorized" }),
+    );
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
+
+    let after = reports(&state).await;
+    assert_eq!(after.len(), 1, "one terminal report per run: {after:?}");
+    assert_eq!(after[0].status, "stopped");
+    watcher.abort();
+}
+
+#[tokio::test]
+async fn a_continued_child_reports_its_next_terminal_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, _) = setup(dir.path()).await;
+    state.steers.queue("parent").set_turn_active(true).await;
+    let watcher = state.supervisor.start(state.clone()).expect("watcher");
+    let id = spawn_worker(&state, "work").await;
+
+    emit(
+        &state,
+        &id,
+        1,
+        EventKind::Error,
+        json!({ "message": "401 Unauthorized" }),
+    );
+    let reports = reports_until(&state, 1).await;
+    assert_eq!(reports[0].status, "error");
+
+    let (status, body) = call(
+        &state,
+        "parent",
+        json!({"action":"steer","id":id,"text":"continue"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    emit(
+        &state,
+        &id,
+        2,
+        EventKind::Error,
+        json!({ "message": "401 Unauthorized" }),
+    );
+    let reports = reports_until(&state, 2).await;
+    assert_eq!(reports.len(), 2, "the new run reports again: {reports:?}");
+    assert_eq!(reports[1].status, "error");
+    watcher.abort();
+}
+
+#[tokio::test]
+async fn an_oauth_refresh_error_is_hard_and_never_retries() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, driver) = setup_with_sources(dir.path(), [std::time::Duration::ZERO; 2]).await;
+    state.steers.queue("parent").set_turn_active(true).await;
+    let watcher = state.supervisor.start(state.clone()).expect("watcher");
+    let id = spawn_worker(&state, "work").await;
+
+    emit(
+        &state,
+        &id,
+        1,
+        EventKind::Error,
+        json!({ "message": "oauth refresh failed: refresh_token_reused" }),
+    );
+    let reports = reports_until(&state, 1).await;
+    assert_eq!(reports[0].status, "error");
+    assert_eq!(driver.prompts.lock().unwrap().len(), 1, "no retry");
+    watcher.abort();
+}

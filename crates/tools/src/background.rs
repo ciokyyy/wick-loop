@@ -19,6 +19,7 @@ const DEFAULT_WAIT_SECS: u64 = 60;
 const LOG_TAIL_LINES: usize = 30;
 pub(crate) const MAX_WAIT_SECS: u64 = 600;
 const FIRST_OUTPUT_WAIT: Duration = Duration::from_millis(50);
+const MAX_TIMER_SECS: u64 = 86_400;
 
 #[derive(Deserialize)]
 struct BackgroundArgs {
@@ -29,6 +30,10 @@ struct BackgroundArgs {
     offset: Option<u64>,
     #[serde(default)]
     timeout: Option<u64>,
+    #[serde(default)]
+    after_secs: Option<u64>,
+    #[serde(default)]
+    note: Option<String>,
 }
 
 struct Entry {
@@ -54,6 +59,14 @@ struct Meta {
     boot_id: String,
     #[serde(default)]
     notice_emitted: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Timer {
+    id: String,
+    due_ms: u64,
+    #[serde(default)]
+    note: String,
 }
 
 pub struct BackgroundManager {
@@ -170,15 +183,17 @@ impl BackgroundManager {
                     .await
             }
             "stop" => self.stop(args.id.as_deref()).await,
+            "wake" => self.wake(args.after_secs, args.note.as_deref()),
             other => Err(ToolError::msg(format!(
-                "unknown background action {other:?}; use list, read, wait or stop"
+                "unknown background action {other:?}; use list, read, wait, stop or wake"
             ))),
         }
     }
 
     async fn list(&self) -> ToolResult<String> {
+        let timers = read_timers(&self.dir);
         let mut entries = self.entries.lock().await;
-        if entries.is_empty() {
+        if entries.is_empty() && timers.is_empty() {
             return Ok("no background commands\n".to_string());
         }
         let mut ids: Vec<String> = entries.keys().cloned().collect();
@@ -193,6 +208,21 @@ impl BackgroundManager {
                     entry.log.display()
                 ));
             }
+        }
+        let now = now_ms();
+        for timer in timers {
+            let rem = timer.due_ms.saturating_sub(now).div_ceil(1000);
+            let fires = if rem == 0 {
+                "due now".to_string()
+            } else {
+                format!("fires in {rem}s")
+            };
+            let note = if timer.note.is_empty() {
+                String::new()
+            } else {
+                format!("\t{}", timer.note)
+            };
+            out.push_str(&format!("{}\ttimer\t{fires}{note}\n", timer.id));
         }
         Ok(out)
     }
@@ -269,6 +299,9 @@ impl BackgroundManager {
 
     async fn stop(&self, id: Option<&str>) -> ToolResult<String> {
         let id = id.ok_or_else(|| ToolError::msg("background stop needs an id"))?;
+        if valid_id(id).is_ok() && fs::remove_file(timer_path(&self.dir, id)).is_ok() {
+            return Ok(format!("cancelled timer {id}\n"));
+        }
         let mut entries = self.entries.lock().await;
         let entry = entries
             .get_mut(id)
@@ -323,12 +356,45 @@ impl BackgroundManager {
     }
 
     fn next_id(&self) -> String {
+        self.next_id_with("bg")
+    }
+
+    fn next_id_with(&self, prefix: &str) -> String {
         let millis = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis();
         let seq = self.counter.fetch_add(1, Ordering::Relaxed);
-        format!("bg_{millis:x}_{seq:02x}")
+        format!("{prefix}_{millis:x}_{seq:02x}")
+    }
+
+    fn wake(&self, after_secs: Option<u64>, note: Option<&str>) -> ToolResult<String> {
+        let after_secs = after_secs.ok_or_else(|| {
+            ToolError::msg(
+                "background wake needs after_secs, the seconds until the wakeup (1 to 86400)",
+            )
+        })?;
+        if !(1..=MAX_TIMER_SECS).contains(&after_secs) {
+            return Err(ToolError::msg(format!(
+                "after_secs {after_secs} is outside 1 to {MAX_TIMER_SECS} seconds"
+            )));
+        }
+        fs::create_dir_all(&self.dir)?;
+        let id = self.next_id_with("bg_t");
+        let note = note.unwrap_or("").trim().to_string();
+        write_timer(
+            &self.dir,
+            &Timer {
+                id: id.clone(),
+                due_ms: now_ms().saturating_add(after_secs.saturating_mul(1000)),
+                note: note.clone(),
+            },
+        )?;
+        let mut reply = format!("scheduled {id} (fires in {after_secs}s)\n");
+        if !note.is_empty() {
+            reply.push_str(&format!("note: {note}\n"));
+        }
+        Ok(reply)
     }
 }
 
@@ -568,6 +634,55 @@ fn read_meta_entries(dir: &Path) -> Vec<(String, Meta, PathBuf)> {
     found
 }
 
+fn timer_path(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("{id}.timer.json"))
+}
+
+fn write_timer(dir: &Path, timer: &Timer) -> ToolResult<()> {
+    let path = timer_path(dir, &timer.id);
+    let tmp = dir.join(format!("{}.timer.json.tmp", timer.id));
+    fs::write(&tmp, serde_json::to_string(timer)?)?;
+    fs::rename(&tmp, &path)?;
+    Ok(())
+}
+
+fn read_timers(dir: &Path) -> Vec<Timer> {
+    let Ok(items) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for item in items.flatten() {
+        let path = item.path();
+        let Some(id) = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_suffix(".timer.json"))
+        else {
+            continue;
+        };
+        if !id.starts_with("bg_") || valid_id(id).is_err() {
+            continue;
+        }
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(mut timer) = serde_json::from_str::<Timer>(&text) else {
+            continue;
+        };
+        timer.id = id.to_string();
+        found.push(timer);
+    }
+    found.sort_by(|a, b| a.id.cmp(&b.id));
+    found
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
 /// Collects exit notices for background jobs in `dir` once. `watched` lists job IDs
 /// already seen running in this daemon process, so a job reaped by PID 1 still notifies.
 pub fn collect_notices_for(dir: &Path, watched: &HashSet<String>) -> Vec<String> {
@@ -582,6 +697,23 @@ pub fn collect_notices_for(dir: &Path, watched: &HashSet<String>) -> Vec<String>
             notices.push(exit_notice(dir, &id, &log));
             meta.notice_emitted = true;
             write_meta(dir, &id, &meta);
+        }
+    }
+    let now = now_ms();
+    for timer in read_timers(dir) {
+        if now < timer.due_ms {
+            continue;
+        }
+        if fs::remove_file(timer_path(dir, &timer.id)).is_err() {
+            continue;
+        }
+        if timer.note.is_empty() {
+            notices.push(format!("background {} timer fired", timer.id));
+        } else {
+            notices.push(format!(
+                "background {} timer fired: {}",
+                timer.id, timer.note
+            ));
         }
     }
     notices
@@ -640,15 +772,17 @@ pub(crate) fn identity_matches(pid: u32, start_time: &str, boot_id_stored: &str)
 
 /// True while any job in this spill dir is still alive; suppresses turn-end wakes.
 pub fn running_ids(dir: &Path) -> Vec<String> {
-    read_meta_entries(dir)
+    let mut ids: Vec<String> = read_meta_entries(dir)
         .into_iter()
         .filter(|(_, meta, _)| {
             identity_matches(meta.pid, &meta.start_time, &meta.boot_id) && process_alive(meta.pid)
         })
         .map(|(id, _, _)| id)
-        .collect()
+        .collect();
+    ids.extend(read_timers(dir).into_iter().map(|timer| timer.id));
+    ids.sort();
+    ids
 }
-
 pub fn any_running(dir: &Path) -> bool {
     !running_ids(dir).is_empty()
 }
@@ -887,6 +1021,109 @@ mod tests {
         assert_eq!(lines[2], "11", "{waited}");
         assert_eq!(lines.len(), 32, "{waited}");
         assert_eq!(lines[31], "40", "{waited}");
+    }
+
+    fn write_timer_file(spill: &Path, id: &str, due_ms: u64, note: &str) {
+        fs::write(
+            spill.join(format!("{id}.timer.json")),
+            serde_json::json!({"id": id, "due_ms": due_ms, "note": note}).to_string(),
+        )
+        .unwrap();
+    }
+
+    fn wake_id(reply: &str) -> String {
+        reply.split_whitespace().nth(1).unwrap().to_string()
+    }
+
+    #[test]
+    fn wake_writes_a_restart_visible_timer_and_lists_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let mgr = manager(dir.path());
+        let reply = block_on(mgr.run(&serde_json::json!({
+            "action": "wake",
+            "after_secs": 60,
+            "note": "check the build"
+        })))
+        .unwrap();
+        let id = wake_id(&reply);
+        assert!(id.starts_with("bg_t_"), "{reply}");
+        assert!(reply.contains("fires in 60s"), "{reply}");
+        assert!(reply.contains("check the build"), "{reply}");
+        let spill = dir.path().join("spill");
+        assert!(spill.join(format!("{id}.timer.json")).exists());
+        assert!(running_ids(&spill).contains(&id));
+
+        let listed =
+            block_on(manager(dir.path()).run(&serde_json::json!({"action": "list"}))).unwrap();
+        assert!(listed.contains(&id), "{listed}");
+        assert!(listed.contains("timer"), "{listed}");
+        assert!(listed.contains("fires in "), "{listed}");
+        assert!(listed.contains("check the build"), "{listed}");
+    }
+
+    #[test]
+    fn stop_cancels_a_pending_timer_before_the_unknown_id_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let mgr = manager(dir.path());
+        let reply =
+            block_on(mgr.run(&serde_json::json!({"action": "wake", "after_secs": 60}))).unwrap();
+        let id = wake_id(&reply);
+        let spill = dir.path().join("spill");
+        let stopped = block_on(mgr.run(&serde_json::json!({"action": "stop", "id": id}))).unwrap();
+        assert_eq!(stopped, format!("cancelled timer {id}\n"));
+        assert!(!spill.join(format!("{id}.timer.json")).exists());
+        assert!(!running_ids(&spill).contains(&id));
+        let unknown = block_on(mgr.run(&serde_json::json!({"action": "stop", "id": "bg_nope"})));
+        assert!(unknown
+            .unwrap_err()
+            .to_string()
+            .contains("unknown background id"));
+    }
+
+    #[test]
+    fn a_due_timer_fires_once_with_its_note() {
+        let dir = tempfile::tempdir().unwrap();
+        write_timer_file(dir.path(), "bg_t_due", 0, "check the build");
+        let watched = HashSet::new();
+        let notices = collect_notices_for(dir.path(), &watched);
+        assert_eq!(notices.len(), 1, "{notices:?}");
+        assert_eq!(
+            notices[0],
+            "background bg_t_due timer fired: check the build"
+        );
+        assert!(!dir.path().join("bg_t_due.timer.json").exists());
+        assert!(collect_notices_for(dir.path(), &watched).is_empty());
+    }
+
+    #[test]
+    fn a_timer_without_a_note_fires_without_a_suffix() {
+        let dir = tempfile::tempdir().unwrap();
+        write_timer_file(dir.path(), "bg_t_quiet", 0, "");
+        let notices = collect_notices_for(dir.path(), &HashSet::new());
+        assert_eq!(notices.len(), 1, "{notices:?}");
+        assert_eq!(notices[0], "background bg_t_quiet timer fired");
+    }
+
+    #[test]
+    fn a_future_timer_does_not_fire_yet() {
+        let dir = tempfile::tempdir().unwrap();
+        write_timer_file(dir.path(), "bg_t_later", now_ms() + 600_000, "later");
+        assert!(collect_notices_for(dir.path(), &HashSet::new()).is_empty());
+        assert!(dir.path().join("bg_t_later.timer.json").exists());
+        assert!(running_ids(dir.path()).contains(&"bg_t_later".to_string()));
+    }
+
+    #[test]
+    fn wake_requires_a_delay_in_range() {
+        let dir = tempfile::tempdir().unwrap();
+        let mgr = manager(dir.path());
+        for args in [
+            serde_json::json!({"action": "wake"}),
+            serde_json::json!({"action": "wake", "after_secs": 0}),
+            serde_json::json!({"action": "wake", "after_secs": 86_401}),
+        ] {
+            assert!(block_on(mgr.run(&args)).is_err(), "{args}");
+        }
     }
 }
 

@@ -116,7 +116,7 @@ async fn an_allowed_mcp_tool_runs_without_a_permission_prompt() {
         match next(&mut events).await {
             HarnessEvent::ToolStarted { name, .. } => {
                 assert!(
-                    name.starts_with("mcp__el"),
+                    name.starts_with("mcp__wick"),
                     "unexpected native tool: {name}"
                 );
                 ran = true;

@@ -14,7 +14,7 @@ It applies to Sessions started after the change. Remove the variable to go back.
 
 ## What the model sees
 
-- One declared tool, `execute`. Its description ends with a list of stubs such as `tools.read(path, limit, offset)` and `tools.edit(input)`.
+- One workspace tool, `execute`. Its description ends with a list of stubs such as `tools.read(path, limit, offset)` and `tools.edit(input)`. Native proxy tools (`compress`, `decompress`, `search_context`, `acp_status`) and `submit` (when declared) stay direct calls, never `tools.<name>`.
 - `tools.help('edit')` prints one tool's full description. `tools.search('file')` finds tools by word.
 - A goldfish reviewer has no `execute`, so it keeps its normal tool list.
 - The shared policy text still names tools like `read` and `edit`; the `execute` description tells the model to call them as `tools.<name>(...)`.

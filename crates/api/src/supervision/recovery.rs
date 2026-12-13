@@ -39,6 +39,8 @@ const HARD_ERROR_NEEDLES: &[&str] = &[
     "did not create session",
     "failed to start",
     "crashed",
+    "refresh_token_reused",
+    "oauth refresh failed",
 ];
 
 const TRANSIENT_STATUS_CODES: &[&str] = &["429", "500", "502", "503", "504", "529"];
@@ -166,7 +168,15 @@ fn prompt_for_recovery(run: &SubagentRun) -> String {
     }
 }
 
-async fn finish_exhausted(state: &AppState, child_id: &str, final_error: &str) {
+async fn finish_exhausted(
+    supervisor: &Supervisor,
+    state: &AppState,
+    child_id: &str,
+    final_error: &str,
+) {
+    if !supervisor.claim_terminal_report(child_id).await {
+        return;
+    }
     if let Some(current) = state.sessions.get(child_id).await {
         if let Err(error) = notify_failure(state, &current, "error", final_error).await {
             tracing::error!(?error, "could not notify parent of subagent error");
@@ -188,6 +198,7 @@ pub(super) async fn execute_subagent_prompt(
             prev.wake_cancel.notify_waiters();
             prev.generation + 1
         });
+        inner.terminal_reported.remove(child_id);
         inner.runs.insert(
             child_id.to_string(),
             SubagentRun {
@@ -234,7 +245,7 @@ pub(super) async fn execute_subagent_prompt(
     match recover_loop(supervisor, state, child_id, generation, initial_error).await {
         RecoveryOutcome::Recovered | RecoveryOutcome::Aborted => Ok(()),
         RecoveryOutcome::Exhausted(final_error) => {
-            finish_exhausted(state, child_id, &final_error).await;
+            finish_exhausted(supervisor, state, child_id, &final_error).await;
             Err((StatusCode::INTERNAL_SERVER_ERROR, final_error))
         }
     }
@@ -469,7 +480,7 @@ async fn handle_error_event(supervisor: &Supervisor, state: &AppState, event: &S
             return;
         };
         if child.reviewer.is_some() {
-            finish_exhausted(state, &child.id, &message).await;
+            finish_exhausted(supervisor, state, &child.id, &message).await;
         }
         return;
     };
@@ -486,7 +497,7 @@ async fn handle_error_event(supervisor: &Supervisor, state: &AppState, event: &S
         )
         .await
         {
-            finish_exhausted(&state_clone, &child_id, &final_error).await;
+            finish_exhausted(&supervisor_clone, &state_clone, &child_id, &final_error).await;
         }
     });
 }
@@ -582,5 +593,16 @@ mod tests {
             classify_error("rate limit for user 4012"),
             ErrorClass::Transient
         );
+    }
+
+    #[test]
+    fn classifies_oauth_refresh_failures_as_hard_even_beside_a_transient_needle() {
+        for msg in [
+            "refresh_token_reused",
+            "oauth refresh failed: refresh_token_reused",
+            "oauth refresh failed: refresh_token_reused (request timed out)",
+        ] {
+            assert_eq!(classify_error(msg), ErrorClass::Hard, "for: {msg}");
+        }
     }
 }

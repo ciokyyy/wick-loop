@@ -94,7 +94,7 @@ impl McpServer {
             })
             .collect();
         format!(
-            "\n\nExecute-only mode: this is the only declared tool. Every other tool the policy names is called inside a script as tools.<name>(...); tools.help('<name>') prints one tool's full description. Stubs: {}",
+            "\n\nExecute-only mode: workspace tools run inside a script as tools.<name>(...); tools.help('<name>') prints one tool's full description. Native proxy tools (compress, decompress, search_context, acp_status) and submit (when declared) are called directly, never via tools.<name>. Stubs: {}",
             stubs.join("; ")
         )
     }
@@ -118,6 +118,7 @@ impl McpServer {
         }
         match self.toolbox.call_parts(name, &args).await {
             Ok((text, images)) => {
+                let failed = name == "execute" && crate::execute::output_indicates_failure(&text);
                 self.record_captured_output(name, &args, &text);
                 let mut blocks = vec![ContentBlock::text(text)];
                 blocks.extend(
@@ -125,7 +126,11 @@ impl McpServer {
                         .into_iter()
                         .map(|(mime, data)| ContentBlock::image(data, mime)),
                 );
-                CallToolResult::success(blocks)
+                if failed {
+                    CallToolResult::error(blocks)
+                } else {
+                    CallToolResult::success(blocks)
+                }
             }
             Err(error) => {
                 let msg = error.to_string();
@@ -267,5 +272,61 @@ mod tests {
         assert_eq!(saved["name"], "read");
         assert_eq!(saved["args"], json!({"path": "hello.txt"}));
         assert!(saved["output"].as_str().unwrap().contains("hello world"));
+    }
+
+    fn execute_server(dir: &std::path::Path) -> McpServer {
+        let root = dir.join("proj");
+        std::fs::create_dir_all(&root).unwrap();
+        McpServer::new(Arc::new(
+            Toolbox::new(ToolConfig::new(&root, dir.join("spill"))).unwrap(),
+        ))
+    }
+
+    fn text_of(result: &CallToolResult) -> String {
+        result
+            .content
+            .iter()
+            .filter_map(|block| block.as_text().map(|text| text.text.as_str()))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[tokio::test]
+    async fn a_failing_execute_result_is_an_mcp_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let server = execute_server(dir.path());
+        for (args, failed) in [
+            (json!({"code": "raise SystemExit(3)"}), true),
+            (
+                json!({"code": "import time\ntime.sleep(5)", "timeout": 1}),
+                true,
+            ),
+            (json!({"code": "print('ok')"}), false),
+        ] {
+            let arguments = args.as_object().unwrap().clone();
+            let result = server.call("execute", Some(arguments)).await;
+            assert_eq!(result.is_error.unwrap_or(false), failed, "{args:?}");
+            assert!(!result.content.is_empty(), "{args:?}");
+            if failed {
+                assert!(
+                    text_of(&result).contains("saved exec #"),
+                    "{args:?}: {:?}",
+                    text_of(&result)
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failing_execute_still_answers_the_toolbox() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("proj");
+        std::fs::create_dir_all(&root).unwrap();
+        let toolbox = Toolbox::new(ToolConfig::new(&root, dir.path().join("spill"))).unwrap();
+        let reply = toolbox
+            .call("execute", &json!({"code": "raise SystemExit(3)"}))
+            .await
+            .unwrap();
+        assert!(reply.contains("[exit status 3; saved exec #1]"), "{reply}");
     }
 }

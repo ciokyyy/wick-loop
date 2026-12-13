@@ -58,6 +58,8 @@ pub const NUDGE_PRESSURE: &str = "nudge.pressure";
 pub const NUDGE_EMERGENCY: &str = "nudge.emergency";
 pub const NUDGE_TIER2: &str = "nudge.tier2";
 pub const NUDGE_TIER3: &str = "nudge.tier3";
+pub const MODEL_DEEPSEEK: &str = "model.deepseek";
+pub const MODEL_PREFIX: &str = "model.";
 
 pub const PROMPT_IDS: &[&str] = &[
     POLICY,
@@ -96,6 +98,7 @@ pub const PROMPT_IDS: &[&str] = &[
     NUDGE_EMERGENCY,
     NUDGE_TIER2,
     NUDGE_TIER3,
+    MODEL_DEEPSEEK,
 ];
 
 pub const ALLOWED_PLACEHOLDERS: &[&str] = &[
@@ -162,6 +165,7 @@ pub fn default_text(id: &str) -> &'static str {
         NUDGE_EMERGENCY => defaults::NUDGE_EMERGENCY,
         NUDGE_TIER2 => defaults::NUDGE_TIER2,
         NUDGE_TIER3 => defaults::NUDGE_TIER3,
+        MODEL_DEEPSEEK => defaults::MODEL_DEEPSEEK,
         _ => "",
     }
 }
@@ -256,6 +260,7 @@ impl PromptVars {
 struct Inner {
     texts: HashMap<String, String>,
     overrides: HashMap<String, String>,
+    model_overlays: Vec<(String, String)>,
     errors: Vec<PromptError>,
 }
 
@@ -285,12 +290,13 @@ impl PromptStore {
     /// Re-read every override. A broken override keeps the last good text and
     /// returns its error; a missing or empty one restores the embedded default.
     pub fn reload(&self) -> Vec<PromptError> {
-        let current = self
-            .inner
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .texts
-            .clone();
+        let (current, current_overlays) = {
+            let guard = self
+                .inner
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            (guard.texts.clone(), guard.model_overlays.clone())
+        };
         let mut texts = HashMap::new();
         let mut overrides = HashMap::new();
         let mut errors = Vec::new();
@@ -320,6 +326,7 @@ impl PromptStore {
                 }
             }
         }
+        let model_overlays = load_custom_model_overlays(&self.dir, &current_overlays, &mut errors);
 
         let mut inner = self
             .inner
@@ -328,6 +335,7 @@ impl PromptStore {
         *inner = Inner {
             texts,
             overrides,
+            model_overlays,
             errors: errors.clone(),
         };
         errors
@@ -366,6 +374,15 @@ impl PromptStore {
             .overrides
             .contains_key(id)
     }
+
+    pub fn custom_model_overlays(&self) -> Vec<(String, String)> {
+        self.inner
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .model_overlays
+            .clone()
+    }
+
     pub fn render(&self, id: &str, vars: &PromptVars) -> Result<String, PromptError> {
         let text = self
             .text(id)
@@ -467,6 +484,64 @@ fn read_override(path: &Path, id: &str) -> Result<Option<String>, PromptError> {
             message: err.to_string(),
         }),
     }
+}
+
+fn load_custom_model_overlays(
+    dir: &Path,
+    previous: &[(String, String)],
+    errors: &mut Vec<PromptError>,
+) -> Vec<(String, String)> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(err) => {
+            errors.push(PromptError::Io {
+                id: MODEL_PREFIX.to_string(),
+                message: err.to_string(),
+            });
+            return previous.to_vec();
+        }
+    };
+    let prev: HashMap<&str, &str> = previous
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    let mut overlays = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("md") {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let Some(selector) = stem.strip_prefix(MODEL_PREFIX).filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        if PROMPT_IDS.contains(&stem) {
+            continue;
+        }
+        match read_override(&path, stem) {
+            Ok(None) => {}
+            Ok(Some(raw)) => match validate(stem, &raw) {
+                Ok(()) => overlays.push((selector.to_string(), raw)),
+                Err(err) => {
+                    errors.push(err);
+                    if let Some(good) = prev.get(selector) {
+                        overlays.push((selector.to_string(), (*good).to_string()));
+                    }
+                }
+            },
+            Err(err) => {
+                errors.push(err);
+                if let Some(good) = prev.get(selector) {
+                    overlays.push((selector.to_string(), (*good).to_string()));
+                }
+            }
+        }
+    }
+    overlays.sort_by(|a, b| a.0.cmp(&b.0));
+    overlays
 }
 
 fn validate(id: &str, text: &str) -> Result<(), PromptError> {
@@ -591,6 +666,7 @@ fn keep_skill_line(line: &str, level: &str) -> bool {
 pub struct PinnedPrompts {
     texts: HashMap<String, String>,
     hashes: HashMap<String, String>,
+    model_overlays: Vec<(String, String)>,
 }
 
 impl PinnedPrompts {
@@ -607,10 +683,33 @@ impl PinnedPrompts {
                 }
                 _ => store.render(id, vars)?,
             };
+            if let Some(selector) = id.strip_prefix(MODEL_PREFIX).filter(|s| !s.is_empty()) {
+                pins.model_overlays
+                    .push((selector.to_string(), text.clone()));
+            }
             pins.hashes.insert((*id).to_string(), hash_text(&text));
             pins.texts.insert((*id).to_string(), text);
         }
+        for (selector, raw) in store.custom_model_overlays() {
+            let id = format!("{MODEL_PREFIX}{selector}");
+            let rendered = substitute(&id, &raw, vars)?;
+            pins.model_overlays.push((selector, rendered));
+        }
         Ok(pins)
+    }
+
+    pub fn model_overlay(&self, model: &str) -> Option<&str> {
+        if model.is_empty() {
+            return None;
+        }
+        let needle = model.to_ascii_lowercase();
+        self.model_overlays
+            .iter()
+            .filter(|(sel, text)| {
+                !text.trim().is_empty() && needle.contains(&sel.to_ascii_lowercase())
+            })
+            .max_by(|(a, _), (b, _)| a.len().cmp(&b.len()).then_with(|| b.cmp(a)))
+            .map(|(_, text)| text.as_str())
     }
 
     pub fn text(&self, id: &str) -> Option<&str> {

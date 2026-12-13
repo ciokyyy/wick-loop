@@ -37,9 +37,19 @@ impl WireKind {
     }
 }
 
-/// The system text of one request: pinned skill texts, the frozen catalog, then Global Rules, then Project Rules.
+/// The system text of one request: pinned skill texts, matching model overlay, catalog, then Rules.
 pub fn prompt_text(
     pins: &PinnedPrompts,
+    catalog: &str,
+    global_rules: &str,
+    project_rules: &str,
+) -> String {
+    prompt_text_for_model(pins, "", catalog, global_rules, project_rules)
+}
+
+pub fn prompt_text_for_model(
+    pins: &PinnedPrompts,
+    model: &str,
     catalog: &str,
     global_rules: &str,
     project_rules: &str,
@@ -59,6 +69,9 @@ pub fn prompt_text(
             text.push_str("\n\n");
         }
         text.push_str(part);
+    }
+    if let Some(overlay) = pins.model_overlay(model) {
+        append_prompt(&mut text, overlay.trim());
     }
     append_prompt(&mut text, catalog.trim_end());
     append_prompt(&mut text, global_rules.trim());
@@ -84,10 +97,30 @@ pub fn inject_prompts_for_wire(
     global_rules: &str,
     project_rules: &str,
 ) {
+    inject_prompts_for_model(
+        wire,
+        request,
+        pins,
+        "",
+        catalog,
+        global_rules,
+        project_rules,
+    );
+}
+
+pub fn inject_prompts_for_model(
+    wire: WireKind,
+    request: &mut Value,
+    pins: &PinnedPrompts,
+    model: &str,
+    catalog: &str,
+    global_rules: &str,
+    project_rules: &str,
+) {
     inject_text_for_wire(
         wire,
         request,
-        &prompt_text(pins, catalog, global_rules, project_rules),
+        &prompt_text_for_model(pins, model, catalog, global_rules, project_rules),
     );
 }
 
@@ -1512,6 +1545,33 @@ mod tests {
             prompt_text(&pins, "", "  ", " "),
             prompt_text(&pins, "", "", "")
         );
+    }
+
+    #[test]
+    fn model_overlay_sits_after_superpowers_and_before_catalog_and_rules() {
+        let dir = tempfile::tempdir().unwrap();
+        let pins =
+            PinnedPrompts::pin(&PromptStore::new(dir.path()), &PromptVars::default()).unwrap();
+        let deepseek = prompt_text_for_model(
+            &pins,
+            "opencode-go/deepseek-v4.1-flash",
+            "- a: b",
+            "GLOBAL RULES",
+            "PROJECT RULES",
+        );
+        let overlay_pos = deepseek.find("Model notes (DeepSeek)").unwrap();
+        let catalog_pos = deepseek.find("- a: b").unwrap();
+        let rules_pos = deepseek.find("GLOBAL RULES").unwrap();
+        assert!(overlay_pos < catalog_pos && catalog_pos < rules_pos);
+
+        let sonnet = prompt_text_for_model(
+            &pins,
+            "claude/sonnet",
+            "- a: b",
+            "GLOBAL RULES",
+            "PROJECT RULES",
+        );
+        assert!(!sonnet.contains("Model notes (DeepSeek)"));
     }
 
     #[test]

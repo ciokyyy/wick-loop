@@ -1152,3 +1152,110 @@ async fn reaping_an_expired_batch_while_a_turn_is_active_does_not_wake() {
     assert!(!queue.has_open_batch().await);
     assert_eq!(queue.pending_len().await, 3);
 }
+
+async fn tool_finished(dir: &std::path::Path) -> wick_core::events::SessionEvent {
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let events = EventLog::open(dir)
+                .await
+                .unwrap()
+                .replay(None)
+                .await
+                .unwrap();
+            if let Some(found) = events
+                .into_iter()
+                .find(|e| e.kind == EventKind::ToolFinished)
+            {
+                break found;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("ToolFinished stored")
+}
+
+#[tokio::test]
+async fn a_failed_execute_records_status_failed_even_when_the_harness_says_completed() {
+    for status in [Some("completed".to_string()), None] {
+        let fixture = runner_with(vec![
+            HarnessEvent::ToolStarted {
+                id: "call-1".into(),
+                name: "wick_execute".into(),
+                input: serde_json::json!({"arguments": {"code": "raise SystemExit(1)"}}),
+                title: None,
+            },
+            HarnessEvent::ToolFinished {
+                id: "call-1".into(),
+                output: "boom\n[exit status 1; saved exec #1]".into(),
+                status: status.clone(),
+            },
+        ])
+        .await;
+        prompt_once(&fixture).await;
+        let dir = fixture.data_root.session_events_dir("ses_1");
+        let finished = tool_finished(&dir).await;
+        assert_eq!(
+            finished.data["status"], "failed",
+            "harness status {status:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_due_wake_timer_wakes_the_idle_session_once_with_its_note() {
+    let fixture = runner_with_stream(
+        vec![HarnessEvent::TurnFinished {
+            stop_reason: Some("end".into()),
+            usage: None,
+        }],
+        false,
+        Vec::new(),
+        true,
+    )
+    .await;
+    prompt_once(&fixture).await;
+    let queue = fixture.steers.queue("ses_1");
+    until(|| !queue.is_turn_active()).await;
+    let spill = fixture.data_root.session_spill_dir("ses_1");
+    std::fs::create_dir_all(&spill).unwrap();
+
+    let future_due = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64
+        + 600_000;
+    std::fs::write(
+        spill.join("bg_t_future.timer.json"),
+        serde_json::json!({"id": "bg_t_future", "due_ms": future_due, "note": "later"}).to_string(),
+    )
+    .unwrap();
+    fixture.runner.poll_background().await;
+    assert!(
+        fixture.fake.woken.lock().unwrap().is_empty(),
+        "a pending timer must not wake"
+    );
+
+    std::fs::write(
+        spill.join("bg_t_due.timer.json"),
+        serde_json::json!({"id": "bg_t_due", "due_ms": 0, "note": "check the build"}).to_string(),
+    )
+    .unwrap();
+    fixture.runner.poll_background().await;
+    until(|| !fixture.fake.woken.lock().unwrap().is_empty()).await;
+    let woken = fixture.fake.woken.lock().unwrap().clone();
+    assert_eq!(woken.len(), 1);
+    assert!(
+        woken[0].contains("background bg_t_due timer fired: check the build"),
+        "{woken:?}"
+    );
+    assert!(!spill.join("bg_t_due.timer.json").exists());
+
+    fixture.runner.poll_background().await;
+    assert_eq!(
+        fixture.fake.woken.lock().unwrap().len(),
+        1,
+        "a timer fires once"
+    );
+    assert!(spill.join("bg_t_future.timer.json").exists());
+}

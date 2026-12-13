@@ -982,10 +982,21 @@ fn map_event(
             let output = captured_output
                 .map(serde_json::Value::String)
                 .unwrap_or(output);
+            let mut status = status.unwrap_or_else(|| "completed".to_string());
+            let failed_execute = status == "completed"
+                && name
+                    .as_deref()
+                    .is_some_and(crate::tooldisplay::is_execute_tool)
+                && output
+                    .as_str()
+                    .is_some_and(tools::execute::output_indicates_failure);
+            if failed_execute {
+                status = "failed".to_string();
+            }
             let mut obj = serde_json::json!({
                 "id": id,
                 "output": output,
-                "status": status.unwrap_or_else(|| "completed".to_string()),
+                "status": status,
             });
             if let Some(name) = name {
                 obj["name"] = serde_json::Value::String(name);

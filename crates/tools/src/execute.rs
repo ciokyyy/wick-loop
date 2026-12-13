@@ -1231,6 +1231,20 @@ fn format_output(
     text
 }
 
+pub fn output_indicates_failure(text: &str) -> bool {
+    text.lines().any(|line| {
+        let line = line.trim_end();
+        let code = line
+            .strip_prefix("[exit status ")
+            .and_then(|rest| rest.split_once("; saved exec #").map(|(code, _)| code));
+        if let Some(code) = code {
+            return code.trim() != "0";
+        }
+        line.strip_prefix("[timed out after ")
+            .is_some_and(|rest| rest.contains("; saved exec #"))
+    })
+}
+
 fn tail_lines(s: &str, n: usize) -> String {
     let lines: Vec<&str> = s.lines().collect();
     if lines.len() <= n {
@@ -1351,7 +1365,7 @@ _BASE_SPECS = {
     "edit": {"sig": "edit(input)", "desc": "Apply line-anchored hashline edits. A skill changes through its root-named wick://skills path."},
     "write": {"sig": "write(path, content)", "desc": "Write a whole file, creating parent directories. ~ expands from HOME. A skill is written through its root-named wick://skills path."},
     "bash": {"sig": "bash(command, background, timeout)", "desc": "Run a shell command in the project root."},
-    "background": {"sig": "background(action, id, offset, timeout)", "desc": "Manage background commands."},
+    "background": {"sig": "background(action, id, offset, timeout, after_secs, note)", "desc": "Manage background commands and wake timers."},
     "find": {"sig": "find(query, grep_keywords, limit, mode, path)", "desc": "Semantic/lexical code finder with modes."},
     "websearch": {"sig": "websearch(query, count, domains, fresh, freshness, provider)", "desc": "Search the web."},
     "spawn": {"sig": "spawn(role, text, title, tier, ticketPath, startingPoint, persona, batch)", "desc": "Start a Worker, Scout or one-shot Goldfish (persona), or start/reuse a Spec, Standards or Design reviewer."},

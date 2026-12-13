@@ -11,7 +11,7 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -53,6 +53,7 @@ pub struct Supervisor {
 struct State {
     runs: HashMap<String, recovery::SubagentRun>,
     submits: HashMap<String, submit::SubmitGuard>,
+    terminal_reported: HashSet<String>,
 }
 
 impl Default for Supervisor {
@@ -72,6 +73,7 @@ impl Supervisor {
             state: Arc::new(Mutex::new(State {
                 runs: HashMap::new(),
                 submits: HashMap::new(),
+                terminal_reported: HashSet::new(),
             })),
             retry_backoffs,
             started: Arc::new(AtomicBool::new(false)),
@@ -256,15 +258,22 @@ impl Supervisor {
             run.stop_waiting();
         }
         state.submits.remove(id);
+        state.terminal_reported.remove(id);
     }
 
     /// Cancels a Session: the cancelled event and `driver.cancel` run first, and only once they
     /// succeed does the run go terminal and the parent hear about it, so a failed cancel stays
     /// recoverable.
     pub async fn cancel(&self, state: &AppState, id: &str, by_user: bool) -> Result<(), Error> {
-        crate::turn::cancel(state, id).await?;
+        let report = by_user && self.claim_terminal_report(id).await;
+        if let Err(error) = crate::turn::cancel(state, id).await {
+            if report {
+                self.release_terminal_report(id).await;
+            }
+            return Err(error);
+        }
         self.mark_cancelled(id).await;
-        if !by_user {
+        if !report {
             return Ok(());
         }
         if let Some(child) = state.sessions.get(id).await {
@@ -278,11 +287,24 @@ impl Supervisor {
         Ok(())
     }
 
+    async fn claim_terminal_report(&self, id: &str) -> bool {
+        self.state
+            .lock()
+            .await
+            .terminal_reported
+            .insert(id.to_string())
+    }
+
+    async fn release_terminal_report(&self, id: &str) {
+        self.state.lock().await.terminal_reported.remove(id);
+    }
+
     async fn mark_cancelled(&self, id: &str) {
         let mut state = self.state.lock().await;
         if let Some(run) = state.runs.get_mut(id) {
             run.mark_terminal();
         }
+        state.terminal_reported.insert(id.to_string());
     }
 }
 

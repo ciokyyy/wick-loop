@@ -163,7 +163,7 @@ pub const ALL: [Entry; 21] = [
         name: "background",
         surface: Surface::Mcp,
         prompt: "tool.background.description",
-        schema: r#"{"type":"object","properties":{"action":{"type":"string","enum":["list","read","wait","stop"]},"id":{"type":"string"},"offset":{"type":"integer"},"timeout":{"type":"integer","description":"Seconds for wait, default 60, at most 600 but lowered to a harness's own cut (170 under Antigravity)."}},"required":["action"]}"#,
+        schema: r#"{"type":"object","properties":{"action":{"type":"string","enum":["list","read","wait","stop","wake"]},"id":{"type":"string"},"offset":{"type":"integer"},"timeout":{"type":"integer","description":"Seconds for wait, default 60, at most 600 but lowered to a harness's own cut (170 under Antigravity)."},"after_secs":{"type":"integer","description":"Seconds until a wake timer fires, 1 to 86400; required for wake."},"note":{"type":"string","description":"Message delivered when the wake timer fires."}},"required":["action"]}"#,
         roles: NO_GOLDFISH,
         needs: NO_NEED,
         advertise: Advertise::Always,

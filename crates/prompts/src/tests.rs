@@ -116,6 +116,7 @@ fn backticked_identifiers_in_model_text_name_a_real_tool_or_argument() {
         NUDGE_EMERGENCY,
         NUDGE_TIER2,
         NUDGE_TIER3,
+        MODEL_DEEPSEEK,
     ];
     for id in texts {
         for span in backticked(default_text(id)) {
@@ -543,4 +544,55 @@ fn reviewer_prompts_separate_blockers_from_nits_and_block_on_missing_tests() {
     let standards = default_text(REVIEWER_STANDARDS);
     assert!(standards.contains("code-health verdict"), "{standards}");
     assert!(standards.contains("not perfection"), "{standards}");
+}
+
+#[test]
+fn model_overlay_matches_deepseek_by_default_and_longest_custom_substring_wins() {
+    assert!(PROMPT_IDS.contains(&MODEL_DEEPSEEK));
+    let dir = tempdir().unwrap();
+    let store = PromptStore::new(dir.path());
+    let pins = PinnedPrompts::pin(&store, &vars()).unwrap();
+    assert!(pins
+        .model_overlay("opencode-go/deepseek-v4.1-flash")
+        .is_some_and(|t| t.contains("Model notes (DeepSeek)")));
+    assert!(pins
+        .model_overlay("OPENCODE-GO/DEEPSEEK-R1")
+        .is_some_and(|t| t.contains("Model notes (DeepSeek)")));
+    assert_eq!(pins.model_overlay("claude/sonnet"), None);
+    assert_eq!(pins.model_overlay("corpus"), None);
+    assert_eq!(pins.model_overlay(""), None);
+
+    write_override(
+        dir.path(),
+        "model.deepseek-v4.1",
+        "Targeted for {{ project_name }}",
+    );
+    write_override(dir.path(), "model.gemini", "Gemini tip");
+    assert!(store.reload().is_empty());
+    let pins = PinnedPrompts::pin(&store, &vars()).unwrap();
+    assert_eq!(
+        pins.model_overlay("opencode-go/deepseek-v4.1-flash"),
+        Some("Targeted for wick")
+    );
+    assert!(pins
+        .model_overlay("deepseek/deepseek-chat")
+        .is_some_and(|t| t.contains("Model notes (DeepSeek)")));
+    assert_eq!(
+        pins.model_overlay("google/gemini-2.5-pro"),
+        Some("Gemini tip")
+    );
+    assert_eq!(store.list().len(), PROMPT_IDS.len());
+}
+
+#[test]
+fn broken_custom_model_overlay_keeps_last_good_text() {
+    let dir = tempdir().unwrap();
+    write_override(dir.path(), "model.qwen", "Good qwen tip");
+    let store = PromptStore::new(dir.path());
+    assert!(store.errors().is_empty());
+    write_override(dir.path(), "model.qwen", "Bad {{ nope }}");
+    let errors = store.reload();
+    assert_eq!(errors.len(), 1);
+    let pins = PinnedPrompts::pin(&store, &vars()).unwrap();
+    assert_eq!(pins.model_overlay("qwen3-coder"), Some("Good qwen tip"));
 }

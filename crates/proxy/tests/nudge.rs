@@ -269,23 +269,24 @@ fn golden_blocks_decisions_match_the_reference() {
 #[test]
 fn tiers_fire_once_when_the_block_count_reaches_their_trigger() {
     let window = 64_000;
+    let config = NudgeConfig::default();
+    assert_eq!((config.tier2_trigger, config.tier3_trigger), (10, 20));
     let mut state = NudgeState::default();
     state.observe(32_000, window, 32_000);
-    let config = NudgeConfig::default();
     assert_eq!(
         state
-            .observe_with(40_000, window, 20_000, 1_000, &config)
+            .observe_with(40_000, window, 20_000, 10, &config)
             .map(|nudge| nudge.kind),
         Some(NudgeKind::Tier2)
     );
     assert_eq!(
-        state.observe_with(40_000, window, 20_000, 1_500, &config),
+        state.observe_with(40_000, window, 20_000, 15, &config),
         None,
         "tier 2 fires once"
     );
     assert_eq!(
         state
-            .observe_with(40_000, window, 20_000, 2_000, &config)
+            .observe_with(40_000, window, 20_000, 20, &config)
             .map(|nudge| nudge.kind),
         Some(NudgeKind::Tier3)
     );

@@ -600,3 +600,46 @@ fn execute_demands_an_intent_comment_as_the_first_line() {
         );
     }
 }
+
+#[test]
+fn execute_only_names_native_proxy_tools_as_direct_calls() {
+    let main = execute_only(None);
+    let text = description(&main[0]);
+    assert!(
+        text.contains(
+            "Native proxy tools (compress, decompress, search_context, acp_status) and submit (when declared) are called directly, never via tools.<name>."
+        ),
+        "{text}"
+    );
+    assert!(!text.contains("tools.compress"), "{text}");
+    assert!(!text.contains("tools.acp_status"), "{text}");
+}
+
+#[test]
+fn background_advertises_a_wake_timer() {
+    let tools = advertised();
+    let background = tools
+        .iter()
+        .find(|tool| tool.name == "background")
+        .expect("background");
+    let background_schema = schema(background);
+    let mut values = BTreeSet::new();
+    enum_values(&background_schema, &mut values);
+    assert!(values.contains("wake"), "{values:?}");
+    for name in ["after_secs", "note"] {
+        assert!(
+            background_schema["properties"][name].is_object(),
+            "{name}: {background_schema}"
+        );
+    }
+    let seconds = background_schema["properties"]["after_secs"]["description"]
+        .as_str()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    assert!(seconds.contains("second"), "{background_schema}");
+    let text = description(background);
+    for word in ["`wake`", "`after_secs`", "`note`"] {
+        assert!(text.contains(word), "{text}");
+    }
+    assert!(text.contains("end your turn"), "{text}");
+}

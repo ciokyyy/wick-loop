@@ -117,6 +117,11 @@ impl ToolTracker {
                     .as_deref()
                     .and_then(|t| load_execute_children(spill_dir, t))
                 {
+                    if display.as_ref().and_then(|d| d.get("title")).is_none() {
+                        if let Some(title) = child_fallback_title(&children) {
+                            display = merge_display(display, Some(json!({ "title": title })));
+                        }
+                    }
                     display = merge_display(display, Some(json!({ "children": children })));
                 }
             }
@@ -286,8 +291,28 @@ fn is_bash_tool(name: &str) -> bool {
     short_tool_name(name).eq_ignore_ascii_case("bash")
 }
 
-fn is_execute_tool(name: &str) -> bool {
+pub(crate) fn is_execute_tool(name: &str) -> bool {
     short_tool_name(name).eq_ignore_ascii_case("execute")
+}
+
+fn child_fallback_title(children: &[Value]) -> Option<String> {
+    let first = children.first()?;
+    let name = first.get("name").and_then(Value::as_str)?.trim();
+    let target = first
+        .get("target")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim();
+    let mut title = match (name.is_empty(), target.is_empty()) {
+        (true, _) => return None,
+        (false, true) => name.to_string(),
+        (false, false) if name.eq_ignore_ascii_case("bash") => format!("{name}: {target}"),
+        (false, false) => format!("{name} {target}"),
+    };
+    if children.len() > 1 {
+        title.push_str(&format!(" (+{})", children.len() - 1));
+    }
+    Some(title)
 }
 
 fn classify_bash_display(input: &Value) -> Value {
@@ -668,5 +693,47 @@ mod tests {
             .unwrap();
         assert_eq!(d2["kind"], "list");
         assert_eq!(d2["title"], "Listing files");
+    }
+
+    #[test]
+    fn a_titleless_execute_falls_back_to_its_first_child() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = dir.path().join("spill");
+        let exec_dir = dir.path().join("exec");
+        std::fs::create_dir_all(&spill).unwrap();
+        std::fs::create_dir_all(&exec_dir).unwrap();
+        std::fs::write(
+            exec_dir.join("7.children.json"),
+            r#"[{"name":"read","target":"a.rs","ms":1,"status":"completed"},{"name":"read","target":"b.rs","ms":1,"status":"completed"},{"name":"read","target":"c.rs","ms":1,"status":"completed"}]"#,
+        )
+        .unwrap();
+
+        let mut tracker = ToolTracker::with_spill_dir(&spill);
+        tracker.on_start(
+            "e1",
+            "wick_execute",
+            &json!({"arguments": {"code": "print(1)"}}),
+            None,
+            dir.path(),
+        );
+        let (_, _, display, _) = tracker.on_finish("e1", &json!("[saved exec #7]"), dir.path());
+        let display = display.unwrap();
+        assert_eq!(display["title"], "read a.rs (+2)");
+        assert_eq!(display["children"].as_array().unwrap().len(), 3);
+
+        std::fs::write(
+            exec_dir.join("8.children.json"),
+            r#"[{"name":"bash","target":"cargo test","ms":1,"status":"completed"}]"#,
+        )
+        .unwrap();
+        tracker.on_start(
+            "e2",
+            "wick_execute",
+            &json!({"arguments": {"code": "print(2)"}}),
+            None,
+            dir.path(),
+        );
+        let (_, _, display, _) = tracker.on_finish("e2", &json!("[saved exec #8]"), dir.path());
+        assert_eq!(display.unwrap()["title"], "bash: cargo test");
     }
 }

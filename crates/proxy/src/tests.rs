@@ -676,7 +676,7 @@ async fn swallows_compress_and_resplices_the_turn_byte_exact() {
         "functionCall": {
             "id": "call_1",
             "name": "compress",
-            "args": { "start": 0, "end": 2, "summary": "(stored in block b1)", "topic": "early" }
+            "args": { "start": 0, "end": 2, "summary": "[archived to block b1; write full summary text when calling compress]", "topic": "early" }
         },
         "thoughtSignature": "SIG-1"
     });
@@ -2239,7 +2239,7 @@ fn thinking_compress_blocks_are_kept(
             "type": "tool_use",
             "id": compress_id,
             "name": "compress",
-            "input": {"start": 0, "end": 1, "summary": "(stored in block b1)"}
+            "input": {"start": 0, "end": 1, "summary": "[archived to block b1; write full summary text when calling compress]"}
         }),
         "{assistant}"
     );
@@ -3224,7 +3224,7 @@ fn acp_status_report_bytes_are_pinned() {
 }
 
 #[test]
-fn the_compressible_range_ends_before_the_latest_user_message() {
+fn the_compressible_ranges_stop_at_the_latest_user_message_and_resume_after_it() {
     let turns = vec![
         json!({"role": "user", "parts": [{"text": "first prompt"}]}),
         json!({"role": "model", "parts": [{"text": "a".repeat(4_000)}]}),
@@ -3236,10 +3236,14 @@ fn the_compressible_range_ends_before_the_latest_user_message() {
         json!({"role": "model", "parts": [{"text": "tail"}]}),
     ];
     let view = compressible_view(&turns, 2);
-    // The range is turns 1..4: the latest user message at 4 is never part of it, so the
-    // 160000-character results after it are not counted as compressible mass.
-    assert_eq!(view.tokens, turns_tokens(&turns[1..4]));
+    // The latest user message at 4 never folds, and the runs resume after it: the
+    // 160000-character results there are compressible mass.
+    assert_eq!(
+        view.tokens,
+        turns_tokens(&turns[1..4]) + turns_tokens(&turns[5..6])
+    );
     assert!(view.ranges.contains("start 1, end 4"), "{}", view.ranges);
+    assert!(view.ranges.contains("start 5, end 6"), "{}", view.ranges);
 }
 
 #[test]
@@ -3539,6 +3543,7 @@ async fn large_image_requests_reach_upstream_and_are_not_counted_as_text_tokens(
     let event = events.try_recv().unwrap();
     assert_eq!(event.kind, EventKind::Usage);
     assert_eq!(event.data["breakdown"]["imageCount"], 1);
+    assert_eq!(event.data["breakdown"]["images"], 1_600);
     assert!(event.data["breakdown"]["estimatedTokens"].as_u64().unwrap() < 10000);
 }
 
@@ -4117,6 +4122,7 @@ fn prepare(
         settings,
         window,
         pins: &runtime.pins,
+        model: "",
         catalog: &runtime.catalog,
         rules: "",
         global_rules: "",
@@ -4701,6 +4707,49 @@ async fn a_google_stream_publishes_one_usage_event_not_its_cache_less_early_read
         }
     }
     assert_eq!(cached, vec![Some(90)]);
+}
+
+#[tokio::test]
+async fn an_anthropic_stream_publishes_one_usage_event_merging_its_start_and_delta() {
+    let reply = anthropic_stream(vec![
+        json!({"type": "message_start", "message": {"id": "msg_1", "role": "assistant",
+            "usage": {"input_tokens": 10_000, "output_tokens": 4}}}),
+        json!({"type": "content_block_start", "index": 0,
+            "content_block": {"type": "text", "text": ""}}),
+        json!({"type": "content_block_delta", "index": 0,
+            "delta": {"type": "text_delta", "text": "ok"}}),
+        json!({"type": "message_delta", "delta": {"stop_reason": "end_turn"},
+            "usage": {"output_tokens": 450}}),
+        json!({"type": "message_stop"}),
+    ]);
+    let (fixture, _upstream) = anthropic_fixture(vec![("text/event-stream", reply)]).await;
+    let mut events = fixture.events.subscribe();
+    post_anthropic(
+        &fixture,
+        json!({"model": "claude-sonnet", "stream": true,
+            "messages": [{"role": "user", "content": "hello"}]}),
+    )
+    .await;
+    let mut usage = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        if event.kind == EventKind::Usage {
+            usage.push(event.data);
+        }
+    }
+    assert_eq!(usage.len(), 1, "one usage event per request: {usage:?}");
+    assert_eq!(usage[0]["inputTokens"], 10_000);
+    assert_eq!(usage[0]["outputTokens"], 450);
+    assert_eq!(
+        fixture
+            .state
+            .runtime("ses_1")
+            .await
+            .unwrap()
+            .last_input_tokens
+            .load(Ordering::Relaxed),
+        10_000,
+        "the live context size lands from the start reading"
+    );
 }
 
 /// The turns a harness sends once the el `submit` MCP tool answered: the model's call and its

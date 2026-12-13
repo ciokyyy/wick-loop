@@ -8,7 +8,7 @@
 //! `max(5000, window / 100)`). After a nudge, another fires as soon as the context has
 //! grown by `NUDGE_GROWTH_TOKENS` since the previous one, so a model that skipped one
 //! nudge is asked again. Tier 3 fires once at its block count under the pressure band; tier 2
-//! fires when block summaries outweigh the raw turns. A successful compress keeps the gate
+//! distills block summaries of `TIER2_SUMMARY_TOKENS`. A successful compress keeps the gate
 //! shut, so the next fold waits for that same growth step: a fold rewrites the provider
 //! cache from its first turn on, and folding on every step keeps the cache cold.
 //!
@@ -30,6 +30,7 @@ pub const MIN_COMPRESS_RANGE: u64 = 5_000;
 pub const NUDGE_GROWTH_TOKENS: u64 = 50_000;
 /// Growth that repeats a nudge the agent has not answered with a compress yet.
 pub const RENUDGE_GROWTH_TOKENS: u64 = 15_000;
+pub const TIER2_SUMMARY_TOKENS: u64 = 35_000;
 
 /// Rounds in a row a band nudge waits on an estimate reading (reference `maxEstimateHoldRounds`).
 pub const MAX_ESTIMATE_HOLD_ROUNDS: u64 = 2;
@@ -51,8 +52,8 @@ impl Default for NudgeConfig {
             max_context_limit_pct: 75,
             emergency_threshold_pct: 95,
             min_pressure_benefit_tokens: 0,
-            tier2_trigger: 1_000,
-            tier3_trigger: 2_000,
+            tier2_trigger: 10,
+            tier3_trigger: 20,
             estimate: false,
         }
     }
@@ -172,7 +173,7 @@ impl NudgeState {
             NudgeKind::Emergency
         } else if over_limit && compressible >= floor {
             NudgeKind::Pressure
-        } else if summaries >= FIRST_NUDGE_TOKENS && summaries > compressible && grown {
+        } else if summaries >= TIER2_SUMMARY_TOKENS && grown {
             NudgeKind::Tier2
         } else if !self.first_fired {
             if compressible < MIN_COMPRESS_RANGE || tokens < first_threshold(window) {
@@ -306,9 +307,9 @@ mod tests {
                 .observe_summaries(tokens, w, (raw, summaries), 3, &config)
                 .map(|nudge| nudge.kind)
         };
-        let mut raw_heavy = NudgeState::default();
+        let mut below_the_summary_floor = NudgeState::default();
         assert_eq!(
-            tier(&mut raw_heavy, 160_000, 80_000, 80_000),
+            tier(&mut below_the_summary_floor, 160_000, 80_000, 30_000),
             Some(NudgeKind::First)
         );
         let mut state = NudgeState::default();
@@ -329,5 +330,32 @@ mod tests {
             tier(&mut state, 230_000, 6_000, 80_000),
             Some(NudgeKind::Tier2)
         );
+    }
+
+    #[test]
+    fn heavy_summaries_are_worth_distilling_even_when_the_raw_turns_are_heavier() {
+        let config = NudgeConfig::default();
+        let w = 1_000_000;
+        let mut raw_heavy = NudgeState::default();
+        assert_eq!(
+            raw_heavy
+                .observe_summaries(160_000, w, (80_000, 80_000), 3, &config)
+                .map(|nudge| nudge.kind),
+            Some(NudgeKind::Tier2)
+        );
+        assert!(raw_heavy.distilling());
+        let mut small_summaries = NudgeState::default();
+        assert_eq!(
+            small_summaries
+                .observe_summaries(160_000, w, (80_000, 34_999), 3, &config)
+                .map(|nudge| nudge.kind),
+            Some(NudgeKind::First)
+        );
+    }
+
+    #[test]
+    fn the_tier_triggers_are_reachable_block_counts() {
+        let config = NudgeConfig::default();
+        assert_eq!((config.tier2_trigger, config.tier3_trigger), (10, 20));
     }
 }

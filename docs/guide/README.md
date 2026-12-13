@@ -12,3 +12,4 @@ One page per feature, for agents and users in other projects. A page says what t
 - [grep runs as rg](grep-as-rg.md): `bash` rewrites a plain `grep` to `rg` when an `rg` binary exists, which patterns it translates, and what stays grep.
 - [Session archive](session-archive.md): idle Sessions move into `archive.db`; search compressions, tool outputs and errors with SQL; what is kept and what is not.
 - [Quota line](quota-line.md): read a subscription model's 5-hour and weekly quota in a thin line under the Session header.
+- [Wake timers](wake-timers.md): schedule a zero-process wakeup with `background(action="wake")` so a Session can end its turn instead of running sleep loops.

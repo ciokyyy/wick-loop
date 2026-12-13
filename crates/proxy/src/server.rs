@@ -536,7 +536,7 @@ async fn handle_generation(
     queue.begin_request().await;
     dump_request(session_id, "in", &request);
     let injected = inject_steer(&runtime, wire, &mut request, &queue).await;
-    let window = context_window(state, session_id).await;
+    let (model, window) = session_model_and_window(state, session_id).await;
     let settings = state.inner.settings.read().await.clone();
     let global_rules = with_base_url_line(
         &settings.base_url,
@@ -548,6 +548,7 @@ async fn handle_generation(
         settings: &settings,
         window,
         pins: &runtime.pins,
+        model: &model,
         catalog: &runtime.catalog,
         rules: &rules,
         global_rules: &global_rules,
@@ -827,6 +828,7 @@ pub async fn prepare_for_test(
                     settings,
                     window,
                     pins: &runtime.pins,
+                    model: "",
                     catalog: &runtime.catalog,
                     rules: "",
                     global_rules: "",
@@ -967,10 +969,13 @@ fn outgoing_body<'a>(
     )
 }
 
-async fn context_window(state: &ProxyState, session_id: &str) -> usize {
+async fn session_model_and_window(state: &ProxyState, session_id: &str) -> (String, usize) {
     match state.inner.sessions.get(session_id).await {
-        Some(meta) => state.inner.models.window(&meta.model).await.unwrap_or(0),
-        None => 0,
+        Some(meta) => {
+            let window = state.inner.models.window(&meta.model).await.unwrap_or(0);
+            (meta.model, window)
+        }
+        None => (String::new(), 0),
     }
 }
 
@@ -1979,10 +1984,8 @@ struct SseState {
     done: bool,
     harness_call_id: Option<String>,
     completed: Vec<CompletedCall>,
-    /// A Google reading waiting for the stream end; see `capture_usage`.
+    /// The stream's usage so far, waiting for the stream end; see `capture_usage`.
     held: Option<meter::Usage>,
-    /// The usage last published for this stream, so a chunk and its events do not publish twice.
-    published: Option<meter::Usage>,
     /// The signature of the step being streamed: the model signs its first call.
     step_signature: Option<Value>,
     stream_calls: Vec<StreamCall>,
@@ -2046,7 +2049,6 @@ impl SseState {
             done: false,
             harness_call_id: None,
             completed: Vec::new(),
-            published: None,
             held: None,
             step_signature: None,
             stream_calls: Vec::new(),
@@ -2063,25 +2065,20 @@ impl SseState {
         }
     }
 
-    /// Publish usage as soon as its bytes arrive: a harness may stop reading the stream
-    /// right after the answer, and then a publish deferred to the stream end never runs.
-    /// Google streams repeat usage per chunk and an early reading lacks the cache fields, so
-    /// there the newest reading is held and published once at the stream end.
+    /// Holds the stream's usage and publishes one event when the stream ends. An Anthropic stream
+    /// states the prompt at `message_start` and the answer length at `message_delta`, so publishing
+    /// each reading would record the request twice and lose the final answer length. The live
+    /// context size still lands on `last_input_tokens` as soon as its bytes arrive.
     async fn capture_usage(&mut self, bytes: &[u8]) {
         let Some(usage) = meter::extract_usage(bytes) else {
             return;
         };
-        if self.published.is_some_and(|last| last.same_context(&usage)) {
-            return;
+        if usage.input_tokens > 0 {
+            self.runtime
+                .last_input_tokens
+                .store(usage.input_tokens, Ordering::Relaxed);
         }
-        self.published = Some(usage);
-        self.runtime
-            .last_input_tokens
-            .store(usage.input_tokens, Ordering::Relaxed);
-        self.held = Some(usage);
-        if self.wire != WireKind::Google {
-            self.flush_usage().await;
-        }
+        self.held = Some(self.held.map_or(usage, |held| held.merged(usage)));
     }
 
     async fn flush_usage(&mut self) {
@@ -2127,7 +2124,6 @@ impl SseState {
 
     async fn follow_up(&mut self) -> Result<(), ProxyError> {
         self.reopen_stream().await?;
-        self.published = None;
         self.step_signature = None;
         self.proxy_round = false;
         self.anthropic = AnthropicBlocks::default();

@@ -26,7 +26,7 @@ use crate::splice::{turn_key, Splice, SpliceStore};
 use crate::tokens::turns_tokens;
 use crate::turnkeys;
 use crate::wire::{
-    extract_core_contents, inject_prompts_for_wire, inject_tools_for_wire, write_core_contents,
+    extract_core_contents, inject_prompts_for_model, inject_tools_for_wire, write_core_contents,
     WireKind,
 };
 
@@ -48,6 +48,7 @@ pub(crate) struct Prepare<'a> {
     pub settings: &'a Settings,
     pub window: usize,
     pub pins: &'a PinnedPrompts,
+    pub model: &'a str,
     pub catalog: &'a str,
     pub rules: &'a str,
     pub global_rules: &'a str,
@@ -156,6 +157,7 @@ impl History {
             settings,
             window,
             pins,
+            model,
             catalog,
             role,
             global_rules,
@@ -192,7 +194,26 @@ impl History {
             if settings.proxy_compression && settings.inject_tool {
                 inject_tools_for_wire(wire, request, pins);
             }
-            inject_prompts_for_wire(wire, request, pins, catalog, global_rules, rules);
+            let effective_model: Cow<'_, str> = if !model.is_empty() {
+                Cow::Borrowed(model)
+            } else {
+                Cow::Owned(
+                    request
+                        .get("model")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string(),
+                )
+            };
+            inject_prompts_for_model(
+                wire,
+                request,
+                pins,
+                &effective_model,
+                catalog,
+                global_rules,
+                rules,
+            );
         }
         let Some(mut contents) = extract_core_contents(wire, request) else {
             return Ok(PrepareOutcome {
@@ -346,7 +367,8 @@ impl History {
     }
 
     /// `args` of a successful compress call with each range's summary replaced by the block that
-    /// stores it: the summary turn is the one carrier, the call keeps only its shape.
+    /// stores it: the summary turn is the one carrier, the call keeps only its shape. The
+    /// replacement says what to write, because a model mimicked the old placeholder verbatim.
     pub(crate) fn hide_stored_summaries(&self, args: &Value) -> Value {
         let mut hidden = args.clone();
         if hidden.get("ranges").is_some() {
@@ -365,7 +387,9 @@ impl History {
             .and_then(Value::as_str)
             .and_then(|summary| self.compressor.block_of_summary(summary));
         if let Some(id) = id {
-            range["summary"] = Value::String(format!("(stored in block {id})"));
+            range["summary"] = Value::String(format!(
+                "[archived to block {id}; write full summary text when calling compress]"
+            ));
         }
     }
     pub(crate) fn status(&self) -> CompressorStatus {
@@ -672,6 +696,7 @@ mod tests {
             settings,
             window: 0,
             pins,
+            model: "",
             catalog: "",
             rules: "",
             global_rules: "",
@@ -733,6 +758,7 @@ mod tests {
                     settings: &settings,
                     window: 1_000_000,
                     pins: &pins,
+                    model: "",
                     catalog: "CATALOG",
                     rules: "",
                     global_rules: "",
@@ -974,20 +1000,19 @@ mod tests {
     }
 
     #[test]
-    fn a_nudge_is_silent_when_the_latest_user_message_blocks_the_only_mass() {
+    fn a_nudge_counts_the_turns_after_the_latest_user_message() {
         let (_dir, mut history) = history();
         let pins = pins();
         let settings = Settings {
             preserve_recent_messages: 2,
             ..Default::default()
         };
-        // The 300000-character result sits after the latest user message at turn 2. Inside
-        // 1..len-2 it would be counted, but no fold may cover the latest message, so the
-        // range ends at turn 2 and holds too little mass to carry a nudge.
+        // Turn 2 is a steer, the latest user message. Only the steer itself never folds: the
+        // 300000-character result after it is compressible mass.
         let contents = vec![
             json!({"role": "user", "parts": [{"text": "first prompt"}]}),
             json!({"role": "model", "parts": [{"text": "a".repeat(2_000)}]}),
-            json!({"role": "user", "parts": [{"text": "latest prompt"}]}),
+            json!({"role": "user", "parts": [{"text": "steer: go on"}]}),
             json!({"role": "model", "parts": [{"functionCall": {"name": "bash", "id": "call_1", "args": {}}}]}),
             json!({"role": "model", "parts": [{"functionResponse": {"name": "bash", "id": "call_1", "response": {"output": "x".repeat(300_000)}}}]}),
             json!({"role": "model", "parts": [{"text": "ok"}]}),
@@ -997,30 +1022,23 @@ mod tests {
         let (nudge, gate) = history
             .nudge(&mut outgoing, 100_000, &settings, &pins, 80_000)
             .unwrap();
-        assert!(nudge.is_none(), "{:?}", nudge.map(|report| report.kind));
-        assert!(gate.is_some());
-        assert_eq!(outgoing.len(), 7, "no nudge turn was inserted");
-        assert!(
-            matches!(outgoing, Cow::Borrowed(_)),
-            "without a nudge the turns are never copied"
+        let report = nudge.expect("the tail after the steer carries the nudge");
+        assert_eq!(
+            report.kind, "emergency",
+            "80 percent of the window is past the default emergency band"
         );
-
-        // Control: the same mass with the latest message at the end is compressible, so a nudge
-        // fires (emergency, as the usage is over 25 percent of this window).
-        let control = vec![
-            json!({"role": "user", "parts": [{"text": "first prompt"}]}),
-            json!({"role": "model", "parts": [{"text": "a".repeat(2_000)}]}),
-            json!({"role": "model", "parts": [{"functionCall": {"name": "bash", "id": "call_1", "args": {}}}]}),
-            json!({"role": "model", "parts": [{"functionResponse": {"name": "bash", "id": "call_1", "response": {"output": "x".repeat(300_000)}}}]}),
-            json!({"role": "model", "parts": [{"text": "ok"}]}),
-            json!({"role": "model", "parts": [{"text": "more"}]}),
-            json!({"role": "user", "parts": [{"text": "continue"}]}),
-        ];
-        let mut outgoing = Cow::Borrowed(control.as_slice());
-        let (nudge, _) = history
-            .nudge(&mut outgoing, 100_000, &settings, &pins, 80_000)
+        assert!(gate.is_some());
+        let text = outgoing.last().unwrap()["parts"]
+            .as_array()
+            .and_then(|parts| parts.last())
+            .and_then(|part| part["text"].as_str())
             .unwrap();
-        assert_eq!(nudge.map(|report| report.kind), Some("emergency"));
+        assert!(text.contains("start 3, end 5"), "{text}");
+        assert!(
+            !text.contains("start 2, end"),
+            "the steer never folds: {text}"
+        );
+        assert_eq!(outgoing.len(), contents.len() + 1, "one nudge turn");
     }
 
     #[test]
@@ -1100,6 +1118,34 @@ mod tests {
             .unwrap()
             .contains("Preflight fold"));
     }
+    #[test]
+    fn preflight_folds_the_tail_after_a_mid_history_latest_user_message() {
+        let (_dir, mut history) = history();
+        let mut contents: Vec<Value> = (0..14)
+            .map(|index| match index {
+                0 => json!({"role": "user", "parts": [{"text": "first prompt"}]}),
+                2 => json!({"role": "user", "parts": [{"text": "steer: go on"}]}),
+                _ => json!({"role": "model", "parts": [{"text": format!("step {index} {}", "x".repeat(2_000))}]}),
+            })
+            .collect();
+        let before = turns_tokens(&contents);
+        let settings = Settings {
+            preserve_recent_messages: 0,
+            ..Default::default()
+        };
+        let folded = history.preflight(&mut contents, 20, &settings).unwrap();
+        assert!(
+            folded.is_some(),
+            "the backstop folds the tail after the steer"
+        );
+        assert!(turns_tokens(&contents) < before);
+        assert!(
+            contents
+                .iter()
+                .any(|turn| turn["parts"][0]["text"] == "steer: go on"),
+            "the latest user message stays verbatim"
+        );
+    }
 
     #[test]
     fn preflight_folds_the_old_turns_and_keeps_the_latest_user_message_verbatim() {
@@ -1158,14 +1204,48 @@ mod tests {
         let ranges =
             json!({"ranges": [{"start": 0, "end": 2, "summary": "long summary", "topic": "t"}]});
         let hidden = history.hide_stored_summaries(&ranges);
-        assert_eq!(hidden["ranges"][0]["summary"], "(stored in block b1)");
+        assert_eq!(
+            hidden["ranges"][0]["summary"],
+            "[archived to block b1; write full summary text when calling compress]"
+        );
         assert_eq!(hidden["ranges"][0]["topic"], "t");
         let single = json!({"start": 0, "end": 2, "summary": "long summary"});
         assert_eq!(
             history.hide_stored_summaries(&single)["summary"],
-            "(stored in block b1)"
+            "[archived to block b1; write full summary text when calling compress]"
         );
         let unknown = json!({"start": 0, "end": 2, "summary": "never stored"});
         assert_eq!(history.hide_stored_summaries(&unknown), unknown);
+    }
+
+    #[test]
+    fn prepare_injects_model_overlay_only_for_matching_models() {
+        let (_dir, mut history) = history();
+        let pins = pins();
+        let settings = Settings::default();
+        let mut ds = json!({
+            "model": "deepseek-v4.1-flash",
+            "messages": [{"role": "user", "content": "hi"}]
+        });
+        let mut step_ds = step(&pins, &settings);
+        step_ds.wire = WireKind::OpenAiChat;
+        history.prepare(step_ds, &mut ds).unwrap();
+        assert!(ds["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .contains("Model notes (DeepSeek)"));
+
+        let mut claude = json!({
+            "model": "claude-sonnet-4-6",
+            "messages": [{"role": "user", "content": "hi"}]
+        });
+        let mut step_claude = step(&pins, &settings);
+        step_claude.wire = WireKind::OpenAiChat;
+        step_claude.model = "claude/sonnet";
+        history.prepare(step_claude, &mut claude).unwrap();
+        assert!(!claude["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .contains("Model notes (DeepSeek)"));
     }
 }

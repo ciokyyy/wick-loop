@@ -42,3 +42,4 @@ pub const TOOL_RETRY_CALL: &str = include_str!("../prompts/tool.retry_call.md");
 pub const REVIEWER_SPEC: &str = include_str!("../prompts/reviewer.spec.md");
 pub const REVIEWER_STANDARDS: &str = include_str!("../prompts/reviewer.standards.md");
 pub const REVIEWER_DESIGN: &str = include_str!("../prompts/reviewer.design.md");
+pub const MODEL_DEEPSEEK: &str = include_str!("../prompts/model.deepseek.md");

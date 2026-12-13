@@ -371,7 +371,9 @@ fn missing_header_error(text: &str) -> ToolError {
             loose.get(1).map_or("the file", |m| m.as_str())
         ));
     }
-    ToolError::msg("missing header: open the patch with [path#TAG]")
+    ToolError::msg(
+        "missing header: open the patch with [path#TAG]\nExample:\n[path/to/file.rs#TAG]\nPUT 10.=12:\n+replacement line",
+    )
 }
 
 fn op_regexes() -> ToolResult<OpRegexes> {
@@ -473,7 +475,7 @@ fn validate_body(op: &Op) -> ToolResult<()> {
     }
     if op.body.is_empty() {
         return Err(ToolError::msg(
-            "PUT needs at least one body line starting with '+'; use CUT N or CUT N.=M to delete lines",
+            "PUT needs at least one body line starting with '+'; use CUT N or CUT N.=M to delete lines\nExample:\nPUT 10.=12:\n+replacement line",
         ));
     }
     Ok(())
@@ -1174,5 +1176,50 @@ mod tests {
         );
         assert_eq!(fs::read_to_string(project.join("a.txt")).unwrap(), "one\n");
         assert_eq!(fs::read_to_string(project.join("b.txt")).unwrap(), "two\n");
+    }
+
+    #[test]
+    fn a_missing_header_error_keeps_its_wording_and_shows_an_example() {
+        let dir = tempfile::tempdir().unwrap();
+        let toolbox = toolbox(dir.path());
+
+        let error = run(&toolbox, &json!({ "input": "PUT 1.=1:\n+one changed\n" })).unwrap_err();
+
+        let message = error.to_string();
+        assert!(
+            message.contains("missing header: open the patch with [path#TAG]"),
+            "{message}"
+        );
+        assert!(
+            message.contains("Example:\n[path/to/file.rs#TAG]\nPUT 10.=12:\n+replacement line"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn an_empty_put_error_keeps_its_wording_and_shows_an_example() {
+        let dir = tempfile::tempdir().unwrap();
+        let toolbox = toolbox(dir.path());
+        let project = dir.path().join("project");
+        fs::write(project.join("a.txt"), "one\ntwo\n").unwrap();
+        let tag = tag_of(&toolbox, "a.txt");
+
+        let error = run(
+            &toolbox,
+            &json!({ "input": format!("[a.txt#{tag}]\nPUT 2.=2:\n") }),
+        )
+        .unwrap_err();
+
+        let message = error.to_string();
+        assert!(
+            message.contains(
+                "PUT needs at least one body line starting with '+'; use CUT N or CUT N.=M to delete lines"
+            ),
+            "{message}"
+        );
+        assert!(
+            message.contains("Example:\nPUT 10.=12:\n+replacement line"),
+            "{message}"
+        );
     }
 }

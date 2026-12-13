@@ -76,8 +76,8 @@
     protected_tools: [],
     inject_tool: true,
     inject_nudge: true,
-    tier2_trigger: 1000,
-    tier3_trigger: 2000,
+    tier2_trigger: 10,
+    tier3_trigger: 20,
     base_url: '',
     allowed_roots: []
   });
