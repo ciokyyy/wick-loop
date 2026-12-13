@@ -63,7 +63,7 @@
 <div class="flex min-h-0 flex-1 flex-col gap-8 overflow-auto p-6">
   <section class="grid gap-3">
     <h2 class="text-[14px] font-semibold text-fg-1">Project</h2>
-    <div class="grid gap-4 rounded-xl border border-border bg-surface-1 p-6">
+    <div class="grid gap-4 rounded-xl border border-border bg-surface-1 p-6 shadow-card">
       <div class="grid gap-1.5">
         <label class="flex flex-col gap-1.5 text-[13px] text-fg-3">
           Name
@@ -100,13 +100,13 @@
   </section>
   <section class="grid gap-3">
     <h2 class="text-[14px] font-semibold text-fg-1">Danger zone</h2>
-    <div class="flex items-center gap-4 rounded-xl border border-[#5a2a2a] bg-surface-1 p-6">
+    <div class="flex flex-col items-start gap-4 rounded-xl border border-[#5a2a2a] bg-surface-1 p-6 shadow-card sm:flex-row sm:items-center">
       <div class="grid min-w-0 flex-1 gap-1">
         <span class="text-[14px] font-semibold text-fg-1">Delete project</span>
-        <span class="text-[13px] text-fg-3">Removes it from Ember Loop. Files in the folder are never deleted.</span>
+        <span class="text-[13px] text-fg-3">Removes it from Wick. Files in the folder are never deleted.</span>
         <span class="text-[13px] text-fg-4">{sessionCount} {sessionCount === 1 ? 'Session belongs' : 'Sessions belong'} to it.</span>
       </div>
-      <button class="btn shrink-0 border-[#7a2e2e] text-status-failed" type="button" onclick={() => {
+      <button class="btn shrink-0 border-[#7a2e2e] text-status-failed max-sm:w-full max-sm:justify-center" type="button" onclick={() => {
         typed = '';
         deleteError = '';
         confirmOpen = true;

@@ -85,6 +85,18 @@ it('tells Projects with the same name apart by root in the switcher', async () =
 it('starts a Session from the primary button', async () => {
   const onnew = vi.fn();
   render(ProjectBar, { ...base, onnew, projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }], projectId: 'p' });
-  await fireEvent.click(screen.getByRole('button', { name: 'New session' }));
+  const button = screen.getByRole('button', { name: 'New session' });
+  expect(button.className).not.toContain('lg:hidden');
+  await fireEvent.click(button);
   expect(onnew).toHaveBeenCalledTimes(1);
+});
+
+it('leaves the New session button to the open sidebar on wide screens', () => {
+  render(ProjectBar, {
+    ...base,
+    projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+    projectId: 'p',
+    sidebarOpen: true
+  });
+  expect(screen.getByRole('button', { name: 'New session' }).className).toContain('lg:hidden');
 });

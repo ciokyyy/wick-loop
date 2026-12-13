@@ -34,18 +34,19 @@
   import SessionList from '$lib/components/SessionList.svelte';
   import FigcraftView from '$lib/components/FigcraftView.svelte';
   import Sidebar from '$lib/components/Sidebar.svelte';
+  import CommandPalette, { type Command } from '$lib/components/CommandPalette.svelte';
   import ProjectHeaderActions from '$lib/components/ProjectHeaderActions.svelte';
   import ProjectPage from '$lib/components/ProjectPage.svelte';
   import SessionMenu from '$lib/components/SessionMenu.svelte';
   import QuotaLine from '$lib/components/QuotaLine.svelte';
   import { quotaProvider } from '$lib/models';
-  import { ChevronLeft, RotateCw } from '@lucide/svelte';
+  import { Activity, Braces, ChartColumn, ChevronLeft, FileText, FolderClosed, Gauge, Link, PanelLeft, Plus, Plug, RotateCw, ScrollText, Search, Settings as SettingsIcon, SlidersHorizontal, Sparkles } from '@lucide/svelte';
   import { applyEvent, applySnapshot, emptyFeedState, statusOf, type FeedState } from '$lib/feed';
   import { loadToTurnStart } from '$lib/history';
   import { chosenWindow } from '$lib/contextMeter';
   import { splitAttachments, toPromptFile, toPromptImage } from '$lib/images';
   import { modelIconId } from '$lib/brands';
-  import { afterProjectDelete, afterSessionDeletePath, cachePath, chosenDraftModel, designPath, missingSessionPath, newPath, newSessionProjects, projectPath, projectSwitchPath, projectTabOf, projectTabRedirect, sessionPath, skillPath, viewOf, viewPath, type Page, type View } from '$lib/route';
+  import { afterProjectDelete, afterSessionDeletePath, cachePath, chosenDraftModel, designPath, missingSessionPath, newPath, newSessionProjects, projectPath, projectSwitchPath, projectTabOf, projectTabRedirect, sessionPath, skillPath, specPath, viewOf, viewPath, type Page, type View } from '$lib/route';
 
   let { children } = $props();
   let skillPathText = $state('');
@@ -54,6 +55,8 @@
   let models = $state<Model[]>([]);
   let detailsOpen = $state(false);
   let detailsTab = $state<'model' | 'context'>('model');
+  let sidebarOpen = $state(true);
+  let paletteOpen = $state(false);
   let settings = $state<SettingsDto>({
     title_generation: true,
     title_model: 'openrouter/openrouter/free',
@@ -113,6 +116,7 @@
   const scope = $derived(page.params.project ?? null);
   const listed = $derived(newSessionProjects(scope, projects));
   const projectTab = $derived(projectTabOf(page.params.tab));
+  const navKey = $derived(view === 'project' ? 'project' : view);
 
   $effect(() => {
     if (!scope) return;
@@ -159,22 +163,33 @@
   const fail = (cause: unknown) => (error = cause instanceof Error ? cause.message : String(cause));
 
   onMount(() => {
+    try {
+      sidebarOpen = localStorage.getItem('wick.sidebar') !== 'closed';
+    } catch {}
+    const keys = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        paletteOpen = !paletteOpen;
+      } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'b') {
+        event.preventDefault();
+        toggleSidebar();
+      }
+      unlockSound();
+    };
     void boot();
     openStatusStream();
     void registerWorker();
-    const gesture = () => unlockSound();
-    window.addEventListener('pointerdown', gesture, { once: true });
-    window.addEventListener('keydown', gesture, { once: true });
+    window.addEventListener('pointerdown', unlockSound, { once: true });
+    window.addEventListener('keydown', keys);
     const stopBuilds = pollBuilds(api.builds, (next) => (builds = next));
     return () => {
       closeStream();
       statusSource?.close();
       stopBuilds();
-      window.removeEventListener('pointerdown', gesture);
-      window.removeEventListener('keydown', gesture);
+      window.removeEventListener('pointerdown', unlockSound);
+      window.removeEventListener('keydown', keys);
     };
   });
-
   async function boot() {
     try {
       const [loadedProjects, loadedSessions, loadedModels, loadedSettings] = await Promise.all([
@@ -337,6 +352,13 @@
   function select(id: string) {
     const pick = sessions.find((session) => session.id === id);
     if (pick) void goto(sessionPath(pick.projectId, id));
+  }
+
+  function toggleSidebar() {
+    sidebarOpen = !sidebarOpen;
+    try {
+      localStorage.setItem('wick.sidebar', sidebarOpen ? 'open' : 'closed');
+    } catch {}
   }
 
   function openView(next: Page) {
@@ -535,12 +557,70 @@
     : view === 'design' ? 'Design Canvas · FigCraft'
     : (current?.title ?? 'Wick')
   );
+
+  const TAB_LABEL: Record<string, string> = {
+    general: 'Project general',
+    rules: 'Project rules',
+    mcp: 'MCP tools',
+    env: 'Environment',
+    skills: 'Project Skills'
+  };
+
+  const paletteSessions = $derived(
+    sessions
+      .filter((session) => !activeProject || session.projectId === activeProject.id)
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, 120)
+  );
+
+  const paletteCommands = $derived<Command[]>([
+    { id: 'new', label: 'New session', group: 'Actions', icon: Plus, run: startSession },
+    { id: 'sidebar', label: sidebarOpen ? 'Hide sidebar' : 'Show sidebar', group: 'Actions', hint: '⌘B', icon: PanelLeft, run: toggleSidebar },
+    ...(current
+      ? [
+          {
+            id: 'copy-link',
+            label: 'Copy Session link',
+            group: 'Actions',
+            hint: 'Clipboard',
+            icon: Link,
+            run: () => void navigator.clipboard?.writeText(`${location.origin}${sessionPath(current.projectId, current.id)}`)
+          },
+          { id: 'spec', label: 'Open Spec', group: 'Views', hint: 'Session', icon: FileText, run: () => void goto(specPath(current.projectId, current.id)) },
+          { id: 'cache', label: 'Open Cache', group: 'Views', hint: 'Session', icon: Gauge, run: openCache }
+        ]
+      : []),
+    ...projects
+      .filter((project) => project.id !== activeProject?.id)
+      .map((project) => ({
+        id: `project-${project.id}`,
+        label: project.name,
+        group: 'Projects',
+        hint: project.root,
+        icon: FolderClosed,
+        run: () => void goto(projectPath(project.id, 'general'))
+      })),
+    { id: 'status', label: 'Status', group: 'Views', icon: Activity, run: () => openView('status') },
+    { id: 'usage', label: 'Usage', group: 'Views', icon: ChartColumn, run: () => openView('usage') },
+    { id: 'providers', label: 'Providers', group: 'Views', icon: Plug, run: () => openView('providers') },
+    { id: 'settings', label: 'Settings', group: 'Views', icon: SettingsIcon, run: () => openView('settings') },
+    ...(activeProject
+      ? (['general', 'rules', 'mcp', 'env', 'skills'] as const).map((tab) => ({
+          id: `tab-${tab}`,
+          label: TAB_LABEL[tab],
+          group: 'Project',
+          hint: activeProject.name,
+          icon: { general: SlidersHorizontal, rules: ScrollText, mcp: Plug, env: Braces, skills: Sparkles }[tab],
+          run: () => void goto(projectPath(activeProject.id, tab))
+        }))
+      : [])
+  ]);
 </script>
 
 <svelte:head><title>{heading} · Wick</title></svelte:head>
 
 <div class="flex h-full">
-  {#if view !== 'design'}
+  {#if view !== 'design' && sidebarOpen}
     <Sidebar
       {projects}
       projectId={activeProject?.id ?? null}
@@ -563,14 +643,37 @@
       onstatus={() => openView('status')}
       onproviders={() => openView('providers')}
       onusage={() => openView('usage')}
+      active={navKey}
+      oncollapse={toggleSidebar}
+      onsearch={() => (paletteOpen = true)}
     />
   {/if}
   <main class="flex min-w-0 flex-1 flex-col">
     <header class="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4">
+      {#if !sidebarOpen}
+        <button
+          type="button"
+          class="hidden size-8 shrink-0 place-items-center rounded-lg border border-border bg-surface-1 text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 lg:grid"
+          aria-label="Show sidebar"
+          title="Show sidebar (⌘B)"
+          onclick={toggleSidebar}
+        >
+          <PanelLeft class="size-4" />
+        </button>
+      {/if}
+      <button
+        type="button"
+        class="grid size-8 shrink-0 place-items-center rounded-lg border border-border bg-surface-1 text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 lg:hidden"
+        aria-label="Search Sessions and commands"
+        onclick={() => (paletteOpen = true)}
+      >
+        <Search class="size-4" />
+      </button>
       {#if view === 'project' && activeProject}
         <ProjectBar
           {projects}
           projectId={scope}
+          {sidebarOpen}
           onselectproject={selectProject}
           onnew={startSession}
           onnewproject={() => {
@@ -746,5 +849,13 @@
   defaultModel={settings.default_model}
   oncreate={createSession}
   onclone={cloneProject}
+/>
+
+<CommandPalette
+  open={paletteOpen}
+  commands={paletteCommands}
+  sessions={paletteSessions}
+  onclose={() => (paletteOpen = false)}
+  onsession={(session) => select(session.id)}
 />
 

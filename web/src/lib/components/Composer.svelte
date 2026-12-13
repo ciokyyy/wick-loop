@@ -348,7 +348,7 @@
       <ul
         role="listbox"
         aria-label="Skills"
-        class="absolute bottom-full left-0 right-0 z-30 mb-2 max-h-56 overflow-y-auto rounded-xl border border-border bg-surface-2 p-1 text-[13px] shadow-xl"
+        class="absolute bottom-full left-0 right-0 z-30 mb-2 max-h-56 overflow-y-auto rounded-xl border border-border bg-surface-2 p-1 text-[13px] shadow-popover"
       >
         {#each hits as hit, index (hit.name)}
           <li role="option" aria-selected={index === menuIndex}>
@@ -426,7 +426,7 @@
     {/if}
 
     <div
-      class={cn('relative rounded-2xl border border-input bg-surface-1 p-2', dragging && 'border-brand')}
+      class={cn('relative rounded-2xl border border-input bg-surface-1 p-2 shadow-card', dragging && 'border-brand')}
       role="group"
       ondragover={(event) => {
         event.preventDefault();

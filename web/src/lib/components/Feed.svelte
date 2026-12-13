@@ -209,7 +209,7 @@
     <div class="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center" transition:fadeAt>
       <button
         type="button"
-        class="pointer-events-auto rounded-full border border-border bg-surface-1 px-3 py-1 text-[12px] font-medium text-fg-2 shadow-lg hover:bg-surface-2"
+        class="pointer-events-auto rounded-full border border-border bg-surface-1 px-3 py-1 text-[12px] font-medium text-fg-2 shadow-popover hover:bg-surface-2"
         onclick={toTail}
       >
         Jump to latest ↓

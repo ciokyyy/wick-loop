@@ -71,7 +71,7 @@
     <div
       role="menu"
       aria-label="Settings navigation"
-      class={cn('absolute z-30 flex w-44 flex-col gap-0.5 rounded-xl border border-border bg-surface-2 p-1 shadow-lg', up ? 'bottom-full left-0 mb-2' : 'top-full right-0 mt-2')}
+      class={cn('absolute z-30 flex w-44 flex-col gap-0.5 rounded-xl border border-border bg-surface-2 p-1 shadow-popover', up ? 'bottom-full left-0 mb-2' : 'top-full right-0 mt-2')}
       transition:rise
     >
     {#if onproject}

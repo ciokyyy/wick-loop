@@ -38,7 +38,7 @@
       {#snippet child({ props, wrapperProps })}
         {#if open}
           <div {...wrapperProps} class="z-[70]">
-            <div {...props} transition:slideDown class={cn('z-[70] max-h-[min(45dvh,360px)] min-w-(--bits-select-anchor-width) overflow-y-auto rounded-xl border border-border bg-surface-2 p-1 shadow-xl', contentClass)}>
+            <div {...props} transition:slideDown class={cn('z-[70] max-h-[min(45dvh,360px)] min-w-(--bits-select-anchor-width) overflow-y-auto rounded-xl border border-border bg-surface-2 p-1 shadow-popover', contentClass)}>
               {#each options as option (option.value)}
                 {#if option.divider}<div class="my-1 h-px bg-border" role="separator"></div>{/if}
                 <SelectPrimitive.Item value={option.value} label={option.label}

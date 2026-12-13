@@ -74,7 +74,7 @@
       <Combobox.Trigger aria-label={`Show ${label.toLowerCase()} options`} class="absolute right-2 rounded px-1 py-1 hover:bg-surface-3">⌄</Combobox.Trigger>
     </div>
     <Combobox.Portal>
-      <Combobox.Content forceMount sideOffset={6} class="z-[70] w-[var(--bits-combobox-anchor-width)] rounded-xl border border-border bg-surface-2 shadow-xl">
+      <Combobox.Content forceMount sideOffset={6} class="z-[70] w-[var(--bits-combobox-anchor-width)] rounded-xl border border-border bg-surface-2 shadow-popover">
         {#snippet child({ props, wrapperProps })}
           {#if open}
             <div {...wrapperProps} class="z-[70]">

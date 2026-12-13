@@ -274,3 +274,64 @@ it('shows how long ago a Session ran and on which model, and names a failed one'
   expect(screen.getByText('2h ago · opus')).toBeTruthy();
   expect(screen.getByText('Failed')).toBeTruthy();
 });
+
+const sidebar = {
+  ...base,
+  compact: true,
+  projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+  projectId: 'p'
+};
+
+it('searches the compact sidebar by title, model and Project name', async () => {
+  const now = Date.now();
+  const view = render(SessionList, {
+    ...sidebar,
+    sessions: [
+      { id: 'a', projectId: 'p', title: 'Auth refactor', model: 'sonnet', createdAt: 0, updatedAt: now },
+      { id: 'b', projectId: 'p', title: 'Billing fix', model: 'gpt-5', createdAt: 0, updatedAt: now - 1 }
+    ]
+  });
+  const search = view.getByLabelText('Search sessions');
+  await fireEvent.input(search, { target: { value: 'auth' } });
+  expect(view.getByText('Auth refactor')).toBeTruthy();
+  expect(view.queryByText('Billing fix')).toBeNull();
+  await fireEvent.input(search, { target: { value: 'gpt' } });
+  expect(view.queryByText('Auth refactor')).toBeNull();
+  expect(view.getByText('Billing fix')).toBeTruthy();
+  await fireEvent.input(search, { target: { value: '' } });
+  expect(view.getByText('Billing fix')).toBeTruthy();
+});
+
+it('filters the compact sidebar by status and time, keeping a family whole', async () => {
+  const now = Date.now();
+  const session = { projectId: 'p', model: 'x', createdAt: 0 };
+  const view = render(SessionList, {
+    ...sidebar,
+    statuses: { kid: 'working' },
+    sessions: [
+      { ...session, id: 'fam', title: 'Family', updatedAt: now - 60 * 60 * 1000 },
+      { ...session, id: 'kid', title: 'Child', parentId: 'fam', updatedAt: now },
+      { ...session, id: 'old', title: 'Ancient', updatedAt: now - 8 * 24 * 60 * 60 * 1000 }
+    ]
+  });
+  expect(view.getByText('Ancient')).toBeTruthy();
+  await fireEvent.click(view.getByRole('button', { name: '10m' }));
+  expect(view.queryByText('Ancient')).toBeNull();
+  expect(view.getByText('Family')).toBeTruthy();
+  expect(view.getByText('Child')).toBeTruthy();
+  await fireEvent.click(view.getByRole('button', { name: 'All' }));
+  expect(view.getByText('Ancient')).toBeTruthy();
+  await fireEvent.click(view.getByRole('button', { name: 'Active' }));
+  expect(view.getByText('Child')).toBeTruthy();
+  expect(view.queryByText('Ancient')).toBeNull();
+});
+
+it('says so when no Session matches the sidebar filters', async () => {
+  const view = render(SessionList, {
+    ...sidebar,
+    sessions: [{ id: 'a', projectId: 'p', title: 'One', model: 'x', createdAt: 0, updatedAt: Date.now() }]
+  });
+  await fireEvent.input(view.getByLabelText('Search sessions'), { target: { value: 'zzz' } });
+  expect(view.getByText('No Sessions match.')).toBeTruthy();
+});
+

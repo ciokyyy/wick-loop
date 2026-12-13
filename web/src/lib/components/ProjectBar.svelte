@@ -1,11 +1,14 @@
 <script lang="ts">
   import type { Project } from '$lib/api/types';
+  import { cn } from '$lib/utils';
+  import { Plus } from '@lucide/svelte';
   import SettingsMenu from './SettingsMenu.svelte';
   import ProjectSwitcher from './ProjectSwitcher.svelte';
 
   let {
     projects,
     projectId = null,
+    sidebarOpen = false,
     onselectproject,
     onnew,
     onnewproject,
@@ -16,6 +19,7 @@
   }: {
     projects: Project[];
     projectId?: string | null;
+    sidebarOpen?: boolean;
     onselectproject: (id: string) => void;
     onnew: () => void;
     onnewproject: () => void;
@@ -29,16 +33,19 @@
 </script>
 
 <div class="flex min-w-0 flex-1 items-center gap-3">
-  <ProjectSwitcher {projects} {projectId} class="shrink lg:hidden" {onselectproject} {onnewproject} />
+  <ProjectSwitcher {projects} {projectId} class={cn('min-w-0 flex-1', sidebarOpen ? 'lg:hidden' : 'lg:max-w-[240px]')} {onselectproject} {onnewproject} />
   <span class="hidden min-w-0 truncate font-mono text-[12px] text-fg-3 md:block">{projectOf(projectId)?.root ?? ''}</span>
-  <span class="flex-1"></span>
   <button
     type="button"
-    class="h-9 shrink-0 rounded-lg bg-fg-1 px-3 text-[13px] font-medium text-surface-0 transition-opacity hover:opacity-90"
+    class={cn(
+      'ml-auto h-9 shrink-0 rounded-lg bg-fg-1 px-3 text-[13px] font-medium text-surface-0 transition-opacity hover:opacity-90 max-sm:grid max-sm:w-9 max-sm:place-items-center max-sm:px-0',
+      sidebarOpen && 'lg:hidden'
+    )}
     aria-label="New session"
     onclick={onnew}
   >
-    + New session
+    <Plus class="hidden size-4 max-sm:block" />
+    <span class="max-sm:hidden">New session</span>
   </button>
-  <div class="lg:hidden"><SettingsMenu {onsettings} {onstatus} {onproviders} {onusage} /></div>
+  <div class={cn(sidebarOpen ? 'lg:hidden' : 'lg:block')}><SettingsMenu {onsettings} {onstatus} {onproviders} {onusage} /></div>
 </div>

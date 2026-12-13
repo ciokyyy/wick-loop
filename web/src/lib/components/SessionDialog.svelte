@@ -64,7 +64,7 @@
     <Dialog.Content forceMount>
       {#snippet child({ props })}
         {#if open}
-        <div {...props} class="fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-[min(92vw,560px)] flex-col overflow-hidden rounded-2xl border border-border bg-surface-1 shadow-xl" transition:rise>
+        <div {...props} class="fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-[min(92vw,560px)] flex-col overflow-hidden rounded-2xl border border-border bg-surface-1 shadow-popover" transition:rise>
       <div class="flex items-center justify-between gap-1 px-3 pt-3 pb-2">
         <Dialog.Title class="text-[13px] font-semibold text-fg-1">Session</Dialog.Title>
         <Dialog.Close class="icon-btn" aria-label="Close session dialog"><X class="size-4" /></Dialog.Close>

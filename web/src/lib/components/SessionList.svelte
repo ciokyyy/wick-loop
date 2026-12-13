@@ -58,7 +58,7 @@
     working: boolean;
     updatedAt: number;
   };
-  type Row = { session: Session; parent: boolean };
+  type Row = { session: Session; parent: boolean; last?: boolean };
   type ProjectGroup = {
     project: Project;
     families: Family[];
@@ -68,6 +68,29 @@
     label: string | null;
     groups: ProjectGroup[];
   };
+  type TimeFilter = 'all' | 'active' | '10m' | 'today' | '7d';
+  const FILTERS: { key: TimeFilter; label: string }[] = [
+    { key: 'all', label: 'All' },
+    { key: 'active', label: 'Active' },
+    { key: '10m', label: '10m' },
+    { key: 'today', label: 'Today' },
+    { key: '7d', label: '7d' }
+  ];
+  const RECENT_MS = 10 * 60 * 1000;
+  const DAY = 24 * 60 * 60 * 1000;
+  let query = $state('');
+  let filter = $state<TimeFilter>('all');
+  function fresh(updatedAt: number, key: TimeFilter): boolean {
+    const now = Date.now();
+    if (key === '10m') return now - updatedAt < RECENT_MS;
+    if (key === 'today') {
+      const midnight = new Date(now);
+      midnight.setHours(0, 0, 0, 0);
+      return updatedAt >= midnight.getTime();
+    }
+    if (key === '7d') return now - updatedAt < 7 * DAY;
+    return true;
+  }
 
   const ordered = $derived.by(() => {
     const groups: ProjectGroup[] = [];
@@ -104,7 +127,27 @@
       );
       groups.push({ project, families });
     }
-    return groups.sort((a, b) => {
+    const needle = query.trim().toLowerCase();
+    const kept = groups
+      .map((group) => ({
+        project: group.project,
+        families: group.families.filter((family) => {
+          if (filter === 'active' && !family.working) return false;
+          if (filter !== 'all' && filter !== 'active' && !fresh(family.updatedAt, filter)) return false;
+          if (!needle) return true;
+          const text = [
+            group.project.name,
+            family.parent.title,
+            family.parent.model,
+            ...family.children.map((child) => `${child.title} ${child.model}`)
+          ]
+            .join(' ')
+            .toLowerCase();
+          return text.includes(needle);
+        })
+      }))
+      .filter((group) => group.families.length > 0);
+    return kept.sort((a, b) => {
       const aWorking = a.families.some((family) => family.working);
       const bWorking = b.families.some((family) => family.working);
       if (aWorking !== bWorking) return aWorking ? -1 : 1;
@@ -114,7 +157,7 @@
     });
   });
 
-  const RECENT_MS = 10 * 60 * 1000;
+  const shown = $derived(ordered.reduce((total, group) => total + group.families.length, 0));
   const bands = $derived.by(() => {
     const now = Date.now();
     const claimed = new Set<string>();
@@ -143,7 +186,11 @@
     open
       ? [
           { session: family.parent, parent: true },
-          ...family.children.map((session) => ({ session, parent: false }))
+          ...family.children.map((session, index) => ({
+            session,
+            parent: false,
+            last: index === family.children.length - 1
+          }))
         ]
       : [{ session: family.parent, parent: true }];
 
@@ -279,6 +326,34 @@
 </script>
 
 <nav class={cn('flex w-full flex-col gap-1.5', compact ? 'px-2 py-2' : 'mx-auto max-w-[720px] px-6 py-6')} aria-label="Sessions">
+  {#if compact}
+    <div class="sticky top-0 z-10 -mx-2 bg-sidebar px-2 pt-1 pb-2">
+      <div class="relative">
+        <svg viewBox="0 0 24 24" class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 fill-none stroke-current stroke-2 text-fg-4" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+        <input
+          class="h-8 w-full rounded-lg border border-border bg-surface-1 pr-2 pl-8 text-[13px] text-fg-1 placeholder:text-fg-4 focus:border-border-strong focus:outline-none"
+          placeholder="Search sessions"
+          aria-label="Search sessions"
+          bind:value={query}
+        />
+      </div>
+      <div class="mt-2 flex items-center gap-1">
+        {#each FILTERS as pill (pill.key)}
+          <button
+            type="button"
+            class={cn(
+              'rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors',
+              filter === pill.key ? 'bg-surface-3 text-fg-1' : 'text-fg-3 hover:text-fg-1'
+            )}
+            aria-pressed={filter === pill.key}
+            onclick={() => (filter = pill.key)}
+          >
+            {pill.label}
+          </button>
+        {/each}
+      </div>
+    </div>
+  {/if}
   {#if dragging}
     <div
       bind:this={trashEl}
@@ -295,8 +370,10 @@
   {#each bands as band (band.key)}
     {@render sessionBand(band)}
   {/each}
-  {#if sessions.length === 0}
-    <p class="py-2 text-[13px] text-fg-3">No Sessions yet. Start one with New session.</p>
+  {#if shown === 0}
+    <p class="px-1 py-2 text-[13px] text-fg-3">
+      {sessions.length === 0 ? 'No Sessions yet. Start one with New session.' : 'No Sessions match.'}
+    </p>
   {/if}
 </nav>
 
@@ -319,8 +396,14 @@
   {@const build = builds.get(session.id)}
   <div
     class={cn(
-      'row group flex h-[52px] items-center rounded-lg px-3',
-      !row.parent && 'ml-6 border-l border-border',
+      'row group relative flex h-[52px] items-center rounded-lg px-3',
+      !row.parent &&
+        'ml-6 before:absolute before:-left-[11px] before:w-px before:bg-border after:absolute after:top-1/2 after:-left-[11px] after:h-px after:w-3 after:bg-border',
+      !row.parent && (row.last ? 'before:-top-1.5 before:bottom-1/2' : 'before:-top-1.5 before:bottom-0'),
+      row.parent &&
+        open &&
+        family.children.length > 0 &&
+        'after:absolute after:top-[calc(50%+14px)] after:-bottom-1.5 after:left-[13px] after:w-px after:bg-border',
       holding === session.id && 'holding',
       session.id === selectedId && 'bg-surface-3',
       dragging?.id === session.id && 'lifted'
@@ -372,7 +455,7 @@
       title={`${harnessName(harness)} · ${statusWord[status]}`}
     ></span>
     <span class="grid min-w-0 flex-1">
-      <span class="overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,#000_calc(100%-14px),transparent)]">
+      <span class="overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,#000_calc(100%-22px),transparent)]">
         <span class="inline-block text-[14px] text-fg-1" use:marquee>{session.title}</span>
       </span>
       <span class="truncate text-[12px] text-fg-3">{ago(session.updatedAt)} · {session.model}</span>
@@ -415,12 +498,12 @@
 
 {#snippet sessionBand(band: (typeof bands)[number])}
   {#if band.label}
-    <div data-testid="section-header" class="pt-3 pb-1 text-[12px] font-medium text-fg-3">{band.label}</div>
+    <div data-testid="section-header" class="pt-4 pb-1 text-[11px] font-medium tracking-[0.08em] text-fg-4 uppercase">{band.label}</div>
   {/if}
   {#each band.groups as group (group.project.id)}
     <div
       data-testid="project-header"
-      class={band.label ? 'pb-1 text-[12px] text-fg-3' : 'pt-2 pb-1 text-[12px] font-medium text-fg-3'}
+      class={band.label ? 'pb-1 text-[12px] font-medium text-fg-3' : 'pt-2 pb-1 text-[12px] font-medium text-fg-3'}
     >
       {group.project.name}
     </div>

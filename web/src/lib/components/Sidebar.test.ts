@@ -25,6 +25,7 @@ function props(extra = {}) {
     onstatus: vi.fn(),
     onproviders: vi.fn(),
     onusage: vi.fn(),
+    oncollapse: vi.fn(),
     ...extra
   } as never;
 }
@@ -39,15 +40,33 @@ it('lists the Sessions and starts a new one', async () => {
   expect(onselect).toHaveBeenCalledWith('s1');
 });
 
-it('has one Settings menu beside the switcher that reaches Project settings and the global pages', async () => {
+it('navigates from the footer and marks the current page', async () => {
   const onprojectsettings = vi.fn();
   const onusage = vi.fn();
-  render(Sidebar, props({ onprojectsettings, onusage }));
-  expect(screen.getAllByRole('button', { name: 'Settings' })).toHaveLength(1);
-  await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-  await fireEvent.click(screen.getByRole('menuitem', { name: 'Project settings' }));
-  expect(onprojectsettings).toHaveBeenCalledTimes(1);
-  await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-  await fireEvent.click(screen.getByRole('menuitem', { name: 'Usage' }));
-  expect(onusage).toHaveBeenCalledTimes(1);
+  const onproviders = vi.fn();
+  const onstatus = vi.fn();
+  const onsettings = vi.fn();
+  render(
+    Sidebar,
+    props({ onprojectsettings, onusage, onproviders, onstatus, onsettings, active: 'usage' })
+  );
+  expect(screen.getByRole('button', { name: 'Usage' }).getAttribute('aria-current')).toBe('page');
+  expect(screen.getByRole('button', { name: 'Settings' }).getAttribute('aria-current')).toBeNull();
+  for (const [name, call] of [
+    ['Project settings', onprojectsettings],
+    ['Usage', onusage],
+    ['Providers', onproviders],
+    ['Status', onstatus],
+    ['Settings', onsettings]
+  ] as const) {
+    await fireEvent.click(screen.getByRole('button', { name }));
+    expect(call).toHaveBeenCalledTimes(1);
+  }
+});
+
+it('folds away from its header button', async () => {
+  const oncollapse = vi.fn();
+  render(Sidebar, props({ oncollapse }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Hide sidebar' }));
+  expect(oncollapse).toHaveBeenCalledTimes(1);
 });

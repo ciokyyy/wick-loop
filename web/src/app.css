@@ -14,6 +14,7 @@
   --color-fg-3: var(--fg-3);
   --color-fg-4: var(--fg-4);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-sidebar: var(--sidebar);
@@ -48,6 +49,9 @@
   --color-code-bg: var(--code-bg);
   --color-code-border: var(--code-border);
 
+  --shadow-card: 0 1px 0 0 rgb(255 255 255 / 0.04) inset, 0 1px 2px 0 rgb(0 0 0 / 0.32), 0 10px 28px -18px rgb(0 0 0 / 0.65);
+  --shadow-popover: 0 1px 0 0 rgb(255 255 255 / 0.06) inset, 0 18px 48px -14px rgb(0 0 0 / 0.72), 0 2px 8px -2px rgb(0 0 0 / 0.55);
+
   --default-transition-duration: var(--dur-standard);
   --default-transition-timing-function: var(--ease-smooth);
 }
@@ -63,8 +67,9 @@
   --fg-2: #d4d4d4;
   --fg-3: #9e9e9e;
   --fg-4: #6b6b6b;
-  --border: #3b3b3b;
-  --input: #525252;
+  --border: rgb(255 255 255 / 0.09);
+  --border-strong: rgb(255 255 255 / 0.17);
+  --input: rgb(255 255 255 / 0.2);
   --ring: #9e9e9e;
   --track: #5a5e66;
   --on-accent: #111111;
@@ -109,6 +114,7 @@
     font-family: var(--font-sans);
     font-size: 15px;
     line-height: 1.5;
+    font-variant-numeric: tabular-nums;
   }
 
   button {
@@ -205,7 +211,7 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-strong);
     border-radius: 12px;
     background: var(--surface-2);
     padding: 6px 12px;
@@ -230,7 +236,14 @@
 
   .btn:disabled {
     cursor: not-allowed;
-    opacity: 0.45;
+    opacity: 0.55;
+  }
+
+  .btn-pri:disabled {
+    border-color: var(--border);
+    background: var(--surface-1);
+    color: var(--fg-4);
+    opacity: 1;
   }
 
   .field {
@@ -349,6 +362,7 @@
     min-width: 0;
     max-width: 100%;
     overflow-wrap: anywhere;
+    font-variant-numeric: normal;
   }
   .md pre,
   .md table {
@@ -361,8 +375,10 @@
 
   .md code {
     border-radius: 5px;
-    background: var(--surface-2);
-    padding: 1px 5px;
+    background: rgb(255 255 255 / 0.06);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05);
+    padding: 0.5px 5px;
+    color: var(--fg-1);
     font: 12.5px var(--font-mono);
   }
 
@@ -620,6 +636,7 @@
   .md th {
     background: var(--surface-2);
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
 
   .pulse {
