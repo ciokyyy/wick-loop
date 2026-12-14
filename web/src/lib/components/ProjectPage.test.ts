@@ -39,3 +39,14 @@ it('hides the Sessions tab on wide screens, where the sidebar lists the Sessions
   expect(screen.getByRole('tab', { name: 'Sessions' }).classList.contains('lg:hidden')).toBe(true);
   expect(screen.getByRole('tab', { name: 'General' }).classList.contains('lg:hidden')).toBe(false);
 });
+
+it('keeps every tab a 36px-wide, 40px-tall target and fades the strip at its right edge', () => {
+  render(ProjectPage, { project, tab: 'general' });
+  const env = screen.getByRole('tab', { name: 'Env' });
+  expect(env.className).toContain('min-w-9');
+  expect(env.className).toContain('min-h-10');
+  expect(env.className).toContain('justify-center');
+  const strip = screen.getByRole('tablist');
+  expect(strip.className).toContain('overflow-x-auto');
+  expect(strip.className).toContain('mask-image');
+});

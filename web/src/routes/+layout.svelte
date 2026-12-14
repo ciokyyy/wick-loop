@@ -667,7 +667,7 @@
       {#if !sidebarOpen}
         <button
           type="button"
-          class="hidden size-8 shrink-0 place-items-center rounded-lg border border-border bg-surface-1 text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 lg:grid"
+          class="hidden size-9 shrink-0 place-items-center rounded-lg text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg-1 lg:grid"
           aria-label="Show sidebar"
           title="Show sidebar (⌘B)"
           onclick={toggleSidebar}
@@ -675,14 +675,6 @@
           <PanelLeft class="size-4" />
         </button>
       {/if}
-      <button
-        type="button"
-        class="grid size-8 shrink-0 place-items-center rounded-lg border border-border bg-surface-1 text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 lg:hidden"
-        aria-label="Search Sessions and commands"
-        onclick={() => (paletteOpen = true)}
-      >
-        <Search class="size-4" />
-      </button>
       {#if view === 'project' && activeProject}
         <ProjectBar
           {projects}
@@ -694,6 +686,7 @@
             newProject = true;
             newOpen = true;
           }}
+          onpalette={() => (paletteOpen = true)}
           onsettings={() => openView('settings')}
           onstatus={() => openView('status')}
           onproviders={() => openView('providers')}
@@ -701,22 +694,24 @@
         />
       {:else}
         {#if activeProject}
-          <a class="btn lg:hidden" href={projectPath(activeProject.id, 'sessions')} aria-label="Back to Sessions" title="Sessions"><ChevronLeft size={16} /></a>
+          <a class="grid size-9 shrink-0 place-items-center rounded-lg text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg-1 lg:hidden" href={projectPath(activeProject.id, 'sessions')} aria-label="Back to Sessions" title="Sessions"><ChevronLeft size={16} /></a>
         {/if}
       <SessionMenu session={current} project={projectOf} baseUrl={settings.base_url}>
         <h1 class="truncate text-[14px] font-semibold tracking-[-0.01em] text-fg-1">
           {heading}
         </h1>
         <div class="truncate text-[12px] text-fg-3">
-          {view === 'new'
-            ? scopeProject ? `${scopeProject.name} · ${scopeProject.root}` : ''
-            : view === 'skill'
-              ? skillPathText
-            : view === 'project'
-              ? '/ Project settings'
-            : view === 'design' && activeProject
-              ? `${activeProject.name} · ${activeProject.root}`
-              : view === 'session' && projectOf ? `${projectOf.name} · ${projectOf.root}` : ''}
+          {#if view === 'new'}
+            {scopeProject?.name ?? ''}<span class="max-sm:hidden"> · {scopeProject?.root ?? ''}</span>
+          {:else if view === 'skill'}
+            {skillPathText}
+          {:else if view === 'project'}
+            / Project settings
+          {:else if view === 'design' && activeProject}
+            {activeProject.name}<span class="max-sm:hidden"> · {activeProject.root}</span>
+          {:else if view === 'session' && projectOf}
+            {projectOf.name}<span class="max-sm:hidden"> · {projectOf.root}</span>
+          {/if}
         </div>
       </SessionMenu>
 
@@ -724,9 +719,9 @@
         {#if view === 'session' && current}
           <button
             type="button"
-            class="grid size-8 shrink-0 place-items-center rounded-lg border bg-surface-1 transition-colors hover:bg-surface-3 {findOpen
-              ? 'border-border-strong text-fg-1'
-              : 'border-border text-fg-2'}"
+            class="grid size-9 shrink-0 place-items-center rounded-lg transition-colors {findOpen
+              ? 'bg-surface-2 text-fg-1'
+              : 'text-fg-2 hover:bg-surface-2 hover:text-fg-1'}"
             aria-label="Find in session"
             aria-pressed={findOpen}
             title="Find in session (⌘F)"

@@ -6,7 +6,7 @@
 
 <button
   type="button"
-  class="grid size-8 shrink-0 place-items-center rounded-xl border border-border bg-surface-1 text-fg-2 hover:bg-surface-3 hover:text-fg-1"
+  class="grid size-9 shrink-0 place-items-center rounded-lg text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg-1"
   aria-label="Project settings"
   title="Project settings"
   onclick={onopenproject}

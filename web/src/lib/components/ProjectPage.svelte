@@ -39,14 +39,14 @@
   });
   const activeTabClass = (item: ProjectTab) =>
     cn(
-      'py-3 text-[13px] whitespace-nowrap text-fg-3 transition-colors duration-[var(--dur-instant)] hover:text-fg-1',
+      'flex min-h-10 min-w-9 items-center justify-center py-3 text-[13px] whitespace-nowrap text-fg-3 transition-colors duration-[var(--dur-instant)] hover:text-fg-1',
       tab === item && 'font-semibold text-fg-1'
     );
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col">
   <div class="shrink-0 border-b border-border">
-    <div class="relative mx-auto flex w-full max-w-[720px] gap-4 overflow-x-auto px-4 sm:gap-10 sm:px-6" role="tablist" aria-label="Project settings">
+    <div class="relative mx-auto flex w-full max-w-[720px] gap-4 overflow-x-auto px-4 [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_18px),transparent)] sm:gap-10 sm:px-6" role="tablist" aria-label="Project settings">
       {#each PROJECT_TABS as item (item)}
         <a bind:this={tabEls[item]} href={projectPath(project.id, item)} role="tab" aria-selected={tab === item} class={cn(activeTabClass(item), item === 'sessions' && 'lg:hidden')}>
           {LABELS[item]}

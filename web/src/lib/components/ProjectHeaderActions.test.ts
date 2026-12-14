@@ -9,3 +9,10 @@ it('opens the Project page and has no right-hand tools rail button', async () =>
   expect(onopenproject).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('button', { name: 'Project tools' })).toBeNull();
 });
+
+it('uses a calm ghost 36px target instead of a bordered chip', () => {
+  render(ProjectHeaderActions, { onopenproject: vi.fn() });
+  const button = screen.getByRole('button', { name: 'Project settings' });
+  expect(button.className).toContain('size-9');
+  expect(button.className).not.toContain('border-border');
+});

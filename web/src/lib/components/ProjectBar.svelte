@@ -15,7 +15,8 @@
     onsettings,
     onstatus = () => {},
     onproviders,
-    onusage
+    onusage,
+    onpalette
   }: {
     projects: Project[];
     projectId?: string | null;
@@ -27,6 +28,7 @@
     onstatus?: () => void;
     onproviders: () => void;
     onusage: () => void;
+    onpalette?: () => void;
   } = $props();
 
   const projectOf = (id: string | null) => projects.find((project) => project.id === id);
@@ -38,7 +40,7 @@
   <button
     type="button"
     class={cn(
-      'ml-auto h-9 shrink-0 rounded-lg bg-fg-1 px-3 text-[13px] font-medium text-surface-0 transition-opacity hover:opacity-90 max-sm:grid max-sm:w-9 max-sm:place-items-center max-sm:px-0',
+      'ml-auto h-9 shrink-0 rounded-lg bg-fg-1 px-3 text-[13px] font-medium text-surface-0 transition-colors hover:opacity-90 max-sm:grid max-sm:w-9 max-sm:place-items-center max-sm:bg-transparent max-sm:px-0 max-sm:text-fg-2 max-sm:hover:bg-surface-2 max-sm:hover:text-fg-1 max-sm:hover:opacity-100',
       sidebarOpen && 'lg:hidden'
     )}
     aria-label="New session"
@@ -47,5 +49,5 @@
     <Plus class="hidden size-4 max-sm:block" />
     <span class="max-sm:hidden">New session</span>
   </button>
-  <div class={cn(sidebarOpen ? 'lg:hidden' : 'lg:block')}><SettingsMenu {onsettings} {onstatus} {onproviders} {onusage} /></div>
+  <div class={cn(sidebarOpen ? 'lg:hidden' : 'lg:block')}><SettingsMenu {onsettings} {onstatus} {onproviders} {onusage} {onpalette} /></div>
 </div>

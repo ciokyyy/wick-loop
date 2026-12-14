@@ -100,3 +100,28 @@ it('leaves the New session button to the open sidebar on wide screens', () => {
   });
   expect(screen.getByRole('button', { name: 'New session' }).className).toContain('lg:hidden');
 });
+
+it('keeps a ghost New session button and an icon-only menu on phones', () => {
+  render(ProjectBar, {
+    ...base,
+    projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+    projectId: 'p'
+  });
+  expect(screen.getByRole('button', { name: 'New session' }).className).toContain('max-sm:bg-transparent');
+  const menu = screen.getByRole('button', { name: 'Settings' });
+  expect(menu.textContent?.trim()).toBe('');
+  expect(menu.className).toContain('size-9');
+});
+
+it('offers the command palette from its menu when the header has no magnifier', async () => {
+  const onpalette = vi.fn();
+  render(ProjectBar, {
+    ...base,
+    onpalette,
+    projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+    projectId: 'p'
+  });
+  await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  await fireEvent.click(screen.getByRole('menuitem', { name: 'Commands' }));
+  expect(onpalette).toHaveBeenCalledTimes(1);
+});
