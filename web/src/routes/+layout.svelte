@@ -51,6 +51,9 @@
   import { splitAttachments, toPromptFile, toPromptImage } from '$lib/images';
   import { modelIconId } from '$lib/brands';
   import { afterProjectDelete, afterSessionDeletePath, cachePath, chosenDraftModel, designPath, missingSessionPath, newPath, newSessionProjects, projectPath, projectSwitchPath, projectTabOf, projectTabRedirect, sessionPath, skillPath, specPath, viewOf, viewPath, type Page, type View } from '$lib/route';
+  import { registerWickDesignSystem } from '$lib/design-system';
+
+  if (typeof window !== 'undefined') registerWickDesignSystem();
 
   let { children } = $props();
   let skillPathText = $state('');
