@@ -151,9 +151,18 @@
       />
     {:else}
       {#if tokenError}
-        <p class="rounded-lg border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-[13px] text-failed-fg">
-          {tokenError}
-        </p>
+        <div
+          class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-[13px] text-failed-fg"
+        >
+          <span>{tokenError}</span>
+          <button
+            type="button"
+            class="btn h-7 shrink-0 px-2.5 text-[11px]"
+            onclick={() => void loadTokens(selectedMonth)}
+          >
+            Retry
+          </button>
+        </div>
       {/if}
       {#if tokenData}
         <StatusTokens
@@ -163,8 +172,37 @@
           onrefresh={() => void loadTokens(selectedMonth)}
         />
       {:else if !tokenError}
-        <div class="grid min-h-[240px] place-items-center text-[13px] text-fg-3">
-          Loading token telemetry…
+        <div class="flex flex-col gap-3" role="status" aria-label="Loading token telemetry">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="h-8 w-44 animate-pulse rounded-lg bg-surface-2"></div>
+            <div class="flex gap-2">
+              <div class="h-8 w-24 animate-pulse rounded-lg bg-surface-2"></div>
+              <div class="h-8 w-20 animate-pulse rounded-lg bg-surface-2"></div>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {#each [0, 1, 2, 3] as card (card)}
+              <div class="rounded-xl border border-border bg-surface-2 p-3">
+                <div class="h-3 w-24 animate-pulse rounded bg-surface-3"></div>
+                <div class="mt-3 h-6 w-20 animate-pulse rounded bg-surface-3"></div>
+                <div class="mt-2 h-3 w-16 animate-pulse rounded bg-surface-3"></div>
+              </div>
+            {/each}
+          </div>
+          <div class="rounded-xl border border-border bg-surface-2 p-3">
+            <div class="h-8 animate-pulse rounded-lg bg-surface-3"></div>
+          </div>
+          <div class="overflow-hidden rounded-xl border border-border bg-surface-2">
+            <div class="h-8 animate-pulse border-b border-border bg-surface-3"></div>
+            {#each [0, 1, 2, 3, 4] as row (row)}
+              <div class="flex items-center gap-3 border-b border-border px-3 py-2 last:border-b-0">
+                <div class="h-3 w-40 animate-pulse rounded bg-surface-3"></div>
+                <div class="ml-auto h-3 w-16 animate-pulse rounded bg-surface-3"></div>
+                <div class="h-3 w-12 animate-pulse rounded bg-surface-3"></div>
+              </div>
+            {/each}
+          </div>
+          <span class="sr-only">Loading token telemetry…</span>
         </div>
       {/if}
     {/if}

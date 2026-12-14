@@ -281,3 +281,24 @@ it('recovers from a failed system load with a forced retry', async () => {
   expect(await screen.findByText('wickd')).toBeTruthy();
   expect(screen.queryByText('host telemetry down')).toBeNull();
 });
+
+it('shows a token skeleton until the ledger lands', async () => {
+  tokenMock.mockReturnValueOnce(new Promise<TokenStatus>(() => {}));
+  render(Status);
+  await screen.findByText('wickd');
+  await fireEvent.click(screen.getByRole('tab', { name: 'Tokens' }));
+  const skeleton = await screen.findByRole('status', { name: 'Loading token telemetry' });
+  expect(skeleton.textContent).toContain('Loading token telemetry');
+  expect(screen.queryByText('What uses the most tokens')).toBeNull();
+});
+
+it('retries a failed token load from the error banner', async () => {
+  tokenMock.mockRejectedValueOnce(new Error('ledger down'));
+  render(Status);
+  await screen.findByText('wickd');
+  await fireEvent.click(screen.getByRole('tab', { name: 'Tokens' }));
+  expect(await screen.findByText('ledger down')).toBeTruthy();
+  await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('What uses the most tokens')).toBeTruthy();
+  expect(screen.queryByText('ledger down')).toBeNull();
+});
