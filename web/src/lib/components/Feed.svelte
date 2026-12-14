@@ -475,7 +475,7 @@
     in:fadeAt|global={{ skip: !arrived.has(item.id) }}
   >
     <span class="h-[5px] w-[5px] shrink-0 rounded-full bg-fg-4" aria-hidden="true"></span>
-    <span class="shrink-0">{lines.title}</span>
+    <span class="min-w-0">{lines.title}</span>
     {#if lines.detail}
       <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-fg-4" data-testid="background-notice-log">{lines.detail}</span>
     {/if}

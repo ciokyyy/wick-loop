@@ -43,6 +43,28 @@ not a drawer: full width, top corners rounded, rises with the same
 | `--dur-emphasis` | `320ms` | one-off emphasis (meters, larger moves) |
 | `--ease-smooth` | `cubic-bezier(0.22, 1, 0.36, 1)` | the only easing |
 
+## Built surfaces beyond the mocks
+
+The 2026-12-14 sweep added behaviour the mock pages do not draw yet:
+
+- **Session find:** `⌘F` (or the header's search button) opens a bar under the quota
+  line. An empty query lists the delivered user and steer turns as `Prompt N`; a
+  query lists prompts, messages, tool rows and notices. `Enter` jumps to the row and
+  flashes it, `Shift+Enter` walks back. Matches are not highlighted in the list
+  because the snippet is a window of the text, not the text itself.
+- **Sidebar:** `⌘B` collapses the rail and `wick.sidebar` remembers it.
+- **Settings:** a chip strip above the cards jumps to a section, three sliders carry
+  numeric presets, and the sticky save bar counts unsaved changes.
+- **Status:** the first sample draws a skeleton in the page's own layout, the storage
+  panel reads `Measuring…` until the cached walk returns, and a failed read offers
+  `Retry`, which is the only path that forces a refresh.
+- **Search and filters:** the Available providers list always shows its search field;
+  Skills adds a search field plus one origin pill per scope and pins the detail
+  header; Craft apps and MCP servers each add a search field and an `Enabled only`
+  pill.
+- **Feed:** a sub-second run reads `<1s`, a diff never gets sequential line numbers,
+  and a background notice wraps its title instead of clipping it.
+
 ## Mocks
 
 `design.figcraft` (repo root) holds the 1:1 FigCraft mocks: the chat composer,

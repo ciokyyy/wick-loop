@@ -69,3 +69,9 @@ SvelteKit SPA for phase 1: Project screen, Session feed, composer and Settings. 
 New session opens the draft at `/p/<project>/new`: no Session exists yet, so the page holds the model and Ponytail level picks — defaults once per Project: first model, `ponytail_default_level` — and the first prompt creates the Session through `POST /api/sessions`, sends through `POST /api/sessions/:id/prompt` and lands on the real URL. The sidebar draft row wears the picked model's harness colour, so the colour reads before anything is stored. Without a Project the dialog asks for one by path, and its create also lands on the draft page.
 
 The keyed Composer saves text under `wick-loop:draft:<sessionId>` in localStorage, restores on remount and clears only after successful submission; the draft page passes `draft:<project>`, so its text survives a navigation and is dropped once the Session starts. Attachments are not persisted. Layout handles `session_title` events by updating session names without adding feed rows. Settings exposes automatic titles, the SDK model picker, and a Remote access field for `base_url` (the origin share links start with). Usage renders backend quota windows and balances; refresh requests new read-only data without editing saved credentials.
+
+## Cross-viewport rules
+
+- Every route holds `document.documentElement.scrollWidth === clientWidth` at 1440x900, 768x1024 and 390x844; sideways overflow is allowed only inside an intentional `overflow-x-auto` strip (the Settings chip bar, the sidebar's marquee titles).
+- `shrink-0` on a child of a `flex-wrap` row keeps its intrinsic width, so a long title overflows the row and clips at 390px; wrap that text in `min-w-0` instead. The background-notice row was the last offender.
+- Keyboard: `⌘K`/`Ctrl+K` opens the command palette, `⌘B` toggles the sidebar, `⌘F` opens Session find, `Escape` closes every popover, dialog and the find bar.
