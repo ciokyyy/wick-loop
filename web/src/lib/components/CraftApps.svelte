@@ -48,6 +48,16 @@
 
   const apps = $derived([...craft].sort((a, b) => Number(b.name === 'figcraft') - Number(a.name === 'figcraft')));
   const entry = (name: string) => project.tools.find((tool) => tool.name === name);
+  let query = $state('');
+  let enabledOnly = $state(false);
+  const listed = $derived.by(() => {
+    const needle = query.trim().toLowerCase();
+    return apps.filter(
+      (app) =>
+        (!enabledOnly || Boolean(entry(app.name)?.enabled)) &&
+        (!needle || `${app.label} ${app.name} ${app.summary}`.toLowerCase().includes(needle))
+    );
+  });
 
   async function save(tools: Project['tools']) {
     if (busy) return;
@@ -74,8 +84,21 @@
 
 <section class="grid w-full gap-3">
   <h2 class="text-[14px] font-semibold text-fg-1">Craft apps</h2>
+  <div class="flex items-center gap-2">
+    <input
+      class="field text-[13px]"
+      aria-label="Search Craft apps"
+      placeholder="Search Craft apps…"
+      bind:value={query}
+    />
+    <button
+      type="button"
+      class={`chip inline-flex min-h-7 shrink-0 items-center px-2.5 text-[11px] font-medium transition-colors hover:border-border-strong hover:text-fg-1 ${enabledOnly ? 'border-border-strong bg-surface-3 text-fg-1' : ''}`}
+      aria-pressed={enabledOnly}
+      onclick={() => (enabledOnly = !enabledOnly)}>Enabled only</button>
+  </div>
   <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
-    {#each apps as app (app.name)}
+    {#each listed as app (app.name)}
       {@const Mark = mark(app.name)}
       <li class="flex w-full min-w-0 items-center gap-2 px-3 py-2">
         <span class="grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-fg-2">
@@ -117,6 +140,8 @@
           onchange={() => toggleCraft(app.name)}
         />
       </li>
+    {:else}
+      <li class="px-3 py-2 text-[12px] text-fg-3">No Craft apps match.</li>
     {/each}
   </ul>
   <p class="text-[11px] text-fg-4">Craft apps bring an MCP server to new Sessions.</p>

@@ -242,3 +242,18 @@ it('logs out and reloads the list', async () => {
   await vi.waitFor(() => expect(api.mcpLogout).toHaveBeenCalledWith('box'));
   expect(await screen.findByRole('button', { name: 'Log in to box' })).toBeTruthy();
 });
+
+it('narrows the servers by text and by Enabled only', async () => {
+  render(McpTools, { project, onupdate: vi.fn() });
+  expect(await screen.findByText('box')).toBeTruthy();
+
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Search MCP servers' }), { target: { value: 'node' } });
+  expect(screen.getByText('shell')).toBeTruthy();
+  expect(screen.queryByText('box')).toBeNull();
+
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Search MCP servers' }), { target: { value: '' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Enabled only' }));
+  expect(screen.getByText('box')).toBeTruthy();
+  expect(screen.queryByText('shell')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Enabled only' }).getAttribute('aria-pressed')).toBe('true');
+});

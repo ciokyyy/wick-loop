@@ -39,6 +39,19 @@
     [server.kind, server.command ? [server.command, ...server.args].join(' ') : server.url]
       .filter(Boolean)
       .join(' · ');
+  let query = $state('');
+  let enabledOnly = $state(false);
+  const listed = $derived.by(() => {
+    const needle = query.trim().toLowerCase();
+    return shown.filter(
+      (server) =>
+        (!enabledOnly || server.enabled) &&
+        (!needle ||
+          `${server.name} ${server.summary} ${detail(server)} ${server.scope}`
+            .toLowerCase()
+            .includes(needle))
+    );
+  });
 
   async function saved() {
     await reload();
@@ -149,11 +162,24 @@
         Add MCP server
       </Button>
     </div>
+    <div class="flex items-center gap-2">
+      <input
+        class="field text-[13px]"
+        aria-label="Search MCP servers"
+        placeholder="Search MCP servers…"
+        bind:value={query}
+      />
+      <button
+        type="button"
+        class={`chip inline-flex min-h-7 shrink-0 items-center px-2.5 text-[11px] font-medium transition-colors hover:border-border-strong hover:text-fg-1 ${enabledOnly ? 'border-border-strong bg-surface-3 text-fg-1' : ''}`}
+        aria-pressed={enabledOnly}
+        onclick={() => (enabledOnly = !enabledOnly)}>Enabled only</button>
+    </div>
     {#if loading}
       <p class="text-[12px] text-fg-3">Loading…</p>
     {:else if shown.length}
       <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
-        {#each shown as server (`${server.name}:${revision}`)}
+        {#each listed as server (`${server.name}:${revision}`)}
           <li class="flex w-full min-w-0 items-center gap-2 px-3 py-2">
             <span
               class="grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-fg-2"
@@ -210,6 +236,8 @@
               </button>
             {/if}
           </li>
+        {:else}
+          <li class="px-3 py-2 text-[12px] text-fg-3">No MCP servers match these filters.</li>
         {/each}
       </ul>
     {:else if !error}

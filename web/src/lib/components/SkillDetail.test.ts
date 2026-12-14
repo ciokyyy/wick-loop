@@ -21,4 +21,5 @@ it('diffs the newest backup against the current SKILL.md', async () => {
   expect(screen.getByText('Files (1)')).toBeTruthy();
   await fireEvent.click(screen.getByRole('button', { name: 'All skills' }));
   expect(onback).toHaveBeenCalled();
+  expect(screen.getByText('agent')).toBeTruthy();
 });

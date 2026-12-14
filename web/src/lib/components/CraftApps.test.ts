@@ -63,3 +63,19 @@ it('keeps the built-in FigCraft row when the Craft list fails', async () => {
   expect(await screen.findByRole('switch', { name: 'FigCraft enabled' })).toBeTruthy();
   expect(screen.getByRole('alert').textContent).toBe('offline');
 });
+
+it('narrows the apps by text and by Enabled only', async () => {
+  const projectOn = { ...project, tools: [{ name: 'photocraft', url: '', enabled: true }] };
+  render(CraftApps, { project: projectOn, onupdate: vi.fn(), onopendesign: vi.fn() });
+  expect(await screen.findByText('PdfCraft')).toBeTruthy();
+
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Search Craft apps' }), { target: { value: 'photo' } });
+  expect(screen.getByText('PhotoCraft')).toBeTruthy();
+  expect(screen.queryByText('PdfCraft')).toBeNull();
+
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Search Craft apps' }), { target: { value: '' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Enabled only' }));
+  expect(screen.getByText('PhotoCraft')).toBeTruthy();
+  expect(screen.queryByText('FigCraft')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Enabled only' }).getAttribute('aria-pressed')).toBe('true');
+});

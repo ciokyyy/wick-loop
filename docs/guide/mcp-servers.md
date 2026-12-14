@@ -83,3 +83,5 @@ The daemon adds a gated entry to `mcp.json` for every Craft app and for `figcraf
 - `installed` says whether the app's CLI is on `PATH`.
 
 The app's row links to `web` when set, and to `url` otherwise. To install the editors, run `scripts/install-craft-web [app...]`. It unpacks each app's release web bundle under `/usr/local/share/craft`; `WICK_CRAFT_WEB` changes that directory for the script and the daemon.
+
+Both lists on the MCP tools tab carry a search field, and each has an `Enabled only` pill that keeps just the apps or servers the Project switched on. A filter that matches nothing says so in place of the list.
