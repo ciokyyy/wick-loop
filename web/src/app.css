@@ -916,11 +916,84 @@ body {
   scrollbar-width: thin;
   scrollbar-color: var(--input) transparent;
 }
-h1,
-h2,
-h3,
-h4 {
+.md h1,
+.md h2,
+.md h3,
+.md h4 {
   text-wrap: balance;
+}
+/* Living answer: breathing stream beam, copy confirmation, popover entrance. */
+.stream-beam {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  border-radius: 999px;
+  vertical-align: text-bottom;
+  background: var(--fg-3);
+  animation: stream-beam 1.2s ease-in-out infinite;
+}
+@keyframes stream-beam {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scaleY(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+.copied .copy-label,
+.copied svg {
+  display: none;
+}
+.copied::after {
+  content: '✓';
+  color: var(--status-done);
+  animation: check-pop 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes check-pop {
+  from {
+    transform: scale(0.75);
+  }
+}
+.jump-pill:hover .jump-arrow {
+  transform: translateY(2px);
+}
+.pop-panel {
+  animation: pop-panel 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes pop-panel {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-4px);
+  }
+}
+.md {
+  line-height: 1.62;
+}
+.md h1,
+.md h2,
+.md h3,
+.md h4 {
+  letter-spacing: -0.02em;
+}
+.md h2,
+.md h3,
+.md h4 {
+  margin-top: 1.15em;
+}
+.md blockquote {
+  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+}
+.md-table tbody tr:hover {
+  background: var(--surface-2);
+}
+@media (max-width: 639.98px) {
+  .md-table {
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent);
+  }
 }
 /* Living WorkFold: radar pulse, intent shimmer, timeline wave, output bar. */
 .radar-ring {
@@ -1024,6 +1097,13 @@ h4 {
     color: inherit;
   }
   .wave .tool-feed > * {
+    animation: none;
+  }
+  .stream-beam {
+    animation: none;
+    opacity: 1;
+  }
+  .pop-panel {
     animation: none;
   }
 }

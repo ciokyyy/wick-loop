@@ -70,7 +70,7 @@
       </div>
     {/snippet}
   </Popover.Trigger>
-  <Popover.Content side="bottom" align="start" class="w-56 rounded-xl border border-border-strong bg-surface-2/95 p-1.5 shadow-popover backdrop-blur-md">
+  <Popover.Content side="bottom" align="start" class="pop-panel w-56 rounded-xl border border-border-strong bg-surface-2/95 p-1.5 shadow-popover backdrop-blur-md">
     <button type="button" role="menuitem" class={row} onclick={() => void copy(link, 'link')}>
       <Link class="size-4 shrink-0" />{copied === 'link' ? 'Copied link' : 'Copy link'}
     </button>

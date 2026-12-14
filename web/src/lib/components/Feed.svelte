@@ -6,7 +6,7 @@
   import { sessionFileBase } from '$lib/api';
   import { fileEmbeds } from '$lib/fileEmbeds';
   import { renderMarkdown } from '$lib/markdown';
-  import { fadeAt, rise, slideUp } from '$lib/motion';
+  import { arrive, fadeAt, launch, rise, slideUp } from '$lib/motion';
   import { segments } from '$lib/toolRuns';
   import Icon from './Icon.svelte';
   import WorkFold from './WorkFold.svelte';
@@ -43,10 +43,10 @@
     } catch {
       return;
     }
-    button.textContent = 'Copied';
+    button.classList.add('copied');
     setTimeout(() => {
-      if (button.isConnected) button.textContent = 'Copy';
-    }, 1400);
+      if (button.isConnected) button.classList.remove('copied');
+    }, 1600);
   }
 
   function copyCode(event: MouseEvent) {
@@ -272,10 +272,12 @@
     <div class="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center" transition:fadeAt>
       <button
         type="button"
-        class="pointer-events-auto rounded-full border border-border bg-surface-1 px-3 py-1 text-[12px] font-medium text-fg-2 shadow-popover hover:bg-surface-2"
+        class="jump-pill pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-1/85 px-3 py-1 text-[12px] font-medium text-fg-2 shadow-popover backdrop-blur-md hover:bg-surface-2"
         onclick={toTail}
       >
-        {missed > 0 ? `${missed} new · Jump to latest` : 'Jump to latest'} ↓
+        {#if missed > 0}<span class="jump-dot size-1.5 rounded-full bg-brand" aria-hidden="true"></span>{/if}
+        {missed > 0 ? `${missed} new · Jump to latest` : 'Jump to latest'}
+        <span class="jump-arrow inline-block transition-transform duration-150" aria-hidden="true">↓</span>
       </button>
     </div>
   {/if}
@@ -303,22 +305,22 @@
     {@render userBubble(item)}
   {:else if item.kind === 'assistant'}
     {@const html = renderMarkdown(item.text ?? '', sessionId ? sessionFileBase(sessionId) : '')}
-    <div class="group/msg my-1.5 min-w-0 w-full" in:rise|global={{ skip: !arrived.has(item.id) }}>
+    <div class="group/msg my-1.5 min-w-0 w-full" in:arrive|global={{ skip: !arrived.has(item.id) }}>
       <div class="md min-w-0 w-full text-[15px]" use:fileEmbeds={html}>
         {@html html}
-        {#if item.live}<span class="pulse text-fg-3">▍</span>{/if}
+        {#if item.live}<span class="stream-beam" aria-hidden="true"></span>{/if}
       </div>
       <div
         class="mt-1 flex items-center gap-1 text-[11px] text-fg-4 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100 max-sm:justify-end max-sm:opacity-100"
       >
         <button
           type="button"
-          class="inline-flex h-6 items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-surface-2 hover:text-fg-1 max-sm:border max-sm:border-border max-sm:bg-surface-1 max-sm:px-2"
+          class="copy-btn inline-flex h-6 items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-surface-2 hover:text-fg-1 max-sm:opacity-100"
           aria-label="Copy message"
           onclick={(event) => void copyMessage(item.text ?? '', event.currentTarget)}
         >
           <Copy class="size-3.5" />
-          <span class="max-sm:hidden">Copy</span>
+          <span class="copy-label max-sm:hidden">Copy</span>
         </button>
       </div>
     </div>
@@ -344,7 +346,7 @@
 {/snippet}
 
 {#snippet userBubble(item: FeedItem)}
-  <div class="group/msg my-1.5 self-end" in:slideUp|global={{ skip: !arrived.has(item.id) }}>
+  <div class="group/msg my-1.5 self-end" in:launch|global={{ skip: !arrived.has(item.id) }}>
     <div class="max-w-[85vw] rounded-2xl bg-surface-3 px-4 py-2.5 sm:max-w-[85%]">
       <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{item.text}</p>
       {#if item.imagesCount}
@@ -360,12 +362,12 @@
     >
       <button
         type="button"
-        class="inline-flex h-6 items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-surface-2 hover:text-fg-1 max-sm:border max-sm:border-border max-sm:bg-surface-1 max-sm:px-2"
+        class="copy-btn inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-fg-4 transition-colors hover:bg-surface-2 hover:text-fg-1"
         aria-label="Copy message"
         onclick={(event) => void copyMessage(item.text ?? '', event.currentTarget)}
       >
         <Copy class="size-3.5" />
-        <span class="max-sm:hidden">Copy</span>
+        <span class="copy-label">Copy</span>
       </button>
     </div>
   </div>

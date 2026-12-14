@@ -26,7 +26,13 @@ describe('fenced code', () => {
     expect(html).toContain('class="md-code"');
     expect(html).toContain('data-copy-code');
     expect(html).toContain('md-code-lang">ts<');
-    expect(html).toContain('const a = 1;');
+    expect(html).toContain('<span class="tk-kw">const</span> a = <span class="tk-num">1</span>;');
+    expect(html).toContain('<span class="copy-label">Copy</span>');
+  });
+
+  it('paints a json fence with its own highlighter', () => {
+    const html = renderMarkdown('```json\n{"a": 1}\n```');
+    expect(html).toContain('tk-key');
   });
 });
 

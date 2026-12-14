@@ -94,6 +94,21 @@ export function intentSwap(node: Element | null): TransitionConfig {
   };
 }
 
+const blurredArrival =
+  (distance: number) =>
+  (node: Element | null, options: SlideOptions = {}): TransitionConfig => {
+    if (options.skip || prefersReducedMotion()) return { duration: 0 };
+    return {
+      duration: 260,
+      delay: options.delay ?? 0,
+      easing: cubicBezier('0.16, 1, 0.3, 1'),
+      css: (t) =>
+        `opacity:${t};transform:translateY(${((1 - t) * distance).toFixed(2)}px);filter:blur(${((1 - t) * 2).toFixed(2)}px);`
+    };
+  };
+
+export const arrive = blurredArrival(8);
+export const launch = blurredArrival(10);
 export function flipAnimation() {
   const { duration, easing } = motionParams('standard');
   return duration ? { duration, easing } : { duration: 0 };
