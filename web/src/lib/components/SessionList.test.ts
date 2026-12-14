@@ -382,3 +382,27 @@ it('offers rename, copy link and delete from the Session row menu', async () => 
   expect(ondelete).toHaveBeenCalledWith(expect.objectContaining({ id: 's' }));
 });
 
+
+it('shows the model name without its provider prefix', () => {
+  const view = render(SessionList, {
+    ...base,
+    projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+    projectId: 'p',
+    sessions: [
+      { id: 's', projectId: 'p', title: 'Slug', model: 'opencode-go/deepseek-v4.1-flash', createdAt: 0, updatedAt: Date.now() }
+    ]
+  });
+  expect(view.getByText('now · deepseek-v4.1-flash')).toBeTruthy();
+  expect(view.queryByText(/opencode-go/)).toBeNull();
+});
+
+it('opens the command palette from the compact search bar', async () => {
+  const onpalette = vi.fn();
+  const view = render(SessionList, {
+    ...sidebar,
+    onpalette,
+    sessions: [{ id: 'a', projectId: 'p', title: 'One', model: 'x', createdAt: 0, updatedAt: Date.now() }]
+  });
+  await fireEvent.click(view.getByRole('button', { name: 'Command palette' }));
+  expect(onpalette).toHaveBeenCalledTimes(1);
+});

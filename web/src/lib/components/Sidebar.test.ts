@@ -70,3 +70,22 @@ it('folds away from its header button', async () => {
   await fireEvent.click(screen.getByRole('button', { name: 'Hide sidebar' }));
   expect(oncollapse).toHaveBeenCalledTimes(1);
 });
+
+it('offers one search field that opens the command palette, and a compact new-session button', async () => {
+  const onsearch = vi.fn();
+  const onnew = vi.fn();
+  render(Sidebar, props({ onsearch, onnew }));
+  expect(screen.getAllByLabelText('Search sessions')).toHaveLength(1);
+  expect(screen.queryByRole('button', { name: 'Search Sessions and commands' })).toBeNull();
+  await fireEvent.click(screen.getByRole('button', { name: 'Command palette' }));
+  expect(onsearch).toHaveBeenCalledTimes(1);
+  await fireEvent.click(screen.getByRole('button', { name: 'New session' }));
+  expect(onnew).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the global navigation in one compact dock', () => {
+  render(Sidebar, props({ active: 'status' }));
+  const dock = screen.getByRole('navigation', { name: 'Global navigation' });
+  expect(dock.className).toContain('h-11');
+  expect(screen.getByRole('button', { name: 'Status' }).getAttribute('aria-current')).toBe('page');
+});

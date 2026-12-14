@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { BuildSummary, Model, Project, Session, SessionStatus } from '$lib/api/types';
   import { cn } from '$lib/utils';
-  import { Activity, ChartColumn, PanelLeftClose, Plug, Search, Settings as SettingsIcon, SlidersHorizontal } from '@lucide/svelte';
+  import { Activity, ChartColumn, PanelLeftClose, Plus, Plug, Settings as SettingsIcon, SlidersHorizontal } from '@lucide/svelte';
   import ProjectSwitcher from './ProjectSwitcher.svelte';
   import SessionList from './SessionList.svelte';
 
@@ -67,6 +67,15 @@
     <button
       type="button"
       class="grid size-8 shrink-0 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
+      aria-label="New session"
+      title="New session"
+      onclick={onnew}
+    >
+      <Plus class="size-4" />
+    </button>
+    <button
+      type="button"
+      class="grid size-8 shrink-0 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
       aria-label="Hide sidebar"
       title="Hide sidebar (⌘B)"
       onclick={oncollapse}
@@ -74,46 +83,26 @@
       <PanelLeftClose class="size-4" />
     </button>
   </div>
-  <div class="shrink-0 px-3 pt-3">
-    <button
-      type="button"
-      class="mb-2 flex h-8 w-full items-center gap-2 rounded-lg border border-border bg-surface-1 px-2.5 text-[12.5px] text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
-      aria-label="Search Sessions and commands"
-      onclick={onsearch}
-    >
-      <Search class="size-3.5 shrink-0" />
-      <span class="flex-1 text-left">Search</span>
-      <kbd class="rounded border border-border px-1 py-px font-mono text-[10px] text-fg-4">⌘K</kbd>
-    </button>
-    <button
-      type="button"
-      class="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 text-[13px] font-medium text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1"
-      aria-label="New session"
-      onclick={onnew}
-    >
-      <svg viewBox="0 0 24 24" class="h-3.5 w-3.5 fill-none stroke-current stroke-2" aria-hidden="true"><path d="M12 5v14" /><path d="M5 12h14" /></svg>
-      New session
-    </button>
-  </div>
   <div class="min-h-0 flex-1 overflow-y-auto">
-    <SessionList compact {projects} {projectId} {selectedId} {models} {sessions} {statuses} {builds} {onselect} {onrename} {ondelete} />
+    <SessionList compact {projects} {projectId} {selectedId} {models} {sessions} {statuses} {builds} {onselect} {onrename} {ondelete} onpalette={onsearch} />
   </div>
-  <nav class="shrink-0 border-t border-border p-2" aria-label="Global navigation">
+  <nav class="flex h-11 shrink-0 items-center justify-around border-t border-border px-2" aria-label="Global navigation">
     {#each nav as item (item.key)}
       {@const Icon = item.icon}
       <button
         type="button"
         class={cn(
-          'flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-[13px] transition-colors',
+          'grid size-8 place-items-center rounded-lg transition-colors',
           active === item.key
-            ? 'bg-surface-2 font-medium text-fg-1'
+            ? 'bg-surface-2 text-fg-1'
             : 'text-fg-3 hover:bg-surface-1 hover:text-fg-1'
         )}
+        aria-label={item.label}
+        title={item.label}
         aria-current={active === item.key ? 'page' : undefined}
         onclick={item.open}
       >
-        <Icon class="size-4 shrink-0" />
-        {item.label}
+        <Icon class="size-4" />
       </button>
     {/each}
   </nav>

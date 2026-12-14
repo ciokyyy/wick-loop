@@ -22,6 +22,7 @@
     onrename,
     ondelete,
     compact = false,
+    onpalette = undefined,
     selectedId = null
   }: {
     projects: Project[];
@@ -34,6 +35,7 @@
     onrename: (session: Session, title: string) => void;
     ondelete: (session: Session) => void;
     compact?: boolean;
+    onpalette?: () => void;
     selectedId?: string | null;
   } = $props();
 
@@ -53,6 +55,8 @@
     harness === 'claude' ? 'Claude' : harness === 'pi' ? 'pi-rs' : 'Antigravity';
   const harnessColor = (harness: string) =>
     harness === 'claude' ? '#d6a87b' : harness === 'pi' ? '#8b7cf6' : '#5b9ac6';
+  const modelName = (model: string) =>
+    models.find((entry) => entry.id === model)?.label ?? model.split('/').pop() ?? model;
   type Family = {
     id: string;
     parent: Session;
@@ -333,20 +337,29 @@
     <div class="relative">
       <svg viewBox="0 0 24 24" class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 fill-none stroke-current stroke-2 text-fg-4" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
       <input
-        class="h-8 w-full rounded-lg border border-border bg-surface-1 pr-2 pl-8 text-[13px] text-fg-1 placeholder:text-fg-4 focus:border-border-strong focus:outline-none"
+        class={cn('h-8 w-full rounded-lg border border-border bg-surface-1 pl-8 text-[13px] text-fg-1 placeholder:text-fg-4 focus:border-border-strong focus:outline-none', compact ? 'pr-12' : 'pr-2')}
         placeholder="Search sessions"
         aria-label="Search sessions"
         bind:value={query}
       />
+      {#if compact && onpalette}
+        <button
+          type="button"
+          class="absolute top-1/2 right-1 grid h-6 min-w-6 -translate-y-1/2 place-items-center rounded-md px-1 font-mono text-[10px] text-fg-4 transition-colors hover:bg-surface-2 hover:text-fg-1"
+          aria-label="Command palette"
+          title="Command palette (⌘K)"
+          onclick={onpalette}
+        >⌘K</button>
+      {/if}
     </div>
     <div class="mt-2 flex items-center gap-1">
       {#each FILTERS as pill (pill.key)}
         <button
           type="button"
           class={cn(
-            'rounded-full text-[11px] font-medium transition-colors',
-            compact ? 'px-2 py-0.5' : 'inline-flex min-h-6 items-center px-2.5 py-1',
-            filter === pill.key ? 'bg-surface-3 text-fg-1' : 'text-fg-3 hover:text-fg-1'
+            'rounded-md text-[11px] font-medium transition-colors',
+            compact ? 'px-1.5 py-0.5' : 'inline-flex min-h-6 items-center px-2 py-1',
+            filter === pill.key ? 'bg-surface-2 text-fg-1' : 'text-fg-4 hover:bg-surface-1 hover:text-fg-2'
           )}
           aria-pressed={filter === pill.key}
           onclick={() => (filter = pill.key)}
@@ -490,7 +503,7 @@
       <span class="overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,#000_calc(100%-22px),transparent)]">
         <span class="inline-block text-[14px] text-fg-1" use:marquee>{session.title}</span>
       </span>
-      <span class="truncate text-[12px] text-fg-3">{ago(session.updatedAt)} · {session.model}</span>
+      <span class="truncate text-[12px] text-fg-3">{ago(session.updatedAt)} · {modelName(session.model)}</span>
     </span>
     {#if session.reviewerRole === 'goldfish'}
       <span class="shrink-0 rounded-md bg-surface-2 px-1.5 text-[10px] font-medium text-fg-3">Goldfish</span>
