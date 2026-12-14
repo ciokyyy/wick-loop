@@ -34,19 +34,22 @@
       label: 'CPU',
       percent: Math.min(100, Math.max(0, data.cpu.percent)),
       primary: `${data.cpu.percent.toFixed(1)}%`,
-      detail: `${data.cpu.cores} cores · load ${data.cpu.loadAvg1.toFixed(2)}`
+      detail: `${data.cpu.cores} cores · load ${data.cpu.loadAvg1.toFixed(2)}`,
+      short: `${data.cpu.cores} cores`
     },
     {
       label: 'Memory',
       percent: Math.min(100, Math.max(0, data.memory.percent)),
       primary: `${formatBytes(data.memory.usedBytes)} / ${formatBytes(data.memory.totalBytes)}`,
-      detail: `${formatBytes(data.memory.availableBytes)} avail · ${formatBytes(data.memory.cachedBytes)} cache`
+      detail: `${formatBytes(data.memory.availableBytes)} avail · ${formatBytes(data.memory.cachedBytes)} cache`,
+      short: `${formatBytes(data.memory.usedBytes)} used`
     },
     {
-      label: 'Disk space',
+      label: 'Disk',
       percent: Math.min(100, Math.max(0, data.disk.percent)),
       primary: `${formatBytes(data.disk.usedBytes)} / ${formatBytes(data.disk.totalBytes)}`,
-      detail: `${formatBytes(data.disk.availableBytes)} free`
+      detail: `${formatBytes(data.disk.availableBytes)} free`,
+      short: `${formatBytes(data.disk.availableBytes)} free`
     }
   ] : []);
 
@@ -129,19 +132,14 @@
     </div>
   </div>
 
-  <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+  <div data-testid="gauge-strip" class="grid grid-cols-3 gap-2 md:gap-2.5">
     {#each cards as card (card.label)}
-      <div class="flex items-center gap-3.5 rounded-xl border border-border bg-surface-2 p-3.5">
-        <div class="relative grid h-14 w-14 shrink-0 place-items-center">
+      <div
+        class="flex flex-col rounded-xl border border-border bg-surface-2 p-2.5 md:flex-row md:items-center md:gap-3.5 md:p-3.5"
+      >
+        <div class="relative hidden h-14 w-14 shrink-0 place-items-center md:grid">
           <svg viewBox="0 0 56 56" class="h-14 w-14 -rotate-90" aria-hidden="true">
-            <circle
-              cx="28"
-              cy="28"
-              r={R}
-              fill="none"
-              stroke="var(--surface-3)"
-              stroke-width="4.5"
-            />
+            <circle cx="28" cy="28" r={R} fill="none" stroke="var(--surface-3)" stroke-width="4.5" />
             <circle
               cx="28"
               cy="28"
@@ -155,19 +153,33 @@
               style="transition: stroke-dashoffset 250ms ease"
             />
           </svg>
-          <span class="absolute text-[11px] font-semibold tabular-nums {meterTextTone(card.percent)}">
-            {Math.round(card.percent)}%
-          </span>
         </div>
         <div class="min-w-0 flex-1">
-          <div class="text-[13px] font-semibold text-fg-1">{card.label}</div>
-          <div class="truncate text-[12px] font-medium text-fg-2 tabular-nums">{card.primary}</div>
-          <div class="truncate text-[11px] text-fg-3 tabular-nums">{card.detail}</div>
+          <div class="flex items-baseline justify-between gap-2 md:block">
+            <div class="truncate text-[11px] font-semibold text-fg-1 md:text-[13px]">{card.label}</div>
+            <div class="text-[15px] font-semibold tabular-nums {meterTextTone(card.percent)} md:hidden">
+              {Math.round(card.percent)}%
+            </div>
+          </div>
+          <div
+            data-testid="gauge-mini"
+            class="mt-1 h-1 w-full overflow-hidden rounded-full bg-surface-3 md:hidden"
+          >
+            <div
+              class="h-full rounded-full"
+              style:width="{Math.max(2, card.percent)}%"
+              style:background={ringStrokeColor(card.percent)}
+            ></div>
+          </div>
+          <div class="mt-1 truncate text-[10px] text-fg-3 tabular-nums md:hidden">{card.short}</div>
+          <div class="hidden truncate text-[12px] font-medium text-fg-2 tabular-nums md:block">
+            {card.primary}
+          </div>
+          <div class="hidden truncate text-[11px] text-fg-3 tabular-nums md:block">{card.detail}</div>
         </div>
       </div>
     {/each}
   </div>
-
   <div class="overflow-hidden rounded-xl border border-border bg-surface-2">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
       <h2 class="text-[13px] font-semibold text-fg-1">Processes & runtime</h2>
@@ -175,7 +187,32 @@
         {data.runtime.activeSessions} active · {data.runtime.workingSessions} working · {data.runtime.archivedSessions} archived
       </span>
     </div>
-    <div class="overflow-x-auto [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_24px),transparent)] md:[mask-image:none]">
+    <div data-testid="process-rows" class="divide-y divide-border/70 md:hidden">
+      {#each data.processes as proc (proc.pid > 0 ? `${proc.pid}-${proc.name}` : proc.name)}
+        <div class="flex flex-col gap-1 px-3.5 py-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="truncate text-[12px] font-medium text-fg-1">
+              {proc.name}
+              {#if proc.pid > 0}
+                <span class="ml-1.5 text-[11px] font-normal text-fg-3 tabular-nums">#{proc.pid}</span>
+              {/if}
+            </span>
+            <span class="inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize {stateBadgeClass(proc.state)}">
+              {proc.state}
+            </span>
+          </div>
+          <div class="flex min-w-0 items-center gap-2 text-[11px] text-fg-3 tabular-nums">
+            <span class="min-w-0 truncate">{proc.detail}</span>
+            <span class="ml-auto shrink-0">{proc.cpuPercent.toFixed(1)}%</span>
+            <span class="shrink-0">{formatBytes(proc.rssBytes)}</span>
+          </div>
+        </div>
+      {/each}
+    </div>
+    <div
+      data-testid="process-table"
+      class="hidden overflow-x-auto [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_24px),transparent)] md:block md:[mask-image:none]"
+    >
       <table class="w-full border-collapse text-left">
         <thead>
           <tr class="border-b border-border bg-surface-0 text-[11px] font-medium text-fg-3">
@@ -284,7 +321,30 @@
       <p class="px-3.5 py-2 text-[12px] text-failed-fg">{binariesError}</p>
     {/if}
     {#if binaries}
-      <div class="overflow-x-auto [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_24px),transparent)] md:[mask-image:none]">
+      <div data-testid="binary-rows" class="divide-y divide-border/70 md:hidden">
+        {#each binaries.binaries as bin (bin.id)}
+          <div class="flex flex-col gap-1 px-3.5 py-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="truncate text-[12px] font-medium text-fg-1">{bin.name}</span>
+              <span
+                class="inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-medium {binaryBadgeClass(
+                  bin.state
+                )}"
+              >
+                {binaryLabels[bin.state]}
+              </span>
+            </div>
+            <div class="flex min-w-0 items-baseline gap-2 text-[11px] text-fg-3 tabular-nums">
+              <span class="whitespace-nowrap">{bin.installedVersion || '—'} → {bin.latestVersion || '—'}</span>
+              <span class="ml-auto min-w-0 truncate text-[10px]" title={bin.path}>{bin.path}</span>
+            </div>
+            {#if bin.error}
+              <span class="text-[11px] text-failed-fg">{bin.error}</span>
+            {/if}
+          </div>
+        {/each}
+      </div>
+      <div data-testid="binary-table" class="hidden overflow-x-auto [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_24px),transparent)] md:block md:[mask-image:none]">
         <table class="w-full border-collapse text-left">
           <thead>
             <tr class="border-b border-border bg-surface-0 text-[11px] font-medium text-fg-3">

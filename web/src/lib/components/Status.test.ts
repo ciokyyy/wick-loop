@@ -174,9 +174,9 @@ beforeEach(() => {
 it('renders System metrics, processes, storage and toggles live polling', async () => {
   render(Status);
   expect(await screen.findByText(/devbox · linux\/x86_64 · v0\.0\.99/)).toBeTruthy();
-  expect(screen.getByText('wickd')).toBeTruthy();
-  expect(screen.getByText('agy-proxy')).toBeTruthy();
-  expect(screen.getByText('Sessions')).toBeTruthy();
+  expect(screen.getAllByText('wickd').length).toBeGreaterThan(0);
+  expect(screen.getAllByText('agy-proxy').length).toBeGreaterThan(0);
+  expect(screen.getAllByText('Sessions').length).toBeGreaterThan(0);
   expect(screen.getByText('35%')).toBeTruthy();
 
   const liveBtn = screen.getByRole('button', { name: /Live · 5s/ });
@@ -191,11 +191,11 @@ it('loads external binaries once, keeps them out of live ticks and refreshes on 
     await vi.advanceTimersByTimeAsync(0);
     await vi.waitFor(() => expect(binariesMock).toHaveBeenCalledTimes(1));
     expect(binariesMock).toHaveBeenCalledWith(false);
-    await vi.waitFor(() => expect(screen.getByText('Up to date')).toBeTruthy());
+    await vi.waitFor(() => expect(screen.getAllByText('Up to date').length).toBeGreaterThan(0));
     expect(screen.getByText('External binaries')).toBeTruthy();
-    expect(screen.getByText('Missing')).toBeTruthy();
-    expect(screen.getByText('Error')).toBeTruthy();
-    expect(screen.getByText('registry.npmjs.org timed out')).toBeTruthy();
+    expect(screen.getAllByText('Missing').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Error').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('registry.npmjs.org timed out').length).toBeGreaterThan(0);
 
     const polled = systemMock.mock.calls.length;
     await vi.advanceTimersByTimeAsync(5000);
@@ -215,7 +215,7 @@ it('renders external binaries even when system telemetry fails', async () => {
   render(Status);
   expect(await screen.findByText('host telemetry down')).toBeTruthy();
   expect(await screen.findByText('External binaries')).toBeTruthy();
-  expect(await screen.findByText('Up to date')).toBeTruthy();
+  expect((await screen.findAllByText('Up to date')).length).toBeGreaterThan(0);
   expect(screen.queryByRole('status', { name: 'Loading system metrics' })).toBeNull();
 });
 
@@ -234,7 +234,7 @@ it('switches to Tokens tab, filters with chips, groups, steps month, and omits d
   const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
   render(Status);
-  await screen.findByText('wickd');
+  await screen.findAllByText('wickd');
 
   await fireEvent.click(screen.getByRole('tab', { name: 'Tokens' }));
   expect(await screen.findByText('What uses the most tokens')).toBeTruthy();
@@ -253,7 +253,7 @@ it('switches to Tokens tab, filters with chips, groups, steps month, and omits d
   expect(table.textContent).toContain('claude-sonnet-4-5');
 
   await fireEvent.change(screen.getByLabelText('Group by'), { target: { value: 'harness' } });
-  expect(screen.getAllByText('1 model').length).toBe(2);
+  expect(screen.getAllByText('1 model').length).toBeGreaterThanOrEqual(2);
   await fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
   expect(createUrl).toHaveBeenCalledTimes(1);
   expect(clickSpy).toHaveBeenCalledTimes(1);
@@ -269,7 +269,7 @@ it('shows a layout skeleton until the first system sample lands', async () => {
   const skeleton = await screen.findByRole('status', { name: 'Loading system metrics' });
   expect(skeleton.textContent).toContain('Loading system status');
   expect(await screen.findByText('External binaries')).toBeTruthy();
-  expect(screen.queryByText('wickd')).toBeNull();
+  expect(screen.queryAllByText('wickd').length).toBe(0);
 });
 
 it('recovers from a failed system load with a forced retry', async () => {
@@ -278,14 +278,14 @@ it('recovers from a failed system load with a forced retry', async () => {
   expect(await screen.findByText('host telemetry down')).toBeTruthy();
   await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   await waitFor(() => expect(systemMock).toHaveBeenLastCalledWith(true));
-  expect(await screen.findByText('wickd')).toBeTruthy();
+  expect((await screen.findAllByText('wickd')).length).toBeGreaterThan(0);
   expect(screen.queryByText('host telemetry down')).toBeNull();
 });
 
 it('shows a token skeleton until the ledger lands', async () => {
   tokenMock.mockReturnValueOnce(new Promise<TokenStatus>(() => {}));
   render(Status);
-  await screen.findByText('wickd');
+  await screen.findAllByText('wickd');
   await fireEvent.click(screen.getByRole('tab', { name: 'Tokens' }));
   const skeleton = await screen.findByRole('status', { name: 'Loading token telemetry' });
   expect(skeleton.textContent).toContain('Loading token telemetry');
@@ -295,7 +295,7 @@ it('shows a token skeleton until the ledger lands', async () => {
 it('retries a failed token load from the error banner', async () => {
   tokenMock.mockRejectedValueOnce(new Error('ledger down'));
   render(Status);
-  await screen.findByText('wickd');
+  await screen.findAllByText('wickd');
   await fireEvent.click(screen.getByRole('tab', { name: 'Tokens' }));
   expect(await screen.findByText('ledger down')).toBeTruthy();
   await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -305,7 +305,7 @@ it('retries a failed token load from the error banner', async () => {
 
 it('pins the first column and keeps numeric cells on one line on narrow screens', async () => {
   render(Status);
-  await screen.findByText('wickd');
+  await screen.findAllByText('wickd');
 
   const processHeader = screen.getByRole('columnheader', { name: 'Process' });
   expect(processHeader.className).toContain('sticky');

@@ -1,5 +1,12 @@
 <script lang="ts">
-  import { ArrowDown, ArrowUp } from '@lucide/svelte';
+  import {
+    ArrowDown,
+    ArrowUp,
+    ChevronDown,
+    Download,
+    RefreshCw,
+    SlidersHorizontal
+  } from '@lucide/svelte';
   import {
     createPaginatedRowModel,
     createSortedRowModel,
@@ -46,6 +53,8 @@
 
   let filters = $state<TokenFilterState>({ ...DEFAULT_TOKEN_FILTERS });
   let groupMode = $state<GroupMode>('model-harness');
+  let filtersOpen = $state(false);
+  let expanded = $state('');
 
   const harnesses = $derived(uniqueHarnesses(data.rows));
   const models = $derived(uniqueModels(data.rows));
@@ -62,6 +71,25 @@
       filters.model !== 'all' ||
       filters.minLatencyMs > 0 ||
       filters.minCalls > 0
+  );
+
+  const filterCount = $derived(
+    (filters.harness !== 'all' ? 1 : 0) +
+      (filters.model !== 'all' ? 1 : 0) +
+      (filters.minLatencyMs > 0 ? 1 : 0) +
+      (filters.minCalls > 0 ? 1 : 0)
+  );
+
+  const panelClass = $derived(
+    filtersOpen
+      ? 'flex flex-wrap items-center gap-2'
+      : 'hidden flex-wrap items-center gap-2 md:flex'
+  );
+
+  const emptyLabel = $derived(
+    data.rows.length === 0
+      ? `No token usage recorded for ${formatMonthLabel(data.month)}.`
+      : 'No rows match active filters.'
   );
 
   const features = tableFeatures({
@@ -153,7 +181,7 @@
 </script>
 
 <div class="flex flex-col gap-3">
-  <div class="flex flex-wrap items-center justify-between gap-2">
+  <div data-testid="token-month-bar" class="flex flex-nowrap items-center justify-between gap-2">
     <div class="inline-flex items-center rounded-lg border border-border bg-surface-2">
       <button
         type="button"
@@ -203,30 +231,36 @@
       </button>
     </div>
 
-    <div class="flex items-center gap-2">
+    <div class="flex shrink-0 items-center gap-1.5">
       <button
         type="button"
-        class="btn h-8 shrink-0 px-3 text-[12px]"
+        class="btn grid size-9 shrink-0 place-items-center px-0 md:h-8 md:w-auto md:px-3"
+        aria-label="Export CSV"
+        title="Export CSV"
         disabled={groupedRows.length === 0}
         onclick={exportCsv}
       >
-        Export CSV
+        <Download size={14} aria-hidden="true" class="md:hidden" />
+        <span class="hidden text-[12px] md:inline">Export CSV</span>
       </button>
       <button
         type="button"
-        class="btn h-8 shrink-0 px-3 text-[12px]"
+        class="btn grid size-9 shrink-0 place-items-center px-0 md:h-8 md:w-auto md:px-3"
+        aria-label="Refresh"
+        title="Refresh"
         disabled={loading}
         onclick={onrefresh}
       >
-        {loading ? 'Refreshing…' : 'Refresh'}
+        <RefreshCw size={14} aria-hidden="true" class="md:hidden" />
+        <span class="hidden text-[12px] md:inline">{loading ? 'Refreshing…' : 'Refresh'}</span>
       </button>
     </div>
   </div>
 
-  <div class="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-    <div class="rounded-xl border border-border bg-surface-2 p-3.5">
+  <div class="grid grid-cols-2 gap-2 md:gap-2.5 lg:grid-cols-4">
+    <div class="rounded-xl border border-border bg-surface-2 p-2.5 md:p-3.5">
       <div class="text-[11px] font-medium text-fg-3">Total tokens</div>
-      <div class="mt-1 text-[18px] font-semibold tracking-tight text-fg-1 tabular-nums">
+      <div class="mt-1 text-[16px] font-semibold tracking-tight text-fg-1 tabular-nums md:text-[18px]">
         {formatCompactTokens(data.summary.totalTokens)}
       </div>
       <div class="mt-0.5 text-[11px] text-fg-3 tabular-nums">
@@ -234,9 +268,9 @@
       </div>
     </div>
 
-    <div class="rounded-xl border border-border bg-surface-2 p-3.5">
+    <div class="rounded-xl border border-border bg-surface-2 p-2.5 md:p-3.5">
       <div class="text-[11px] font-medium text-fg-3">Cache hit</div>
-      <div class="mt-1 text-[18px] font-semibold tracking-tight text-status-done tabular-nums">
+      <div class="mt-1 text-[16px] font-semibold tracking-tight text-status-done tabular-nums md:text-[18px]">
         {data.summary.cacheHitPercent.toFixed(1)}%
       </div>
       <div class="mt-0.5 text-[11px] text-fg-3 tabular-nums">
@@ -244,9 +278,9 @@
       </div>
     </div>
 
-    <div class="rounded-xl border border-border bg-surface-2 p-3.5">
+    <div class="rounded-xl border border-border bg-surface-2 p-2.5 md:p-3.5">
       <div class="text-[11px] font-medium text-fg-3">Avg latency</div>
-      <div class="mt-1 whitespace-nowrap text-[18px] font-semibold tracking-tight text-status-working tabular-nums">
+      <div class="mt-1 whitespace-nowrap text-[16px] font-semibold tracking-tight text-status-working tabular-nums md:text-[18px]">
         {formatLatency(data.summary.avgLatencyMs)}
       </div>
       <div class="mt-0.5 whitespace-nowrap text-[11px] text-fg-3 tabular-nums">
@@ -254,7 +288,7 @@
       </div>
     </div>
 
-    <div class="rounded-xl border border-border bg-surface-2 p-3.5">
+    <div class="rounded-xl border border-border bg-surface-2 p-2.5 md:p-3.5">
       <div class="text-[11px] font-medium text-fg-3">Top token sink</div>
       <div
         class="mt-1 truncate text-[16px] font-semibold tracking-tight text-fg-1"
@@ -278,7 +312,7 @@
         type="search"
         aria-label="Filter telemetry"
         placeholder="Filter model, harness, project…"
-        class="h-8 min-w-[180px] flex-1 rounded-lg border border-border bg-surface-1 px-2.5 text-[12px] text-fg-1 placeholder:text-fg-3 focus:border-fg-3 focus:outline-none"
+        class="h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface-1 px-2.5 text-[12px] text-fg-1 placeholder:text-fg-3 focus:border-fg-3 focus:outline-none md:h-8"
         value={filters.search}
         oninput={(e) => {
           filters.search = e.currentTarget.value;
@@ -286,80 +320,98 @@
         }}
       />
 
-      <select
-        aria-label="Harness filter"
-        class="h-8 rounded-lg border border-border bg-surface-1 px-2 text-[12px] text-fg-2 focus:outline-none"
-        value={filters.harness}
-        onchange={(e) => {
-          filters.harness = e.currentTarget.value;
-          resetPage();
-        }}
+      <button
+        type="button"
+        class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-3 text-[12px] font-medium text-fg-2 md:hidden"
+        aria-expanded={filtersOpen}
+        aria-controls="token-filters"
+        onclick={() => (filtersOpen = !filtersOpen)}
       >
-        <option value="all">All harnesses</option>
-        {#each harnesses as h (h.value)}
-          <option value={h.value}>{h.label}</option>
-        {/each}
-      </select>
+        <SlidersHorizontal size={13} aria-hidden="true" />
+        Filters{filterCount > 0 ? ` (${filterCount})` : ''}
+        <ChevronDown
+          size={13}
+          aria-hidden="true"
+          class="transition-transform {filtersOpen ? 'rotate-180' : ''}"
+        />
+      </button>
 
-      <select
-        aria-label="Model filter"
-        class="h-8 max-w-[200px] rounded-lg border border-border bg-surface-1 px-2 text-[12px] text-fg-2 focus:outline-none"
-        value={filters.model}
-        onchange={(e) => {
-          filters.model = e.currentTarget.value;
-          resetPage();
-        }}
-      >
-        <option value="all">All models</option>
-        {#each models as model (model)}
-          <option value={model}>{model}</option>
-        {/each}
-      </select>
+      <div id="token-filters" class={panelClass}>
+        <select
+          aria-label="Harness filter"
+          class="h-8 rounded-lg border border-border bg-surface-1 px-2 text-[12px] text-fg-2 focus:outline-none"
+          value={filters.harness}
+          onchange={(e) => {
+            filters.harness = e.currentTarget.value;
+            resetPage();
+          }}
+        >
+          <option value="all">All harnesses</option>
+          {#each harnesses as h (h.value)}
+            <option value={h.value}>{h.label}</option>
+          {/each}
+        </select>
 
-      <select
-        aria-label="Minimum latency"
-        class="h-8 rounded-lg border border-border bg-surface-1 px-2 text-[12px] text-fg-2 focus:outline-none"
-        value={String(filters.minLatencyMs)}
-        onchange={(e) => {
-          filters.minLatencyMs = Number(e.currentTarget.value);
-          resetPage();
-        }}
-      >
-        <option value="0">Any latency</option>
-        <option value="1000">Latency ≥ 1s</option>
-        <option value="3000">Latency ≥ 3s</option>
-        <option value="8000">Latency ≥ 8s</option>
-      </select>
+        <select
+          aria-label="Model filter"
+          class="h-8 max-w-[200px] rounded-lg border border-border bg-surface-1 px-2 text-[12px] text-fg-2 focus:outline-none"
+          value={filters.model}
+          onchange={(e) => {
+            filters.model = e.currentTarget.value;
+            resetPage();
+          }}
+        >
+          <option value="all">All models</option>
+          {#each models as model (model)}
+            <option value={model}>{model}</option>
+          {/each}
+        </select>
 
-      <select
-        aria-label="Minimum calls"
-        class="h-8 rounded-lg border border-border bg-surface-1 px-2 text-[12px] text-fg-2 focus:outline-none"
-        value={String(filters.minCalls)}
-        onchange={(e) => {
-          filters.minCalls = Number(e.currentTarget.value);
-          resetPage();
-        }}
-      >
-        <option value="0">Any calls</option>
-        <option value="10">Calls ≥ 10</option>
-        <option value="50">Calls ≥ 50</option>
-        <option value="100">Calls ≥ 100</option>
-      </select>
+        <select
+          aria-label="Minimum latency"
+          class="h-8 rounded-lg border border-border bg-surface-1 px-2 text-[12px] text-fg-2 focus:outline-none"
+          value={String(filters.minLatencyMs)}
+          onchange={(e) => {
+            filters.minLatencyMs = Number(e.currentTarget.value);
+            resetPage();
+          }}
+        >
+          <option value="0">Any latency</option>
+          <option value="1000">Latency ≥ 1s</option>
+          <option value="3000">Latency ≥ 3s</option>
+          <option value="8000">Latency ≥ 8s</option>
+        </select>
 
-      <select
-        aria-label="Group by"
-        class="h-8 rounded-lg border border-border bg-surface-1 px-2 text-[12px] text-fg-1 focus:outline-none"
-        value={groupMode}
-        onchange={(e) => {
-          groupMode = e.currentTarget.value as GroupMode;
-          resetPage();
-        }}
-      >
-        <option value="model-harness">Group: Model + Harness</option>
-        <option value="model">Group: Model</option>
-        <option value="harness">Group: Harness</option>
-        <option value="project">Group: Project</option>
-      </select>
+        <select
+          aria-label="Minimum calls"
+          class="h-8 rounded-lg border border-border bg-surface-1 px-2 text-[12px] text-fg-2 focus:outline-none"
+          value={String(filters.minCalls)}
+          onchange={(e) => {
+            filters.minCalls = Number(e.currentTarget.value);
+            resetPage();
+          }}
+        >
+          <option value="0">Any calls</option>
+          <option value="10">Calls ≥ 10</option>
+          <option value="50">Calls ≥ 50</option>
+          <option value="100">Calls ≥ 100</option>
+        </select>
+
+        <select
+          aria-label="Group by"
+          class="h-8 rounded-lg border border-border bg-surface-1 px-2 text-[12px] text-fg-1 focus:outline-none"
+          value={groupMode}
+          onchange={(e) => {
+            groupMode = e.currentTarget.value as GroupMode;
+            resetPage();
+          }}
+        >
+          <option value="model-harness">Group: Model + Harness</option>
+          <option value="model">Group: Model</option>
+          <option value="harness">Group: Harness</option>
+          <option value="project">Group: Project</option>
+        </select>
+      </div>
     </div>
 
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -440,7 +492,123 @@
     </div>
   </div>
 
-  <div class="overflow-hidden rounded-xl border border-border bg-surface-2">
+  <div data-testid="token-cards" class="flex flex-col gap-2 md:hidden">
+    {#if visibleRows.length === 0}
+      <p class="rounded-xl border border-border bg-surface-2 px-3 py-6 text-center text-[13px] text-fg-3">
+        {emptyLabel}
+      </p>
+    {:else}
+      {#each visibleRows as row (row.original.id)}
+        {@const item = row.original}
+        <div class="overflow-hidden rounded-xl border border-border bg-surface-2">
+          <button
+            type="button"
+            class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left"
+            aria-expanded={expanded === item.id}
+            onclick={() => (expanded = expanded === item.id ? '' : item.id)}
+          >
+            <Brand
+              id={modelIconId({ provider: item.iconProvider, source: item.iconSource })}
+              size={18}
+            />
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-[13px] font-medium text-fg-1">{item.primary}</span>
+              <span class="block truncate text-[11px] text-fg-3">{item.secondary}</span>
+            </span>
+            <span
+              class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2"
+            >
+              <span class="h-1.5 w-1.5 rounded-full" style:background={harnessDot(item.harness)}></span>
+              {item.harnessLabel}
+            </span>
+            <ChevronDown
+              size={14}
+              aria-hidden="true"
+              class="shrink-0 text-fg-3 transition-transform {expanded === item.id
+                ? 'rotate-180'
+                : ''}"
+            />
+          </button>
+          <div class="grid grid-cols-3 gap-2 border-t border-border/70 px-3 py-2">
+            <div>
+              <div class="text-[10px] text-fg-3">Tokens</div>
+              <div class="text-[13px] font-medium text-fg-1 tabular-nums">
+                {formatCompactTokens(item.totalTokens)}
+              </div>
+            </div>
+            <div>
+              <div class="text-[10px] text-fg-3">Cache</div>
+              <div class="text-[13px] font-medium text-status-done tabular-nums">
+                {item.cacheHitPercent.toFixed(0)}%
+              </div>
+            </div>
+            <div>
+              <div class="text-[10px] text-fg-3">Avg / p95</div>
+              <div class="text-[13px] font-medium text-fg-1 tabular-nums">
+                {formatLatency(item.avgLatencyMs)} · {formatLatency(item.p95LatencyMs)}
+              </div>
+              <div class="text-[10px] text-fg-3 tabular-nums">{item.calls} calls</div>
+            </div>
+          </div>
+          {#if expanded === item.id}
+            <div class="grid grid-cols-2 gap-2 border-t border-border/70 bg-surface-1 px-3 py-2">
+              <div>
+                <div class="text-[10px] text-fg-3">Project</div>
+                <div class="truncate text-[12px] text-fg-2">{item.projectLabel}</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-fg-3">Input</div>
+                <div class="text-[12px] text-fg-2 tabular-nums">
+                  {formatCompactTokens(item.inputTokens)}
+                </div>
+              </div>
+              <div>
+                <div class="text-[10px] text-fg-3">Output</div>
+                <div class="text-[12px] text-fg-2 tabular-nums">
+                  {formatCompactTokens(item.outputTokens)}
+                </div>
+              </div>
+              <div>
+                <div class="text-[10px] text-fg-3">Cached</div>
+                <div class="text-[12px] text-fg-2 tabular-nums">
+                  {formatCompactTokens(item.cachedTokens)}
+                </div>
+              </div>
+            </div>
+          {/if}
+        </div>
+      {/each}
+    {/if}
+  </div>
+
+  {#if pageCount > 1}
+    <div
+      class="flex items-center justify-between rounded-xl border border-border bg-surface-2 px-3 py-1.5 text-[11px] text-fg-3 md:hidden"
+    >
+      <span class="tabular-nums">Page {currentPage} of {pageCount}</span>
+      <div class="flex items-center gap-1.5">
+        <button
+          type="button"
+          class="btn min-h-9 px-2.5 text-[11px]"
+          disabled={!table.getCanPreviousPage()}
+          onclick={() => table.previousPage()}
+        >
+          Prev
+        </button>
+        <button
+          type="button"
+          class="btn min-h-9 px-2.5 text-[11px]"
+          disabled={!table.getCanNextPage()}
+          onclick={() => table.nextPage()}
+        >
+          Next
+        </button>
+      </div>
+    </div>
+  {/if}
+
+
+  <div data-testid="token-table" class="hidden overflow-hidden rounded-xl border border-border bg-surface-2 md:block">
     <div class="overflow-x-auto [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_24px),transparent)] lg:[mask-image:none]">
       <table class="w-full border-collapse text-left">
         <thead>
@@ -476,9 +644,7 @@
           {#if visibleRows.length === 0}
             <tr>
               <td colspan="8" class="px-4 py-8 text-center text-[13px] text-fg-3">
-                {data.rows.length === 0
-                  ? `No token usage recorded for ${formatMonthLabel(data.month)}.`
-                  : 'No rows match active filters.'}
+                {emptyLabel}
               </td>
             </tr>
           {:else}
