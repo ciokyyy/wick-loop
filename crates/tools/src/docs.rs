@@ -12,7 +12,7 @@ const TOPICS: &[(&str, &str, Renderer)] = &[
     ),
     (
         "config",
-        "Active paths, `settings.json`, `env`, `tool_keys`, `prompts`, and `skills` conventions",
+        "Active paths, `settings.json`, `env`, `tool_keys`, `prompts`, `skills`, and plugin path conventions",
         render_config,
     ),
 ];
@@ -138,6 +138,11 @@ fn render_config(toolbox: &Toolbox) -> String {
     let prompts_dir = display_path(toolbox.prompts_dir());
     let global_skills = display_path(toolbox.global_skills());
     let project_skills = toolbox.root().join(".agents").join("skills");
+    let config_root = toolbox.config.mcp_file.as_deref().and_then(Path::parent);
+    let plugins_file_path = config_root.map(|root| root.join("plugins.json"));
+    let plugins_dir_path = config_root.map(|root| root.join("plugins"));
+    let plugins_file = display_path(plugins_file_path.as_deref());
+    let plugins_dir = display_path(plugins_dir_path.as_deref());
 
     format!(
         r#"# Active Wick Configuration
@@ -150,12 +155,19 @@ fn render_config(toolbox: &Toolbox) -> String {
 - `prompts` directory: `{prompts_dir}`
 - Global `skills` root: `{global_skills}`
 - Project `skills` root: `{}`
+- Global plugin state: `{plugins_file}`
+- External plugin manifests: `{plugins_dir}/*/plugin.json`
+- External plugin process records: `<data root>/ext-plugins/`
 
 ## Conventions
 
 ### `settings.json`
 
 Stored at `<data root>/settings.json` beside the `sessions/` directory and `projects.json`; a save rewrites the whole file. Keys (snake_case) include `default_model`, `title_generation`, `title_model`, `spec_reviewer`, `standards_reviewer` and `design_reviewer` (fallback ladders), `subagent_tiers` and `goldfish_tiers` (`smol`, `mid`, `top`, one fallback ladder each; an empty `goldfish_tiers` ladder inherits the matching `subagent_tiers` one), `proxy_compression`, the compression thresholds `max_context_limit`, `min_pressure_benefit_tokens`, `emergency_threshold_percent`, `preserve_recent_messages`, `protected_tools`, `inject_tool`, `inject_nudge`, `tier2_trigger` and `tier3_trigger`.
+
+### Plugins
+
+`plugins.json` stores disabled plugin IDs and explicit external plugin paths (`version: 1`, `disabled`, `external`). External plugins live in `<config root>/plugins/*/plugin.json` or an explicit path; their server children bind loopback only, and their `mcp` blocks sync to reserved `plugin.<id>` entries in `mcp.json`. HTTP and WebSocket APIs are proxied under `/ext/<id>/*` with daemon credentials stripped.
 
 ### Runtime `env`
 

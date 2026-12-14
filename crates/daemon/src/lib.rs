@@ -647,8 +647,15 @@ impl Daemon {
                 "plugin.design",
                 self.app_state.clone(),
             )));
+        let ext = Router::new()
+            .route(
+                "/ext/{plugin_id}/{*rest}",
+                axum::routing::any(api::ext_proxy::proxy),
+            )
+            .with_state(self.app_state.clone());
         api::build_router(self.app_state.clone())
             .merge(figcraft)
+            .merge(ext)
             .nest_service(
                 "/craft",
                 tower_http::services::ServeDir::new(tools::craft::web_root()),

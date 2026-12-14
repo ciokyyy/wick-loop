@@ -10,7 +10,11 @@ filter = "binary(pi)"
 threads-required = "num-cpus"
 slow-timeout = { period = "20s", terminate-after = 1 }
 
-# The crash-loop test waits through the 1s and 2s restart backoffs; under load it exceeds 4s.
+# These tests wait through plugin crash backoffs; under load they exceed 4s.
 [[profile.default.overrides]]
 filter = "test(crash_loop_latches_and_reload_recovers)"
+slow-timeout = { period = "15s", terminate-after = 1 }
+
+[[profile.default.overrides]]
+filter = "test(crashed_plugin_returns_503)"
 slow-timeout = { period = "15s", terminate-after = 1 }

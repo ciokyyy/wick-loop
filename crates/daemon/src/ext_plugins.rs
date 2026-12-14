@@ -1190,7 +1190,7 @@ impl ExternalPluginHost {
         {
             let status = runtime.status();
             if !status.enabled {
-                return Err(PluginApiError::Unavailable(format!(
+                return Err(PluginApiError::NotFound(format!(
                     "plugin '{id}' is disabled"
                 )));
             }

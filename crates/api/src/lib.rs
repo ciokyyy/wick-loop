@@ -3,6 +3,7 @@ pub mod attachments;
 pub mod build;
 pub mod design;
 pub mod driver;
+pub mod ext_proxy;
 pub mod files;
 pub mod fs;
 pub mod mcp_host;

@@ -61,6 +61,16 @@ External plugins live in `<config_root>/plugins/*/plugin.json` (directory discov
 
 `lazy: true` plugins start in `state: "idle"` and spawn on first target resolution (bound to an ephemeral loopback port with a 256-bit `WICK_PLUGIN_TOKEN`, health-checked for up to 5 seconds, with one early-exit retry). `lazy: false` plugins start asynchronously at boot, registration, or enable, reporting `state: "starting"` until healthy. `devMode` stops the managed child and reports `state: "dev"` (`active: true`); leaving `devMode` returns to `idle` or starts a non-lazy child. Unexpected exits retry with 1s/2s/4s backoff and latch `state: "crashed"` after three crashes within 60 seconds; target resolution then answers `503`, and `reload` or disable-then-enable clears the crash window. Idle reaping runs every 60 seconds and skips plugins with in-flight requests. Process-group records live in `<data_root>/ext-plugins/` and are adopted and cleaned at daemon startup. MCP-only plugins (`server` omitted) report `state: "running"` with `active: true` once synced and have no HTTP target.
 
+## `/ext/<id>/*` HTTP and WebSocket proxy
+
+External plugins with a `server` block are reachable through the daemon at `/ext/<plugin_id>/<rest>` over HTTP, SSE, and WebSocket, inheriting the same listener and auth boundary as `/api/*` (ADR 0084). Requests to unknown, disabled, or MCP-only plugins return `404`; a `crashed` plugin returns `503`; upstream connect errors return `502` and a 30-second connect/header timeout returns `503`. Invalid plugin IDs and percent-decoded `..` segments or NUL bytes in the path return `400`. The proxy never reaches outside loopback: managed children bind `127.0.0.1` on an ephemeral port, and `server.devUrl` is restricted to loopback hosts.
+
+The proxy strips inbound `Cookie`, `Authorization`, `X-Wick-Plugin-Token`, `X-Wick-Plugin-Prefix`, and hop-by-hop headers, rewrites `Host` to the loopback `host:port`, and injects `X-Wick-Plugin-Prefix: /ext/<id>`. Managed children also receive `X-Wick-Plugin-Token: <WICK_PLUGIN_TOKEN>` (a per-child 256-bit secret); `devMode` targets `server.devUrl` without the token. On responses it strips `Set-Cookie` and hop-by-hop headers, sets `X-Content-Type-Options: nosniff`, and rewrites root-relative `Location: /...` values to `/ext/<id>/...` while leaving external locations untouched. Because daemon cookies and authorization never reach plugins, plugin UI code uses its own scoped credentials.
+
+SSE and other streaming responses pass through without buffering, and WebSocket upgrades require the same origin, connect upstream before returning `101 Switching Protocols`, forward the negotiated `Sec-WebSocket-Protocol`, and enforce `maxWsBytes` (16 MiB default, capped at 64 MiB). In-flight HTTP streams and WebSocket sessions hold an `ActiveRequestGuard` so idle reaping cannot stop their plugin child until the request closes. Malformed or oversized WebSocket frames close the relay.
+
+The manifest `ui` field is preserved for tools and status today; Wave 2 adds Native ESM `ui` assets served through this proxy inside a shadow-root Workbench slot. See [ADR 0084](../adr/0084-external-plugins-local-trust-and-ext-proxy.md).
+
 ## HTTP API
 
 The management endpoints are:

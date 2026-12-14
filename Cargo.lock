@@ -5086,6 +5086,7 @@ dependencies = [
  "store",
  "tempfile",
  "tokio",
+ "tokio-tungstenite 0.30.0",
  "tools",
  "tower",
  "tower-http 0.7.1",

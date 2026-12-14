@@ -143,7 +143,7 @@ pub(crate) async fn live(
         }))
 }
 
-fn same_origin(headers: &HeaderMap, base_url: Option<&str>) -> bool {
+pub(crate) fn same_origin(headers: &HeaderMap, base_url: Option<&str>) -> bool {
     let origin = headers.get("origin").and_then(|s| s.to_str().ok());
     let host = headers.get("host").and_then(|s| s.to_str().ok());
     let Some(origin) = origin else {
