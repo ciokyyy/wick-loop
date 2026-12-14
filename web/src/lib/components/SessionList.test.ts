@@ -335,6 +335,27 @@ it('says so when no Session matches the sidebar filters', async () => {
   expect(view.getByText('No Sessions match.')).toBeTruthy();
 });
 
+it('searches and filters the full-page Sessions tab, not just the sidebar', async () => {
+  const now = Date.now();
+  const view = render(SessionList, {
+    ...base,
+    projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+    projectId: 'p',
+    sessions: [
+      { id: 'a', projectId: 'p', title: 'Auth refactor', model: 'sonnet', createdAt: 0, updatedAt: now },
+      { id: 'b', projectId: 'p', title: 'Billing fix', model: 'gpt-5', createdAt: 0, updatedAt: now - 8 * 24 * 60 * 60 * 1000 }
+    ]
+  });
+  const search = view.getByLabelText('Search sessions');
+  await fireEvent.input(search, { target: { value: 'billing' } });
+  expect(view.getByText('Billing fix')).toBeTruthy();
+  expect(view.queryByText('Auth refactor')).toBeNull();
+  await fireEvent.input(search, { target: { value: '' } });
+  await fireEvent.click(view.getByRole('button', { name: 'Today' }));
+  expect(view.getByText('Auth refactor')).toBeTruthy();
+  expect(view.queryByText('Billing fix')).toBeNull();
+});
+
 it('offers rename, copy link and delete from the Session row menu', async () => {
   const writeText = vi.fn();
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
