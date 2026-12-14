@@ -12,6 +12,7 @@
   import WorkFold from './WorkFold.svelte';
   import SubagentReport from './SubagentReport.svelte';
   import RetryRow from './RetryRow.svelte';
+  import Copy from '@lucide/svelte/icons/copy';
 
   let {
     feed,
@@ -32,6 +33,31 @@
   } = $props();
   let scroller: HTMLDivElement;
   let stick = $state(true);
+  let missed = $state(0);
+
+  async function copyMessage(text: string, button: HTMLButtonElement) {
+    try {
+      await navigator.clipboard?.writeText(text);
+    } catch {
+      return;
+    }
+    button.textContent = 'Copied';
+    setTimeout(() => {
+      if (button.isConnected) button.textContent = 'Copy';
+    }, 1400);
+  }
+
+  function copyCode(event: MouseEvent) {
+    const button = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-copy-code]');
+    if (!button) return;
+    const code = button.closest('.md-code')?.querySelector('pre')?.textContent ?? '';
+    void copyMessage(code, button);
+  }
+
+  const codeCopy = (node: HTMLElement) => {
+    node.addEventListener('click', copyCode);
+    return { destroy: () => node.removeEventListener('click', copyCode) };
+  };
 
   const routeLabel = (route?: string) =>
     route === 'injected'
@@ -63,11 +89,11 @@
   let first = true;
   $effect.pre(() => {
     const fresh = feed.items.filter((item) => !known.has(item.id));
+    if (!first && !stick && fresh.length > 0) missed += fresh.length;
     arrived = first || fresh.length > 2 ? new Set() : new Set(fresh.map((item) => item.id));
     fresh.forEach((item) => known.add(item.id));
     first = false;
   });
-
   const pendingSteer = (item: FeedItem) => item.kind === 'steer' && item.route === 'pending';
   const pinned = $derived(feed.items.filter(pendingSteer));
   const segs = $derived.by<FeedSegment[]>(() => {
@@ -112,6 +138,7 @@
     const el = scroller;
     if (!el) return;
     stick = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    if (stick) missed = 0;
   }
 
   /** Register a mounted row with the virtualizer so its real height is recorded, and drop it on
@@ -124,6 +151,7 @@
 
   function toTail() {
     stick = true;
+    missed = 0;
     scroller.scrollTop = scroller.scrollHeight;
     void tick().then(() => {
       if (stick && scroller) scroller.scrollTop = scroller.scrollHeight;
@@ -138,6 +166,7 @@
     observer.observe(scroller);
     return () => observer.disconnect();
   });
+
   async function loadEarlier() {
     const el = scroller;
     if (!el || !onloadmore) return;
@@ -164,6 +193,7 @@
     bind:this={scroller}
     {onscroll}
     data-testid="feed-scroller"
+    use:codeCopy
     class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pt-4 pb-4"
   >
     {#if hasMore}
@@ -212,7 +242,7 @@
         class="pointer-events-auto rounded-full border border-border bg-surface-1 px-3 py-1 text-[12px] font-medium text-fg-2 shadow-popover hover:bg-surface-2"
         onclick={toTail}
       >
-        Jump to latest ↓
+        {missed > 0 ? `${missed} new · Jump to latest` : 'Jump to latest'} ↓
       </button>
     </div>
   {/if}
@@ -240,9 +270,24 @@
     {@render userBubble(item)}
   {:else if item.kind === 'assistant'}
     {@const html = renderMarkdown(item.text ?? '', sessionId ? sessionFileBase(sessionId) : '')}
-    <div class="md my-1.5 min-w-0 w-full text-[15px]" in:rise|global={{ skip: !arrived.has(item.id) }} use:fileEmbeds={html}>
-      {@html html}
-      {#if item.live}<span class="pulse text-fg-3">▍</span>{/if}
+    <div class="group/msg my-1.5 min-w-0 w-full" in:rise|global={{ skip: !arrived.has(item.id) }}>
+      <div class="md min-w-0 w-full text-[15px]" use:fileEmbeds={html}>
+        {@html html}
+        {#if item.live}<span class="pulse text-fg-3">▍</span>{/if}
+      </div>
+      <div
+        class="mt-1 flex items-center gap-1 text-[11px] text-fg-4 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100 max-sm:justify-end max-sm:opacity-100"
+      >
+        <button
+          type="button"
+          class="inline-flex h-6 items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-surface-2 hover:text-fg-1 max-sm:border max-sm:border-border max-sm:bg-surface-1 max-sm:px-2"
+          aria-label="Copy message"
+          onclick={(event) => void copyMessage(item.text ?? '', event.currentTarget)}
+        >
+          <Copy class="size-3.5" />
+          <span class="max-sm:hidden">Copy</span>
+        </button>
+      </div>
     </div>
   {:else if item.kind === 'compression'}
     {@render compressionRow(item)}
@@ -266,7 +311,7 @@
 {/snippet}
 
 {#snippet userBubble(item: FeedItem)}
-  <div class="my-1.5 self-end" in:slideUp|global={{ skip: !arrived.has(item.id) }}>
+  <div class="group/msg my-1.5 self-end" in:slideUp|global={{ skip: !arrived.has(item.id) }}>
     <div class="max-w-[85vw] rounded-2xl bg-surface-3 px-4 py-2.5 sm:max-w-[85%]">
       <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{item.text}</p>
       {#if item.imagesCount}
@@ -276,6 +321,19 @@
           >{item.imagesCount} image{item.imagesCount === 1 ? '' : 's'}</div>
         </div>
       {/if}
+    </div>
+    <div
+      class="mt-1 flex items-center justify-end gap-1 text-[11px] text-fg-4 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100 max-sm:opacity-100"
+    >
+      <button
+        type="button"
+        class="inline-flex h-6 items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-surface-2 hover:text-fg-1 max-sm:border max-sm:border-border max-sm:bg-surface-1 max-sm:px-2"
+        aria-label="Copy message"
+        onclick={(event) => void copyMessage(item.text ?? '', event.currentTarget)}
+      >
+        <Copy class="size-3.5" />
+        <span class="max-sm:hidden">Copy</span>
+      </button>
     </div>
   </div>
 {/snippet}

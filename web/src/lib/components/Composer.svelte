@@ -18,6 +18,8 @@
     contextSize = 0,
     model = '',
     providerIcon = '',
+    effort = '',
+    starters = [],
     imageInput = true,
     ondetails,
     onsubmit,
@@ -30,6 +32,8 @@
     contextSize?: number;
     model?: string;
     providerIcon?: string;
+    effort?: string;
+    starters?: { label: string; text: string }[];
     imageInput?: boolean;
     ondetails?: (tab: 'model' | 'context') => void;
     onsubmit: (text: string, files: File[]) => Promise<void> | void;
@@ -425,8 +429,17 @@
       </div>
     {/if}
 
+    {#if starters.length > 0 && !text}
+      <div class="mb-2 flex min-w-0 flex-wrap items-center justify-center gap-1.5 max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto max-sm:[scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)]" aria-label="Starter prompts">
+        <span class="shrink-0 whitespace-nowrap text-[11px] text-fg-4">Start with</span>
+        {#each starters as starter (starter.label)}
+          <button type="button" class="shrink-0 whitespace-nowrap rounded-full border border-border bg-surface-1 px-2.5 py-1 text-[11px] text-fg-3 transition-colors hover:border-border-strong hover:text-fg-1"
+            onclick={() => { text = starter.text; textarea?.focus(); }}>{starter.label}</button>
+        {/each}
+      </div>
+    {/if}
     <div
-      class={cn('relative rounded-2xl border border-input bg-surface-1 p-2 shadow-card', dragging && 'border-brand')}
+      class={cn('relative rounded-2xl border border-input bg-surface-1 p-2 shadow-card transition-[border-color,box-shadow] focus-within:border-border-strong', dragging && 'border-brand')}
       role="group"
       ondragover={(event) => {
         event.preventDefault();
@@ -470,14 +483,17 @@
         onclick={trackCursor}
         onkeyup={trackCursor}
       ></textarea>
-
-      <div class="flex min-w-0 flex-wrap items-center gap-1.5 px-1 pt-1">
-        <button type="button" class="inline-flex min-w-0 items-center gap-1.5 rounded-full px-1 py-1 text-[12px] text-fg-3 hover:bg-surface-3" aria-label="Choose model and reasoning effort" onclick={() => ondetails?.('model')}>
-          {#if providerIcon}<Brand id={providerIcon} size={16} />{:else}<span class="max-w-[160px] truncate">{model || 'Model'}</span>{/if}
+      <div class="flex min-w-0 flex-nowrap items-center gap-1.5 px-1 pt-1">
+        <button type="button" class="inline-flex min-w-0 items-center gap-1.5 rounded-full py-1 pl-1 pr-1.5 text-[12px] text-fg-3 hover:bg-surface-3 hover:text-fg-1" aria-label="Choose model and reasoning effort" title="Model and reasoning effort" onclick={() => ondetails?.('model')}>
+          {#if providerIcon}<span class="shrink-0"><Brand id={providerIcon} size={16} /></span>{/if}
+          <span class="min-w-0 truncate">{model || 'Model'}</span>
+          {#if effort}<span class="shrink-0 rounded-full bg-surface-3 px-1.5 py-px text-[10px] font-medium tracking-[0.04em] text-fg-4 uppercase">{effort}</span>{/if}
         </button>
-        <button type="button" class="inline-flex min-w-0 items-center gap-1 rounded-full hover:bg-surface-3" aria-label="Open context details" onclick={() => ondetails?.('context')}>
-          <ContextRing used={contextUsed} size={contextSize} />
-        </button>
+        {#if contextUsed !== null}
+          <button type="button" class="inline-flex min-w-0 items-center gap-1 rounded-full hover:bg-surface-3" aria-label="Open context details" onclick={() => ondetails?.('context')}>
+            <ContextRing used={contextUsed} size={contextSize} />
+          </button>
+        {/if}
         <span class="flex-1"></span>
         <input
           bind:this={picker}

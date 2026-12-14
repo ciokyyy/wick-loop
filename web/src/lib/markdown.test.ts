@@ -19,3 +19,14 @@ describe('tables', () => {
     expect(html).toContain('</table></div>');
   });
 });
+
+describe('fenced code', () => {
+  it('wraps a fenced block with a language label and a copy control', () => {
+    const html = renderMarkdown('```ts\nconst a = 1;\n```');
+    expect(html).toContain('class="md-code"');
+    expect(html).toContain('data-copy-code');
+    expect(html).toContain('md-code-lang">ts<');
+    expect(html).toContain('const a = 1;');
+  });
+});
+

@@ -265,3 +265,16 @@ describe('Composer working glow', () => {
     expect(screen.queryByTestId('composer-glow')).toBeNull();
   });
 });
+describe('Composer identity', () => {
+  it('shows the model name and effort beside its provider, and fills from a starter', async () => {
+    setup({
+      model: 'Opus', providerIcon: 'claude', effort: 'max',
+      starters: [{ label: 'ui-polish', text: '/ui-polish ' }]
+    });
+    const pill = screen.getByRole('button', { name: 'Choose model and reasoning effort' });
+    expect(pill.textContent).toContain('Opus');
+    expect(pill.textContent).toContain('max');
+    await fireEvent.click(screen.getByRole('button', { name: 'ui-polish' }));
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('/ui-polish ');
+  });
+});

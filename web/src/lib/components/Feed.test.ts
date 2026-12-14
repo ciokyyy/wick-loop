@@ -283,3 +283,30 @@ describe('tool work fold', () => {
     expect(view.queryByTestId('work-fold')).toBeNull();
   });
 });
+
+describe('message actions', () => {
+  it('copies an assistant message from its hover action', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const view = render(Feed, { feed: state([{ id: 'a', kind: 'assistant', text: 'Copy me' } as FeedItem]) });
+    await fireEvent.click(view.getByRole('button', { name: 'Copy message' }));
+    expect(writeText).toHaveBeenCalledWith('Copy me');
+  });
+
+  it('copies a user message from its hover action', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const view = render(Feed, { feed: state([{ id: 'u', kind: 'user', text: 'Remember this' } as FeedItem]) });
+    await fireEvent.click(view.getByRole('button', { name: 'Copy message' }));
+    expect(writeText).toHaveBeenCalledWith('Remember this');
+  });
+
+  it('copies a fenced block without its wording leaking into the clipboard', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const text = 'Run it:\n\n```sh\nwick status\n```';
+    const view = render(Feed, { feed: state([{ id: 'a', kind: 'assistant', text } as FeedItem]) });
+    await fireEvent.click(view.getByRole('button', { name: 'Copy code' }));
+    expect(writeText).toHaveBeenCalledWith('wick status\n');
+  });
+});

@@ -793,7 +793,7 @@
       <SpecView sessionId={current.id} />
     {:else if view === 'new'}
       {#key scope}
-        <DraftSession sessionId={`draft:${scope ?? ''}`} {models}
+        <DraftSession sessionId={`draft:${scope ?? ''}`} {models} project={scopeProject}
           bind:model={draftModel} onsubmit={sendDraft} />
       {/key}
     {:else if current}
@@ -808,6 +808,7 @@
           contextUsed={feed.usage?.used ?? null}
           {contextSize}
           model={currentModel?.label ?? current.model}
+          effort={current.thoughtLevel ?? ''}
           providerIcon={currentModel ? modelIconId(currentModel) : ''}
           imageInput={currentModel?.image_input ?? false}
           ondetails={(tab) => { detailsTab = tab; detailsOpen = true; }}

@@ -391,6 +391,46 @@
     padding: 10px 12px;
   }
 
+  .md-code {
+    margin: 0.6em 0;
+  }
+
+  .md-code-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border: 1px solid var(--border);
+    border-bottom: 0;
+    border-radius: 10px 10px 0 0;
+    background: var(--surface-2);
+    padding: 2px 5px 2px 10px;
+  }
+
+  .md-code-lang {
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--fg-4);
+  }
+
+  .md-code-copy {
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 11px;
+    color: var(--fg-3);
+  }
+
+  .md-code-copy:hover {
+    background: var(--surface-3);
+    color: var(--fg-1);
+  }
+
+  .md-code pre {
+    margin: 0;
+    border-radius: 0 0 10px 10px;
+  }
+
   .md ul,
   .md ol {
     margin: 0 0 0.6em;
