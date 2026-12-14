@@ -8,14 +8,17 @@ use api::routes::PromptImageDto;
 use async_trait::async_trait;
 use futures::stream;
 use harness::{
-    EventStream, Harness, HarnessError, HarnessEvent, HarnessSession, HarnessWiring, PromptImage,
+    EventStream, Harness, HarnessError, HarnessEvent, HarnessProvider, HarnessRouter,
+    HarnessSession, HarnessWiring, PromptImage,
 };
 use prompts::PromptStore;
 use proxy::{ProxyConfig, ProxyState};
 use store::{DataRoot, EventLog, Project, ProjectsStore, SessionMeta, SessionsStore};
 use tempfile::tempdir;
+use wick_core::context::Context;
 use wick_core::events::{EventBus, EventKind};
 use wick_core::steer::{SteerKind, SteerQueues};
+use wick_daemon::harnesses::{AgyHarnessPlugin, ClaudeHarnessPlugin, PiHarnessPlugin};
 use wick_daemon::idle::{ManualClock, DEFAULT_IDLE_TIMEOUT};
 use wick_daemon::runner::SessionRunner;
 use wick_daemon::{LaunchParams, SessionLaunch};
@@ -139,6 +142,7 @@ struct HarnessFixture {
     events: Arc<EventBus>,
     steers: SteerQueues,
     data_root: DataRoot,
+    _context: Context,
     _dir: tempfile::TempDir,
 }
 
@@ -163,6 +167,17 @@ async fn runner_with_stream(
     resumes: bool,
     sources: Vec<Arc<dyn api::models::Source>>,
     keep_open_stream: bool,
+) -> HarnessFixture {
+    runner_with_options(events_stream, resumes, sources, keep_open_stream, &[], None).await
+}
+
+async fn runner_with_options(
+    events_stream: Vec<HarnessEvent>,
+    resumes: bool,
+    sources: Vec<Arc<dyn api::models::Source>>,
+    keep_open_stream: bool,
+    disabled: &[&str],
+    account_home: Option<&std::path::Path>,
 ) -> HarnessFixture {
     let dir = tempdir().unwrap();
     let data_root = DataRoot::new(dir.path().join("data"));
@@ -220,11 +235,28 @@ async fn runner_with_stream(
         keep_open: keep_open_stream,
         ..FakeHarness::default()
     });
+    let context = Context::new();
+    let harness: Arc<dyn Harness> = fake.clone();
+    if !disabled.contains(&"harness.claude") {
+        context.plugin(ClaudeHarnessPlugin::new(Arc::clone(&harness)));
+    }
+    if !disabled.contains(&"harness.pi") {
+        context.plugin(PiHarnessPlugin::new(Arc::clone(&harness)));
+    }
+    if !disabled.contains(&"harness.agy") {
+        context.plugin(AgyHarnessPlugin::new(
+            Arc::clone(&harness),
+            account_home.map(std::path::Path::to_path_buf),
+        ));
+    }
+    let router = Arc::new(HarnessRouter::new(
+        context.registry::<Arc<dyn HarnessProvider>>(),
+    ));
     let clock = Arc::new(ManualClock::new());
     let logs = Arc::new(tokio::sync::RwLock::new(HashMap::new()));
     let runner = Arc::new(
         SessionRunner::new(
-            fake.clone(),
+            router,
             sessions.clone(),
             projects.clone(),
             data_root.clone(),
@@ -233,7 +265,6 @@ async fn runner_with_stream(
             proxy,
             "http://127.0.0.1:1".to_string(),
             logs,
-            None,
         )
         .with_global_skills(dir.path().join("global-skills"))
         .with_prompts(prompts)
@@ -251,6 +282,7 @@ async fn runner_with_stream(
         events,
         steers,
         data_root,
+        _context: context,
         _dir: dir,
     }
 }
@@ -1258,4 +1290,121 @@ async fn a_due_wake_timer_wakes_the_idle_session_once_with_its_note() {
         "a timer fires once"
     );
     assert!(spill.join("bg_t_future.timer.json").exists());
+}
+
+#[tokio::test]
+async fn a_model_with_its_harness_disabled_is_rejected_before_spawning() {
+    let fixture = runner_with_options(
+        Vec::new(),
+        false,
+        Vec::new(),
+        false,
+        &["harness.claude"],
+        None,
+    )
+    .await;
+    let mut meta = fixture.sessions.get("ses_1").await.unwrap();
+    meta.model = "claude/haiku".into();
+    fixture.sessions.save(&meta).await.unwrap();
+
+    let error = fixture
+        .runner
+        .prompt("ses_1", "hi", Vec::<PromptImageDto>::new())
+        .await
+        .expect_err("the Claude harness plugin is disabled");
+    assert_eq!(
+        error,
+        "no enabled harness plugin handles model 'claude/haiku'"
+    );
+    assert!(fixture.fake.wirings.lock().unwrap().is_empty());
+
+    let dir = fixture.data_root.session_events_dir("ses_1");
+    let events = EventLog::open(&dir)
+        .await
+        .unwrap()
+        .replay(None)
+        .await
+        .unwrap();
+    let kinds: Vec<EventKind> = events.iter().map(|event| event.kind.clone()).collect();
+    assert_eq!(kinds, [EventKind::Error, EventKind::Status]);
+    assert_eq!(
+        events[0].data["message"],
+        "no enabled harness plugin handles model 'claude/haiku'"
+    );
+    assert_eq!(events[1].data["state"], "idle");
+}
+
+#[tokio::test]
+async fn a_disabled_target_harness_keeps_the_live_handle() {
+    let fixture = runner_with_options(
+        vec![HarnessEvent::TurnFinished {
+            stop_reason: Some("end".into()),
+            usage: None,
+        }],
+        false,
+        Vec::new(),
+        true,
+        &["harness.claude"],
+        None,
+    )
+    .await;
+    prompt_once(&fixture).await;
+    let queue = fixture.steers.queue("ses_1");
+    until(|| !queue.is_turn_active()).await;
+
+    let error = fixture
+        .runner
+        .configure_model("ses_1", "claude/haiku", None)
+        .await
+        .expect_err("the Claude harness plugin is disabled");
+    assert_eq!(
+        error,
+        "no enabled harness plugin handles model 'claude/haiku'"
+    );
+    assert_eq!(*fixture.fake.closed.lock().unwrap(), 0);
+    assert_eq!(*fixture.fake.dropped.lock().unwrap(), 0);
+
+    prompt_once(&fixture).await;
+    assert_eq!(fixture.fake.wirings.lock().unwrap().len(), 1);
+    assert_eq!(fixture.fake.sent.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn an_unsigned_agy_account_fails_the_turn_before_spawning() {
+    let account = tempdir().unwrap();
+    let fixture = runner_with_options(
+        Vec::new(),
+        false,
+        Vec::new(),
+        false,
+        &[],
+        Some(account.path()),
+    )
+    .await;
+
+    let error = fixture
+        .runner
+        .prompt("ses_1", "hi", Vec::<PromptImageDto>::new())
+        .await
+        .expect_err("the account has no token");
+    assert_eq!(
+        error,
+        "no Antigravity account is signed in; open Providers to sign in"
+    );
+    assert!(fixture.fake.wirings.lock().unwrap().is_empty());
+
+    let dir = fixture.data_root.session_events_dir("ses_1");
+    let events = EventLog::open(&dir)
+        .await
+        .unwrap()
+        .replay(None)
+        .await
+        .unwrap();
+    let kinds: Vec<EventKind> = events.iter().map(|event| event.kind.clone()).collect();
+    assert_eq!(kinds, [EventKind::Error, EventKind::Status]);
+    assert_eq!(
+        events[0].data["message"],
+        "no Antigravity account is signed in; open Providers to sign in"
+    );
+    assert_eq!(events[1].data["state"], "idle");
 }

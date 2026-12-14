@@ -16,7 +16,7 @@ use axum::http::{header, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
 use clap::{Parser, Subcommand};
-use harness::HarnessWiring;
+use harness::{HarnessProvider, HarnessRouter};
 use harness_agy::AgyHarness;
 use harness_claude::ClaudeHarness;
 use harness_pi::PiHarness;
@@ -25,7 +25,7 @@ use proxy::{ProxyConfig, ProxyState};
 use rust_embed::RustEmbed;
 use store::{DataRoot, ProjectsStore, SessionsStore};
 use tools::{mcp_host::McpHost, McpServer, ToolConfig, Toolbox};
-use wick_core::context::{Context, ContextError, Plugin};
+use wick_core::context::Context;
 use wick_core::events::{EventBus, EventKind, SessionEvent};
 
 pub mod binaries;
@@ -33,6 +33,7 @@ pub mod claude_login;
 pub mod codex;
 pub mod digest;
 pub mod figcraft;
+pub mod harnesses;
 pub mod idle;
 pub mod launch;
 pub mod login;
@@ -68,75 +69,6 @@ pub(crate) fn resolve_bin_paths(data_root: &std::path::Path) -> BinPaths {
             "claude/2.1.341/claude",
             "claude",
         ),
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum HarnessKind {
-    Agy,
-    Pi,
-    Claude,
-}
-
-pub fn harness_kind(model: Option<&str>) -> HarnessKind {
-    if model.is_some_and(|model| model.starts_with("claude/")) {
-        HarnessKind::Claude
-    } else if is_pi_model(model) {
-        HarnessKind::Pi
-    } else {
-        HarnessKind::Agy
-    }
-}
-
-pub fn is_pi_model(model: Option<&str>) -> bool {
-    model
-        .and_then(|model| model.split_once('/'))
-        .is_some_and(|(provider, _)| {
-            matches!(provider, "opencode-go" | "openai-codex")
-                || wick_core::providers::key_provider(provider).is_some()
-        })
-}
-
-struct MultiHarness {
-    agy: Arc<dyn harness::Harness>,
-    pi: Arc<dyn harness::Harness>,
-    claude: Arc<dyn harness::Harness>,
-}
-
-#[async_trait::async_trait]
-impl harness::Harness for MultiHarness {
-    async fn spawn(
-        &self,
-        session_id: &str,
-        wiring: HarnessWiring,
-    ) -> Result<Box<dyn harness::HarnessSession>, harness::HarnessError> {
-        match harness_kind(wiring.model.as_deref()) {
-            HarnessKind::Claude => self.claude.spawn(session_id, wiring).await,
-            HarnessKind::Pi => self.pi.spawn(session_id, wiring).await,
-            HarnessKind::Agy => self.agy.spawn(session_id, wiring).await,
-        }
-    }
-}
-
-/// The harness plugin constructs the agy and pi drivers and publishes the
-/// composite harness service on the Context tree.
-struct HarnessPlugin {
-    agy: Arc<AgyHarness>,
-    pi: Arc<PiHarness>,
-    claude: Arc<ClaudeHarness>,
-}
-
-impl Plugin for HarnessPlugin {
-    fn name(&self) -> &str {
-        "harness"
-    }
-
-    fn apply(&self, ctx: &Context) -> Result<(), ContextError> {
-        let agy = Arc::clone(&self.agy);
-        let pi: Arc<dyn harness::Harness> = self.pi.clone();
-        let claude: Arc<dyn harness::Harness> = self.claude.clone();
-        ctx.provide::<Arc<dyn harness::Harness>>(Arc::new(MultiHarness { agy, pi, claude }));
-        Ok(())
     }
 }
 
@@ -489,7 +421,8 @@ pub struct Daemon {
     pub app_state: AppState,
     pub proxy_state: ProxyState,
     pub mcp_host: Arc<McpHost>,
-    harness: Arc<dyn harness::Harness>,
+    harness: Arc<HarnessRouter>,
+    _context: Context,
     _watcher: PromptWatcher,
     resume: Vec<(Arc<runner::SessionRunner>, String, String)>,
 }
@@ -590,15 +523,15 @@ impl Daemon {
         );
 
         let ctx = Context::new();
-        ctx.plugin(HarnessPlugin {
-            agy: agy_harness,
-            pi: pi_harness,
-            claude: claude_harness,
-        });
-        let harness = Arc::unwrap_or_clone(
-            ctx.require::<Arc<dyn harness::Harness>>()
-                .map_err(|error| anyhow::anyhow!(error))?,
-        );
+        ctx.plugin(harnesses::AgyHarnessPlugin::new(
+            agy_harness,
+            Some(accounts_dir.join("default")),
+        ));
+        ctx.plugin(harnesses::PiHarnessPlugin::new(pi_harness));
+        ctx.plugin(harnesses::ClaudeHarnessPlugin::new(claude_harness));
+        let harness = Arc::new(HarnessRouter::new(
+            ctx.registry::<Arc<dyn HarnessProvider>>(),
+        ));
         let login = Arc::new(
             login::AgyLogin::new(accounts_dir, bins.agy)
                 .with_keys(keys_file.clone())
@@ -617,7 +550,6 @@ impl Daemon {
                 proxy_state.clone(),
                 proxy_base,
                 Arc::clone(&app_state.event_logs),
-                Some(config.config_root.join("accounts/agy/default")),
             )
             .with_titles(titles::Titles::new(
                 sessions.clone(),
@@ -666,6 +598,7 @@ impl Daemon {
             mcp_host,
             proxy_state,
             harness,
+            _context: ctx,
             _watcher: watcher,
             resume,
         })

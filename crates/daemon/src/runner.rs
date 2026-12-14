@@ -6,7 +6,7 @@ use crate::tooldisplay::ToolTracker;
 use api::driver::SessionDriver;
 use api::routes::PromptImageDto;
 use futures::StreamExt;
-use harness::{Harness, HarnessEvent, HarnessSession, PromptImage};
+use harness::{Harness, HarnessEvent, HarnessRouter, HarnessSession, PromptImage};
 use prompts::PromptStore;
 use proxy::ProxyState;
 use std::sync::Mutex as StdMutex;
@@ -25,7 +25,7 @@ const CANCEL_GRACE: Duration = Duration::from_secs(10);
 /// The daemon's turn loop: one harness process per Session, its event stream
 /// folded into the Session log, and idle steer delivery at turn end.
 pub struct SessionRunner {
-    harness: Arc<dyn Harness>,
+    harness_router: Arc<HarnessRouter>,
     sessions: SessionsStore,
     projects: ProjectsStore,
     data_root: DataRoot,
@@ -34,7 +34,6 @@ pub struct SessionRunner {
     proxy: ProxyState,
     proxy_base: String,
     logs: Arc<RwLock<HashMap<String, EventLog>>>,
-    account_home: Option<std::path::PathBuf>,
     handles: Arc<Mutex<HashMap<String, Arc<Handle>>>>,
     watched_bg: Arc<Mutex<HashMap<String, HashSet<String>>>>,
     titles: Option<crate::titles::Titles>,
@@ -101,7 +100,7 @@ async fn retire(handle: &Handle) {
 impl SessionRunner {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
-        harness: Arc<dyn Harness>,
+        harness_router: Arc<HarnessRouter>,
         sessions: SessionsStore,
         projects: ProjectsStore,
         data_root: DataRoot,
@@ -110,10 +109,9 @@ impl SessionRunner {
         proxy: ProxyState,
         proxy_base: String,
         logs: Arc<RwLock<HashMap<String, EventLog>>>,
-        account_home: Option<std::path::PathBuf>,
     ) -> Self {
         Self {
-            harness,
+            harness_router,
             sessions,
             projects,
             data_root,
@@ -122,7 +120,6 @@ impl SessionRunner {
             proxy,
             proxy_base,
             logs,
-            account_home,
             handles: Arc::new(Mutex::new(HashMap::new())),
             watched_bg: Arc::new(Mutex::new(HashMap::new())),
             titles: None,
@@ -434,7 +431,7 @@ impl SessionRunner {
         let wiring = launch.wiring();
         self.freeze_catalog(session_id, &project.root);
         let session = Arc::<dyn HarnessSession>::from(
-            self.harness
+            self.harness_router
                 .spawn(session_id, wiring)
                 .await
                 .map_err(|error| error.to_string())?,
@@ -562,16 +559,9 @@ impl SessionDriver for SessionRunner {
         text: &str,
         images: Vec<PromptImageDto>,
     ) -> Result<(), String> {
-        let is_agy =
-            self.sessions.get(session_id).await.is_some_and(|meta| {
-                crate::harness_kind(Some(&meta.model)) == crate::HarnessKind::Agy
-            });
-        if is_agy {
-            if let Some(home) = &self.account_home {
-                if !home.join("antigravity-acp/acp_token.json").exists() {
-                    let message = "no Antigravity account is signed in; open Providers to sign in";
-                    return Err(self.fail_turn(session_id, message.into()).await);
-                }
+        if let Some(meta) = self.sessions.get(session_id).await {
+            if let Err(message) = self.harness_router.preflight_for(Some(&meta.model)).await {
+                return Err(self.fail_turn(session_id, message).await);
             }
         }
         self.drain_notices(session_id).await;
@@ -672,7 +662,10 @@ impl SessionDriver for SessionRunner {
         if self.steers.queue(session_id).is_turn_active() {
             return Err("Wait for the current turn to finish".into());
         }
-        if crate::harness_kind(Some(&meta.model)) != crate::harness_kind(Some(model)) {
+        let Some(target) = self.harness_router.provider_id_for(Some(model)) else {
+            return Err(format!("no enabled harness plugin handles model '{model}'"));
+        };
+        if self.harness_router.provider_id_for(Some(&meta.model)) != Some(target) {
             let removed = self.handles.lock().await.remove(session_id);
             if let Some(handle) = removed {
                 retire(&handle).await;

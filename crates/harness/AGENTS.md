@@ -8,6 +8,8 @@ Defines the generic `Harness` and `HarnessSession` traits, harness wiring config
 
 `HarnessSession::configure_model(model, effort)` changes a model and optional reasoning effort on the existing conversation and awaits acknowledgment; unsupported implementations return an error.
 
+`HarnessProvider` is the harness plugin extension point: a stable `id()`, `matches(model)`, `priority()` (higher wins, ties go to the lexicographically smaller id), optional `preflight()`, and `spawn()`. `HarnessRouter` implements `Harness` over the shared `Registry<Arc<dyn HarnessProvider>>`, picks one provider, and never falls back when no provider matches or the chosen provider errors; no match returns `HarnessError::Unavailable`.
+
 ## Child DOX Index
 
 (none)

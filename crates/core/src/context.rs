@@ -111,7 +111,7 @@ impl<T: Clone> Registry<T> {
 }
 
 impl<T: Clone + Send + Sync + 'static> Registry<T> {
-    pub fn register_scoped(&self, scope: &Scope, item: T) -> u64 {
+    pub fn register_scoped(&self, scope: &Context, item: T) -> u64 {
         let token = self.push(item);
         let items = Arc::clone(&self.items);
         scope.on_dispose(move || {

@@ -37,6 +37,7 @@ crates/daemon/src/claude_login.rs	5
 crates/daemon/src/codex.rs	1
 crates/daemon/src/digest.rs	12
 crates/daemon/src/figcraft.rs	3
+crates/daemon/src/harnesses.rs	0
 crates/daemon/src/idle.rs	2
 crates/daemon/src/lib.rs	42
 crates/daemon/src/login.rs	7
