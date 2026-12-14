@@ -14,6 +14,7 @@ it('shows real windows and balances and refreshes without changing credentials',
   render(Usage);
   expect(await screen.findByText('42% used')).toBeTruthy();
   expect(screen.getByText('USD 12.34 remaining')).toBeTruthy();
+  expect(screen.getAllByText('No reset time reported')).toHaveLength(1);
   await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
   await waitFor(() => expect(usage).toHaveBeenCalledWith('openrouter', true));
   vi.restoreAllMocks();
@@ -29,5 +30,16 @@ it('flags a signed-in provider whose usage cannot be read instead of calling it 
   render(Usage);
   expect(await screen.findByText('Needs attention')).toBeTruthy();
   expect(screen.queryByText('Ready')).toBeNull();
+  vi.restoreAllMocks();
+});
+
+it('links a signed-out provider to the Providers page', async () => {
+  vi.spyOn(api, 'listProviders').mockResolvedValue([
+    { id: 'claude', name: 'Claude', signedIn: false, auth: 'login', accounts: [] }
+  ]);
+  render(Usage);
+  const link = await screen.findByRole('link', { name: 'Connect it on Providers' });
+  expect(link.getAttribute('href')).toBe('/providers');
+  expect(screen.getByText('Off')).toBeTruthy();
   vi.restoreAllMocks();
 });

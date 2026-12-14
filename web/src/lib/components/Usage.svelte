@@ -1,5 +1,6 @@
 <script lang="ts">
   import Brand from './Brand.svelte';
+  import UsageWindow from './UsageWindow.svelte';
   import { onMount } from 'svelte';
   import { api } from '$lib/api';
   import { rise } from '$lib/motion';
@@ -13,18 +14,17 @@
 
   const subscription = (id: string) => id === 'agy' || id === 'openai-codex' || id === 'claude';
 
-  const tone = (percent: number) => (percent >= 90 ? 'bg-status-failed' : percent >= 70 ? 'bg-status-needs' : 'bg-status-done');
+  const badge = (provider: ProviderView) =>
+    !provider.signedIn
+      ? { dot: 'bg-fg-4', text: 'Off' }
+      : values[provider.id]?.error
+        ? { dot: 'bg-status-needs', text: 'Needs attention' }
+        : { dot: 'bg-status-done', text: 'Ready' };
 
   function ago(at: number) {
     const minutes = Math.floor((Date.now() - at) / 60000);
     return minutes < 1 ? 'just now' : minutes === 1 ? '1 minute ago' : `${minutes} minutes ago`;
   }
-
-  function resetLabel(value: string) {
-    const date = new Date(/^\d+$/.test(value) ? Number(value) * 1000 : value);
-    return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-  }
-
   async function refresh(force = false) {
     loading = true;
     error = '';
@@ -68,6 +68,7 @@
 
     {#each providers as provider (provider.id)}
       {@const usage = values[provider.id]}
+      {@const flag = badge(provider)}
       <div class="rounded-xl border border-border bg-surface-1">
         <div class="flex h-9 items-center justify-between gap-3 px-3.5">
           <div class="flex min-w-0 items-center gap-2">
@@ -77,38 +78,24 @@
               {subscription(provider.id) ? 'Subscription' : 'API key'}
             </span>
           </div>
-          <span class="flex h-[18px] shrink-0 items-center gap-1.5 rounded-full border border-border px-2 text-[10px] text-fg-3">
-            <span class="size-1.5 rounded-full {!provider.signedIn ? 'bg-fg-4' : values[provider.id]?.error ? 'bg-status-needs' : 'bg-status-done'}"></span>
-            {!provider.signedIn ? 'Off' : values[provider.id]?.error ? 'Needs attention' : 'Ready'}
+          <span class="flex shrink-0 items-center gap-1.5 text-[11px] text-fg-3">
+            <span class="size-1.5 rounded-full {flag.dot}"></span>
+            {flag.text}
           </span>
         </div>
 
         <div class="border-t border-border px-3.5 pb-2.5 pt-1">
           {#if !provider.signedIn}
-            <p class="py-2 text-[12px] text-fg-3">Not connected. Connect it on Providers to read usage.</p>
+            <p class="py-2 text-[12px] text-fg-3">
+              Not connected. <a class="text-fg-1 underline" href="/providers">Connect it on Providers</a> to read
+              usage.
+            </p>
           {:else if usage?.error}
             <p class="py-2 text-[12px] text-fg-3" role="status">{usage.error}</p>
+            <a class="mb-2 inline-block text-[12px] text-fg-1 underline" href="/providers">Open Providers</a>
           {:else if usage}
             {#each usage.windows as window}
-              <div class="pt-1.5">
-                <div class="flex items-baseline justify-between gap-2 text-[11px]">
-                  <span class="text-fg-2">{window.label}</span>
-                  <span class="tabular-nums text-fg-3">{Math.round(window.usedPercent)}% used</span>
-                </div>
-                <div
-                  class="mt-1 h-1 overflow-hidden rounded-full bg-surface-3"
-                  role="progressbar"
-                  aria-label={window.label}
-                  aria-valuenow={window.usedPercent}
-                  aria-valuemin="0"
-                  aria-valuemax="100"
-                >
-                  <div class="h-full rounded-full {tone(window.usedPercent)}" style:width={`${window.usedPercent}%`}></div>
-                </div>
-                {#if window.resetsAt}
-                  <div class="mt-1 text-[10px] text-fg-4">Resets {resetLabel(window.resetsAt)}</div>
-                {/if}
-              </div>
+              <UsageWindow {window} />
             {/each}
             {#if usage.balance}
               <p class="pt-1.5 text-[18px] font-semibold tabular-nums">

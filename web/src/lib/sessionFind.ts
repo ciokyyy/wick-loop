@@ -1,7 +1,7 @@
 import type { FeedItem } from './feed';
 import { segments } from './toolRuns';
 
-export type FindHit = {
+type FindHit = {
   id: string;
   kind: 'prompt' | 'steer' | 'message' | 'tool' | 'notice';
   label: string;

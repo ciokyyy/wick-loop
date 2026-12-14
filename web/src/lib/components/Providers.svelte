@@ -15,7 +15,6 @@
   let code = $state('');
   let label = $state('');
   let address = $state('');
-  let adding = $state(false);
   let search = $state('');
   let picked = $state<string | null>(null);
   let pickedKey = $state('');
@@ -313,9 +312,6 @@
         <button class="btn" disabled={loading || refreshing} onclick={() => void refreshModels()}>
           {refreshing ? 'Refreshing…' : 'Refresh models'}
         </button>
-        <button class="btn" onclick={() => (adding = !adding)}>
-          {adding ? 'Hide key entry' : 'Add provider'}
-        </button>
       </div>
     </div>
 
@@ -331,22 +327,23 @@
         {#each connected as provider (provider.id)}
           {@const flow = flowOf(provider.id)}
           <div class="px-3.5 py-2" in:rise>
-            <div class="flex min-h-10 items-center justify-between gap-3">
-              <div class="flex min-w-0 items-center gap-2.5">
+            <div class="flex min-h-10 flex-wrap items-center justify-between gap-3">
+              <div class="flex min-w-[9rem] items-center gap-2.5">
                 <Brand id={provider.id} size={20} />
                 <div class="min-w-0">
                   <div class="truncate text-[13px] font-semibold text-fg-1">{provider.name}</div>
                   <div class="truncate text-[12px] text-fg-3">
-                    {provider.auth === 'key' ? 'API key' : 'Browser sign-in'} ·
-                    {provider.signedIn ? 'Signed in' : 'Signed out'}
+                    {provider.auth === 'key'
+                      ? `API key · ${provider.signedIn ? 'Configured' : 'Not configured'}`
+                      : `Browser sign-in · ${provider.signedIn ? 'Signed in' : 'Signed out'}`}
                   </div>
                 </div>
               </div>
               {#if provider.auth === 'login' && flow?.state !== 'running'}
-                <div class="flex shrink-0 items-center gap-2">
+                <div class="ml-auto flex shrink-0 items-center gap-2">
                   {#if provider.id === 'agy'}
                     <input
-                      class="input h-8 w-36 text-[12px]"
+                      class="field h-8 w-36 text-[12px]"
                       placeholder="Label (optional)"
                       aria-label="Account label"
                       bind:value={label}
@@ -398,7 +395,7 @@
                         and approve access. Then paste the code it shows.
                       </p>
                       <div class="mt-2 flex gap-2">
-                        <input class="input min-w-0 flex-1" placeholder="Paste code" bind:value={code} />
+                        <input class="field min-w-0 flex-1" placeholder="Paste code" bind:value={code} />
                         <button class="btn" disabled={loading || !code.trim()} onclick={() => void completeClaude()}>
                           Complete
                         </button>
@@ -419,7 +416,7 @@
                       load on a remote machine. Paste that address here.
                     </p>
                     <div class="mt-2 flex gap-2">
-                      <input class="input min-w-0 flex-1" placeholder="http://127.0.0.1:…" bind:value={address} />
+                      <input class="field min-w-0 flex-1" placeholder="http://127.0.0.1:…" bind:value={address} />
                       <button class="btn" disabled={loading || !address} onclick={() => void complete()}>
                         Complete
                       </button>
@@ -447,9 +444,11 @@
                   >
                     <div class="min-w-0">
                       <div class="truncate text-[13px]">{account.label}</div>
-                      <div class="text-[11px] text-fg-3">
-                        {account.signedIn ? `Tier ${account.tier || 'unknown'}` : 'Not signed in'}
-                      </div>
+                      {#if provider.auth !== 'key'}
+                        <div class="text-[11px] text-fg-3">
+                          {account.signedIn ? `Tier ${account.tier || 'unknown'}` : 'Not signed in'}
+                        </div>
+                      {/if}
                     </div>
                     {#if account.signedIn}
                       <button class="btn shrink-0" onclick={() => void signOut(account.id)}>
@@ -471,16 +470,14 @@
     <div class="flex flex-col gap-2">
       <h2 class="px-1 text-[14px] font-semibold text-fg-1">Available</h2>
       <div class="rounded-xl border border-border bg-surface-1">
-        {#if adding}
-          <div class="border-b border-border px-3.5 py-2">
-            <input
-              class="input w-full"
-              placeholder="Search providers"
-              aria-label="Search providers"
-              bind:value={search}
-            />
-          </div>
-        {/if}
+        <div class="border-b border-border px-3.5 py-2">
+          <input
+            class="field w-full"
+            placeholder="Search providers"
+            aria-label="Search providers"
+            bind:value={search}
+          />
+        </div>
         <ul class="divide-y divide-border">
           {#each addable as provider (provider.id)}
             <li class="px-3.5 py-2" in:slide={rowEnter}>
@@ -502,7 +499,7 @@
               {#if picked === provider.id}
                 <div class="mt-2 flex gap-2" transition:slideDown>
                   <input
-                    class="input min-w-0 flex-1"
+                    class="field min-w-0 flex-1"
                     type="password"
                     placeholder="{provider.name} API key"
                     bind:value={pickedKey}

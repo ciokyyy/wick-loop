@@ -47,3 +47,40 @@ it('refreshes the model list from its button', async () => {
   await vi.waitFor(() => expect(onmodels).toHaveBeenCalledWith([]));
   expect(refresh).toHaveBeenCalledOnce();
 });
+
+it('paints the Antigravity account label as a real field', async () => {
+  vi.spyOn(api, 'listProviders').mockResolvedValue([
+    { id: 'agy', name: 'Antigravity', signedIn: true, auth: 'login', accounts: [] }
+  ]);
+  render(Providers, { onmodels: () => {} });
+  const label = await screen.findByLabelText('Account label');
+  expect(label.className).toContain('field');
+  expect(screen.getByText('Browser sign-in · Signed in')).toBeTruthy();
+});
+
+it('filters the available providers without an extra toggle', async () => {
+  vi.spyOn(api, 'listProviders').mockResolvedValue([
+    { id: 'openrouter', name: 'OpenRouter', signedIn: false, auth: 'key', accounts: [] },
+    { id: 'exa', name: 'Exa', signedIn: false, auth: 'key', accounts: [] }
+  ]);
+  render(Providers, { onmodels: () => {} });
+  const search = await screen.findByLabelText('Search providers');
+  await fireEvent.input(search, { target: { value: 'open' } });
+  expect(await screen.findByText('0 connected · 1 available')).toBeTruthy();
+  expect(screen.queryByText('Exa')).toBeNull();
+});
+
+it('describes a saved key account without the bare tier', async () => {
+  vi.spyOn(api, 'listProviders').mockResolvedValue([
+    {
+      id: 'openrouter',
+      name: 'OpenRouter',
+      signedIn: true,
+      auth: 'key',
+      accounts: [{ id: 'a1', label: 'OpenRouter API key', lastLogin: 0, signedIn: true, tier: 'Key' }]
+    }
+  ]);
+  render(Providers, { onmodels: () => {} });
+  expect(await screen.findByText('API key · Configured')).toBeTruthy();
+  expect(screen.queryByText('Tier Key')).toBeNull();
+});
