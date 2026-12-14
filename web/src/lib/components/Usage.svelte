@@ -92,7 +92,7 @@
             </p>
           {:else if usage?.error}
             <p class="py-2 text-[12px] text-fg-3" role="status">{usage.error}</p>
-            <a class="mb-2 inline-block text-[12px] text-fg-1 underline" href="/providers">Open Providers</a>
+            <a class="mb-1 inline-block py-1 text-[12px] text-fg-1 underline" href="/providers">Open Providers</a>
           {:else if usage}
             {#each usage.windows as window}
               <UsageWindow {window} />

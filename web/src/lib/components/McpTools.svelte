@@ -218,7 +218,7 @@
               onchange={() => toggle(server)}
             />
             <button
-              class="shrink-0 text-fg-3 hover:text-fg-1"
+              class="-m-1.5 shrink-0 p-1.5 text-fg-3 hover:text-fg-1"
               type="button"
               aria-label={`Edit ${server.name}`}
               onclick={() => edit(server)}
@@ -227,7 +227,7 @@
             </button>
             {#if server.gated}
               <button
-                class="shrink-0 text-fg-3 hover:text-status-failed"
+                class="-m-1.5 shrink-0 p-1.5 text-fg-3 hover:text-status-failed"
                 type="button"
                 aria-label={`Remove ${server.name}`}
                 onclick={() => remove(server)}

@@ -105,7 +105,7 @@
         {/each}
         {#if history.usage.length}
           <details>
-            <summary class="cursor-pointer text-[12px] text-fg-3">Usage log ({history.usage.length})</summary>
+            <summary class="cursor-pointer py-1 text-[12px] text-fg-3">Usage log ({history.usage.length})</summary>
             <ul class="grid gap-0.5 py-1 font-mono text-[12px] text-fg-3">
               {#each history.usage as line}
                 <li>{when(line.time)} · {line.op} · {line.result}</li>

@@ -379,13 +379,13 @@
                   </span>
                   <div class="flex items-center gap-1">
                     <Button
-                      class="px-2 py-1 text-[11px]"
+                      class="px-2 py-1.5 text-[11px]"
                       aria-label={`Move ${prefix} rung ${index + 1} up`}
                       disabled={index === 0}
                       onclick={() => onupdate(moveRung(ladder, index, -1))}
                     ><ArrowUp size={12} /></Button>
                     <Button
-                      class="px-2 py-1 text-[11px]"
+                      class="px-2 py-1.5 text-[11px]"
                       aria-label={`Move ${prefix} rung ${index + 1} down`}
                       disabled={index === ladder.length - 1}
                       onclick={() => onupdate(moveRung(ladder, index, 1))}
