@@ -176,6 +176,10 @@
     background: var(--surface-3);
   }
 
+  .icon-btn:active:not(:disabled) {
+    transform: scale(0.93);
+  }
+
   .icon-btn:disabled {
     cursor: not-allowed;
   }
@@ -830,17 +834,88 @@
   }
 }
 
-.composer-glow {
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--status-working) 14%, transparent), transparent);
-  animation: composer-glow 2.4s infinite ease-in-out;
+/* Composer dock: hairline sheen, elevation on focus, a travelling beam while a turn runs. */
+.composer-card {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    0 1px 2px 0 rgb(0 0 0 / 0.32),
+    0 10px 28px -18px rgb(0 0 0 / 0.65);
 }
-@keyframes composer-glow {
-  50% {
-    opacity: 0.45;
+.composer-card:focus-within {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    0 2px 6px 0 rgb(0 0 0 / 0.4),
+    0 18px 42px -20px rgb(0 0 0 / 0.75);
+}
+.composer-beam {
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--status-working) 90%, transparent) 50%, transparent) no-repeat;
+  background-size: 35% 100%;
+  animation: composer-beam 2.4s linear infinite;
+}
+@keyframes composer-beam {
+  from {
+    background-position: -40% 0;
+  }
+  to {
+    background-position: 140% 0;
   }
 }
+/* Tactile press on pills, pop-in for the Stop button. */
+.press {
+  transition: transform var(--dur-instant) var(--ease-smooth);
+}
+.press:active {
+  transform: scale(0.97);
+}
+.pop-in {
+  animation: pop-in 180ms var(--ease-smooth);
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+/* One-line placeholder on phones; the full copy stays on the textarea for larger screens. */
+.phone-hint {
+  display: none;
+}
+@media (max-width: 639.98px) {
+  textarea:placeholder-shown + .phone-hint {
+    display: block;
+  }
+}
+/* Fade the last rows into the composer dock. */
+.feed-scrim {
+  background: linear-gradient(to top, var(--surface-0) 68%, transparent);
+}
+/* Browser theming. */
+::selection {
+  background: color-mix(in srgb, var(--status-working) 28%, transparent);
+}
+body {
+  caret-color: var(--fg-1);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--input) transparent;
+}
+h1,
+h2,
+h3,
+h4 {
+  text-wrap: balance;
+}
 @media (prefers-reduced-motion: reduce) {
-  .composer-glow {
+  .composer-beam {
     animation: none;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--status-working) 45%, transparent) 50%, transparent);
+  }
+  .press {
+    transition: none;
   }
 }

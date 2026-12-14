@@ -235,7 +235,7 @@
     {/if}
 
     <div
-      class="w-full"
+      class="mx-auto w-full max-w-[820px]"
       style="padding-top:{rows[0]?.start ?? 0}px;padding-bottom:{total - (rows.at(-1)?.end ?? 0)}px"
     >
       {#each rows as row (row.key)}
@@ -265,6 +265,8 @@
       </p>
     {/if}
   </div>
+
+  <div data-testid="feed-scrim" aria-hidden="true" class="feed-scrim pointer-events-none absolute inset-x-0 bottom-0 h-10"></div>
 
   {#if !stick}
     <div class="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center" transition:fadeAt>

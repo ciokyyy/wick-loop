@@ -33,6 +33,12 @@ describe('Feed motion', () => {
     await view.rerender({ feed: state([msg('a'), msg('b'), msg('c'), msg('d')]) });
     expect(animate).not.toHaveBeenCalled();
   });
+  it('centers the rows in one 820px measure with a fade behind the dock', () => {
+    const view = render(Feed, { feed: state([msg('a')]) });
+    const measure = view.container.querySelector('.max-w-\\[820px\\]');
+    expect(measure?.className).toContain('mx-auto');
+    expect(view.container.querySelector('[data-testid=feed-scrim]')).toBeTruthy();
+  });
 });
 
 describe('session switch', () => {

@@ -346,7 +346,7 @@
   }
 </script>
 
-<div class="px-4 pb-4 pt-2">
+<div class="mx-auto w-full max-w-[820px] px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
   <div class="relative w-full">
     {#if menuOpen}
       <ul
@@ -433,13 +433,13 @@
       <div class="mb-2 flex min-w-0 flex-wrap items-center justify-center gap-1.5 max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto max-sm:[scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)]" aria-label="Starter prompts">
         <span class="shrink-0 whitespace-nowrap text-[11px] text-fg-4">Start with</span>
         {#each starters as starter (starter.label)}
-          <button type="button" class="shrink-0 whitespace-nowrap rounded-full border border-border bg-surface-1 px-2.5 py-1 text-[11px] text-fg-3 transition-colors hover:border-border-strong hover:text-fg-1"
+          <button type="button" class="press shrink-0 whitespace-nowrap rounded-full border border-border bg-surface-1 px-2.5 py-1 text-[11px] text-fg-3 transition-colors hover:border-border-strong hover:text-fg-1"
             onclick={() => { text = starter.text; textarea?.focus(); }}>{starter.label}</button>
         {/each}
       </div>
     {/if}
     <div
-      class={cn('relative rounded-2xl border border-input bg-surface-1 p-2 shadow-card transition-[border-color,box-shadow] focus-within:border-border-strong', dragging && 'border-brand')}
+      class={cn('composer-card relative rounded-2xl border border-input bg-surface-1 p-2 transition-[border-color,box-shadow] focus-within:border-border-strong', dragging && 'border-brand')}
       role="group"
       ondragover={(event) => {
         event.preventDefault();
@@ -449,7 +449,7 @@
       {ondrop}
     >
       {#if working}
-        <div data-testid="composer-glow" aria-hidden="true" class="composer-glow pointer-events-none absolute inset-x-0 top-0 h-1/2 rounded-t-2xl" transition:fadeAt></div>
+        <div data-testid="composer-beam" aria-hidden="true" class="composer-beam pointer-events-none absolute inset-x-0 top-0 h-px"></div>
       {/if}
       {#if voice !== 'idle'}
         <div class="flex min-w-0 items-center gap-2 px-2 pb-1 pt-2 text-[12px]" role="status" aria-live="polite">
@@ -467,30 +467,35 @@
         </div>
       {/if}
       <label class="sr-only" for="composer-text">Message</label>
-      <textarea
-        id="composer-text"
-        bind:this={textarea}
-        bind:value={text}
-        rows="2"
-        class="w-full resize-none bg-transparent px-2 py-1 text-base outline-none sm:text-[15px]"
-        placeholder={working
-          ? 'Steer the agent. It reaches the model with the next tool result.'
-          : 'Message the agent. Enter sends, Shift+Enter adds a line.'}
-        {disabled}
-        {onkeydown}
-        {onpaste}
-        oninput={trackCursor}
-        onclick={trackCursor}
-        onkeyup={trackCursor}
-      ></textarea>
-      <div class="flex min-w-0 flex-nowrap items-center gap-1.5 px-1 pt-1">
-        <button type="button" class="inline-flex min-w-0 items-center gap-1.5 rounded-full py-1 pl-1 pr-1.5 text-[12px] text-fg-3 hover:bg-surface-3 hover:text-fg-1" aria-label="Choose model and reasoning effort" title="Model and reasoning effort" onclick={() => ondetails?.('model')}>
+      <div class="relative">
+        <textarea
+          id="composer-text"
+          bind:this={textarea}
+          bind:value={text}
+          rows="2"
+          class="w-full resize-none bg-transparent px-2 py-1 text-base outline-none max-sm:placeholder:text-transparent sm:text-[15px]"
+          placeholder={working
+            ? 'Steer the agent. It reaches the model with the next tool result.'
+            : 'Message the agent. Enter sends, Shift+Enter adds a line.'}
+          {disabled}
+          {onkeydown}
+          {onpaste}
+          oninput={trackCursor}
+          onclick={trackCursor}
+          onkeyup={trackCursor}
+        ></textarea>
+        <span aria-hidden="true" class="phone-hint pointer-events-none absolute top-1 left-2 text-base text-fg-4">
+          {working ? 'Steer the agent…' : 'Message the agent…'}
+        </span>
+      </div>
+      <div class="flex min-w-0 flex-nowrap items-center gap-1 px-1 pt-1 sm:gap-1.5">
+        <button type="button" class="press inline-flex min-w-0 items-center gap-1.5 rounded-full py-1 pl-1 pr-1.5 text-[12px] text-fg-3 hover:bg-surface-3 hover:text-fg-1" aria-label="Choose model and reasoning effort" title="Model and reasoning effort" onclick={() => ondetails?.('model')}>
           {#if providerIcon}<span class="shrink-0"><Brand id={providerIcon} size={16} /></span>{/if}
           <span class="min-w-0 truncate">{model || 'Model'}</span>
           {#if effort}<span class="shrink-0 rounded-full bg-surface-3 px-1.5 py-px text-[10px] font-medium tracking-[0.04em] text-fg-4 uppercase">{effort}</span>{/if}
         </button>
         {#if contextUsed !== null}
-          <button type="button" class="inline-flex min-w-0 items-center gap-1 rounded-full hover:bg-surface-3" aria-label="Open context details" onclick={() => ondetails?.('context')}>
+          <button type="button" class="press inline-flex min-w-0 items-center gap-1 rounded-full hover:bg-surface-3" aria-label="Open context details" onclick={() => ondetails?.('context')}>
             <ContextRing used={contextUsed} size={contextSize} />
           </button>
         {/if}
@@ -524,7 +529,7 @@
         {#if working}
           <button
             type="button"
-            class="icon-btn text-status-failed"
+            class="icon-btn pop-in text-status-failed"
             aria-label="Stop"
             title="Stop"
             onclick={() => void oncancel()}
@@ -534,13 +539,13 @@
         {/if}
         <button
           type="button"
-          class="icon-btn bg-brand text-on-accent hover:bg-brand-strong disabled:opacity-40"
+          class="icon-btn group bg-brand text-on-accent transition-transform hover:bg-brand-strong active:scale-90 disabled:scale-90 disabled:opacity-40 motion-reduce:transition-none"
           aria-label={action === 'steer' ? 'Steer' : 'Send'}
           title={action === 'steer' ? 'Steer (Enter)' : 'Send (Enter)'}
           data-mode={action}
           onclick={() => void submit()}
           disabled={!canSend}
-        ><Icon name="arrow-up" size={16} /></button>
+        ><span class="inline-block transition-transform group-active:-translate-y-0.5 motion-reduce:transition-none"><Icon name="arrow-up" size={16} /></span></button>
       </div>
     </div>
   </div>

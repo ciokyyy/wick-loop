@@ -255,14 +255,22 @@ describe('Composer slash commands', () => {
   });
 });
 
-describe('Composer working glow', () => {
-  it('shows a soft glow over the card only while a turn is running', async () => {
+describe('Composer working edge', () => {
+  it('runs a hairline beam along the top edge only while a turn is running', async () => {
     const view = setup();
-    expect(screen.queryByTestId('composer-glow')).toBeNull();
+    expect(screen.queryByTestId('composer-beam')).toBeNull();
     await view.rerender({ working: true });
-    expect(screen.getByTestId('composer-glow')).toBeTruthy();
+    expect(screen.getByTestId('composer-beam')).toBeTruthy();
     await view.rerender({ working: false });
-    expect(screen.queryByTestId('composer-glow')).toBeNull();
+    expect(screen.queryByTestId('composer-beam')).toBeNull();
+  });
+
+  it('keeps the send button shrunk until there is something to send', async () => {
+    setup();
+    const send = screen.getByRole('button', { name: 'Send' });
+    expect(send.className).toContain('disabled:scale-90');
+    await fireEvent.input(screen.getByLabelText('Message'), { target: { value: 'hello' } });
+    expect(send.className).toContain('active:scale-90');
   });
 });
 describe('Composer identity', () => {

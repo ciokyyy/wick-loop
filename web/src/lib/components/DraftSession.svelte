@@ -45,7 +45,7 @@
   {/if}
   <div class="flex flex-col items-center gap-1.5">
     <h1 class="text-2xl font-semibold tracking-[-0.01em]">What are we working on today?</h1>
-    <p class="max-w-md text-[13px] text-fg-3">Describe the outcome. The Session starts in this Project's folder with the model and effort you pick below.</p>
+    <p class="max-w-md text-[13px] text-fg-3">Describe the outcome. The Session starts in this Project's folder.</p>
   </div>
 </div>
 <Composer {sessionId} model={selected?.label ?? model} contextSize={size} effort={effort} starters={starters}
