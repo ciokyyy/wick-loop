@@ -5,6 +5,7 @@ import {
   parseErrorTail,
   parseDiffStats,
   formatDuration,
+  formatVisibleDuration,
   formatTotalTime,
   formatGroupLabel,
   summarizeChildren,
@@ -56,6 +57,13 @@ describe('compactFeed helper parsers', () => {
     expect(formatDuration(12000)).toBe('12s');
     expect(formatTotalTime(242000)).toBe('4m 02s');
     expect(formatTotalTime(12000)).toBe('12s');
+  });
+
+  it('labels a sub-second running tool as <1s', () => {
+    expect(formatVisibleDuration(0, true)).toBe('<1s');
+    expect(formatVisibleDuration(400, true)).toBe('<1s');
+    expect(formatVisibleDuration(1500, true)).toBe('2s');
+    expect(formatVisibleDuration(400, false)).toBeNull();
   });
 
   it('formats group labels correctly', () => {

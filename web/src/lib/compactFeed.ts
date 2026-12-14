@@ -44,10 +44,9 @@ export function formatDuration(ms: any = 0) {
   return `${Math.max(1, s)}s`;
 }
 
-function formatVisibleDuration(ms: any = 0, isRunning = false) {
+export function formatVisibleDuration(ms: any = 0, isRunning = false) {
   const n = Number(ms) || 0;
-  if (n <= 0) return isRunning ? '0s' : null;
-  if (n < 1000) return isRunning ? '0s' : null;
+  if (n < 1000) return isRunning ? '<1s' : null;
   if (n >= 60000) return formatTotalTime(n);
   return formatDuration(n);
 }

@@ -554,12 +554,24 @@
 
   .md-files-group > summary {
     cursor: pointer;
-    padding: 6px 12px;
+    padding: 8px 12px;
     color: var(--fg-2);
     font: 12.5px var(--font-mono);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    transition: background-color 120ms var(--ease-smooth);
+  }
+
+  .md-files-group > summary:hover,
+  .md-file > summary:hover {
+    background: var(--surface-2);
+  }
+
+  .md-files-group > summary:focus-visible,
+  .md-file > summary:focus-visible {
+    outline: 1px solid var(--border-strong);
+    outline-offset: -1px;
   }
 
   .md-files-list {
@@ -590,12 +602,13 @@
 
   .md-file > summary {
     cursor: pointer;
-    padding: 6px 12px;
+    padding: 8px 12px;
     color: var(--fg-2);
     font: 12.5px var(--font-mono);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    transition: background-color 120ms var(--ease-smooth);
   }
 
   .md-file-icon {

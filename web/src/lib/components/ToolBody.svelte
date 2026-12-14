@@ -51,8 +51,9 @@
 
 {#each rows as row, index (index)}
   {@const pieces = tokens(row.body)}
+  {@const no = row.no || (embedded || isDiff || !lang ? '' : String(start + index))}
   <div class="flex gap-2 whitespace-pre-wrap font-mono text-xs leading-5 {rowClass(row.body)}" data-language={lang}>
-    <span class="tool-gutter shrink-0 tabular-nums">{row.no || (embedded || !lang ? '' : start + index)}</span>
+    {#if no}<span class="tool-gutter shrink-0 tabular-nums">{no}</span>{/if}
     <span class="min-w-0 flex-1">
       {#if pieces}{#each pieces as piece, p (p)}{#if piece.cls}<span class={piece.cls}>{piece.text}</span>{:else}{piece.text}{/if}{/each}{:else}{row.body}{/if}
     </span>

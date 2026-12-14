@@ -20,3 +20,15 @@ it('shows the Session cache hit rate in the ring', async () => {
   render(ContextDetails, { sessionId: 's1', used: 1000, size: 200000 });
   await waitFor(() => expect(screen.getByTestId('cache-ring').getAttribute('aria-label')).toBe('Prompt cache hit 41%'));
 });
+
+it('labels a context segment with its share of the estimate', () => {
+  const breakdown = {
+    system: 500, toolDefinitions: 200, toolCalls: 100, toolResults: 100,
+    compression: 50, conversation: 50, images: 0, imageCount: 0, estimatedTokens: 1000
+  };
+  const view = render(ContextDetails, { used: 1000, size: 200000, breakdown });
+  expect(screen.getByTestId('context-bar')).toBeTruthy();
+  const shares = [...view.container.querySelectorAll('dd')].map((dd) => dd.textContent?.replace(/\s+/g, ' ').trim());
+  expect(shares).toContain('≈ 500 · 50%');
+  expect(shares).toContain('≈ 50 · 5%');
+});

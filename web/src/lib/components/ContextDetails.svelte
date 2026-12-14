@@ -18,6 +18,12 @@
     ['conversation', 'Conversation', '#fd92bd']
   ] as const;
   const count = (value: number) => Math.round(value).toLocaleString();
+  const share = (key: (typeof categories)[number][0]) => {
+    const total = breakdown?.estimatedTokens ?? 0;
+    const value = breakdown?.[key] ?? 0;
+    const pct = total > 0 ? (value / total) * 100 : 0;
+    return value > 0 && pct < 1 ? '<1%' : `${Math.round(pct)}%`;
+  };
 
   const HISTORY = 200;
   let rows = $state<UsageRecord[]>([]);
@@ -72,16 +78,23 @@
       <h3 class="text-[13px] font-semibold">What is in context</h3>
       <p class="mt-1 text-[12px] text-fg-3">Estimated from the latest outgoing proxy request, after compression. Not an exact allocation of the provider total.</p>
     </div>
-    <div class="flex h-2 overflow-hidden rounded bg-surface-3" aria-hidden="true">
-      {#each categories as [key, , color] (key)}
-        <span style:background={color} style:width={`${breakdown.estimatedTokens ? breakdown[key] / breakdown.estimatedTokens * 100 : 0}%`}></span>
+    <div class="flex h-2 overflow-hidden rounded bg-surface-3" role="img" data-testid="context-bar"
+      aria-label={`Context estimate by category, ${count(breakdown.estimatedTokens)} tokens`}>
+      {#each categories as [key, label, color] (key)}
+        {@const value = breakdown[key]}
+        <span
+          style:background={color}
+          style:width={`${breakdown.estimatedTokens ? value / breakdown.estimatedTokens * 100 : 0}%`}
+          style:min-width={value > 0 ? '3px' : '0'}
+          title={`${label}: ≈ ${count(value)}`}
+        ></span>
       {/each}
     </div>
     <dl class="flex flex-col gap-2.5 text-[13px]">
       {#each categories as [key, label, color] (key)}
         <div class="flex items-center justify-between gap-3">
           <dt class="flex items-center gap-2 text-fg-2"><span class="size-2 rounded-full" style:background={color}></span>{label}</dt>
-          <dd class="tabular-nums">≈ {count(breakdown[key])}</dd>
+          <dd class="tabular-nums">≈ {count(breakdown[key])} <span class="text-fg-3">· {share(key)}</span></dd>
         </div>
       {/each}
       <div class="flex justify-between border-t border-border pt-2.5"><dt>Total</dt><dd class="font-semibold tabular-nums">≈ {count(breakdown.estimatedTokens)}</dd></div>

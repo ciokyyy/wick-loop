@@ -13,3 +13,8 @@ it('tints the rows of a real diff', () => {
   expect(view.container.querySelector('.diff-del')).toBeTruthy();
   expect(view.container.querySelector('.diff-add')).toBeTruthy();
 });
+
+it('paints no line-number gutter for a diff', () => {
+  const view = render(ToolBody, { text: '@@ -1,2 +1,2 @@\n-old\n+new', path: '/a/x.rs', language: 'diff' });
+  expect(view.container.querySelector('.tool-gutter')).toBeNull();
+});

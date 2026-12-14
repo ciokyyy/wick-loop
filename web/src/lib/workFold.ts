@@ -1,4 +1,4 @@
-import { childMutationStats, compactFeed, formatTotalTime, parseDiffStats, parseExitCode } from './compactFeed';
+import { childMutationStats, compactFeed, formatVisibleDuration, parseDiffStats, parseExitCode } from './compactFeed';
 import { bareName, family } from './toolfeed';
 import type { ToolRun } from './toolRuns';
 
@@ -39,7 +39,7 @@ export function foldLabel(runs: ToolRun[]) {
       del += s.deletions;
     }
   }
-  const bits = [`Worked for ${formatTotalTime(ms)}`];
+  const bits = [`Worked for ${formatVisibleDuration(ms, true)}`];
   if (scripts) bits.push(plural(scripts, 'script', 'scripts'));
   bits.push(plural(calls, 'call', 'calls'));
   if (add || del) bits.push(`+${add} \u2212${del}`);

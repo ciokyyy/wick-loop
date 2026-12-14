@@ -45,6 +45,10 @@ describe('foldLabel', () => {
     expect(foldLabel([a, b]).text).toBe('Worked for 1m 12s · 2 scripts · 4 calls');
   });
 
+  it('reads a sub-second fold as <1s, not 0s', () => {
+    expect(foldLabel([script('# quick', { elapsedMs: 400 })]).text).toBe('Worked for <1s · 1 script · 1 call');
+  });
+
   it('adds diff counts and failures', () => {
     const edit: ToolRun = {
       name: 'edit', input: JSON.stringify({ input: '[a.rs#AB12]' }), output: '', status: 'completed', elapsedMs: 400,
