@@ -62,3 +62,9 @@ async fn a_lagged_persister_forgets_what_it_missed() {
     bus.events_lost();
     assert!(bus.settled(Duration::from_secs(30)).await);
 }
+
+#[test]
+fn plugins_changed_serializes_as_snake_case() {
+    let raw = serde_json::to_string(&EventKind::PluginsChanged).unwrap();
+    assert_eq!(raw, "\"plugins_changed\"");
+}

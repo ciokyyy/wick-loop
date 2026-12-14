@@ -3,7 +3,7 @@ use std::any::TypeId;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use wick_core::context::{Context, ContextError, Plugin};
+use wick_core::context::{Context, ContextError, Plugin, PluginKind};
 
 #[derive(Clone, Debug, PartialEq)]
 struct Config(&'static str);
@@ -223,4 +223,49 @@ async fn registries_collect_extension_points() {
     let again = ctx.registry::<Arc<dyn FakeHarness>>();
     assert!(Arc::ptr_eq(&registry, &again));
     assert_eq!(again.list().len(), 1);
+}
+
+#[test]
+fn plugin_meta_defaults_to_builtin_enabled_with_plugin_name() {
+    let meta = FakeHarnessPlugin.meta();
+    assert_eq!(meta.id, "fake-harness");
+    assert_eq!(meta.title, "fake-harness");
+    assert_eq!(meta.description, "");
+    assert_eq!(meta.kind, PluginKind::Builtin);
+    assert!(meta.default_enabled);
+}
+
+#[test]
+fn a_registry_created_in_a_child_scope_is_shared_with_root_and_siblings() {
+    let root = Context::new();
+    let first = root.child();
+    let second = root.child();
+
+    first.registry::<u32>().register(7);
+
+    assert_eq!(root.registry::<u32>().list(), vec![7]);
+    assert_eq!(second.registry::<u32>().list(), vec![7]);
+}
+
+#[tokio::test]
+async fn register_scoped_disposes_only_the_items_registered_by_that_scope() {
+    let ctx = Context::new();
+    let registry = ctx.registry::<u32>();
+    registry.register(1);
+    let first = ctx.scope();
+    let second = ctx.scope();
+    let first_token = registry.register_scoped(&first, 2);
+    let second_token = registry.register_scoped(&second, 3);
+    assert_ne!(first_token, second_token);
+    assert_eq!(registry.list(), vec![1, 2, 3]);
+
+    first.dispose();
+    assert_eq!(registry.list(), vec![1, 3]);
+
+    second.dispose();
+    assert_eq!(registry.list(), vec![1]);
+
+    let fresh = ctx.scope();
+    registry.register_scoped(&fresh, 2);
+    assert_eq!(registry.list(), vec![1, 2]);
 }

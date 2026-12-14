@@ -45,3 +45,7 @@ returns the released entries.
 ## Title events
 
 `EventKind::SessionTitle` serializes as `session_title` with `{ "title": "..." }` data after metadata persistence. It changes neither turn status nor usage.
+
+## Plugin kernel
+
+`Plugin` exposes a stable `name()` and a defaulted `meta()` returning `PluginMeta` (`id`, `title`, `description`, `PluginKind::Builtin/External`, `default_enabled`). `Context::registry<T>()` stores one typed `Registry<T>` on the shared root state, so child and sibling scopes see the same extension points while regular `provide`/`get` service shadowing stays scope-local. `Registry::register_scoped(scope, item)` registers an item and attaches a scope `on_dispose` handler that removes that exact item when the scope is disposed; re-applying on a fresh scope restores it. `EventKind::PluginsChanged` serializes as `plugins_changed` for daemon-wide plugin lifecycle notifications.

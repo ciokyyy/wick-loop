@@ -1,5 +1,6 @@
 //! Cordis-shaped context tree: typed services, plugins with dependencies, scoped
 //! disposers, event modes and extension-point registries.
+use serde::{Deserialize, Serialize};
 use std::any::{type_name, Any, TypeId};
 use std::collections::HashMap;
 use std::future::Future;
@@ -36,39 +37,90 @@ impl std::fmt::Display for ContextError {
 
 impl std::error::Error for ContextError {}
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PluginKind {
+    Builtin,
+    External,
+}
+
+#[derive(Debug, Clone)]
+pub struct PluginMeta {
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    pub kind: PluginKind,
+    pub default_enabled: bool,
+}
+
 pub trait Plugin: Send + Sync + 'static {
     fn name(&self) -> &str;
     fn deps(&self) -> Vec<TypeId> {
         Vec::new()
     }
+    fn meta(&self) -> PluginMeta {
+        PluginMeta {
+            id: self.name().to_owned(),
+            title: self.name().to_owned(),
+            description: String::new(),
+            kind: PluginKind::Builtin,
+            default_enabled: true,
+        }
+    }
     fn apply(&self, ctx: &Context) -> Result<(), ContextError>;
 }
 
 pub struct Registry<T> {
-    items: RwLock<Vec<T>>,
+    items: Arc<RwLock<Vec<(u64, T)>>>,
+    next_token: AtomicU64,
 }
 
 impl<T> Default for Registry<T> {
     fn default() -> Self {
         Self {
-            items: RwLock::new(Vec::new()),
+            items: Arc::new(RwLock::new(Vec::new())),
+            next_token: AtomicU64::new(1),
         }
+    }
+}
+
+impl<T> Registry<T> {
+    fn push(&self, item: T) -> u64 {
+        let token = self.next_token.fetch_add(1, Ordering::Relaxed);
+        self.items
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push((token, item));
+        token
     }
 }
 
 impl<T: Clone> Registry<T> {
     pub fn register(&self, item: T) {
-        self.items
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push(item);
+        self.push(item);
     }
 
     pub fn list(&self) -> Vec<T> {
         self.items
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
+            .iter()
+            .map(|(_, item)| item.clone())
+            .collect()
+    }
+}
+
+impl<T: Clone + Send + Sync + 'static> Registry<T> {
+    pub fn register_scoped(&self, scope: &Scope, item: T) -> u64 {
+        let token = self.push(item);
+        let items = Arc::clone(&self.items);
+        scope.on_dispose(move || {
+            items
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .retain(|(id, _)| *id != token);
+        });
+        token
     }
 }
 
@@ -93,6 +145,7 @@ struct PluginSlot {
 struct Shared {
     plugins: Mutex<Vec<PluginSlot>>,
     listeners: Mutex<HashMap<TypeId, Vec<ListenerEntry>>>,
+    registries: RwLock<HashMap<TypeId, Arc<dyn Any + Send + Sync>>>,
 }
 
 #[derive(Default)]
@@ -245,11 +298,22 @@ impl Context {
     }
 
     pub fn registry<T: Send + Sync + 'static>(&self) -> Arc<Registry<T>> {
-        if let Ok(existing) = self.require::<Arc<Registry<T>>>() {
-            return Arc::unwrap_or_clone(existing);
+        let mut registries = self
+            .inner
+            .shared
+            .registries
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(existing) = registries.get(&TypeId::of::<T>()) {
+            if let Ok(registry) = Arc::clone(existing).downcast::<Registry<T>>() {
+                return registry;
+            }
         }
         let registry = Arc::new(Registry::<T>::default());
-        self.provide(Arc::clone(&registry));
+        registries.insert(
+            TypeId::of::<T>(),
+            Arc::clone(&registry) as Arc<dyn Any + Send + Sync>,
+        );
         registry
     }
 

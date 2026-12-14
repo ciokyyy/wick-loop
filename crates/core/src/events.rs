@@ -9,6 +9,7 @@ use tokio::time::timeout;
 #[serde(rename_all = "snake_case")]
 pub enum EventKind {
     Status,
+    PluginsChanged,
     SessionTitle,
     Prompt,
     AssistantChunk,
