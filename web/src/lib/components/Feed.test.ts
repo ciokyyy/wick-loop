@@ -243,6 +243,15 @@ describe('jump to latest', () => {
   });
 });
 
+describe('find jump', () => {
+  it('scrolls to the matched row and flashes it', async () => {
+    const many = Array.from({ length: 8 }, (_, index) => msg(`m${index}`));
+    const view = render(Feed, { feed: state(many) });
+    await view.rerender({ feed: state(many), findJump: { id: 'm2', n: 1 } });
+    await waitFor(() => expect(view.container.querySelector('[data-flash="true"]')).toBeTruthy());
+  });
+});
+
 describe('tool work fold', () => {
   const script = (id: string, code: string, extra: Partial<FeedItem> = {}) =>
     ({ id, kind: 'tool', tool: 'execute', input: JSON.stringify({ code }), output: 'ok', finished: true, status: 'completed', elapsedMs: 2000, ...extra }) as FeedItem;

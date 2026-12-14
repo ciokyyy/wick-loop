@@ -22,6 +22,7 @@
   import Composer from '$lib/components/Composer.svelte';
   import { isOneShot } from '$lib/composer';
   import Feed from '$lib/components/Feed.svelte';
+  import SessionFind from '$lib/components/SessionFind.svelte';
   import DraftSession from '$lib/components/DraftSession.svelte';
   import NewSessionDialog from '$lib/components/NewSessionDialog.svelte';
   import Providers from '$lib/components/Providers.svelte';
@@ -57,6 +58,9 @@
   let detailsTab = $state<'model' | 'context'>('model');
   let sidebarOpen = $state(true);
   let paletteOpen = $state(false);
+  let findOpen = $state(false);
+  let findJump = $state<{ id: string; n: number } | null>(null);
+  let jumpSeq = 0;
   let settings = $state<SettingsDto>({
     title_generation: true,
     title_model: 'openrouter/openrouter/free',
@@ -173,6 +177,9 @@
       } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'b') {
         event.preventDefault();
         toggleSidebar();
+      } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f' && view === 'session' && current) {
+        event.preventDefault();
+        findOpen = true;
       }
       unlockSound();
     };
@@ -380,6 +387,8 @@
     log = [];
     historyExhausted = false;
     feed = emptyFeedState();
+    findOpen = false;
+    findJump = null;
     if (!id) {
       closeStream();
       return;
@@ -387,6 +396,10 @@
     openStream(id);
     return () => closeStream();
   });
+
+  function jumpTo(id: string) {
+    findJump = { id, n: ++jumpSeq };
+  }
 
   function startSession() {
     if (activeProject) return void goto(newPath(activeProject.id));
@@ -707,18 +720,37 @@
         </div>
       </SessionMenu>
 
-      {#if activeProject}
-        <div class="lg:hidden">
-          <ProjectHeaderActions
-            onopenproject={() => void goto(projectPath(activeProject.id, 'general'))}
-          />
-        </div>
-      {/if}
+      <div class="flex shrink-0 items-center gap-1.5">
+        {#if view === 'session' && current}
+          <button
+            type="button"
+            class="grid size-8 shrink-0 place-items-center rounded-lg border bg-surface-1 transition-colors hover:bg-surface-3 {findOpen
+              ? 'border-border-strong text-fg-1'
+              : 'border-border text-fg-2'}"
+            aria-label="Find in session"
+            aria-pressed={findOpen}
+            title="Find in session (⌘F)"
+            onclick={() => (findOpen = !findOpen)}
+          >
+            <Search class="size-4" />
+          </button>
+        {/if}
+        {#if activeProject}
+          <div class="lg:hidden">
+            <ProjectHeaderActions
+              onopenproject={() => void goto(projectPath(activeProject.id, 'general'))}
+            />
+          </div>
+        {/if}
+      </div>
       {/if}
 
     </header>
     {#if view === 'session'}
       <QuotaLine provider={quotaProvider(currentModel)} {working} />
+      {#if current && findOpen}
+        <SessionFind items={feed.items} onselect={jumpTo} onclose={() => (findOpen = false)} />
+      {/if}
     {/if}
 
     {#if error}
@@ -797,7 +829,7 @@
           bind:model={draftModel} onsubmit={sendDraft} />
       {/key}
     {:else if current}
-      <Feed {feed} projectId={current.projectId} sessionId={current.id} {liveThinking} {hasMore} {loadingMore} onloadmore={loadEarlier} />
+      <Feed {feed} projectId={current.projectId} sessionId={current.id} {liveThinking} {hasMore} {loadingMore} {findJump} onloadmore={loadEarlier} />
       {#key selected}
         {#if isOneShot(current.reviewerRole)}
           <p class="px-4 pb-3 text-center text-[12px] text-fg-3">One-shot Goldfish: ask the main Session for follow-up.</p>

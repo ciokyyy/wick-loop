@@ -21,6 +21,7 @@
     hasMore = false,
     loadingMore = false,
     liveThinking = true,
+    findJump = null,
     onloadmore = null
   }: {
     feed: FeedState;
@@ -29,6 +30,7 @@
     hasMore?: boolean;
     loadingMore?: boolean;
     liveThinking?: boolean;
+    findJump?: { id: string; n: number } | null;
     onloadmore?: (() => Promise<void>) | null;
   } = $props();
   let scroller: HTMLDivElement;
@@ -113,6 +115,12 @@
     }
     return out;
   });
+  const segHas = (id: string, seg: FeedSegment) =>
+    seg.type === 'item'
+      ? seg.item.id === id
+      : seg.type === 'tools'
+        ? seg.id === id
+        : seg.items.some((item) => item.id === id);
   let opened = $state<Set<string>>(new Set());
   const toggle = (id: string) =>
     (opened = new Set(opened.has(id) ? [...opened].filter((key) => key !== id) : [...opened, id]));
@@ -148,6 +156,23 @@
     instance.measureElement(node);
     return { destroy: () => instance.measureElement(null) };
   };
+
+  let flash = $state<string | null>(null);
+  let jumpSeen = 0;
+  $effect(() => {
+    const jump = findJump;
+    if (!jump || jump.n === jumpSeen) return;
+    jumpSeen = jump.n;
+    const index = segs.findIndex((seg) => segHas(jump.id, seg));
+    if (index < 0) return;
+    stick = false;
+    get(virtualizer).scrollToIndex(index, { align: 'start' });
+    flash = jump.id;
+    const timer = setTimeout(() => {
+      if (flash === jump.id) flash = null;
+    }, 1600);
+    return () => clearTimeout(timer);
+  });
 
   function toTail() {
     stick = true;
@@ -216,7 +241,13 @@
       {#each rows as row (row.key)}
         {@const seg = segs[row.index]}
         {#if seg}
-          <div class="flex min-w-0 flex-col pb-0.5" data-index={row.index} use:measureRow>
+          <div
+            class="flex min-w-0 flex-col rounded-xl pb-0.5 transition-colors duration-300"
+            class:bg-surface-2={!!flash && segHas(flash, seg)}
+            data-index={row.index}
+            data-flash={flash && segHas(flash, seg) ? 'true' : undefined}
+            use:measureRow
+          >
             {@render segRow(seg, row.index)}
           </div>
         {/if}
