@@ -12,11 +12,13 @@
     onselectproject,
     onnew,
     onnewproject,
+    onproject,
     onsettings,
     onstatus = () => {},
     onproviders,
     onusage,
-    onpalette
+    onpalette,
+    active = ''
   }: {
     projects: Project[];
     projectId?: string | null;
@@ -24,11 +26,13 @@
     onselectproject: (id: string) => void;
     onnew: () => void;
     onnewproject: () => void;
+    onproject?: () => void;
     onsettings: () => void;
     onstatus?: () => void;
     onproviders: () => void;
     onusage: () => void;
     onpalette?: () => void;
+    active?: string;
   } = $props();
 
   const projectOf = (id: string | null) => projects.find((project) => project.id === id);
@@ -49,5 +53,5 @@
     <Plus class="hidden size-4 max-sm:block" />
     <span class="max-sm:hidden">New session</span>
   </button>
-  <div class={cn(sidebarOpen ? 'lg:hidden' : 'lg:block')}><SettingsMenu {onsettings} {onstatus} {onproviders} {onusage} {onpalette} /></div>
+  <div class={cn(sidebarOpen ? 'lg:hidden' : 'lg:block')}><SettingsMenu {onsettings} {onproject} projectName={projectOf(projectId)?.name ?? ''} {onstatus} {onproviders} {onusage} {onpalette} {active} /></div>
 </div>

@@ -1,14 +1,14 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { Project } from '$lib/api/types';
-  import { PROJECT_TABS, projectPath, type ProjectTab } from '$lib/route';
+  import { projectPath, type ProjectTab } from '$lib/route';
   import { rise } from '$lib/motion';
-  import { cn } from '$lib/utils';
   import McpTools from './McpTools.svelte';
   import CraftApps from './CraftApps.svelte';
   import ProjectEnv from './ProjectEnv.svelte';
   import ProjectGeneral from './ProjectGeneral.svelte';
   import ProjectRules from './ProjectRules.svelte';
+  import SettingsShell from './SettingsShell.svelte';
   import Skills from './Skills.svelte';
 
   let { project, tab, children, onskillopen = () => {}, onupdate = () => {}, ondelete = async () => {}, onopendesign = () => {}, sessionCount = 0 }: {
@@ -21,45 +21,12 @@
     ondelete?: (project: Project) => Promise<void>;
     sessionCount?: number;
   } = $props();
-
-  const LABELS: Record<ProjectTab, string> = {
-    sessions: 'Sessions',
-    general: 'General',
-    rules: 'Rules',
-    mcp: 'MCP tools',
-    env: 'Env',
-    skills: 'Skills'
-  };
-
-  let tabEls: Partial<Record<ProjectTab, HTMLElement>> = $state({});
-  let bar = $state({ x: 0, width: 0 });
-  $effect(() => {
-    const el = tabEls[tab];
-    if (el) bar = { x: el.offsetLeft, width: el.offsetWidth };
-  });
-  const activeTabClass = (item: ProjectTab) =>
-    cn(
-      'flex min-h-10 min-w-9 items-center justify-center py-3 text-[13px] whitespace-nowrap text-fg-3 transition-colors duration-[var(--dur-instant)] hover:text-fg-1',
-      tab === item && 'font-semibold text-fg-1'
-    );
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col">
-  <div class="shrink-0 border-b border-border">
-    <div class="relative mx-auto flex w-full max-w-[720px] gap-4 overflow-x-auto px-4 [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_18px),transparent)] sm:gap-10 sm:px-6" role="tablist" aria-label="Project settings">
-      {#each PROJECT_TABS as item (item)}
-        <a bind:this={tabEls[item]} href={projectPath(project.id, item)} role="tab" aria-selected={tab === item} class={cn(activeTabClass(item), item === 'sessions' && 'lg:hidden')}>
-          {LABELS[item]}
-        </a>
-      {/each}
-      <span
-        class="tab-bar pointer-events-none absolute bottom-0 left-0 h-0.5 bg-fg-1"
-        style:transform={`translateX(${bar.x}px)`}
-        style:width={`${bar.width}px`}
-        aria-hidden="true"
-      ></span>
-    </div>
-  </div>
+  {#if tab !== 'sessions'}
+    <SettingsShell scope="project" {project} {tab} back={projectPath(project.id, 'sessions')} />
+  {/if}
   {#key tab}
     <div class="flex min-h-0 flex-1 flex-col overflow-y-auto" in:rise={{ step: 'standard' }}>
       <div class="mx-auto flex min-h-0 w-full max-w-[720px] flex-1 flex-col">
@@ -89,11 +56,3 @@
     <p class="p-6 text-[13px] text-fg-3">Nothing here yet.</p>
   {/if}
 {/snippet}
-
-<style>
-  .tab-bar {
-    transition:
-      transform var(--dur-standard) var(--ease-smooth),
-      width var(--dur-standard) var(--ease-smooth);
-  }
-</style>

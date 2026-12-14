@@ -36,7 +36,8 @@
   import FigcraftView from '$lib/components/FigcraftView.svelte';
   import Sidebar from '$lib/components/Sidebar.svelte';
   import CommandPalette, { type Command } from '$lib/components/CommandPalette.svelte';
-  import ProjectHeaderActions from '$lib/components/ProjectHeaderActions.svelte';
+  import SettingsMenu from '$lib/components/SettingsMenu.svelte';
+  import SettingsShell from '$lib/components/SettingsShell.svelte';
   import ProjectPage from '$lib/components/ProjectPage.svelte';
   import SessionMenu from '$lib/components/SessionMenu.svelte';
   import QuotaLine from '$lib/components/QuotaLine.svelte';
@@ -687,10 +688,12 @@
             newOpen = true;
           }}
           onpalette={() => (paletteOpen = true)}
+          onproject={() => activeProject && void goto(projectPath(activeProject.id, 'general'))}
           onsettings={() => openView('settings')}
           onstatus={() => openView('status')}
           onproviders={() => openView('providers')}
           onusage={() => openView('usage')}
+          active={projectTab === 'sessions' ? '' : 'project'}
         />
       {:else}
         {#if activeProject}
@@ -732,8 +735,15 @@
         {/if}
         {#if activeProject}
           <div class="lg:hidden">
-            <ProjectHeaderActions
-              onopenproject={() => void goto(projectPath(activeProject.id, 'general'))}
+            <SettingsMenu
+              projectName={activeProject.name}
+              active={view === 'project' ? (projectTab === 'sessions' ? '' : 'project') : view}
+              onproject={() => void goto(projectPath(activeProject.id, 'general'))}
+              onsettings={() => openView('settings')}
+              onstatus={() => openView('status')}
+              onproviders={() => openView('providers')}
+              onusage={() => openView('usage')}
+              onpalette={() => (paletteOpen = true)}
             />
           </div>
         {/if}
@@ -760,6 +770,7 @@
     {/if}
 
     {#if view === 'settings'}
+      <SettingsShell scope="global" tab="settings" />
       <Settings
         {settings}
         {models}
@@ -767,6 +778,7 @@
         onsave={(next) => void saveSettings(next)}
       />
     {:else if view === 'providers'}
+      <SettingsShell scope="global" tab="providers" />
       <Providers onmodels={(list) => (models = list)} />
     {:else if view === 'skills'}
       <Skills projectId={activeProject?.id ?? null}
@@ -775,8 +787,10 @@
       <SkillDetail name={decodeURIComponent(page.params.name ?? '')} bind:path={skillPathText}
         onback={() => openView('skills')} />
     {:else if view === 'usage'}
+      <SettingsShell scope="global" tab="usage" />
       <Usage />
     {:else if view === 'status'}
+      <SettingsShell scope="global" tab="status" />
       <Status />
     {:else if view === 'design' && activeProject}
       <FigcraftView

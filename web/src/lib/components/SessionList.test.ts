@@ -271,7 +271,7 @@ it('shows how long ago a Session ran and on which model, and names a failed one'
     statuses: { s: 'failed' },
     sessions: [{ id: 's', projectId: 'p', title: 'Broke', model: 'opus', createdAt: 0, updatedAt: Date.now() - 2 * 60 * 60 * 1000 }]
   });
-  expect(screen.getByText('2h ago · opus')).toBeTruthy();
+  expect(screen.getByText('opus · 2h ago')).toBeTruthy();
   expect(screen.getByText('Failed')).toBeTruthy();
 });
 
@@ -392,7 +392,7 @@ it('shows the model name without its provider prefix', () => {
       { id: 's', projectId: 'p', title: 'Slug', model: 'opencode-go/deepseek-v4.1-flash', createdAt: 0, updatedAt: Date.now() }
     ]
   });
-  expect(view.getByText('now · deepseek-v4.1-flash')).toBeTruthy();
+  expect(view.getByText('deepseek-v4.1-flash · now')).toBeTruthy();
   expect(view.queryByText(/opencode-go/)).toBeNull();
 });
 
@@ -405,4 +405,32 @@ it('opens the command palette from the compact search bar', async () => {
   });
   await fireEvent.click(view.getByRole('button', { name: 'Command palette' }));
   expect(onpalette).toHaveBeenCalledTimes(1);
+});
+it('renders phone Sessions as calm cards with a visible actions trigger', () => {
+  const view = render(SessionList, {
+    ...base,
+    projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+    projectId: 'p',
+    sessions: [{ id: 's', projectId: 'p', title: 'Card', model: 'x', createdAt: 0, updatedAt: Date.now() }]
+  });
+  const card = view.container.querySelector('.row')!;
+  expect(card.className).toContain('rounded-xl bg-surface-1/60');
+  expect(card.className).toContain('active:scale-[0.985]');
+  expect(screen.getByRole('button', { name: 'Session actions' }).className).toContain('size-8');
+  expect(view.getByText('x · now')).toBeTruthy();
+});
+
+it('marks a subagent card with a hairline indent on phones', () => {
+  const view = render(SessionList, {
+    ...base,
+    projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+    projectId: 'p',
+    sessions: [
+      { id: 'parent', projectId: 'p', title: 'Lead', model: 'x', createdAt: 0, updatedAt: Date.now() },
+      { id: 'child', projectId: 'p', title: 'Worker', model: 'x', parentId: 'parent', createdAt: 1, updatedAt: Date.now() }
+    ] as never
+  });
+  const child = view.getByText('Worker').closest('.row')!;
+  expect(child.className).toContain('border-l');
+  expect(child.className).toContain('pl-3');
 });

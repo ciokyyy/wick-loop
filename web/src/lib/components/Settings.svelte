@@ -170,9 +170,9 @@
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col" in:rise|global>
-  <div class="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2" role="group" aria-label="Jump to a settings section">
+  <div class="flex shrink-0 gap-1 overflow-x-auto border-b border-border px-3 py-1.5 [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_18px),transparent)] md:[mask-image:none]" role="group" aria-label="Jump to a settings section">
     {#each sections as section (section.id)}
-      <button type="button" class="chip shrink-0 hover:border-border-strong hover:text-fg-1"
+      <button type="button" class="shrink-0 rounded-md px-2 py-1 text-[12px] text-fg-3 transition-colors hover:bg-surface-1 hover:text-fg-1"
         onclick={() => jump(section.id)}>{section.label}</button>
     {/each}
   </div>
@@ -185,7 +185,7 @@
             <ModelPicker label="Default model" {models} value={settings.default_model}
               onchange={(default_model) => change({ default_model })} />
           </div>
-          <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2">
+          <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
             <div>
               <div class="text-[13px] text-fg-2">Ponytail level</div>
               <div class="text-[12px] text-fg-3">Starting level for new Sessions.</div>
@@ -219,7 +219,7 @@
       <section class="flex flex-col gap-2" aria-labelledby="g-titles">
         <h3 id="g-titles" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Session titles</h3>
         <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
-          <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2">
+          <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
             <div>
               <div class="text-[13px] text-fg-2">Generate titles automatically</div>
               <div class="text-[12px] text-fg-3">Uses saved provider credentials. Retries until saved.</div>
@@ -237,7 +237,7 @@
       <section class="flex flex-col gap-2" aria-labelledby="g-notifications">
         <h3 id="g-notifications" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Notifications</h3>
         <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
-          <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2">
+          <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
             <div>
               <div class="text-[13px] text-fg-2">Alerts for this browser</div>
               <div class="text-[12px] text-fg-3">
@@ -302,7 +302,7 @@
       <section class="flex flex-col gap-2" aria-labelledby="g-tools">
         <h3 id="g-tools" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Tools and proxy</h3>
         <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
-          <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2">
+          <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
             <div>
               <div class="text-[13px] text-fg-2">Billion context</div>
               <div class="text-[12px] text-fg-3">Compress, decompress and search the history through the proxy.</div>
@@ -310,7 +310,7 @@
             <Switch label="Billion context" checked={settings.proxy_compression}
               onchange={(proxy_compression) => change({ proxy_compression })} />
           </div>
-          <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2">
+          <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
             <div>
               <div class="text-[13px] text-fg-2">Inject tools</div>
               <div class="text-[12px] text-fg-3">Declare compress, decompress, search and status to the model.</div>
@@ -318,7 +318,7 @@
             <Switch label="Inject tools" checked={settings.inject_tool}
               onchange={(inject_tool) => change({ inject_tool })} />
           </div>
-          <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2">
+          <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
             <div>
               <div class="text-[13px] text-fg-2">Inject nudges</div>
               <div class="text-[12px] text-fg-3">Ask the model to compress when a band is crossed.</div>
@@ -472,14 +472,16 @@
     </div>
   </div>
 
-  <div class="flex h-[52px] shrink-0 items-center justify-between gap-3 border-t border-border bg-surface-0 px-4">
-    <span class="flex items-center gap-2 text-[12px] text-fg-4">
-      {#if dirty}<span class="dot bg-status-needs"></span>{/if}
-      {dirty ? `${changes} unsaved ${changes === 1 ? 'change' : 'changes'}` : 'All changes saved'}{saving ? ' · Saving…' : ''}
-    </span>
-    <div class="flex gap-2">
-      <Button disabled={!dirty || saving} onclick={discard}>Discard</Button>
-      <Button variant="primary" disabled={!dirty || saving} onclick={() => onsave(settings)}>Save</Button>
+  {#if dirty || saving}
+    <div class="flex h-[52px] shrink-0 items-center justify-between gap-3 border-t border-border bg-surface-0 px-4">
+      <span class="flex items-center gap-2 text-[12px] text-fg-4">
+        {#if dirty}<span class="dot bg-status-needs"></span>{/if}
+        {dirty ? `${changes} unsaved ${changes === 1 ? 'change' : 'changes'}` : 'All changes saved'}{saving ? ' · Saving…' : ''}
+      </span>
+      <div class="flex gap-2">
+        <Button disabled={!dirty || saving} onclick={discard}>Discard</Button>
+        <Button variant="primary" disabled={!dirty || saving} onclick={() => onsave(settings)}>Save</Button>
+      </div>
     </div>
-  </div>
+  {/if}
 </div>

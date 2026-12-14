@@ -25,43 +25,61 @@ it('names the Project in the header select instead of a brand heading', () => {
   expect(screen.getByRole('combobox').textContent).toContain('Pi');
 });
 
-it('opens the Settings popover with Usage, Providers, Status and Settings', async () => {
-  const onusage = vi.fn();
-  const onproviders = vi.fn();
-  const onstatus = vi.fn();
+it('opens the Settings popover with the Project and Global groups', async () => {
+  const onproject = vi.fn();
   const onsettings = vi.fn();
+  const onproviders = vi.fn();
+  const onusage = vi.fn();
+  const onstatus = vi.fn();
   render(ProjectBar, {
     ...base,
-    onusage,
-    onproviders,
-    onstatus,
+    onproject,
     onsettings,
+    onproviders,
+    onusage,
+    onstatus,
     projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
-    projectId: 'p',
-
+    projectId: 'p'
   });
   expect(screen.queryByRole('button', { name: 'Usage' })).toBeNull();
   const open = () => fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
   await open();
   expect(screen.getAllByRole('menuitem').map((item) => item.textContent?.trim())).toEqual([
-    'Usage',
+    'Project settings',
+    'Settings',
     'Providers',
-    'Status',
-    'Settings'
+    'Usage',
+    'Status'
   ]);
+  expect(screen.getByText('Project · P')).toBeTruthy();
+  expect(screen.getByText('Global')).toBeTruthy();
   await fireEvent.keyDown(window, { key: 'Escape' });
   expect(screen.queryByRole('menu')).toBeNull();
   for (const [name, call] of [
-    ['Usage', onusage],
+    ['Project settings', onproject],
+    ['Settings', onsettings],
     ['Providers', onproviders],
-    ['Status', onstatus],
-    ['Settings', onsettings]
+    ['Usage', onusage],
+    ['Status', onstatus]
   ] as const) {
     if (!screen.queryByRole('menu')) await open();
     await fireEvent.click(screen.getByRole('menuitem', { name }));
     expect(call).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('menu')).toBeNull();
   }
+});
+
+it('marks the Project settings row while a Project tab is open', async () => {
+  render(ProjectBar, {
+    ...base,
+    onproject: vi.fn(),
+    active: 'project',
+    projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+    projectId: 'p'
+  });
+  await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  expect(screen.getByRole('menuitem', { name: 'Project settings' }).className).toContain('bg-surface-1');
+  expect(screen.getByRole('menuitem', { name: 'Settings' }).className).not.toContain('bg-surface-1');
 });
 
 it('tells Projects with the same name apart by root in the switcher', async () => {

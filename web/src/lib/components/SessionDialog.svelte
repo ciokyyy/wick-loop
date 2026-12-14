@@ -64,8 +64,9 @@
     <Dialog.Content forceMount>
       {#snippet child({ props })}
         {#if open}
-        <div {...props} class="fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-[min(92vw,560px)] flex-col overflow-hidden rounded-2xl border border-border bg-surface-1 shadow-popover" transition:rise>
-      <div class="flex items-center justify-between gap-1 px-3 pt-3 pb-2">
+        <div {...props} class="fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-[min(92vw,560px)] flex-col overflow-hidden rounded-2xl border border-border bg-surface-1 shadow-popover max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:m-0 max-sm:h-auto max-sm:max-h-[85dvh] max-sm:w-full max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))]" transition:rise>
+      <div class="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border-strong sm:hidden" aria-hidden="true"></div>
+      <div class="flex items-center justify-between gap-1 px-3 pt-2 pb-2 sm:pt-3">
         <Dialog.Title class="text-[13px] font-semibold text-fg-1">Session</Dialog.Title>
         <Dialog.Close class="icon-btn" aria-label="Close session dialog"><X class="size-4" /></Dialog.Close>
       </div>

@@ -84,19 +84,21 @@
 
 <section class="grid w-full gap-3">
   <h2 class="text-[14px] font-semibold text-fg-1">Craft apps</h2>
-  <div class="flex items-center gap-2">
-    <input
-      class="field text-[13px]"
-      aria-label="Search Craft apps"
-      placeholder="Search Craft apps…"
-      bind:value={query}
-    />
-    <button
-      type="button"
-      class={`chip inline-flex min-h-7 shrink-0 items-center px-2.5 text-[11px] font-medium transition-colors hover:border-border-strong hover:text-fg-1 ${enabledOnly ? 'border-border-strong bg-surface-3 text-fg-1' : ''}`}
-      aria-pressed={enabledOnly}
-      onclick={() => (enabledOnly = !enabledOnly)}>Enabled only</button>
-  </div>
+  {#if project.tools.length > 0}
+    <div class="flex items-center gap-2">
+      <input
+        class="field text-[13px]"
+        aria-label="Search Craft apps"
+        placeholder="Search Craft apps…"
+        bind:value={query}
+      />
+      <button
+        type="button"
+        class={`chip inline-flex min-h-7 shrink-0 items-center px-2.5 text-[11px] font-medium transition-colors hover:border-border-strong hover:text-fg-1 ${enabledOnly ? 'border-border-strong bg-surface-3 text-fg-1' : ''}`}
+        aria-pressed={enabledOnly}
+        onclick={() => (enabledOnly = !enabledOnly)}>Enabled only</button>
+    </div>
+  {/if}
   <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
     {#each listed as app (app.name)}
       {@const Mark = mark(app.name)}

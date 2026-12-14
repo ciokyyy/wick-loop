@@ -49,3 +49,10 @@ it('switches tabs with the keyboard', async () => {
   expect(screen.getByRole('tab', { name: 'Context' })).toHaveProperty('ariaSelected', 'true');
   expect(screen.getByRole('tabpanel')).toHaveProperty('id', 'session-context-panel');
 });
+it('docks as a bottom sheet with a grab handle on phones', () => {
+  render(SessionDialog, props);
+  const sheet = screen.getByRole('dialog');
+  expect(sheet.className).toContain('max-sm:bottom-0');
+  expect(sheet.className).toContain('max-sm:rounded-t-2xl');
+  expect(sheet.className).toContain('env(safe-area-inset-bottom)');
+});

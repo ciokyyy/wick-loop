@@ -44,3 +44,13 @@ it('builds the share link on the configured base URL', async () => {
 
   expect(writeText).toHaveBeenCalledWith('https://box.ts.net/p/p1/s/s1');
 });
+it('leads each row with an icon and links the spec', async () => {
+  clipboard();
+  const { container } = render(SessionMenu, { session, project });
+  await fireEvent.contextMenu(container.querySelector('div.min-w-0')!);
+
+  const rows = screen.getAllByRole('menuitem');
+  expect(rows).toHaveLength(3);
+  for (const r of rows) expect(r.querySelector('svg')).toBeTruthy();
+  expect(rows[2].getAttribute('href')).toMatch(/\/p\/p1\/s\/s1\/spec$/);
+});

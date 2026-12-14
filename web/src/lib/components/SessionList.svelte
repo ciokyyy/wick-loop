@@ -332,12 +332,12 @@
   };
 </script>
 
-<nav class={cn('flex w-full flex-col gap-1.5', compact ? 'px-2 py-2' : 'mx-auto max-w-[720px] px-6 py-6')} aria-label="Sessions">
-  <div class={cn('sticky top-0 z-10 pt-1 pb-2', compact ? '-mx-2 bg-sidebar px-2' : '-mx-6 bg-background px-6')}>
+<nav class={cn('flex w-full flex-col gap-1.5', compact ? 'px-2 py-2' : 'mx-auto max-w-[720px] px-3.5 py-3 sm:px-6 sm:py-6')} aria-label="Sessions">
+  <div class={cn('sticky top-0 z-10 pt-1 pb-2', compact ? '-mx-2 bg-sidebar px-2' : '-mx-3.5 bg-background px-3.5 sm:-mx-6 sm:px-6')}>
     <div class="relative">
       <svg viewBox="0 0 24 24" class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 fill-none stroke-current stroke-2 text-fg-4" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
       <input
-        class={cn('h-8 w-full rounded-lg border border-border bg-surface-1 pl-8 text-[13px] text-fg-1 placeholder:text-fg-4 focus:border-border-strong focus:outline-none', compact ? 'pr-12' : 'pr-2')}
+        class={cn('w-full rounded-lg border border-border bg-surface-1 pl-8 text-[13px] text-fg-1 placeholder:text-fg-4 focus:border-border-strong focus:outline-none', compact ? 'h-8 pr-12' : 'h-9 rounded-xl pr-2')}
         placeholder="Search sessions"
         aria-label="Search sessions"
         bind:value={query}
@@ -407,7 +407,10 @@
 {#snippet rowMenu(session: Session)}
   <DropdownMenu.Root>
     <DropdownMenu.Trigger
-      class="ml-1 grid size-6 shrink-0 place-items-center rounded-md text-fg-3 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-surface-2 hover:text-fg-1 focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100"
+      class={cn(
+        'ml-1 grid shrink-0 place-items-center rounded-md text-fg-3 transition-opacity hover:bg-surface-2 hover:text-fg-1 focus-visible:opacity-100 aria-expanded:opacity-100',
+        compact ? 'size-6 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100' : 'size-8'
+      )}
       aria-label="Session actions"
     >
       <Ellipsis class="size-4" />
@@ -440,14 +443,20 @@
   {@const build = builds.get(session.id)}
   <div
     class={cn(
-      'row group relative flex h-[52px] items-center rounded-lg px-3',
-      !row.parent &&
+      'row group relative flex items-center',
+      compact
+        ? 'h-[52px] rounded-lg px-3'
+        : 'min-h-14 rounded-xl bg-surface-1/60 px-3 py-2.5 transition-transform active:scale-[0.985]',
+      compact &&
+        !row.parent &&
         'ml-6 before:absolute before:-left-[11px] before:w-px before:bg-border after:absolute after:top-1/2 after:-left-[11px] after:h-px after:w-3 after:bg-border',
-      !row.parent && (row.last ? 'before:-top-1.5 before:bottom-1/2' : 'before:-top-1.5 before:bottom-0'),
-      row.parent &&
+      compact && !row.parent && (row.last ? 'before:-top-1.5 before:bottom-1/2' : 'before:-top-1.5 before:bottom-0'),
+      compact &&
+        row.parent &&
         open &&
         family.children.length > 0 &&
         'after:absolute after:top-[calc(50%+14px)] after:-bottom-1.5 after:left-[13px] after:w-px after:bg-border',
+      !compact && !row.parent && 'ml-3 border-l border-border/60 pl-3',
       holding === session.id && 'holding',
       session.id === selectedId && 'bg-surface-3',
       dragging?.id === session.id && 'lifted'
@@ -503,7 +512,7 @@
       <span class="overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,#000_calc(100%-22px),transparent)]">
         <span class="inline-block text-[14px] text-fg-1" use:marquee>{session.title}</span>
       </span>
-      <span class="truncate text-[12px] text-fg-3">{ago(session.updatedAt)} · {modelName(session.model)}</span>
+      <span class="truncate text-[12px] text-fg-3">{modelName(session.model)} · {ago(session.updatedAt)}</span>
     </span>
     {#if session.reviewerRole === 'goldfish'}
       <span class="shrink-0 rounded-md bg-surface-2 px-1.5 text-[10px] font-medium text-fg-3">Goldfish</span>
@@ -515,11 +524,11 @@
 {#snippet sessionStatus(status: SessionStatus)}
   {#if status === 'working'}
     <span class="flex shrink-0 items-center gap-2 text-[12px] text-status-working">
-      <span class="running-dot h-2 w-2 rounded-full bg-[var(--status-working)]" aria-label="Working"></span><span class={compact ? 'sr-only' : ''}>Working</span>
+      <span class="running-dot h-2 w-2 rounded-full bg-[var(--status-working)]" aria-label="Working"></span><span class={compact ? 'sr-only' : 'hidden sm:inline'}>Working</span>
     </span>
   {:else if status === 'failed'}
     <span class="flex shrink-0 items-center gap-2 text-[12px] text-status-failed">
-      <span class="h-2 w-2 rounded-full bg-[var(--status-failed)]" aria-hidden="true"></span><span class={compact ? 'sr-only' : ''}>Failed</span>
+      <span class="h-2 w-2 rounded-full bg-[var(--status-failed)]" aria-hidden="true"></span><span class={compact ? 'sr-only' : 'hidden sm:inline'}>Failed</span>
     </span>
   {/if}
 {/snippet}
@@ -556,7 +565,7 @@
       {@const open = !collapsed.has(family.id)}
       {#each rowsOf(family, open) as row (row.session.id)}
         <div
-          class="flex flex-col"
+          class={cn('flex flex-col', !compact && 'gap-1')}
           use:flipReady
           animate:flip={flipAnimation()}
           in:slide={rowEnter}

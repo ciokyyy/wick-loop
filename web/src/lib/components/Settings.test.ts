@@ -139,7 +139,7 @@ it('saves the base URL used for share links and carries the hidden flags through
   );
 });
 
-it('jumps to a section from the chip bar and counts one unsaved change', async () => {
+it('jumps to a section from the quiet jump row and only shows the save bar once dirty', async () => {
   const view = render(Settings, { settings: saved, models, onsave: vi.fn() });
   const chips = within(view.getByRole('group', { name: 'Jump to a settings section' }));
   const scroll = vi.fn();
@@ -147,9 +147,11 @@ it('jumps to a section from the chip bar and counts one unsaved change', async (
   await fireEvent.click(chips.getByRole('button', { name: 'Prompts' }));
   expect(scroll).toHaveBeenCalled();
   expect(document.getElementById('g-context')).toBeTruthy();
-  expect(view.getByText('All changes saved')).toBeTruthy();
+  expect(view.queryByText('All changes saved')).toBeNull();
+  expect(view.queryByRole('button', { name: 'Save' })).toBeNull();
   const presets = within(view.getByRole('group', { name: 'Pressure band presets' }));
   await fireEvent.click(presets.getByRole('button', { name: '80%' }));
   expect(view.getByText('1 unsaved change')).toBeTruthy();
+  expect(view.getByRole('button', { name: 'Save' })).toBeTruthy();
   expect(presets.getByRole('button', { name: '80%' }).getAttribute('aria-pressed')).toBe('true');
 });

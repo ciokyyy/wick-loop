@@ -470,14 +470,16 @@
     <div class="flex flex-col gap-2">
       <h2 class="px-1 text-[14px] font-semibold text-fg-1">Available</h2>
       <div class="rounded-xl border border-border bg-surface-1">
-        <div class="border-b border-border px-3.5 py-2">
-          <input
-            class="field w-full"
-            placeholder="Search providers"
-            aria-label="Search providers"
-            bind:value={search}
-          />
-        </div>
+        {#if addable.length > 0}
+          <div class="border-b border-border px-3.5 py-2">
+            <input
+              class="field w-full"
+              placeholder="Search providers"
+              aria-label="Search providers"
+              bind:value={search}
+            />
+          </div>
+        {/if}
         <ul class="divide-y divide-border">
           {#each addable as provider (provider.id)}
             <li class="px-3.5 py-2" in:slide={rowEnter}>

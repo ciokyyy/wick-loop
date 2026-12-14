@@ -1,20 +1,26 @@
 <script lang="ts">
   import { cn } from '$lib/utils';
   import { rise } from '$lib/motion';
-  import { Search, Settings as SettingsIcon } from '@lucide/svelte';
+  import { Activity, ChartColumn, Plug, Search, Settings as SettingsIcon, SlidersHorizontal } from '@lucide/svelte';
 
   let {
     onsettings,
+    onproject,
+    projectName = '',
     onstatus = () => {},
     onproviders,
     onusage,
-    onpalette
+    onpalette,
+    active = ''
   }: {
     onsettings: () => void;
+    onproject?: () => void;
+    projectName?: string;
     onstatus?: () => void;
     onproviders: () => void;
     onusage: () => void;
     onpalette?: () => void;
+    active?: string;
   } = $props();
 
   let moreOpen = $state(false);
@@ -60,57 +66,37 @@
     <div
       role="menu"
       aria-label="Settings navigation"
-      class="absolute top-full right-0 z-30 mt-2 flex w-44 flex-col gap-0.5 rounded-xl border border-border bg-surface-2 p-1 shadow-popover"
+      class="absolute top-full right-0 z-30 mt-2 flex w-52 flex-col rounded-xl border border-border-strong bg-surface-2/95 p-1.5 shadow-popover backdrop-blur-md"
       transition:rise
     >
-    {#if onpalette}
-    <button
-      type="button"
-      role="menuitem"
-      class="row flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] text-fg-2 hover:text-fg-1"
-      onclick={() => go(onpalette)}
-    >
-      <Search class="size-4 shrink-0" />
-      Commands
-    </button>
-    {/if}
-    <button
-      type="button"
-      role="menuitem"
-      class="row flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] text-fg-2 hover:text-fg-1"
-      onclick={() => go(onusage)}
-    >
-      <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0 fill-none stroke-current stroke-[1.75]" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" /></svg>
-      Usage
-    </button>
-    <button
-      type="button"
-      role="menuitem"
-      class="row flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] text-fg-2 hover:text-fg-1"
-      onclick={() => go(onproviders)}
-    >
-      <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0 fill-none stroke-current stroke-[1.75]" aria-hidden="true"><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z" /><path d="m2 22 3-3" /><path d="M7.5 13.5 10 11" /><path d="M10.5 16.5 13 14" /><path d="m18 3-4 4h6l-4 4" /></svg>
-      Providers
-    </button>
-    <button
-      type="button"
-      role="menuitem"
-      class="row flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] text-fg-2 hover:text-fg-1"
-      onclick={() => go(onstatus)}
-    >
-      <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0 fill-none stroke-current stroke-[1.75]" aria-hidden="true"><path d="M22 12h-4l-3 7-4-14-3 7H2" /></svg>
-      Status
-    </button>
-    <button
-      type="button"
-      role="menuitem"
-      class="row flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] text-fg-2 hover:text-fg-1"
-      onclick={() => go(onsettings)}
-    >
-      <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0 fill-none stroke-current stroke-[1.75]" aria-hidden="true"><path d="M21 4h-7" /><path d="M10 4H3" /><path d="M21 12h-9" /><path d="M8 12H3" /><path d="M21 20h-5" /><path d="M12 20H3" /><path d="M14 2v4" /><path d="M8 10v4" /><path d="M16 18v4" /></svg>
-      Settings
-    </button>
+      {#if onproject}
+        <p class="px-2.5 pt-1 pb-1 text-[10px] font-medium tracking-wide text-fg-4 uppercase">Project · {projectName}</p>
+        {@render item('Project settings', SlidersHorizontal, onproject, 'project')}
+      {/if}
+      <p class="px-2.5 {onproject ? 'pt-2' : 'pt-1'} pb-1 text-[10px] font-medium tracking-wide text-fg-4 uppercase">Global</p>
+      {@render item('Settings', SettingsIcon, onsettings, 'settings')}
+      {@render item('Providers', Plug, onproviders, 'providers')}
+      {@render item('Usage', ChartColumn, onusage, 'usage')}
+      {@render item('Status', Activity, onstatus, 'status')}
+      {#if onpalette}
+        <div class="my-1 h-px bg-border"></div>
+        {@render item('Commands', Search, onpalette, 'commands')}
+      {/if}
     </div>
   {/if}
 </div>
 
+{#snippet item(label: string, Icon: typeof SettingsIcon, run: () => void, key: string)}
+  <button
+    type="button"
+    role="menuitem"
+    class={cn(
+      'row flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] text-fg-2 hover:text-fg-1',
+      active === key && 'bg-surface-1 text-fg-1'
+    )}
+    onclick={() => go(run)}
+  >
+    <Icon class="size-4 shrink-0" />
+    {label}
+  </button>
+{/snippet}
