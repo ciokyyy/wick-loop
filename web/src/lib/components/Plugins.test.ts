@@ -1,0 +1,138 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { afterEach, expect, it, vi } from 'vitest';
+import { api } from '$lib/api';
+import Plugins from './Plugins.svelte';
+import { pluginStore } from '$lib/plugins/store.svelte';
+
+const builtin = {
+  id: 'plugin.design',
+  kind: 'builtin',
+  enabled: true,
+  devMode: false,
+  active: true,
+  state: 'running',
+  generation: 1,
+  error: null,
+  manifest: null
+};
+
+const external = {
+  id: 'demo',
+  kind: 'external',
+  enabled: true,
+  devMode: false,
+  active: true,
+  state: 'running',
+  generation: 2,
+  error: null,
+  manifest: { title: 'Demo Plugin', version: '0.1.0', hasServer: true, hasDevUrl: true, hasMcp: false, ui: {} }
+};
+
+async function mount(plugins = [builtin, external]) {
+  pluginStore.plugins = [];
+  pluginStore.loaded = false;
+  pluginStore.loading = false;
+  pluginStore.error = null;
+  pluginStore.generation = 0;
+  const list = vi.spyOn(api, 'listPlugins').mockResolvedValue(plugins as never);
+  vi.spyOn(api, 'updatePlugin').mockImplementation(async (id: string, patch: { enabled?: boolean | null; devMode?: boolean | null } | undefined) => {
+    const base = plugins.find((p) => p.id === id) ?? builtin;
+    return { ...base, ...(patch?.enabled != null ? { enabled: patch.enabled } : {}), ...(patch?.devMode != null ? { devMode: patch.devMode } : {}) } as never;
+  });
+  render(Plugins);
+  await screen.findByText('Demo Plugin');
+  return list;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+it('renders built-in and external plugin cards with status badges', async () => {
+  await mount();
+  expect(screen.getByText('Built-in Plugins')).toBeTruthy();
+  expect(screen.getByText('External Plugins')).toBeTruthy();
+  expect(screen.getByText('Design')).toBeTruthy();
+  expect(screen.getByText('plugin.design')).toBeTruthy();
+  expect(screen.getByText('demo')).toBeTruthy();
+  expect(screen.getAllByText('running').length).toBe(2);
+  expect(screen.getByRole('switch', { name: 'Enable Demo Plugin' })).toBeTruthy();
+  expect(screen.getByRole('switch', { name: 'Developer mode for Demo Plugin' })).toBeTruthy();
+});
+
+it('toggles enable and dev mode switches through updatePlugin', async () => {
+  const list = await mount();
+  const update = vi.mocked(api.updatePlugin);
+  await fireEvent.click(screen.getByRole('switch', { name: 'Enable Demo Plugin' }));
+  await waitFor(() => expect(update).toHaveBeenCalledWith('demo', { enabled: false }));
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  await fireEvent.click(screen.getByRole('switch', { name: 'Developer mode for Demo Plugin' }));
+  await waitFor(() => expect(update).toHaveBeenCalledWith('demo', { devMode: true }));
+});
+
+it('opens the logs disclosure and reloads and removes externals', async () => {
+  await mount();
+  const logs = vi.spyOn(api, 'getPluginLogs').mockResolvedValue({ lines: ['booted', 'ready'] });
+  const reload = vi.spyOn(api, 'reloadPlugin').mockResolvedValue(external as never);
+  const remove = vi.spyOn(api, 'removeExternalPlugin').mockResolvedValue(undefined as never);
+  await fireEvent.click(screen.getByRole('button', { name: 'Logs for Demo Plugin' }));
+  expect(await screen.findByText(/booted/)).toBeTruthy();
+  expect(logs).toHaveBeenCalledWith('demo');
+  await fireEvent.click(screen.getByRole('button', { name: 'Reload Demo Plugin' }));
+  await waitFor(() => expect(reload).toHaveBeenCalledWith('demo'));
+  await fireEvent.click(screen.getByRole('button', { name: 'Remove Demo Plugin' }));
+  await waitFor(() => expect(remove).toHaveBeenCalledWith('demo'));
+});
+
+it('submits an external plugin path and renders inline API errors', async () => {
+  await mount();
+  const add = vi.spyOn(api, 'addExternalPlugin').mockResolvedValueOnce({ ...external, id: 'extra' } as never);
+  const input = screen.getByLabelText('External plugin path');
+  await fireEvent.input(input, { target: { value: '/tmp/extra' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Add plugin' }));
+  await waitFor(() => expect(add).toHaveBeenCalledWith('/tmp/extra'));
+  add.mockRejectedValueOnce(new Error('path is not a plugin'));
+  await fireEvent.input(input, { target: { value: '/tmp/bad' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Add plugin' }));
+  expect(await screen.findByText('path is not a plugin')).toBeTruthy();
+});
+
+it('validates an empty path and toggles log states', async () => {
+  await mount();
+  const add = vi.spyOn(api, 'addExternalPlugin');
+  await fireEvent.click(screen.getByRole('button', { name: 'Add plugin' }));
+  expect(screen.getByText('Enter a plugin directory path.')).toBeTruthy();
+  expect(add).not.toHaveBeenCalled();
+  const logs = vi.spyOn(api, 'getPluginLogs').mockRejectedValueOnce(new Error('logs unavailable'));
+  const logsButton = screen.getByRole('button', { name: 'Logs for Demo Plugin' });
+  await fireEvent.click(logsButton);
+  expect(await screen.findByText('logs unavailable')).toBeTruthy();
+  await fireEvent.click(logsButton);
+  expect(screen.queryByText('logs unavailable')).toBeNull();
+  logs.mockResolvedValueOnce({ lines: [] });
+  await fireEvent.click(logsButton);
+  expect(await screen.findByText('No log lines.')).toBeTruthy();
+  await fireEvent.click(logsButton);
+  expect(screen.queryByText('No log lines.')).toBeNull();
+});
+
+it('rolls back a failed switch and surfaces operation errors', async () => {
+  await mount();
+  const update = vi.mocked(api.updatePlugin);
+  let rejectUpdate!: (cause: Error) => void;
+  update.mockImplementationOnce(() => new Promise<never>((_, reject) => { rejectUpdate = reject; }));
+  const enable = screen.getByRole('switch', { name: 'Enable Demo Plugin' }) as HTMLButtonElement;
+  await fireEvent.click(enable);
+  await waitFor(() => expect(enable.disabled).toBe(true));
+  rejectUpdate(new Error('toggle failed'));
+  expect(await screen.findByText('toggle failed')).toBeTruthy();
+  const reset = screen.getByRole('switch', { name: 'Enable Demo Plugin' }) as HTMLButtonElement;
+  await waitFor(() => expect(reset.disabled).toBe(false));
+  expect(reset.getAttribute('aria-checked')).toBe('true');
+  vi.spyOn(api, 'reloadPlugin').mockRejectedValueOnce(new Error('reload failed'));
+  await fireEvent.click(screen.getByRole('button', { name: 'Reload Demo Plugin' }));
+  expect(await screen.findByText('reload failed')).toBeTruthy();
+  vi.spyOn(api, 'removeExternalPlugin').mockRejectedValueOnce(new Error('remove failed'));
+  await fireEvent.click(screen.getByRole('button', { name: 'Remove Demo Plugin' }));
+  expect(await screen.findByText('remove failed')).toBeTruthy();
+});

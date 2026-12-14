@@ -28,7 +28,8 @@ it('switches to the Global scope with the same grammar and its own routes', () =
     ['Preferences', '/settings'],
     ['Providers', '/providers'],
     ['Usage', '/usage'],
-    ['Status', '/status']
+    ['Status', '/status'],
+    ['Plugins', '/plugins']
   ]);
   const scope = screen.getByRole('group', { name: 'Settings scope' });
   expect(scope.querySelector('a[aria-current="page"]')?.textContent?.trim()).toBe('Global');

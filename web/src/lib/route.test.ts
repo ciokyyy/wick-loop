@@ -24,6 +24,8 @@ describe('route', () => {
     expect(viewPath(null, 'providers')).toBe('/providers');
     expect(viewPath('p1', 'status')).toBe('/p/p1/status');
     expect(viewPath(null, 'status')).toBe('/status');
+    expect(viewPath('p1', 'plugins')).toBe('/p/p1/plugins');
+    expect(viewPath(null, 'plugins')).toBe('/plugins');
     expect(newPath('p1')).toBe('/p/p1/new');
     expect(cachePath('p1', 's1')).toBe('/p/p1/s/s1/cache');
     expect(specPath('p1', 's1')).toBe('/p/p1/s/s1/spec');
@@ -63,6 +65,8 @@ describe('route', () => {
     expect(viewOf('/providers')).toBe('providers');
     expect(viewOf('/status')).toBe('status');
     expect(viewOf('/p/[project]/status')).toBe('status');
+    expect(viewOf('/plugins')).toBe('plugins');
+    expect(viewOf('/p/[project]/plugins')).toBe('plugins');
     expect(viewOf('/p/[project]/skills')).toBe('skills');
     expect(viewOf('/p/[project]/skills/[name]')).toBe('skill');
     expect(viewOf('/')).toBe('session');

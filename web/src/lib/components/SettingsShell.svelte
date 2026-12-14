@@ -23,7 +23,8 @@
       { id: 'settings', label: 'Preferences' },
       { id: 'providers', label: 'Providers' },
       { id: 'usage', label: 'Usage' },
-      { id: 'status', label: 'Status' }
+      { id: 'status', label: 'Status' },
+      { id: 'plugins', label: 'Plugins' }
     ]
   };
   const items = $derived(TABS[scope]);

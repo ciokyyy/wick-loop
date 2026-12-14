@@ -31,6 +31,8 @@
   import SkillDetail from '$lib/components/SkillDetail.svelte';
   import Settings from '$lib/components/Settings.svelte';
   import Status from '$lib/components/Status.svelte';
+  import Plugins from '$lib/components/Plugins.svelte';
+  import { handlePluginsChanged, refreshPlugins } from '$lib/plugins/store.svelte';
   import ProjectBar from '$lib/components/ProjectBar.svelte';
   import SessionList from '$lib/components/SessionList.svelte';
   import FigcraftView from '$lib/components/FigcraftView.svelte';
@@ -204,7 +206,8 @@
         api.listProjects(),
         api.listSessions(),
         api.listModels(),
-        api.getSettings()
+        api.getSettings(),
+        refreshPlugins()
       ]);
       projects = loadedProjects;
       sessions = loadedSessions;
@@ -255,6 +258,14 @@
           requestAnimationFrame(apply);
         }
       } catch {
+      }
+    });
+    stream.addEventListener('plugins_changed', (message) => {
+      try {
+        const payload = JSON.parse((message as MessageEvent).data) as { pluginId?: string; generation?: number };
+        void handlePluginsChanged(payload);
+      } catch (cause) {
+        console.warn('Invalid plugins_changed event', cause);
       }
     });
     statusSource = stream;
@@ -564,6 +575,7 @@
     : view === 'settings' ? 'Settings'
     : view === 'status' ? 'Status'
     : view === 'providers' ? 'Providers'
+    : view === 'plugins' ? 'Plugins'
     : view === 'skill' ? decodeURIComponent(page.params.name ?? 'Skills')
     : view === 'skills' ? 'Skills'
     : view === 'project' ? activeProject?.name ?? 'Project'
@@ -792,6 +804,9 @@
     {:else if view === 'status'}
       <SettingsShell scope="global" tab="status" project={activeProject} />
       <Status />
+    {:else if view === 'plugins'}
+      <SettingsShell scope="global" tab="plugins" project={activeProject} />
+      <Plugins />
     {:else if view === 'design' && activeProject}
       <FigcraftView
         project={activeProject}
