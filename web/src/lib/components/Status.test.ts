@@ -302,3 +302,21 @@ it('retries a failed token load from the error banner', async () => {
   expect(await screen.findByText('What uses the most tokens')).toBeTruthy();
   expect(screen.queryByText('ledger down')).toBeNull();
 });
+
+it('pins the first column and keeps numeric cells on one line on narrow screens', async () => {
+  render(Status);
+  await screen.findByText('wickd');
+
+  const processHeader = screen.getByRole('columnheader', { name: 'Process' });
+  expect(processHeader.className).toContain('sticky');
+  expect(processHeader.className).toContain('lg:static');
+  expect(processHeader.closest('table')?.parentElement?.className).toContain('mask-image');
+
+  await fireEvent.click(screen.getByRole('tab', { name: 'Tokens' }));
+  const table = await screen.findByRole('table');
+  const modelHeader = table.querySelector('th');
+  expect(modelHeader?.className).toContain('sticky left-0');
+  expect(table.querySelector('tbody tr td')?.className).toContain('sticky left-0');
+  expect(table.querySelector('tbody tr td:nth-child(7)')?.className).toContain('whitespace-nowrap');
+  expect(screen.getByRole('columnheader', { name: 'Time / call' }).className).toContain('whitespace-nowrap');
+});

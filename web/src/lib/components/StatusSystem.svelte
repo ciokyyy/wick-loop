@@ -175,11 +175,11 @@
         {data.runtime.activeSessions} active · {data.runtime.workingSessions} working · {data.runtime.archivedSessions} archived
       </span>
     </div>
-    <div class="overflow-x-auto">
+    <div class="overflow-x-auto [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_24px),transparent)] md:[mask-image:none]">
       <table class="w-full border-collapse text-left">
         <thead>
           <tr class="border-b border-border bg-surface-0 text-[11px] font-medium text-fg-3">
-            <th class="px-3.5 py-2">Process</th>
+            <th class="sticky left-0 z-10 whitespace-nowrap border-r border-border bg-surface-0 px-3.5 py-2 lg:static lg:border-r-0">Process</th>
             <th class="px-3 py-2">Detail</th>
             <th class="px-3 py-2 text-right">CPU</th>
             <th class="px-3 py-2 text-right">RAM</th>
@@ -189,15 +189,15 @@
         <tbody class="divide-y divide-border/70 text-[12px]">
           {#each data.processes as proc (proc.pid > 0 ? `${proc.pid}-${proc.name}` : proc.name)}
             <tr class="hover:bg-surface-3/40">
-              <td class="px-3.5 py-2 font-medium text-fg-1">
+              <td class="sticky left-0 z-10 whitespace-nowrap border-r border-border bg-surface-2 px-3.5 py-2 font-medium text-fg-1 lg:static lg:border-r-0">
                 {proc.name}
                 {#if proc.pid > 0}
                   <span class="ml-1.5 text-[11px] font-normal text-fg-3 tabular-nums">#{proc.pid}</span>
                 {/if}
               </td>
               <td class="max-w-[260px] truncate px-3 py-2 text-fg-3">{proc.detail}</td>
-              <td class="px-3 py-2 text-right text-fg-2 tabular-nums">{proc.cpuPercent.toFixed(1)}%</td>
-              <td class="px-3 py-2 text-right text-fg-2 tabular-nums">{formatBytes(proc.rssBytes)}</td>
+              <td class="whitespace-nowrap px-3 py-2 text-right text-fg-2 tabular-nums">{proc.cpuPercent.toFixed(1)}%</td>
+              <td class="whitespace-nowrap px-3 py-2 text-right text-fg-2 tabular-nums">{formatBytes(proc.rssBytes)}</td>
               <td class="px-3.5 py-2 text-right">
                 <span class="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize {stateBadgeClass(proc.state)}">
                   {proc.state}
@@ -284,11 +284,11 @@
       <p class="px-3.5 py-2 text-[12px] text-failed-fg">{binariesError}</p>
     {/if}
     {#if binaries}
-      <div class="overflow-x-auto">
+      <div class="overflow-x-auto [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_24px),transparent)] md:[mask-image:none]">
         <table class="w-full border-collapse text-left">
           <thead>
             <tr class="border-b border-border bg-surface-0 text-[11px] font-medium text-fg-3">
-              <th class="px-3.5 py-2">Name</th>
+              <th class="sticky left-0 z-10 whitespace-nowrap border-r border-border bg-surface-0 px-3.5 py-2 lg:static lg:border-r-0">Name</th>
               <th class="px-3 py-2">Installed</th>
               <th class="px-3 py-2">Latest</th>
               <th class="px-3.5 py-2 text-right">State</th>
@@ -297,14 +297,14 @@
           <tbody class="divide-y divide-border/70 text-[12px]">
             {#each binaries.binaries as bin (bin.id)}
               <tr class="hover:bg-surface-3/40">
-                <td class="px-3.5 py-2">
+                <td class="sticky left-0 z-10 border-r border-border bg-surface-2 px-3.5 py-2 lg:static lg:border-r-0">
                   <div class="font-medium text-fg-1">{bin.name}</div>
                   <div class="max-w-[260px] truncate text-[11px] text-fg-3" title={bin.path}>
                     {bin.path}
                   </div>
                 </td>
-                <td class="px-3 py-2 text-fg-2 tabular-nums">{bin.installedVersion || '—'}</td>
-                <td class="px-3 py-2 text-fg-2 tabular-nums">{bin.latestVersion || '—'}</td>
+                <td class="whitespace-nowrap px-3 py-2 text-fg-2 tabular-nums">{bin.installedVersion || '—'}</td>
+                <td class="whitespace-nowrap px-3 py-2 text-fg-2 tabular-nums">{bin.latestVersion || '—'}</td>
                 <td class="px-3.5 py-2 text-right">
                   <span
                     class="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium {binaryBadgeClass(

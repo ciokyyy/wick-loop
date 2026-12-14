@@ -246,10 +246,10 @@
 
     <div class="rounded-xl border border-border bg-surface-2 p-3.5">
       <div class="text-[11px] font-medium text-fg-3">Avg latency</div>
-      <div class="mt-1 text-[18px] font-semibold tracking-tight text-status-working tabular-nums">
+      <div class="mt-1 whitespace-nowrap text-[18px] font-semibold tracking-tight text-status-working tabular-nums">
         {formatLatency(data.summary.avgLatencyMs)}
       </div>
-      <div class="mt-0.5 text-[11px] text-fg-3 tabular-nums">
+      <div class="mt-0.5 whitespace-nowrap text-[11px] text-fg-3 tabular-nums">
         p95 {formatLatency(data.summary.p95LatencyMs)}
       </div>
     </div>
@@ -441,7 +441,7 @@
   </div>
 
   <div class="overflow-hidden rounded-xl border border-border bg-surface-2">
-    <div class="overflow-x-auto">
+    <div class="overflow-x-auto [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_24px),transparent)] lg:[mask-image:none]">
       <table class="w-full border-collapse text-left">
         <thead>
           {#each table.getHeaderGroups() as headerGroup (headerGroup.id)}
@@ -449,7 +449,7 @@
               {#each headerGroup.headers as header, idx (header.id)}
                 {@const sorted = header.column.getIsSorted()}
                 {@const alignRight = idx >= 2}
-                <th class="px-3 py-2 {idx === 0 ? 'pl-3.5' : ''} {idx === 7 ? 'pr-3.5' : ''} {alignRight ? 'text-right' : ''}">
+                <th class="whitespace-nowrap px-3 py-2 {idx === 0 ? 'sticky left-0 z-10 border-r border-border bg-surface-0 pl-3.5 lg:static lg:border-r-0' : ''} {idx === 7 ? 'pr-3.5' : ''} {alignRight ? 'text-right' : ''}">
                   <button
                     type="button"
                     class="inline-flex items-center gap-1 hover:text-fg-1 {alignRight ? 'justify-end' : ''}"
@@ -486,7 +486,7 @@
               {@const item = row.original}
               {@const sharePct = maxRowTokens > 0 ? (item.totalTokens / maxRowTokens) * 100 : 0}
               <tr class="hover:bg-surface-3/40">
-                <td class="py-2 pl-3.5 pr-3">
+                <td class="sticky left-0 z-10 border-r border-border bg-surface-2 py-2 pl-3.5 pr-3 lg:static lg:border-r-0">
                   <div class="flex items-center gap-2">
                     <Brand
                       id={modelIconId({ provider: item.iconProvider, source: item.iconSource })}
@@ -507,24 +507,24 @@
                     {item.harnessLabel}
                   </span>
                 </td>
-                <td class="px-3 py-2 text-right text-fg-2 tabular-nums">
+                <td class="whitespace-nowrap px-3 py-2 text-right text-fg-2 tabular-nums">
                   {item.calls.toLocaleString()}
                 </td>
-                <td class="px-3 py-2 text-right text-fg-2 tabular-nums">
+                <td class="whitespace-nowrap px-3 py-2 text-right text-fg-2 tabular-nums">
                   {formatCompactTokens(item.inputTokens)}
                 </td>
-                <td class="px-3 py-2 text-right text-fg-2 tabular-nums">
+                <td class="whitespace-nowrap px-3 py-2 text-right text-fg-2 tabular-nums">
                   {formatCompactTokens(item.outputTokens)}
                 </td>
-                <td class="px-3 py-2 text-right tabular-nums">
+                <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">
                   <span class="text-fg-2">{formatCompactTokens(item.cachedTokens)}</span>
                   <span class="ml-1 text-[11px] text-status-done">{item.cacheHitPercent.toFixed(0)}%</span>
                 </td>
-                <td class="px-3 py-2 text-right tabular-nums">
+                <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">
                   <div class="text-fg-1">{formatLatency(item.avgLatencyMs)}</div>
                   <div class="text-[10px] text-fg-3">p95 {formatLatency(item.p95LatencyMs)}</div>
                 </td>
-                <td class="py-2 pl-3 pr-3.5 text-right tabular-nums">
+                <td class="whitespace-nowrap py-2 pl-3 pr-3.5 text-right tabular-nums">
                   <div class="font-medium text-fg-1">{formatCompactTokens(item.totalTokens)}</div>
                   <div class="ml-auto mt-1 h-1 w-16 overflow-hidden rounded-full bg-surface-3">
                     <div
@@ -551,7 +551,7 @@
                 {formatCompactTokens(totals.cachedTokens)}
                 <span class="ml-1 text-[11px] text-status-done">{totals.cacheHitPercent.toFixed(0)}%</span>
               </td>
-              <td class="px-3 py-2 text-right">{formatLatency(totals.avgLatencyMs)}</td>
+              <td class="whitespace-nowrap px-3 py-2 text-right">{formatLatency(totals.avgLatencyMs)}</td>
               <td class="py-2 pl-3 pr-3.5 text-right">{formatCompactTokens(totals.totalTokens)}</td>
             </tr>
           </tfoot>
