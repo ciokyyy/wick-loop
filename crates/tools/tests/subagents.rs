@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used)]
 use serde_json::json;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use tools::{McpServer, ToolConfig, Toolbox};
 
@@ -13,20 +14,17 @@ async fn reviewers_lose_only_edit_and_cannot_reach_it_through_execute() {
     })
     .unwrap();
     let server = McpServer::new(Arc::new(toolbox.clone()));
-    let names: Vec<_> = server
+    let names: BTreeSet<_> = server
         .tools()
         .iter()
         .map(|tool| tool.name.to_string())
         .collect();
-    assert!(!names.contains(&"edit".into()));
-    for name in ["bash", "write", "read", "execute", "submit"] {
-        assert!(names.contains(&name.into()), "{name}");
-    }
+    assert_eq!(
+        names,
+        BTreeSet::from(["execute".to_string(), "submit".to_string()])
+    );
     for name in ["spawn", "steer", "stop", "result"] {
-        assert!(
-            !names.contains(&name.into()),
-            "subagent should not see {name}"
-        );
+        assert!(!names.contains(name), "subagent should not see {name}");
     }
     assert!(toolbox
         .call("edit", &json!({"input":""}))
@@ -54,19 +52,25 @@ async fn workers_keep_edit_and_write_and_lose_subagent_management_tools() {
     })
     .unwrap();
     let server = McpServer::new(Arc::new(toolbox.clone()));
-    let names: Vec<_> = server
+    let names: BTreeSet<_> = server
         .tools()
         .iter()
         .map(|tool| tool.name.to_string())
         .collect();
-    for name in ["edit", "write", "bash", "read", "execute", "submit"] {
-        assert!(names.contains(&name.into()), "{name}");
-    }
+    assert_eq!(
+        names,
+        BTreeSet::from(["execute".to_string(), "submit".to_string()])
+    );
+    toolbox
+        .call("write", &json!({"path": "worker.txt", "content": "ok"}))
+        .await
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("worker.txt")).unwrap(),
+        "ok"
+    );
     for name in ["spawn", "steer", "stop", "result"] {
-        assert!(
-            !names.contains(&name.into()),
-            "worker should not see {name}"
-        );
+        assert!(!names.contains(name), "worker should not see {name}");
     }
     assert!(toolbox
         .call("steer", &json!({"id":"x","text":"nested"}))
@@ -87,21 +91,19 @@ async fn scouts_lose_edit_and_write_and_enforce_readonly_bash_allowlist() {
     })
     .unwrap();
     let server = McpServer::new(Arc::new(toolbox.clone()));
-    let names: Vec<_> = server
+    let names: BTreeSet<_> = server
         .tools()
         .iter()
         .map(|tool| tool.name.to_string())
         .collect();
     for forbidden in ["edit", "write", "spawn", "steer", "stop", "result"] {
-        assert!(
-            !names.contains(&forbidden.into()),
-            "scout must omit {forbidden}"
-        );
+        assert!(!names.contains(forbidden), "scout must omit {forbidden}");
     }
-    for allowed in ["bash", "read", "grep", "execute", "submit"] {
-        assert!(names.contains(&allowed.into()), "scout must keep {allowed}");
-    }
-    assert!(!names.contains(&"find".into()), "scout must omit find");
+    assert_eq!(
+        names,
+        BTreeSet::from(["execute".to_string(), "submit".to_string()])
+    );
+    assert!(!names.contains("find"), "scout must omit find");
 
     let found = toolbox
         .call(

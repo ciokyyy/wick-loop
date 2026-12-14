@@ -1,4 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use store::{DataRoot, Project, ProjectTool, SessionMeta};
 use tempfile::TempDir;
@@ -24,6 +25,10 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_with_env(BTreeMap::new())
+}
+
+fn fixture_with_env(env: BTreeMap<String, String>) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let data_root = DataRoot::new(dir.path().join("data"));
     let config_root = dir.path().join("config");
@@ -37,7 +42,7 @@ fn fixture() -> Fixture {
             tool("docs", false),
             tool("craft", true),
         ],
-        env: Default::default(),
+        env,
     };
     let meta = SessionMeta {
         id: "ses_1".into(),
@@ -81,13 +86,24 @@ fn one_launch_feeds_the_harness_and_the_toolbox() {
     );
 }
 
+#[test]
+fn user_project_env_reaches_wick_project_env() {
+    let fixture = fixture_with_env(BTreeMap::from([("TOKEN".to_string(), "abc".to_string())]));
+    let wiring = fixture.launch.wiring();
+    let carried = wiring
+        .env
+        .iter()
+        .find(|(name, _)| name == "WICK_PROJECT_ENV")
+        .map(|(_, value)| value.as_str());
+    assert_eq!(carried, Some(r#"{"TOKEN":"abc"}"#));
+}
+
 fn assert_wiring(fixture: &Fixture, wiring: &harness::HarnessWiring) {
     let env: Vec<(String, String)> = [
         ("WICK_SESSION_URL", SESSION_URL),
         ("WICK_IMAGE_INPUT", "0"),
         ("WICK_REVIEWER", "0"),
         ("WICK_SUBAGENT_ROLE", ""),
-        ("WICK_PROJECT_ENV", r#"{"EL_EXECUTE_ONLY":"1"}"#),
     ]
     .map(|(key, value)| (key.to_string(), value.to_string()))
     .to_vec();

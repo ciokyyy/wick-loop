@@ -1,22 +1,13 @@
 # Execute-only mode
 
-Every Session sees one tool, `execute`. Every other tool (`read`, `edit`, `bash`, `grep` and the rest) stays callable inside a script as `tools.<name>(...)`. A subagent (worker, scout, reviewer) also keeps `submit`, because it ends its turn with it.
+Every Session role that can call `execute` advertises one workspace tool, `execute`. Every other tool (`read`, `edit`, `bash`, `grep` and the rest) stays callable inside a script as `tools.<name>(...)`. A subagent (worker, scout, reviewer) also keeps `submit`, because it ends its turn with it. A goldfish reviewer has no `execute`, so it keeps its direct read-only tool list instead.
 
-## Turn it off
-
-Execute-only is the default. To give one Project the full tool list, add this variable in its Env tab:
-
-```
-EL_EXECUTE_ONLY=0
-```
-
-It applies to Sessions started after the change. Remove the variable to go back.
+Execute-only is permanent; there is no per-Project toggle.
 
 ## What the model sees
 
 - One workspace tool, `execute`. Its description ends with a list of stubs such as `tools.read(path, limit, offset)` and `tools.edit(input)`. Native proxy tools (`compress`, `decompress`, `search_context`, `acp_status`) and `submit` (when declared) stay direct calls, never `tools.<name>`.
 - `tools.help('edit')` prints one tool's full description. `tools.search('file')` finds tools by word.
-- A goldfish reviewer has no `execute`, so it keeps its normal tool list.
 - The shared policy text still names tools like `read` and `edit`; the `execute` description tells the model to call them as `tools.<name>(...)`.
 
 ## Example

@@ -48,6 +48,20 @@ fn goldfish_advertised() -> Vec<Tool> {
         .tools()
 }
 
+fn catalogue_tools() -> Vec<Tool> {
+    toolset::mcp()
+        .map(|entry| {
+            let description = prompts::default_text(entry.prompt).to_string();
+            let schema = toolset::schema_json(entry.name)
+                .expect("MCP catalogue entry schema")
+                .as_object()
+                .expect("object schema")
+                .clone();
+            Tool::new(entry.name, description, Arc::new(schema))
+        })
+        .collect()
+}
+
 #[test]
 fn find_is_top_level_only_without_execute() {
     let standard: BTreeSet<String> = advertised()
@@ -131,7 +145,7 @@ fn is_parameter_word(span: &str) -> bool {
 
 #[test]
 fn every_advertised_tool_has_a_prompt_store_description() {
-    for tool in advertised().into_iter().chain(goldfish_advertised()) {
+    for tool in catalogue_tools() {
         let id = format!("tool.{}.description", tool.name);
         assert!(
             prompts::PROMPT_IDS.contains(&id.as_str()),
@@ -148,10 +162,7 @@ fn every_advertised_tool_has_a_prompt_store_description() {
 
 #[test]
 fn backticked_words_in_tool_text_are_real_parameters_values_or_tools() {
-    let tools: Vec<Tool> = advertised()
-        .into_iter()
-        .chain(goldfish_advertised())
-        .collect();
+    let tools = catalogue_tools();
     let tool_names: BTreeSet<String> = tools.iter().map(|t| t.name.to_string()).collect();
     let mut failures = Vec::new();
     for tool in &tools {
@@ -176,7 +187,7 @@ fn backticked_words_in_tool_text_are_real_parameters_values_or_tools() {
 #[test]
 fn every_top_level_parameter_is_named_in_its_tool_text() {
     let mut failures = Vec::new();
-    for tool in advertised().into_iter().chain(goldfish_advertised()) {
+    for tool in catalogue_tools() {
         let schema = schema(&tool);
         let text = description(&tool);
         for name in schema
@@ -199,7 +210,7 @@ fn every_top_level_parameter_is_named_in_its_tool_text() {
 #[test]
 fn every_timeout_states_its_unit_in_seconds() {
     let mut failures = Vec::new();
-    for tool in advertised() {
+    for tool in catalogue_tools() {
         let mut props = Vec::new();
         properties(&schema(&tool), &mut props);
         for (name, prop) in props {
@@ -225,18 +236,27 @@ fn every_timeout_states_its_unit_in_seconds() {
 fn a_bare_server_advertises_the_prompt_store_defaults() {
     for tool in server().tools() {
         let id = format!("tool.{}.description", tool.name);
-        assert_eq!(
-            description(&tool),
-            prompts::default_text(&id),
-            "{} must not carry its own description text",
-            tool.name
-        );
+        let text = description(&tool);
+        if tool.name == "execute" {
+            assert!(
+                text.starts_with(prompts::default_text(&id)),
+                "{} must carry the prompt store default first",
+                tool.name
+            );
+        } else {
+            assert_eq!(
+                text,
+                prompts::default_text(&id),
+                "{} must not carry its own description text",
+                tool.name
+            );
+        }
     }
 }
 
 #[test]
 fn read_path_names_every_form_read_accepts() {
-    let tools = advertised();
+    let tools = catalogue_tools();
     let read = tools.iter().find(|tool| tool.name == "read").expect("read");
     let path = schema(read)["properties"]["path"]["description"]
         .as_str()
@@ -250,7 +270,7 @@ fn read_path_names_every_form_read_accepts() {
 #[test]
 fn every_enum_value_is_named_in_its_tool_text() {
     let mut failures = Vec::new();
-    for tool in advertised().into_iter().chain(goldfish_advertised()) {
+    for tool in catalogue_tools() {
         let mut values = BTreeSet::new();
         enum_values(&schema(&tool), &mut values);
         let spans = code_spans(&description(&tool));
@@ -268,7 +288,7 @@ fn every_enum_value_is_named_in_its_tool_text() {
 
 #[test]
 fn bash_names_each_route_the_gate_refuses_and_the_tool_it_sends_to() {
-    let tools = advertised();
+    let tools = catalogue_tools();
     let bash = tools.iter().find(|tool| tool.name == "bash").expect("bash");
     let text = description(bash);
     let spans = code_spans(&text);
@@ -304,7 +324,7 @@ fn bash_names_each_route_the_gate_refuses_and_the_tool_it_sends_to() {
 #[test]
 fn the_no_rewrite_rule_lives_only_in_the_policy() {
     let copies = ["fall back to a Python", "Python file I/O", "shell rewrite"];
-    for tool in advertised() {
+    for tool in catalogue_tools() {
         let text = description(&tool);
         for copy in copies {
             assert!(
@@ -318,13 +338,7 @@ fn the_no_rewrite_rule_lives_only_in_the_policy() {
 
 #[test]
 fn the_spawn_schema_advertises_a_goldfish_with_a_persona() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let root = dir.path().join("project");
-    std::fs::create_dir(&root).expect("root");
-    let mut config = ToolConfig::new(&root, dir.path().join("spill"));
-    config.session_url = Some("http://127.0.0.1/api/sessions/s1".into());
-    let server = McpServer::new(Arc::new(Toolbox::new(config).expect("toolbox")));
-    let tools = server.with_descriptions(prompt_descriptions()).tools();
+    let tools = catalogue_tools();
     let spawn = tools
         .iter()
         .find(|tool| tool.name == "spawn")
@@ -408,6 +422,15 @@ fn names(tools: &[Tool]) -> BTreeSet<String> {
 }
 
 fn expected_advertised(state: Availability) -> BTreeSet<String> {
+    if toolset::available("execute", state) {
+        let mut advertised = BTreeSet::from(["execute".to_string()]);
+        if matches!(state.role, Role::Reviewer | Role::Scout | Role::Worker)
+            && toolset::available("submit", state)
+        {
+            advertised.insert("submit".to_string());
+        }
+        return advertised;
+    }
     toolset::mcp()
         .filter(|entry| toolset::available(entry.name, state))
         .filter(|entry| match entry.advertise {
@@ -557,7 +580,7 @@ fn execute_only(subagent_role: Option<&str>) -> Vec<Tool> {
     let root = dir.path().join("project");
     std::fs::create_dir(&root).expect("root");
     let config = ToolConfig {
-        project_env: [("EL_EXECUTE_ONLY".to_string(), "1".to_string())].into(),
+        project_env: [(concat!("EL_EXECUTE", "_ONLY").to_string(), "0".to_string())].into(),
         subagent_role: subagent_role.map(str::to_string),
         session_url: Some("http://127.0.0.1:1".to_string()),
         ..ToolConfig::new(&root, dir.path().join("spill"))
@@ -583,7 +606,11 @@ fn execute_only_declares_execute_and_a_subagent_submit_alone() {
     );
 
     let goldfish = execute_only(Some("goldfish"));
-    assert!(names(&goldfish).contains("read"), "{:?}", names(&goldfish));
+    let goldfish_names = names(&goldfish);
+    for tool in ["read", "grep", "find"] {
+        assert!(goldfish_names.contains(tool), "{tool}: {goldfish_names:?}");
+    }
+    assert!(!goldfish_names.contains("execute"), "{goldfish_names:?}");
 }
 
 #[test]
@@ -617,7 +644,7 @@ fn execute_only_names_native_proxy_tools_as_direct_calls() {
 
 #[test]
 fn background_advertises_a_wake_timer() {
-    let tools = advertised();
+    let tools = catalogue_tools();
     let background = tools
         .iter()
         .find(|tool| tool.name == "background")

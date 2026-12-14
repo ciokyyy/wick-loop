@@ -494,11 +494,7 @@ impl Toolbox {
     }
 
     pub(crate) fn execute_only(&self) -> bool {
-        self.config
-            .project_env
-            .get("EL_EXECUTE_ONLY")
-            .is_some_and(|v| v == "1")
-            && self.tool_available("execute")
+        self.tool_available("execute")
     }
 
     pub(crate) fn is_subagent(&self) -> bool {

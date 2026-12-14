@@ -38,9 +38,6 @@ impl SessionLaunch {
         let id = &params.meta.id;
         let base_url = params.base_url.trim_end_matches('/').to_string();
         let reviewer = params.meta.reviewer.as_ref();
-        let mut env = params.project.env.clone();
-        env.entry("EL_EXECUTE_ONLY".into())
-            .or_insert_with(|| "1".into());
         Self {
             project_root: params.project.root.clone(),
             spill: params.data_root.session_spill_dir(id),
@@ -56,7 +53,7 @@ impl SessionLaunch {
             model: params.meta.model.clone(),
             thought_level: params.meta.thought_level.clone(),
             resume_token: params.meta.resume_token.clone(),
-            env,
+            env: params.project.env.clone(),
         }
     }
 
@@ -224,7 +221,11 @@ mod tests {
             .iter()
             .find(|(name, _)| name == "WICK_PROJECT_ENV")
             .map(|(_, value)| value.as_str());
-        assert_eq!(carried, Some(r#"{"EL_EXECUTE_ONLY":"1","TOKEN":"abc"}"#));
+        assert_eq!(carried, Some(r#"{"TOKEN":"abc"}"#));
+        assert_eq!(
+            launch.tool_config().project_env.keys().collect::<Vec<_>>(),
+            ["TOKEN"]
+        );
         assert_eq!(
             launch
                 .tool_config()
@@ -233,5 +234,37 @@ mod tests {
                 .map(String::as_str),
             Some("abc")
         );
+    }
+
+    #[test]
+    fn an_empty_project_env_leaves_out_wick_project_env() {
+        let data_root = DataRoot::new(PathBuf::from("/data"));
+        let project = Project {
+            id: "p".into(),
+            name: "P".into(),
+            root: PathBuf::from("/work/p"),
+            tools: Vec::new(),
+            env: BTreeMap::new(),
+        };
+        let meta = SessionMeta {
+            id: "ses_1".into(),
+            ..SessionMeta::default()
+        };
+        let launch = SessionLaunch::build(LaunchParams {
+            data_root: &data_root,
+            project: &project,
+            meta: &meta,
+            image_input: false,
+            config_root: None,
+            global_skills: None,
+            base_url: "http://127.0.0.1:3000",
+            proxy_token: "tok",
+        });
+        assert!(!launch
+            .wiring()
+            .env
+            .iter()
+            .any(|(name, _)| name == "WICK_PROJECT_ENV"));
+        assert!(launch.tool_config().project_env.is_empty());
     }
 }

@@ -901,21 +901,7 @@ fn mcp_serves_tools_and_errors() {
         .into_iter()
         .map(|tool| tool.name.to_string())
         .collect();
-    assert_eq!(
-        names,
-        vec![
-            "read",
-            "grep",
-            "edit",
-            "bash",
-            "background",
-            "write",
-            "websearch",
-            "skill_search",
-            "retry_call",
-            "execute"
-        ]
-    );
+    assert_eq!(names, vec!["execute"]);
     let found = runtime
         .block_on(fixture.toolbox.call(
             "find",
