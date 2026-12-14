@@ -2,6 +2,7 @@ import { base, call, requestJson, sessionFileBase } from './client';
 import type {
   BuildDetail,
   McpServerRequest,
+  PluginUpdateRequest,
   PromptFile,
   PromptImage,
   ProjectTool,
@@ -120,6 +121,14 @@ export const api = {
   updatePrompt: (id: string, text: string) =>
     call('put', '/api/prompts/{id}', { path: { id }, json: { text } }),
   deletePrompt: (id: string) => call('delete', '/api/prompts/{id}', { path: { id } }),
+  listPlugins: () => call('get', '/api/plugins', {}),
+  updatePlugin: (id: string, patch: PluginUpdateRequest) =>
+    call('put', '/api/plugins/{id}', { path: { id }, json: patch }),
+  reloadPlugin: (id: string) => call('post', '/api/plugins/{id}/reload', { path: { id } }),
+  getPluginLogs: (id: string) => call('get', '/api/plugins/{id}/logs', { path: { id } }),
+  addExternalPlugin: (path: string) => call('post', '/api/plugins/external', { json: { path } }),
+  removeExternalPlugin: (id: string) =>
+    call('delete', '/api/plugins/external/{id}', { path: { id } }),
   history: (id: string, before: number, limit = 8) =>
     requestJson<SessionEvent[]>(
       `/api/sessions/${encodeURIComponent(id)}/history?before=${before}&limit=${limit}`

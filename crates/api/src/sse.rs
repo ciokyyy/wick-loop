@@ -137,6 +137,9 @@ pub async fn status_events_handler(
         Ok(event) if event.kind == EventKind::Status => {
             Some(Ok(status_frame(&event.session_id, event.data)))
         }
+        Ok(event) if event.kind == EventKind::PluginsChanged => Some(Ok(Event::default()
+            .event("plugins_changed")
+            .data(event.data.to_string()))),
         _ => None,
     });
     let stream: Pin<Box<dyn Stream<Item = Result<Event, Infallible>> + Send>> =

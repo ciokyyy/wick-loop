@@ -16,7 +16,7 @@ use axum::http::{header, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
 use clap::{Parser, Subcommand};
-use harness::{HarnessProvider, HarnessRouter};
+use harness::HarnessRouter;
 use harness_agy::AgyHarness;
 use harness_claude::ClaudeHarness;
 use harness_pi::PiHarness;
@@ -25,7 +25,6 @@ use proxy::{ProxyConfig, ProxyState};
 use rust_embed::RustEmbed;
 use store::{DataRoot, ProjectsStore, SessionsStore};
 use tools::{mcp_host::McpHost, McpServer, ToolConfig, Toolbox};
-use wick_core::context::Context;
 use wick_core::events::{EventBus, EventKind, SessionEvent};
 
 pub mod binaries;
@@ -38,6 +37,7 @@ pub mod idle;
 pub mod launch;
 pub mod login;
 mod pidev;
+pub mod plugins;
 pub mod runner;
 mod titles;
 pub mod tooldisplay;
@@ -422,7 +422,7 @@ pub struct Daemon {
     pub proxy_state: ProxyState,
     pub mcp_host: Arc<McpHost>,
     harness: Arc<HarnessRouter>,
-    _context: Context,
+    _plugins: Arc<plugins::PluginManager>,
     _watcher: PromptWatcher,
     resume: Vec<(Arc<runner::SessionRunner>, String, String)>,
 }
@@ -522,16 +522,16 @@ impl Daemon {
             Arc::clone(&app_state.settings),
         );
 
-        let ctx = Context::new();
-        ctx.plugin(harnesses::AgyHarnessPlugin::new(
+        let account_home = accounts_dir.join("default");
+        let plugin_manager = Arc::new(plugins::PluginManager::new(
+            config.config_root.clone(),
+            Arc::clone(&events),
             agy_harness,
-            Some(accounts_dir.join("default")),
-        ));
-        ctx.plugin(harnesses::PiHarnessPlugin::new(pi_harness));
-        ctx.plugin(harnesses::ClaudeHarnessPlugin::new(claude_harness));
-        let harness = Arc::new(HarnessRouter::new(
-            ctx.registry::<Arc<dyn HarnessProvider>>(),
-        ));
+            pi_harness,
+            claude_harness,
+            account_home.clone(),
+        )?);
+        let harness = plugin_manager.harness_router();
         let login = Arc::new(
             login::AgyLogin::new(accounts_dir, bins.agy)
                 .with_keys(keys_file.clone())
@@ -581,7 +581,10 @@ impl Daemon {
             }
             resume
         });
-        app_state = app_state.with_driver(runner).with_provider_login(login);
+        app_state = app_state
+            .with_driver(runner)
+            .with_provider_login(login)
+            .with_plugins(plugin_manager.clone());
         api::persist::spawn_persister(app_state.clone());
         let _ = app_state.supervisor.start(app_state.clone());
         api::push::watch(app_state.clone());
@@ -598,7 +601,7 @@ impl Daemon {
             mcp_host,
             proxy_state,
             harness,
-            _context: ctx,
+            _plugins: plugin_manager,
             _watcher: watcher,
             resume,
         })
@@ -627,11 +630,17 @@ impl Daemon {
     }
 
     pub fn router(&self) -> Router {
-        api::build_router(self.app_state.clone())
+        let figcraft = Router::new()
             .nest_service(
                 "/figcraft",
                 tower_http::services::ServeDir::new("/usr/local/share/figcraft"),
             )
+            .layer(axum::middleware::from_fn(api::plugins::require_plugin(
+                "plugin.design",
+                self.app_state.clone(),
+            )));
+        api::build_router(self.app_state.clone())
+            .merge(figcraft)
             .nest_service(
                 "/craft",
                 tower_http::services::ServeDir::new(tools::craft::web_root()),

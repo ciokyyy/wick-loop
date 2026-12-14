@@ -186,6 +186,7 @@ dependencies = [
  "serde_json",
  "store",
  "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "tokio-stream",
  "tokio-tungstenite 0.30.0",

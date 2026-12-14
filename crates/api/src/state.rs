@@ -1,5 +1,6 @@
 use crate::driver::{NoopDriver, SessionDriver};
 use crate::models::ModelCatalogue;
+use crate::plugins::{NoopPluginController, PluginController};
 use crate::providers::ProviderLogin;
 use prompts::PromptStore;
 use serde::{Deserialize, Serialize};
@@ -252,6 +253,7 @@ pub struct AppState {
     pub mcp_host: Arc<McpHost>,
     pub mcp_logins: Arc<tools::mcpclient::oauth::Logins>,
     pub archive_db: Option<Arc<ArchiveDb>>,
+    pub plugins: Arc<dyn PluginController>,
 }
 
 impl AppState {
@@ -311,6 +313,7 @@ impl AppState {
             mcp_host,
             mcp_logins: Arc::default(),
             archive_db,
+            plugins: Arc::new(NoopPluginController),
         }
     }
 
@@ -374,6 +377,10 @@ impl AppState {
         self
     }
 
+    pub fn with_plugins(mut self, plugins: Arc<dyn PluginController>) -> Self {
+        self.plugins = plugins;
+        self
+    }
     async fn is_archived_with_archive(&self, session_id: &str) -> bool {
         self.sessions
             .get(session_id)

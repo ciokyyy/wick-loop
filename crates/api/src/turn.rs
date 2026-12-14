@@ -82,6 +82,11 @@ pub(crate) async fn prompt(
         .get(id)
         .await
         .ok_or_else(|| (StatusCode::NOT_FOUND, "Session not found".into()))?;
+    state
+        .plugins
+        .is_model_available(&meta.model)
+        .await
+        .map_err(|msg| (StatusCode::CONFLICT, msg))?;
     crate::session_setup::validate_images(state, &meta, &payload.images).await?;
     if state.steers.queue(id).is_turn_active() {
         let steer = SteerRequest {

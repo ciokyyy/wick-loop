@@ -47,11 +47,11 @@ impl HarnessProvider for Provider {
     }
 }
 
-fn claude_model(model: Option<&str>) -> bool {
+pub(crate) fn claude_model(model: Option<&str>) -> bool {
     model.is_some_and(|model| model.starts_with("claude/"))
 }
 
-fn pi_model(model: Option<&str>) -> bool {
+pub(crate) fn pi_model(model: Option<&str>) -> bool {
     model
         .and_then(|model| model.split_once('/'))
         .is_some_and(|(provider, _)| {
@@ -60,8 +60,20 @@ fn pi_model(model: Option<&str>) -> bool {
         })
 }
 
-fn agy_model(model: Option<&str>) -> bool {
+pub(crate) fn agy_model(model: Option<&str>) -> bool {
     !claude_model(model) && !pi_model(model)
+}
+
+pub(crate) fn builtin_harness_id_for(model: Option<&str>) -> Option<&'static str> {
+    if claude_model(model) {
+        Some("harness.claude")
+    } else if pi_model(model) {
+        Some("harness.pi")
+    } else if agy_model(model) {
+        Some("harness.agy")
+    } else {
+        None
+    }
 }
 
 pub struct ClaudeHarnessPlugin {

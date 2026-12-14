@@ -472,6 +472,213 @@
         }
       }
     },
+    "/api/plugins": {
+      "get": {
+        "tags": [
+          "crate::plugins"
+        ],
+        "operationId": "list_plugins",
+        "responses": {
+          "200": {
+            "description": "All registered plugins",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PluginStatusDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plugins/external": {
+      "post": {
+        "tags": [
+          "crate::plugins"
+        ],
+        "operationId": "add_external_plugin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalPluginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Registered external plugin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginStatusDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid plugin path or manifest"
+          },
+          "409": {
+            "description": "Duplicate plugin id"
+          }
+        }
+      }
+    },
+    "/api/plugins/external/{id}": {
+      "delete": {
+        "tags": [
+          "crate::plugins"
+        ],
+        "operationId": "remove_external_plugin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Plugin id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "External plugin removed"
+          },
+          "400": {
+            "description": "Plugin is not removable"
+          },
+          "404": {
+            "description": "Unknown plugin"
+          }
+        }
+      }
+    },
+    "/api/plugins/{id}": {
+      "put": {
+        "tags": [
+          "crate::plugins"
+        ],
+        "operationId": "update_plugin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Plugin id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated plugin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginStatusDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid update"
+          },
+          "404": {
+            "description": "Unknown plugin"
+          }
+        }
+      }
+    },
+    "/api/plugins/{id}/logs": {
+      "get": {
+        "tags": [
+          "crate::plugins"
+        ],
+        "operationId": "plugin_logs",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Plugin id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recent plugin log lines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginLogsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown plugin"
+          }
+        }
+      }
+    },
+    "/api/plugins/{id}/reload": {
+      "post": {
+        "tags": [
+          "crate::plugins"
+        ],
+        "operationId": "reload_plugin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Plugin id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reloaded plugin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginStatusDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Plugin cannot be reloaded"
+          },
+          "404": {
+            "description": "Unknown plugin"
+          }
+        }
+      }
+    },
     "/api/projects": {
       "get": {
         "tags": [],
@@ -2887,6 +3094,45 @@
           "error"
         ]
       },
+      "ExternalPluginRequest": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "ExternalPluginSummary": {
+        "type": "object",
+        "required": [
+          "title",
+          "version",
+          "hasServer",
+          "hasDevUrl",
+          "hasMcp"
+        ],
+        "properties": {
+          "hasDevUrl": {
+            "type": "boolean"
+          },
+          "hasMcp": {
+            "type": "boolean"
+          },
+          "hasServer": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          },
+          "ui": {},
+          "version": {
+            "type": "string"
+          }
+        }
+      },
       "FallbackLadder": {
         "type": "array",
         "items": {
@@ -3287,6 +3533,90 @@
           },
           "path": {
             "type": "string"
+          }
+        }
+      },
+      "PluginLogsDto": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PluginStatusDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "enabled",
+          "devMode",
+          "active",
+          "state",
+          "generation"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "devMode": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "generation": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "manifest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExternalPluginSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "PluginUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "devMode": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         }
       },

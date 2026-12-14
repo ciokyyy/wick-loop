@@ -92,6 +92,12 @@ use crate::state::{AppState, Settings};
         crate::fs::list_folders,
         crate::fs::make_folder,
         version,
+        crate::plugins::list_plugins,
+        crate::plugins::update_plugin,
+        crate::plugins::reload_plugin,
+        crate::plugins::plugin_logs,
+        crate::plugins::add_external_plugin,
+        crate::plugins::remove_external_plugin,
     ),
     components(
         schemas(
@@ -168,6 +174,11 @@ use crate::state::{AppState, Settings};
             crate::transcribe::Transcript,
             crate::personas::PersonaSummary,
             VersionDto,
+            crate::plugins::PluginStatusDto,
+            crate::plugins::PluginUpdateRequest,
+            crate::plugins::PluginLogsDto,
+            crate::plugins::ExternalPluginRequest,
+            crate::plugins::ExternalPluginSummary,
         )
     ),
     tags(
@@ -1715,7 +1726,12 @@ pub fn build_router(state: AppState) -> Router {
             "/api/projects/{id}",
             patch(update_project).delete(delete_project),
         )
-        .route("/api/projects/{id}/design", get(get_project_design))
+        .route(
+            "/api/projects/{id}/design",
+            get(get_project_design).layer(axum::middleware::from_fn(
+                crate::plugins::require_plugin("plugin.design", state.clone()),
+            )),
+        )
         .route(
             "/api/projects/{id}/rules",
             get(get_project_rules).put(update_project_rules),
@@ -1739,7 +1755,30 @@ pub fn build_router(state: AppState) -> Router {
             "/api/mcp/servers/{name}",
             patch(update_mcp_server).delete(remove_mcp_server),
         )
-        .route("/api/figcraft/live/", get(crate::design::live))
+        .route(
+            "/api/figcraft/live/",
+            get(crate::design::live).layer(axum::middleware::from_fn(
+                crate::plugins::require_plugin("plugin.design", state.clone()),
+            )),
+        )
+        .route("/api/plugins", get(crate::plugins::list_plugins))
+        .route(
+            "/api/plugins/external",
+            post(crate::plugins::add_external_plugin),
+        )
+        .route(
+            "/api/plugins/external/{id}",
+            axum::routing::delete(crate::plugins::remove_external_plugin),
+        )
+        .route(
+            "/api/plugins/{id}",
+            axum::routing::put(crate::plugins::update_plugin),
+        )
+        .route(
+            "/api/plugins/{id}/reload",
+            post(crate::plugins::reload_plugin),
+        )
+        .route("/api/plugins/{id}/logs", get(crate::plugins::plugin_logs))
         .route("/api/sessions", get(list_sessions).post(create_session))
         .route(
             "/api/sessions/{id}",
@@ -2524,7 +2563,7 @@ mod openapi_tests {
         let paths = doc.paths.paths;
         assert_eq!(
             paths.len(),
-            56,
+            62,
             "paths: {:?}",
             paths.keys().collect::<Vec<_>>()
         );
@@ -2537,7 +2576,7 @@ mod openapi_tests {
                     .count()
             })
             .sum::<usize>();
-        assert_eq!(operations, 74);
+        assert_eq!(operations, 80);
 
         for path in [
             "/api/skills",

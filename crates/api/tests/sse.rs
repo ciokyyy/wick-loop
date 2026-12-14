@@ -477,3 +477,26 @@ async fn status_events_handler_skips_archived_sessions_without_restoring_them() 
         store::SessionState::Archived
     );
 }
+#[tokio::test]
+async fn the_status_stream_forwards_plugin_changes_as_a_named_frame() {
+    let dir = tempdir().unwrap();
+    let state = state(&dir).await;
+    let response = status_events_handler(State(state.clone()))
+        .await
+        .into_response();
+    state.event_bus.publish(SessionEvent::new(
+        "",
+        0,
+        EventKind::PluginsChanged,
+        serde_json::json!({"pluginId": "plugin.design", "generation": 1}),
+    ));
+    let got = frames(response.into_body(), 1).await;
+    assert!(got[0].contains("event: plugins_changed"), "{}", got[0]);
+    let data = got[0]
+        .lines()
+        .find_map(|line| line.strip_prefix("data:"))
+        .unwrap();
+    let value: serde_json::Value = serde_json::from_str(data.trim()).unwrap();
+    assert_eq!(value["pluginId"], "plugin.design");
+    assert_eq!(value["generation"], 1);
+}
