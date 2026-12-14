@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { collapse } from '$lib/motion';
+  import { collapse, intentSwap } from '$lib/motion';
   import { foldLabel, liveLine } from '$lib/workFold';
   import type { ToolRun } from '$lib/toolRuns';
   import ToolFeed from './ToolFeed.svelte';
@@ -21,6 +21,7 @@
 
   const line = $derived(liveLine(runs));
   const fold = $derived(foldLabel(runs));
+  const activeRun = $derived(live ? runs[line.index] : undefined);
   const startedAt = $derived(runs.find((run) => run.startedAt)?.startedAt);
   const elapsed = $derived.by(() => {
     const done = runs.reduce((sum, run) => sum + (run.status === 'running' ? 0 : run.elapsedMs || 0), 0);
@@ -41,9 +42,19 @@
   onclick={ontoggle}
 >
   {#if live}
-    <span class="h-[5px] w-[5px] shrink-0 rounded-full {dotTone}" aria-hidden="true"></span>
+    <span class="relative flex h-3 w-3 shrink-0 items-center justify-center" aria-hidden="true">
+      <span
+        class="radar-ring absolute inset-0 rounded-full {line.failed ? 'bg-status-failed/40' : 'bg-status-working/40'}"
+      ></span>
+      <span class="relative h-[5px] w-[5px] rounded-full {dotTone}" data-testid="live-core"></span>
+    </span>
     <span class="min-w-0 flex-1">
-      <span class="block whitespace-pre-line text-[13px] [overflow-wrap:anywhere] {line.failed ? 'text-status-failed' : 'text-fg-1'}">{line.intent}</span>
+      {#key line.intent}
+        <span
+          in:intentSwap
+          class="block whitespace-pre-line text-[13px] [overflow-wrap:anywhere] {line.failed ? 'text-status-failed' : 'live-shimmer'}"
+        >{line.intent}</span>
+      {/key}
       {#if line.call}<span class="line-clamp-3 block whitespace-pre-wrap font-mono text-[12px] text-fg-4 [overflow-wrap:anywhere]">{line.call}</span>{/if}
     </span>
     <span class="shrink-0 text-xs tabular-nums {liveTone}">{elapsed}</span>
@@ -55,7 +66,7 @@
   {/if}
 </button>
 {#if open}
-  <div transition:collapse|global class="min-w-0">
-    <ToolFeed {runs} {liveThinking} />
+  <div transition:collapse|global class="wave relative min-w-0 border-l border-border pl-1.5">
+    <ToolFeed {runs} {liveThinking} omitRun={activeRun} />
   </div>
 {/if}

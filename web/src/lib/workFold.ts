@@ -9,13 +9,13 @@ const failedRun = (run: ToolRun) => {
 
 export function liveLine(runs: ToolRun[]) {
   const last = runs.at(-1);
-  if (last?.thinking && last.live) return { intent: 'Thinking', call: '', failed: false, wrap: false };
+  if (last?.thinking && last.live) return { intent: 'Thinking', call: '', failed: false, wrap: false, index: runs.length - 1 };
   const run = [...runs].reverse().find((r) => !r.thinking) ?? last;
-  if (!run) return { intent: '', call: '', failed: false, wrap: false };
+  if (!run) return { intent: '', call: '', failed: false, wrap: false, index: -1 };
   const item = compactFeed({ runs: [run] }, { collapsed: false })[0] ?? {};
   const intent = item.note || item.title || item.label || bareName(run.name);
   const call = item.type === 'execute' ? item.target : item.target || item.command || item.path || '';
-  return { intent: String(intent), call: String(call ?? ''), failed: failedRun(run), wrap: item.type === 'execute' && !!item.note };
+  return { intent: String(intent), call: String(call ?? ''), failed: failedRun(run), wrap: item.type === 'execute' && !!item.note, index: runs.lastIndexOf(run) };
 }
 
 function runMutationStats(run: ToolRun) {

@@ -41,26 +41,28 @@
     <p class="text-[13px] text-red-400">{error}</p>
   {/if}
 
-  <div class="grid gap-2">
-    <input
-      class="field text-[13px]"
-      aria-label="Search skills"
-      placeholder="Search skills…"
-      bind:value={query}
-    />
-    <div class="flex flex-wrap items-center gap-1">
-      {#each ['all', ...origins] as key (key)}
-        <button
-          type="button"
-          class={`chip inline-flex min-h-7 shrink-0 items-center px-2.5 text-[11px] font-medium transition-colors hover:border-border-strong hover:text-fg-1 ${origin === key ? 'border-border-strong bg-surface-3 text-fg-1' : ''}`}
-          aria-pressed={origin === key}
-          onclick={() => (origin = key)}
-        >
-          {key === 'all' ? `All (${skills.length})` : key}
-        </button>
-      {/each}
+  {#if skills.length > 0}
+    <div class="grid gap-2">
+      <input
+        class="field text-[13px]"
+        aria-label="Search skills"
+        placeholder="Search skills…"
+        bind:value={query}
+      />
+      <div class="flex flex-wrap items-center gap-1">
+        {#each ['all', ...origins] as key (key)}
+          <button
+            type="button"
+            class={`chip inline-flex min-h-7 shrink-0 items-center px-2.5 text-[11px] font-medium transition-colors hover:border-border-strong hover:text-fg-1 ${origin === key ? 'border-border-strong bg-surface-3 text-fg-1' : ''}`}
+            aria-pressed={origin === key}
+            onclick={() => (origin = key)}
+          >
+            {key === 'all' ? `All (${skills.length})` : key}
+          </button>
+        {/each}
+      </div>
     </div>
-  </div>
+  {/if}
 
   {#each [{ label: 'This project', list: scope }, { label: 'Global', list: shared }] as group (group.label)}
     <div class="grid gap-0.5">

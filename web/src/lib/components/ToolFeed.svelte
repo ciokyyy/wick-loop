@@ -6,9 +6,50 @@
   import { bareName, primaryArg } from '$lib/toolfeed';
   import type { ToolRun } from '$lib/toolRuns';
   import { highlightShell } from '$lib/highlight';
-  let { runs, options = {}, liveThinking = true }: { runs: ToolRun[]; options?: Record<string, unknown>; liveThinking?: boolean } = $props();
+  import { Code2, FileSearch, FileText, Globe, Pencil, Sparkles, Terminal } from '@lucide/svelte';
 
-  const items: any[] = $derived(compactFeed({ runs }, options));
+  let {
+    runs,
+    options = {},
+    liveThinking = true,
+    omitRun = undefined
+  }: { runs: ToolRun[]; options?: Record<string, unknown>; liveThinking?: boolean; omitRun?: ToolRun } = $props();
+
+  const TOOL_ICONS: Record<string, typeof Terminal> = {
+    bash: Terminal,
+    edit: Pencil,
+    read: FileText,
+    grep: FileSearch,
+    thinking: Sparkles,
+    execute: Code2,
+    web: Globe,
+    mcp: Globe,
+    compress: Code2,
+    agent: Sparkles
+  };
+  const TOOL_TONES: Record<string, string> = {
+    bash: 'text-[var(--tool-bash)]',
+    edit: 'text-[var(--tool-edit)]',
+    read: 'text-[var(--tool-read)]',
+    grep: 'text-[var(--tool-grep)]',
+    thinking: 'text-[var(--tool-thinking)]',
+    web: 'text-[var(--tool-web)]',
+    mcp: 'text-[var(--tool-agent)]',
+    agent: 'text-[var(--tool-agent)]',
+    compress: 'text-[var(--tool-compress)]',
+    execute: 'text-[var(--tool-misc)]'
+  };
+  const iconFor = (cls: string) => {
+    if (cls.startsWith('web')) return 'web';
+    if (cls === 'mcp-row') return 'mcp';
+    if (cls === 'fold-row' || cls === 'restore-row') return 'compress';
+    if (cls === 'background-row') return 'bash';
+    return 'agent';
+  };
+
+  const items: any[] = $derived(
+    compactFeed({ runs }, options).filter((item: any) => !omitRun || item.run !== omitRun)
+  );
 
   let expanded = $state<Record<string, boolean>>({});
 
@@ -76,6 +117,21 @@
           ? 'running-dot bg-status-working'
           : 'bg-fg-4'}"
     ></span>
+  </span>
+{/snippet}
+
+{#snippet micro(kind: string, running: boolean, failed: boolean)}
+  {@const Icon = TOOL_ICONS[kind] ?? Terminal}
+  <span
+    class="flex h-4 w-4 shrink-0 items-center justify-center {failed
+      ? 'text-status-failed'
+      : running
+        ? 'text-status-working'
+        : TOOL_TONES[kind] ?? 'text-fg-4'}"
+    data-tool-icon={kind}
+    aria-hidden="true"
+  >
+    <Icon size={13} strokeWidth={2} />
   </span>
 {/snippet}
 
@@ -195,7 +251,7 @@
         aria-expanded={open}
         onclick={() => toggleRow(key, false)}
       >
-        {@render dot(item.running, false)}
+        {@render micro('bash', item.running, false)}
         {#if item.running}<span class="sr-only">running</span>{/if}
         <span class="min-w-0 truncate text-[13px] {item.target ? 'shrink-0 text-fg-2' : 'flex-1 font-mono text-[12.5px] text-fg-2'}">
           {item.title || item.command}
@@ -275,7 +331,7 @@
       aria-expanded={open}
       onclick={() => toggleRow(key, item.failed)}
     >
-      {@render dot(item.running, item.failed)}
+      {@render micro('edit', item.running, item.failed)}
       <FileIcon path={item.path} />
       <span class="min-w-0 truncate text-[13px] {item.target ? 'shrink-0 text-fg-2' : 'flex-1 font-mono text-[12.5px] text-fg-2'}">
         {item.title || item.path}
@@ -306,7 +362,7 @@
 {#snippet thinkingRow(item: any, idx: number)}
   {#if item.empty}
     <div class="thinking-pulse my-0.5 flex min-h-[44px] items-center gap-2.5 px-2 text-[13px] text-fg-4 sm:min-h-[32px]" data-testid="thinking-pulse">
-      {@render dot(true, false)}
+      {@render micro('thinking', true, false)}
       <span>Thinking…</span>
       {#if item.duration}
         <span class="ml-auto shrink-0 text-xs text-status-working tabular-nums">{item.duration}</span>
@@ -329,7 +385,7 @@
       aria-expanded={open}
       onclick={() => toggleRow(key, Boolean(item.live) && liveThinking)}
     >
-      {@render dot(Boolean(item.live), false)}
+      {@render micro('thinking', Boolean(item.live), false)}
       <span class="min-w-0 flex-1 truncate text-[13px] text-fg-3">{header}</span>
       <span class="shrink-0 text-xs text-fg-4 tabular-nums">
         {#if item.duration}{item.duration} · {/if}{lines} {lines === 1 ? 'line' : 'lines'}
@@ -357,7 +413,7 @@
       aria-expanded={open}
       onclick={() => toggleRow(key, item.failed)}
     >
-      {@render dot(item.running, item.failed)}
+      {@render micro(iconFor(cls), item.running, item.failed)}
       <span class="min-w-0 truncate text-[13px] {item.target ? 'shrink-0 text-fg-2' : 'flex-1 text-fg-2'}">
         {item.title}
       </span>
@@ -381,6 +437,8 @@
 {#snippet executeRow(item: any, idx: number)}
   {@const key = `exec-${idx}`}
   {@const open = isRowExpanded(key, item.failed)}
+  {@const add = item.mutationStats?.reduce((n: number, s: any) => n + s.additions, 0) ?? 0}
+  {@const del = item.mutationStats?.reduce((n: number, s: any) => n + s.deletions, 0) ?? 0}
   <div
     class="execute-row my-0.5 {item.failed
       ? 'failed-card rounded-lg border border-transparent bg-[var(--tool-failed-tint)] p-2'
@@ -395,7 +453,7 @@
       aria-expanded={open}
       onclick={() => toggleRow(key, item.failed)}
     >
-      {@render dot(item.running, item.failed)}
+      {@render micro('execute', item.running, item.failed)}
       {#if item.running}<span class="sr-only">running</span>{/if}
       <span class="min-w-0 text-[13px] text-fg-2 [overflow-wrap:anywhere] whitespace-pre-line {item.target ? 'flex-1 sm:max-w-[60%] sm:flex-none sm:shrink-0' : 'flex-1'}">
         {item.note || item.title || item.summary || item.command}
@@ -403,9 +461,7 @@
       {#if item.target}
         <span class="hidden min-w-0 flex-1 truncate font-mono text-[12px] text-fg-4 sm:block">{item.target}</span>
       {/if}
-      {#if item.mutationStats?.length}
-        {@const add = item.mutationStats.reduce((n: number, s: any) => n + s.additions, 0)}
-        {@const del = item.mutationStats.reduce((n: number, s: any) => n + s.deletions, 0)}
+      {#if add || del}
         <span class="flex shrink-0 items-center gap-1.5 font-mono text-xs">
           <span class="text-status-done">+{add}</span>
           <span class="text-status-failed">−{del}</span>
@@ -481,11 +537,11 @@
     </div>
     {#if child.display?.diff}
       <div class="mt-1 rounded bg-[#111] p-1.5 font-mono text-[11px] whitespace-pre-wrap">
-        <ToolBody text={child.display.diff} />
+        <ToolBody text={child.display.diff} embedded />
       </div>
     {:else if child.output}
       <div class="mt-1 max-h-40 overflow-auto rounded bg-[#111] p-1.5 font-mono text-[11px] text-fg-3 whitespace-pre-wrap">
-        <ToolBody text={child.output} />
+        <ToolBody text={child.output} embedded />
       </div>
     {/if}
   </div>

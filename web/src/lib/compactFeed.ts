@@ -267,11 +267,15 @@ const CHILD_VERBS: Record<string, string> = {
   fetch: 'Fetched'
 };
 
+function ellipsis(text: string) {
+  return text.endsWith('…') ? text : `${text}…`;
+}
+
 function firstCodeLine(code: string) {
   for (const rawLine of code.split('\n')) {
     const line = rawLine.trim();
     if (!line || line.startsWith('#') || /^(?:import |from .+ import )/.test(line)) continue;
-    return line.length > 72 ? `${line.slice(0, 71)}…` : line;
+    return line.length > 72 ? ellipsis(line.slice(0, 71)) : line;
   }
   return '';
 }
@@ -304,7 +308,7 @@ function shortTarget(target: string) {
 function formatChildGroup(fam: string, info: { count: number; targets: string[] }) {
   const v = CHILD_VERBS[fam] || bareName(fam);
   if (info.count <= 2 && info.targets.length > 0) return `${v} ${info.targets.join(', ')}`;
-  if (info.targets.length > 0) return `${v} ${info.count} (${info.targets[0]}…)`;
+  if (info.targets.length > 0) return `${v} ${info.count} (${ellipsis(info.targets[0])})`;
   return `${v} ${info.count}`;
 }
 
@@ -343,7 +347,7 @@ function formatGroupTitle(children: any[] = [], counts: any = {}) {
     bits.push(
       counts.read <= 2 && reads.length > 0
         ? `Read ${reads.slice(0, 2).join(', ')}`
-        : `Read ${counts.read} files${reads[0] ? ` (${reads[0]}…)` : ''}`,
+        : `Read ${counts.read} files${reads[0] ? ` (${ellipsis(reads[0])})` : ''}`
     );
   }
   if (counts.search > 0) {
@@ -533,7 +537,7 @@ function firstThinkingSentence(raw: string) {
   const first = lines[0] || 'Thinking';
   const sent = first.match(/^(.+?[.!?])(?:\s|$)/);
   const head = sent ? sent[1] : first;
-  return head.length > 96 ? `${head.slice(0, 95)}…` : head;
+  return head.length > 96 ? ellipsis(head.slice(0, 95)) : head;
 }
 
 function shouldJoinGroup(currentGroup: any, nextRun: any) {

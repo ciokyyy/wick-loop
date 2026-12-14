@@ -1,5 +1,5 @@
-import { render } from '@testing-library/svelte';
-import { expect, it } from 'vitest';
+import { fireEvent, render } from '@testing-library/svelte';
+import { expect, it, vi } from 'vitest';
 import ToolBody from './ToolBody.svelte';
 
 it('does not tint a markdown list or a + line as a diff', () => {
@@ -17,4 +17,19 @@ it('tints the rows of a real diff', () => {
 it('paints no line-number gutter for a diff', () => {
   const view = render(ToolBody, { text: '@@ -1,2 +1,2 @@\n-old\n+new', path: '/a/x.rs', language: 'diff' });
   expect(view.container.querySelector('.tool-gutter')).toBeNull();
+});
+
+it('tops the body with a file label and a copy button that confirms', async () => {
+  const write = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
+  const view = render(ToolBody, { text: 'const a = 1;', path: '/root/src/a.ts' });
+  expect(view.getByTestId('tool-body-bar').textContent).toContain('a.ts');
+  await fireEvent.click(view.getByTestId('copy-output'));
+  expect(write).toHaveBeenCalledWith('const a = 1;');
+  expect(view.getByTestId('copy-output').textContent).toContain('\u2713');
+});
+
+it('hides its top bar inside a call row', () => {
+  const view = render(ToolBody, { text: 'x', embedded: true });
+  expect(view.queryByTestId('tool-body-bar')).toBeNull();
 });

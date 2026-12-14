@@ -165,3 +165,32 @@ it('keeps live thinking closed when the harness asks for it', () => {
   const block = view.container.querySelector<HTMLElement>('.thinking-block')!;
   expect(block.textContent).not.toContain('Then verify the component.');
 });
+
+it('never prints an empty diff badge when a run changed nothing', () => {
+  const view = render(ToolFeed, {
+    runs: [
+      run('execute', { code: 'import tools\ntools.read(path="a.rs")' }, 'ok', {
+        children: [
+          { name: 'edit', input: '{"path":"a.rs"}', output: '', status: 'completed', elapsedMs: 12, target: 'a.rs', display: { diff: '' } }
+        ]
+      })
+    ]
+  });
+  const row = view.container.querySelector<HTMLElement>('[data-testid="toolfeed-execute-row"]')!;
+  expect(row.textContent).not.toContain('+0');
+  expect(row.textContent).not.toContain('\u22120');
+});
+
+it('leads each row with the micro-icon of its own tool', () => {
+  const view = render(ToolFeed, {
+    runs: [
+      run('bash', { command: 'ls' }, 'ok'),
+      run('edit', { path: 'a.ts' }, '--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-a\n+b'),
+      run('execute', { code: '# Scan\nimport tools\ntools.read(path="a.ts")' }, 'ok')
+    ]
+  });
+  const icons = [...view.container.querySelectorAll<HTMLElement>('[data-tool-icon]')].map((el) => el.dataset.toolIcon);
+  expect(icons).toContain('bash');
+  expect(icons).toContain('edit');
+  expect(icons).toContain('execute');
+});

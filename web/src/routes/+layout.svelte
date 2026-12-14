@@ -770,7 +770,7 @@
     {/if}
 
     {#if view === 'settings'}
-      <SettingsShell scope="global" tab="settings" />
+      <SettingsShell scope="global" tab="settings" project={activeProject} />
       <Settings
         {settings}
         {models}
@@ -778,7 +778,7 @@
         onsave={(next) => void saveSettings(next)}
       />
     {:else if view === 'providers'}
-      <SettingsShell scope="global" tab="providers" />
+      <SettingsShell scope="global" tab="providers" project={activeProject} />
       <Providers onmodels={(list) => (models = list)} />
     {:else if view === 'skills'}
       <Skills projectId={activeProject?.id ?? null}
@@ -787,10 +787,10 @@
       <SkillDetail name={decodeURIComponent(page.params.name ?? '')} bind:path={skillPathText}
         onback={() => openView('skills')} />
     {:else if view === 'usage'}
-      <SettingsShell scope="global" tab="usage" />
+      <SettingsShell scope="global" tab="usage" project={activeProject} />
       <Usage />
     {:else if view === 'status'}
-      <SettingsShell scope="global" tab="status" />
+      <SettingsShell scope="global" tab="status" project={activeProject} />
       <Status />
     {:else if view === 'design' && activeProject}
       <FigcraftView

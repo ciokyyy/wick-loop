@@ -33,6 +33,16 @@
   );
   const tooBig = $derived(raw.length > MAX_CHARS || rows.length > MAX_LINES);
   const lang = $derived(tooBig ? '' : language || (isDiff ? 'diff' : CODE_PATH.test(path) ? 'code' : ''));
+  const barLabel = $derived(path ? (path.split('/').pop() ?? 'output') : lang === 'diff' ? 'diff' : lang || 'output');
+
+  let copied = $state(false);
+  async function copy() {
+    try {
+      await navigator.clipboard?.writeText(raw);
+    } catch {}
+    copied = true;
+    setTimeout(() => (copied = false), 1200);
+  }
 
   function rowClass(body: string): string {
     if (!isDiff) return '';
@@ -49,10 +59,18 @@
   }
 </script>
 
+{#if !embedded}
+  <div class="tool-body-bar" data-testid="tool-body-bar">
+    <span class="truncate">{barLabel}</span>
+    <button type="button" class="tool-body-copy" data-testid="copy-output" aria-label="Copy output" onclick={copy}>
+      {copied ? '\u2713 Copied' : 'Copy'}
+    </button>
+  </div>
+{/if}
 {#each rows as row, index (index)}
   {@const pieces = tokens(row.body)}
   {@const no = row.no || (embedded || isDiff || !lang ? '' : String(start + index))}
-  <div class="flex gap-2 whitespace-pre-wrap font-mono text-xs leading-5 {rowClass(row.body)}" data-language={lang}>
+  <div class="tool-line flex gap-2 whitespace-pre-wrap font-mono text-xs leading-5 {rowClass(row.body)}" data-language={lang}>
     {#if no}<span class="tool-gutter shrink-0 tabular-nums">{no}</span>{/if}
     <span class="min-w-0 flex-1">
       {#if pieces}{#each pieces as piece, p (p)}{#if piece.cls}<span class={piece.cls}>{piece.text}</span>{:else}{piece.text}{/if}{/each}{:else}{row.body}{/if}

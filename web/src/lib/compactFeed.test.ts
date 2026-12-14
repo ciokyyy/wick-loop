@@ -535,3 +535,20 @@ describe('dots feed intent, thinking, and submit classification', () => {
     expect(items[0]).toMatchObject({ type: 'ran', title: 'ls', command: 'cd /r; ls', hint: '3 lines', duration: null });
   });
 });
+
+it('never doubles the ellipsis on a clipped group target', () => {
+  const children = Array.from({ length: 5 }, (_, i) => ({
+    name: 'read',
+    input: JSON.stringify({ path: `/root/projects/x/web/src/components/file${i}\u2026` }),
+    output: '',
+    status: 'completed',
+    elapsedMs: 12,
+    target: `/root/projects/x/web/src/components/file${i}\u2026`
+  }));
+  const items = compactFeed({
+    runs: [{ name: 'execute', input: JSON.stringify({ code: '# Scan' }), output: 'ok', status: 'completed', elapsedMs: 900, children }]
+  });
+  const text = JSON.stringify(items);
+  expect(text).toContain('Read 5 files');
+  expect(text).not.toMatch(/\u2026\u2026|\.\.\.\.\.\./);
+});

@@ -23,3 +23,20 @@ it('keeps the header on screen while the opened rows scroll past', () => {
   const open = render(WorkFold, { runs, live: false, open: true, ontoggle: () => {} });
   expect(open.getByTestId('work-fold').className).toContain('sticky');
 });
+
+it('rings the live core dot with a radar pulse', () => {
+  const view = render(WorkFold, { runs: [run('bash', { command: 'ls' })], live: true, open: false, ontoggle: () => {} });
+  const line = view.getByTestId('live-line');
+  expect(line.querySelector('[data-testid="live-core"]')).toBeTruthy();
+  expect(line.querySelector('.radar-ring')).toBeTruthy();
+});
+
+it('does not repeat the running step inside its own open list', () => {
+  const runs = [
+    run('read', { path: 'src/a.ts' }, { status: 'completed', elapsedMs: 40 }),
+    run('bash', { command: 'cargo test --workspace' }, { output: 'running' })
+  ];
+  const view = render(WorkFold, { runs, live: true, open: true, ontoggle: () => {} });
+  expect(view.getByTestId('live-line').textContent).toContain('cargo test');
+  expect(view.getByTestId('tool-feed').textContent).not.toContain('cargo test');
+});

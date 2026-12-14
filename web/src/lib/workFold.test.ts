@@ -60,3 +60,11 @@ describe('foldLabel', () => {
     expect(label.failed).toBe(true);
   });
 });
+
+it('reports which run its line describes so the fold can skip it', () => {
+  const read: ToolRun = { name: 'read', input: JSON.stringify({ path: 'a.ts' }), output: 'x', status: 'completed', elapsedMs: 20 };
+  const live = script('# Running the suite', { status: 'running', elapsedMs: 0 });
+  expect(liveLine([read, live]).index).toBe(1);
+  expect(liveLine([read]).index).toBe(0);
+  expect(liveLine([]).index).toBe(-1);
+});

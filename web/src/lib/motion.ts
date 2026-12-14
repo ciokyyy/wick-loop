@@ -84,6 +84,16 @@ export function collapse(node: Element, options?: { step?: Step }) {
   return slideHeight(node, motionParams(options?.step ?? 'standard'));
 }
 
+export function intentSwap(node: Element | null): TransitionConfig {
+  if (prefersReducedMotion()) return { duration: 0 };
+  return {
+    duration: 220,
+    easing: cubicBezier('0.16, 1, 0.3, 1'),
+    css: (t) =>
+      `opacity:${t};transform:translateY(${(1 - t) * 6}px);filter:blur(${((1 - t) * 1.5).toFixed(2)}px);`
+  };
+}
+
 export function flipAnimation() {
   const { duration, easing } = motionParams('standard');
   return duration ? { duration, easing } : { duration: 0 };
