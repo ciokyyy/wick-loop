@@ -15,25 +15,64 @@ All four are enabled by default. A prompt for a model whose harness plugin is di
 
 ## plugins.json
 
-Global plugin state lives in `<config_root>/plugins.json` (default `~/.config/wick-loop/plugins.json`; `--config-root` moves it). A missing file uses the defaults: version `1`, empty disabled list.
+Global plugin state lives in `<config_root>/plugins.json` (default `~/.config/wick-loop/plugins.json`; `--config-root` moves it). A missing file uses the defaults: version `1`, empty disabled and external lists.
 
 ```json
 {
   "version": 1,
-  "disabled": ["plugin.design"]
+  "disabled": ["plugin.design"],
+  "external": [{ "path": "/srv/wick/my-plugin", "devMode": false }]
 }
 ```
 
-`disabled` lists the built-in plugin IDs switched off; those plugins stay off after a daemon restart. The daemon writes the file atomically through a temporary file and rename. Do not edit it while the daemon is running, because a toggle can overwrite the edit. Malformed JSON or a `version` greater than `1` stops the daemon at startup with an error naming the file. Fix the file or remove it to restore defaults, then start the daemon.
+`disabled` lists plugin IDs switched off (built-ins or registered external plugins); they stay off after a daemon restart. `external` lists explicit external plugin directories or `plugin.json` paths; `devMode` is stored per entry. The daemon writes the file atomically through a temporary file and rename. Do not edit it while the daemon is running, because a toggle can overwrite the edit. Malformed JSON or a `version` greater than `1` stops the daemon at startup with an error naming the file. Fix the file or remove it to restore defaults, then start the daemon.
+
+## External plugin manifest (v1)
+
+External plugins live in `<config_root>/plugins/*/plugin.json` (directory discovery) or in an absolute path registered through `POST /api/plugins/external` (or the `external` array in `plugins.json`). Explicit entries override a discovered plugin with the same `id` and log a warning.
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "my-plugin",
+  "title": "My Plugin",
+  "version": "0.1.0",
+  "server": {
+    "command": ["node", "${WICK_PLUGIN_DIR}/server.js"],
+    "cwd": "${WICK_PLUGIN_DIR}",
+    "env": { "PORT": "${WICK_PLUGIN_PORT}" },
+    "healthPath": "/health",
+    "lazy": true,
+    "idleTimeoutMs": 900000,
+    "maxWsBytes": 16777216,
+    "devUrl": "http://127.0.0.1:5173"
+  },
+  "mcp": {
+    "command": ["node", "${WICK_PLUGIN_DIR}/mcp.js"],
+    "env": { "ROOT": "${PROJECT_ROOT}" }
+  },
+  "ui": { "entry": "ui/index.js" }
+}
+```
+
+`schemaVersion` must be `1` and `id` must match `^[a-z0-9][a-z0-9-]{0,63}$`. A manifest must define `server`, `mcp`, or both. Commands are argv arrays and never pass through a shell. `server` defaults: `healthPath` `/health`, `lazy` true, `idleTimeoutMs` 900000 (`0` disables idle reaping), `maxWsBytes` 16 MiB capped at 64 MiB. `server.devUrl` must be an `http` or `https` loopback URL (`127.0.0.1`, `::1`, or `localhost`); it is used only when the plugin's `devMode` is true. Server command, `cwd`, and `env` expand `${WICK_PLUGIN_PORT}`, `${WICK_PLUGIN_DIR}`, and `${WICK_CONFIG_ROOT}`; `mcp` expands `${WICK_PLUGIN_DIR}` and `${WICK_CONFIG_ROOT}` and rewrites `${PROJECT_ROOT}` to `{root}` for Session-root expansion. Unknown `${...}` placeholders are rejected. `ui` is preserved verbatim on the plugin status summary.
+
+## External lifecycle
+
+`lazy: true` plugins start in `state: "idle"` and spawn on first target resolution (bound to an ephemeral loopback port with a 256-bit `WICK_PLUGIN_TOKEN`, health-checked for up to 5 seconds, with one early-exit retry). `lazy: false` plugins start asynchronously at boot, registration, or enable, reporting `state: "starting"` until healthy. `devMode` stops the managed child and reports `state: "dev"` (`active: true`); leaving `devMode` returns to `idle` or starts a non-lazy child. Unexpected exits retry with 1s/2s/4s backoff and latch `state: "crashed"` after three crashes within 60 seconds; target resolution then answers `503`, and `reload` or disable-then-enable clears the crash window. Idle reaping runs every 60 seconds and skips plugins with in-flight requests. Process-group records live in `<data_root>/ext-plugins/` and are adopted and cleaned at daemon startup. MCP-only plugins (`server` omitted) report `state: "running"` with `active: true` once synced and have no HTTP target.
 
 ## HTTP API
 
 The management endpoints are:
 
-- `GET /api/plugins`: list every plugin as `PluginStatusDto` (`id`, `kind`, `enabled`, `active`, `state`, `generation`, `error`, `manifest`, `devMode`). Built-ins report `kind: "builtin"`, `manifest: null`, `state: "running"` when enabled or `"disabled"` when not, and a `generation` that starts at `0` at boot and increments on each toggle.
-- `PUT /api/plugins/{id}`: update a plugin with `{ "enabled": bool }` (at least one of `enabled` or `devMode` is required; an empty body is `400`, an unknown id is `404`). Built-ins reject `devMode` with `400`.
-- `POST /api/plugins/{id}/reload`: `400` for built-ins with `built-in plugins cannot be reloaded; toggle enabled instead`; an unknown id is `404`.
-- `GET /api/plugins/{id}/logs`: `{ "lines": [] }` for built-ins; an unknown id is `404`.
+- `GET /api/plugins`: list every plugin as `PluginStatusDto` (`id`, `kind`, `enabled`, `active`, `state`, `generation`, `error`, `manifest`, `devMode`). Built-ins report `kind: "builtin"`, `manifest: null`, `state: "running"` when enabled or `"disabled"` when not, and a `generation` that starts at `0` at boot and increments on each toggle. External entries report `kind: "external"` and a manifest summary (`title`, `version`, `hasServer`, `hasDevUrl`, `hasMcp`, `ui`).
+- `PUT /api/plugins/{id}`: update a plugin with `{ "enabled": bool }` or `{ "devMode": bool }` (at least one field is required; an empty body is `400`, an unknown id is `404`). Built-ins reject `devMode` with `400`; `devMode` is valid only for external plugins declaring `server.devUrl`.
+- `POST /api/plugins/external`: register an external plugin directory with `{ "path": "/absolute/path" }` and return `201`; relative or missing paths are `400`, duplicate IDs are `409`.
+- `DELETE /api/plugins/external/{id}`: remove an explicit external plugin (`204`). Directory-discovered plugins return `400`; remove their directory or disable them instead.
+- `POST /api/plugins/{id}/reload`: reload an external plugin from `plugin.json`. Invalid manifests return `400` and leave any running child untouched; a valid reload stops and restarts the plugin when enabled outside `devMode` and non-lazy, and resets the crash window. Built-ins return `400` with `built-in plugins cannot be reloaded; toggle enabled instead`; an unknown id is `404`.
+- `GET /api/plugins/{id}/logs`: `{ "lines": [...] }` from the child stderr ring buffer (last 200 lines, each capped at 4 KiB) for external plugins; `{ "lines": [] }` for built-ins; an unknown id is `404`.
+
+Enabled external plugins with an `mcp` block are synced into `<config_root>/mcp.json` under the reserved `plugin.<id>` key with `enabled: true`. Registration rolls back `plugins.json` if the `mcp.json` write fails; disabling or removing calls `McpHost::forget` for the server. Daemon startup reconciles `mcp.json` by pruning stale `plugin.*` entries and restoring entries for enabled external plugins.
 
 Example: disable the Design plugin, then enable it again:
 

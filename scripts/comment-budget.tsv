@@ -37,6 +37,7 @@ crates/daemon/src/binaries.rs	2
 crates/daemon/src/claude_login.rs	5
 crates/daemon/src/codex.rs	1
 crates/daemon/src/digest.rs	12
+crates/daemon/src/ext_plugins.rs	0
 crates/daemon/src/figcraft.rs	3
 crates/daemon/src/harnesses.rs	0
 crates/daemon/src/idle.rs	2
@@ -114,6 +115,7 @@ crates/tools/src/mcp_host.rs	5
 crates/tools/src/mcpclient.rs	37
 crates/tools/src/mcpclient/cache.rs	8
 crates/tools/src/mcpclient/design.rs	3
+crates/tools/src/orphans.rs	0
 crates/tools/src/personas.rs	16
 crates/tools/src/read.rs	7
 crates/tools/src/seen.rs	8

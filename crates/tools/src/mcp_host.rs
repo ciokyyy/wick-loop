@@ -41,27 +41,7 @@ impl McpHost {
     }
 
     pub fn adopt_orphans(data_root: &Path) {
-        crate::bash::reap_zombies();
-        let dir = data_root.join("mcp-host");
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if let Ok(text) = std::fs::read_to_string(&path) {
-                if let Ok(record) = serde_json::from_str::<Record>(&text) {
-                    if crate::background::identity_matches(
-                        record.pid,
-                        &record.start_time,
-                        &record.boot_id,
-                    ) {
-                        crate::bash::kill_group(record.pid);
-                        crate::bash::reap_group(record.pid);
-                    }
-                }
-            }
-            let _ = std::fs::remove_file(&path);
-        }
+        crate::orphans::adopt_orphans(&data_root.join("mcp-host"));
     }
 
     pub async fn list(
@@ -448,26 +428,10 @@ pub struct ErrorBody {
     pub kind: HostKind,
 }
 
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Record {
-    pid: u32,
-    start_time: String,
-    boot_id: String,
-}
-
 pub(crate) fn write_record(dir: &Path, pid: u32) -> PathBuf {
     let path = dir.join(format!("{pid}.json"));
-    let record = Record {
-        pid,
-        start_time: crate::background::proc_start_time(pid).unwrap_or_default(),
-        boot_id: crate::background::boot_id(),
-    };
-    if let Ok(text) = serde_json::to_string(&record) {
-        if let Err(error) = std::fs::create_dir_all(dir).and_then(|()| std::fs::write(&path, text))
-        {
-            eprintln!("mcp host: cannot record the process group {pid}: {error}");
-        }
+    if let Err(error) = crate::orphans::write_record(dir, &pid.to_string(), pid) {
+        eprintln!("mcp host: cannot record the process group {pid}: {error}");
     }
     path
 }

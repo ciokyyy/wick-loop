@@ -31,6 +31,7 @@ pub mod binaries;
 pub mod claude_login;
 pub mod codex;
 pub mod digest;
+pub mod ext_plugins;
 pub mod figcraft;
 pub mod harnesses;
 pub mod idle;
@@ -478,6 +479,7 @@ impl Daemon {
             ],
         ));
         McpHost::adopt_orphans(&config.data_root);
+        tools::orphans::adopt_orphans(&config.data_root.join("ext-plugins"));
         let reaped = tools::browser::reap_orphans();
         tracing::info!(reaped, "killed orphaned headless browsers");
         let mcp_host = Arc::new(McpHost::new(
@@ -524,14 +526,16 @@ impl Daemon {
 
         let account_home = accounts_dir.join("default");
         let plugin_manager = Arc::new(plugins::PluginManager::new(
-            config.config_root.clone(),
+            &config,
             Arc::clone(&events),
+            Arc::clone(&mcp_host),
             agy_harness,
             pi_harness,
             claude_harness,
             account_home.clone(),
         )?);
         let harness = plugin_manager.harness_router();
+        plugin_manager.reconcile_mcp()?;
         let login = Arc::new(
             login::AgyLogin::new(accounts_dir, bins.agy)
                 .with_keys(keys_file.clone())
@@ -609,6 +613,10 @@ impl Daemon {
 
     pub fn config(&self) -> &Config {
         &self.config
+    }
+
+    pub fn plugins(&self) -> Arc<plugins::PluginManager> {
+        Arc::clone(&self._plugins)
     }
 
     pub fn prompts(&self) -> Arc<PromptStore> {
@@ -896,7 +904,7 @@ async fn shutdown_signal() {
     tracing::info!("shutdown signal received");
 }
 
-fn random_secret() -> Vec<u8> {
+pub(crate) fn random_secret() -> Vec<u8> {
     let mut bytes = [0u8; 32];
     if let Ok(mut file) = std::fs::File::open("/dev/urandom") {
         if file.read_exact(&mut bytes).is_ok() {

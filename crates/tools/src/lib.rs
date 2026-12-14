@@ -19,6 +19,7 @@ pub mod mcp;
 pub mod mcp_config;
 pub mod mcp_host;
 pub mod mcpclient;
+pub mod orphans;
 pub mod personas;
 pub mod read;
 pub mod readurl;

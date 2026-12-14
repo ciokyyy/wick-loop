@@ -1,46 +1,18 @@
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use anyhow::{anyhow, bail, Context as _};
 use api::plugins::{
     ExternalProxyTarget, PluginApiError, PluginController, PluginStatusDto, PluginUpdateRequest,
 };
 use async_trait::async_trait;
 use harness::{Harness, HarnessProvider, HarnessRouter};
-use serde::{Deserialize, Serialize};
+use tools::mcp_host::McpHost;
 use wick_core::context::{Context, ContextError, Plugin, Scope};
 use wick_core::events::{EventBus, EventKind, SessionEvent};
 
+use crate::ext_plugins::{self, ExternalPluginHost, PluginsFile};
 use crate::harnesses::{self, AgyHarnessPlugin, ClaudeHarnessPlugin, PiHarnessPlugin};
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PluginsFile {
-    version: u32,
-    #[serde(default)]
-    disabled: Vec<String>,
-    #[serde(default)]
-    external: Vec<ExternalEntry>,
-}
-
-impl Default for PluginsFile {
-    fn default() -> Self {
-        Self {
-            version: 1,
-            disabled: Vec::new(),
-            external: Vec::new(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ExternalEntry {
-    path: String,
-    #[serde(default)]
-    dev_mode: bool,
-}
 
 pub struct DesignPlugin;
 
@@ -53,6 +25,7 @@ impl Plugin for DesignPlugin {
         Ok(())
     }
 }
+
 #[derive(Clone)]
 struct Builtin {
     id: &'static str,
@@ -60,7 +33,6 @@ struct Builtin {
 }
 
 struct Inner {
-    file: PluginsFile,
     builtins: Vec<Builtin>,
     active: HashMap<String, Scope>,
     generations: HashMap<String, u64>,
@@ -71,20 +43,24 @@ pub struct PluginManager {
     config_path: PathBuf,
     events: Arc<EventBus>,
     harness: Arc<HarnessRouter>,
+    file: Arc<Mutex<PluginsFile>>,
+    external: Arc<ExternalPluginHost>,
     inner: Mutex<Inner>,
 }
 
 impl PluginManager {
     pub fn new(
-        config_root: PathBuf,
+        config: &crate::Config,
         events: Arc<EventBus>,
+        mcp_host: Arc<McpHost>,
         agy: Arc<dyn Harness>,
         pi: Arc<dyn Harness>,
         claude: Arc<dyn Harness>,
         agy_account_home: PathBuf,
     ) -> anyhow::Result<Self> {
-        let config_path = config_root.join("plugins.json");
-        let file = load(&config_path)?;
+        let config_path = config.config_root.join("plugins.json");
+        let file = ext_plugins::load_plugins_file(&config_path)?;
+        let shared_file = Arc::new(Mutex::new(file.clone()));
         let ctx = Context::new();
         let builtins = vec![
             Builtin {
@@ -117,13 +93,21 @@ impl PluginManager {
         let harness = Arc::new(HarnessRouter::new(
             ctx.registry::<Arc<dyn HarnessProvider>>(),
         ));
+        let external = ExternalPluginHost::new(
+            config.config_root.clone(),
+            config.data_root.clone(),
+            Arc::clone(&events),
+            mcp_host,
+            Arc::clone(&shared_file),
+        )?;
         Ok(Self {
             ctx,
             config_path,
             events,
             harness,
+            file: shared_file,
+            external,
             inner: Mutex::new(Inner {
-                file,
                 builtins,
                 active,
                 generations,
@@ -139,6 +123,10 @@ impl PluginManager {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    fn shared_file(&self) -> std::sync::MutexGuard<'_, PluginsFile> {
+        self.file.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     fn builtin(&self, id: &str) -> Option<&'static str> {
         let inner = self.lock();
         inner.builtins.iter().find(|b| b.id == id).map(|b| b.id)
@@ -146,11 +134,8 @@ impl PluginManager {
 
     fn status(&self, inner: &Inner, id: &str) -> Option<PluginStatusDto> {
         let builtin = inner.builtins.iter().find(|b| b.id == id)?;
-        let enabled = !inner
-            .file
-            .disabled
-            .iter()
-            .any(|disabled| disabled == builtin.id);
+        let file = self.shared_file();
+        let enabled = !file.disabled.iter().any(|disabled| disabled == builtin.id);
         let generation = inner.generations.get(builtin.id).copied().unwrap_or(0);
         Some(PluginStatusDto {
             id: builtin.id.to_string(),
@@ -163,21 +148,6 @@ impl PluginManager {
             error: None,
             manifest: None,
         })
-    }
-
-    fn save(&self, file: &PluginsFile) -> anyhow::Result<()> {
-        let text = serde_json::to_string_pretty(file)?;
-        let parent = self
-            .config_path
-            .parent()
-            .ok_or_else(|| anyhow!("plugins.json has no parent directory"))?;
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("creating {}", parent.display()))?;
-        let tmp = parent.join(".plugins.json.tmp");
-        std::fs::write(&tmp, text).with_context(|| format!("writing {}", tmp.display()))?;
-        std::fs::rename(&tmp, &self.config_path)
-            .with_context(|| format!("renaming {}", self.config_path.display()))?;
-        Ok(())
     }
 
     fn emit(&self, plugin_id: &str, generation: u64) {
@@ -198,35 +168,33 @@ impl PluginManager {
         let Some(builtin) = inner.builtins.iter().find(|b| b.id == id).cloned() else {
             return Err(PluginApiError::NotFound(format!("plugin '{id}' not found")));
         };
-        let current = !inner
-            .file
-            .disabled
-            .iter()
-            .any(|disabled| disabled == builtin.id);
+        let mut file = self.shared_file();
+        let current = !file.disabled.iter().any(|disabled| disabled == builtin.id);
         if current == enabled {
+            drop(file);
             return Ok((
                 self.status(&inner, id)
                     .ok_or_else(|| PluginApiError::Internal("plugin disappeared".into()))?,
                 None,
             ));
         }
-        let mut next = inner.file.clone();
+        let mut next = file.clone();
         if enabled {
             next.disabled.retain(|disabled| disabled != builtin.id);
             let scope = self.ctx.scope();
             apply(&builtin, &scope).map_err(|error| PluginApiError::Internal(error.to_string()))?;
-            if let Err(error) = self.save(&next) {
+            if let Err(error) = ext_plugins::save_plugins_file(&self.config_path, &next) {
                 scope.dispose();
                 return Err(PluginApiError::Internal(error.to_string()));
             }
-            inner.file = next;
+            *file = next;
             inner.active.insert(builtin.id.to_string(), scope);
         } else {
             next.disabled.push(builtin.id.to_string());
-            if let Err(error) = self.save(&next) {
+            if let Err(error) = ext_plugins::save_plugins_file(&self.config_path, &next) {
                 return Err(PluginApiError::Internal(error.to_string()));
             }
-            inner.file = next;
+            *file = next;
             if let Some(scope) = inner.active.remove(builtin.id) {
                 scope.dispose();
             }
@@ -234,31 +202,20 @@ impl PluginManager {
         let generation = inner.generations.entry(builtin.id.to_string()).or_insert(0);
         *generation += 1;
         let generation = *generation;
+        drop(file);
         let status = self
             .status(&inner, id)
             .ok_or_else(|| PluginApiError::Internal("plugin disappeared".into()))?;
         Ok((status, Some(generation)))
     }
-}
 
-fn load(path: &Path) -> anyhow::Result<PluginsFile> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(PluginsFile::default());
-        }
-        Err(error) => return Err(error).with_context(|| format!("reading {}", path.display())),
-    };
-    let file: PluginsFile = serde_json::from_str(&text)
-        .with_context(|| format!("{}: invalid plugins.json", path.display()))?;
-    if file.version != 1 {
-        bail!(
-            "{}: unsupported plugins.json version {}",
-            path.display(),
-            file.version
-        );
+    pub(crate) fn reconcile_mcp(&self) -> anyhow::Result<()> {
+        self.external.reconcile_mcp()
     }
-    Ok(file)
+
+    pub async fn reap_idle_at(&self, now_ms: u64) {
+        self.external.reap_idle_at(now_ms).await;
+    }
 }
 
 fn apply(builtin: &Builtin, scope: &Scope) -> Result<(), ContextError> {
@@ -269,11 +226,14 @@ fn apply(builtin: &Builtin, scope: &Scope) -> Result<(), ContextError> {
 impl PluginController for PluginManager {
     async fn list(&self) -> Vec<PluginStatusDto> {
         let inner = self.lock();
-        inner
+        let mut listed: Vec<PluginStatusDto> = inner
             .builtins
             .iter()
             .filter_map(|builtin| self.status(&inner, builtin.id))
-            .collect()
+            .collect();
+        drop(inner);
+        listed.extend(self.external.list());
+        listed
     }
 
     async fn update(
@@ -281,24 +241,24 @@ impl PluginController for PluginManager {
         id: &str,
         patch: PluginUpdateRequest,
     ) -> Result<PluginStatusDto, PluginApiError> {
-        if self.builtin(id).is_none() {
-            return Err(PluginApiError::NotFound(format!("plugin '{id}' not found")));
+        if self.builtin(id).is_some() {
+            if patch.dev_mode.is_some() {
+                return Err(PluginApiError::BadRequest(
+                    "devMode is only valid for external plugins with a dev URL".into(),
+                ));
+            }
+            let Some(enabled) = patch.enabled else {
+                return Err(PluginApiError::BadRequest(
+                    "at least one of enabled or devMode is required".into(),
+                ));
+            };
+            let (status, generation) = self.set_enabled(id, enabled)?;
+            if let Some(generation) = generation {
+                self.emit(id, generation);
+            }
+            return Ok(status);
         }
-        if patch.dev_mode.is_some() {
-            return Err(PluginApiError::BadRequest(
-                "devMode is only valid for external plugins with a dev URL".into(),
-            ));
-        }
-        let Some(enabled) = patch.enabled else {
-            return Err(PluginApiError::BadRequest(
-                "at least one of enabled or devMode is required".into(),
-            ));
-        };
-        let (status, generation) = self.set_enabled(id, enabled)?;
-        if let Some(generation) = generation {
-            self.emit(id, generation);
-        }
-        Ok(status)
+        self.external.update(id, patch).await
     }
 
     async fn reload(&self, id: &str) -> Result<PluginStatusDto, PluginApiError> {
@@ -307,32 +267,34 @@ impl PluginController for PluginManager {
                 "built-in plugins cannot be reloaded; toggle enabled instead".into(),
             ));
         }
-        Err(PluginApiError::NotFound(format!("plugin '{id}' not found")))
+        self.external.reload(id).await
     }
 
-    async fn add_external(&self, _path: &str) -> Result<PluginStatusDto, PluginApiError> {
-        Err(PluginApiError::Unavailable(
-            "external plugins are not available in this build".into(),
-        ))
+    async fn add_external(&self, path: &str) -> Result<PluginStatusDto, PluginApiError> {
+        self.external.add_external(path).await
     }
 
     async fn remove_external(&self, id: &str) -> Result<(), PluginApiError> {
-        Err(PluginApiError::NotFound(format!("plugin '{id}' not found")))
+        self.external.remove_external(id).await
     }
 
     async fn logs(&self, id: &str) -> Result<Vec<String>, PluginApiError> {
         if self.builtin(id).is_some() {
             return Ok(Vec::new());
         }
-        Err(PluginApiError::NotFound(format!("plugin '{id}' not found")))
+        self.external.logs(id)
     }
 
     async fn is_enabled(&self, id: &str) -> bool {
-        let inner = self.lock();
-        inner
-            .builtins
-            .iter()
-            .any(|builtin| builtin.id == id && !inner.file.disabled.iter().any(|d| d == id))
+        let is_builtin = {
+            let inner = self.lock();
+            inner.builtins.iter().any(|builtin| builtin.id == id)
+        };
+        if is_builtin {
+            let file = self.shared_file();
+            return !file.disabled.iter().any(|disabled| disabled == id);
+        }
+        self.external.is_enabled(id)
     }
 
     async fn is_model_available(&self, model: &str) -> Result<(), String> {
@@ -345,8 +307,8 @@ impl PluginController for PluginManager {
             return Ok(());
         }
         if let Some(id) = harnesses::builtin_harness_id_for(Some(model)) {
-            let inner = self.lock();
-            if inner.file.disabled.iter().any(|disabled| disabled == id) {
+            let file = self.shared_file();
+            if file.disabled.iter().any(|disabled| disabled == id) {
                 return Err(format!("model '{model}' requires disabled plugin '{id}'"));
             }
         }
@@ -357,6 +319,6 @@ impl PluginController for PluginManager {
         &self,
         id: &str,
     ) -> Result<ExternalProxyTarget, PluginApiError> {
-        Err(PluginApiError::NotFound(format!("plugin '{id}' not found")))
+        self.external.resolve_external_target(id).await
     }
 }

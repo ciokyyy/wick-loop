@@ -9,3 +9,8 @@ fail-fast = false
 filter = "binary(pi)"
 threads-required = "num-cpus"
 slow-timeout = { period = "20s", terminate-after = 1 }
+
+# The crash-loop test waits through the 1s and 2s restart backoffs; under load it exceeds 4s.
+[[profile.default.overrides]]
+filter = "test(crash_loop_latches_and_reload_recovers)"
+slow-timeout = { period = "15s", terminate-after = 1 }
