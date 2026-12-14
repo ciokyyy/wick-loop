@@ -43,6 +43,10 @@ not a drawer: full width, top corners rounded, rises with the same
 | `--dur-emphasis` | `320ms` | one-off emphasis (meters, larger moves) |
 | `--ease-smooth` | `cubic-bezier(0.22, 1, 0.36, 1)` | the only easing |
 
+## Colour floors
+
+`--fg-4` (`#8c8c8c`) is the lightest muted text and holds 4.5:1 on `--surface-0`, `--surface-1` and the sidebar, because it carries real content: timestamps, counts, captions. Disabled controls use their own `--fg-disabled` (`#6b6b6b`) so "unavailable" still reads as unavailable. Any interactive chip or icon link is at least 24x24, padded rather than enlarged.
+
 ## Built surfaces beyond the mocks
 
 The 2026-12-14 sweep added behaviour the mock pages do not draw yet:

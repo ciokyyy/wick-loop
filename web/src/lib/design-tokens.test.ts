@@ -29,7 +29,24 @@ describe('design tokens', () => {
   it('disables a primary button without fading brand into secondary grey', () => {
     const disabled = rule('\\.btn:disabled');
     expect(disabled).toMatch(/background: var\(--surface-1\)/);
-    expect(disabled).toMatch(/color: var\(--fg-4\)/);
+    expect(disabled).toMatch(/color: var\(--fg-disabled\)/);
+    expect(root).toMatch(/--fg-disabled:\s*#[0-9a-f]{6}/);
+  });
+
+  it('keeps the muted text token readable on the page surfaces', () => {
+    const hex = (name: string) => root.match(new RegExp(`${name}:\\s*(#[0-9a-f]{6})`))?.[1] ?? '#000000';
+    const linear = (value: number) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    const luminance = (colour: string) => {
+      const channels = [1, 3, 5].map((start) => linear(parseInt(colour.slice(start, start + 2), 16) / 255));
+      return 0.2126 * (channels[0] ?? 0) + 0.7152 * (channels[1] ?? 0) + 0.0722 * (channels[2] ?? 0);
+    };
+    const contrast = (one: string, other: string) => {
+      const values = [luminance(one), luminance(other)].sort((a, b) => b - a);
+      return ((values[0] ?? 0) + 0.05) / ((values[1] ?? 0) + 0.05);
+    };
+    for (const surface of ['--surface-0', '--surface-1', '--sidebar']) {
+      expect(contrast(hex('--fg-4'), hex(surface)), surface).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it('sets tabular figures on chrome and gives prose its proportional ones back', () => {

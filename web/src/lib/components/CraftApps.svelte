@@ -114,7 +114,7 @@
         {#if app.name === 'figcraft'}
           <button
             type="button"
-            class="shrink-0 text-fg-3 hover:text-fg-1"
+            class="-m-1 shrink-0 p-1 text-fg-3 hover:text-fg-1"
             aria-label="Open FigCraft"
             title="Open the design view"
             onclick={onopendesign}
@@ -123,7 +123,7 @@
           </button>
         {:else if app.web || app.url}
           <a
-            class="shrink-0 text-fg-3 hover:text-fg-1"
+            class="-m-1 shrink-0 p-1 text-fg-3 hover:text-fg-1"
             href={app.web || app.url}
             target="_blank"
             rel="noopener"
