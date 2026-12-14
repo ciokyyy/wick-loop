@@ -236,7 +236,7 @@
 
     <div class="rounded-xl border border-border bg-surface-2 p-3.5">
       <div class="text-[11px] font-medium text-fg-3">Cache hit</div>
-      <div class="mt-1 text-[18px] font-semibold tracking-tight text-[#90CA90] tabular-nums">
+      <div class="mt-1 text-[18px] font-semibold tracking-tight text-status-done tabular-nums">
         {data.summary.cacheHitPercent.toFixed(1)}%
       </div>
       <div class="mt-0.5 text-[11px] text-fg-3 tabular-nums">
@@ -246,7 +246,7 @@
 
     <div class="rounded-xl border border-border bg-surface-2 p-3.5">
       <div class="text-[11px] font-medium text-fg-3">Avg latency</div>
-      <div class="mt-1 text-[18px] font-semibold tracking-tight text-[#88BCFF] tabular-nums">
+      <div class="mt-1 text-[18px] font-semibold tracking-tight text-status-working tabular-nums">
         {formatLatency(data.summary.avgLatencyMs)}
       </div>
       <div class="mt-0.5 text-[11px] text-fg-3 tabular-nums">
@@ -256,7 +256,10 @@
 
     <div class="rounded-xl border border-border bg-surface-2 p-3.5">
       <div class="text-[11px] font-medium text-fg-3">Top token sink</div>
-      <div class="mt-1 truncate text-[16px] font-semibold tracking-tight text-fg-1">
+      <div
+        class="mt-1 truncate text-[16px] font-semibold tracking-tight text-fg-1"
+        title={data.summary.topSinkName || 'No token sink yet'}
+      >
         {data.summary.topSinkName || '–'}
       </div>
       <div class="mt-0.5 text-[11px] text-fg-3 tabular-nums">
@@ -515,7 +518,7 @@
                 </td>
                 <td class="px-3 py-2 text-right tabular-nums">
                   <span class="text-fg-2">{formatCompactTokens(item.cachedTokens)}</span>
-                  <span class="ml-1 text-[11px] text-[#90CA90]">{item.cacheHitPercent.toFixed(0)}%</span>
+                  <span class="ml-1 text-[11px] text-status-done">{item.cacheHitPercent.toFixed(0)}%</span>
                 </td>
                 <td class="px-3 py-2 text-right tabular-nums">
                   <div class="text-fg-1">{formatLatency(item.avgLatencyMs)}</div>
@@ -525,7 +528,7 @@
                   <div class="font-medium text-fg-1">{formatCompactTokens(item.totalTokens)}</div>
                   <div class="ml-auto mt-1 h-1 w-16 overflow-hidden rounded-full bg-surface-3">
                     <div
-                      class="h-full rounded-full bg-[#88BCFF]"
+                      class="h-full rounded-full bg-status-working"
                       style:width="{Math.max(4, Math.min(100, sharePct))}%"
                     ></div>
                   </div>
@@ -546,7 +549,7 @@
               <td class="px-3 py-2 text-right">{formatCompactTokens(totals.outputTokens)}</td>
               <td class="px-3 py-2 text-right">
                 {formatCompactTokens(totals.cachedTokens)}
-                <span class="ml-1 text-[11px] text-[#90CA90]">{totals.cacheHitPercent.toFixed(0)}%</span>
+                <span class="ml-1 text-[11px] text-status-done">{totals.cacheHitPercent.toFixed(0)}%</span>
               </td>
               <td class="px-3 py-2 text-right">{formatLatency(totals.avgLatencyMs)}</td>
               <td class="py-2 pl-3 pr-3.5 text-right">{formatCompactTokens(totals.totalTokens)}</td>
@@ -603,7 +606,7 @@
             </span>
             <div class="hidden h-1.5 w-28 overflow-hidden rounded-full bg-surface-3 sm:block">
               <div
-                class="h-full rounded-full bg-[#E2B623]"
+                class="h-full rounded-full bg-status-needs"
                 style:width="{Math.max(2, Math.min(100, sink.sharePercent))}%"
               ></div>
             </div>

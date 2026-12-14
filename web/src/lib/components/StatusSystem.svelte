@@ -6,6 +6,7 @@
     data,
     loading = false,
     live = true,
+    error = '',
     binaries = null,
     binariesLoading = false,
     binariesError = '',
@@ -16,6 +17,7 @@
     data: SystemStatus | null;
     loading?: boolean;
     live?: boolean;
+    error?: string;
     binaries?: BinariesStatus | null;
     binariesLoading?: boolean;
     binariesError?: string;
@@ -77,6 +79,28 @@
 </script>
 
 <div class="flex flex-col gap-3">
+  {#if !data && !error}
+    <div class="flex flex-col gap-3" role="status" aria-label="Loading system metrics">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="h-3 w-56 animate-pulse rounded bg-surface-3 sm:w-72"></span>
+        <span class="h-8 w-36 animate-pulse rounded-lg bg-surface-3"></span>
+      </div>
+      <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        {#each [0, 1, 2] as card (card)}
+          <div class="flex items-center gap-3.5 rounded-xl border border-border bg-surface-2 p-3.5">
+            <span class="h-14 w-14 shrink-0 animate-pulse rounded-full bg-surface-3"></span>
+            <div class="flex min-w-0 flex-1 flex-col gap-2">
+              <span class="h-3 w-14 animate-pulse rounded bg-surface-3"></span>
+              <span class="h-4 w-28 animate-pulse rounded bg-surface-3"></span>
+              <span class="h-3 w-32 animate-pulse rounded bg-surface-3"></span>
+            </div>
+          </div>
+        {/each}
+      </div>
+      <div class="h-40 animate-pulse rounded-xl border border-border bg-surface-2"></div>
+      <span class="sr-only">Loading system status…</span>
+    </div>
+  {/if}
   {#if data}
   <div class="flex flex-wrap items-center justify-between gap-2">
     <span class="text-[12px] text-fg-3 tabular-nums">
@@ -191,10 +215,18 @@
       <span class="truncate text-[12px] font-medium text-fg-1" title={data.storage.rootPath}>
         Data root · <span class="font-normal text-fg-3">{data.storage.rootPath}</span>
       </span>
-      <span class="text-[12px] text-fg-2 tabular-nums">
-        {formatBytes(data.storage.totalUsedBytes)} · {data.storage.diskPercent.toFixed(1)}% of {formatBytes(data.storage.diskTotalBytes)}
-      </span>
+      {#if data.storage.segments.length}
+        <span class="shrink-0 whitespace-nowrap text-[12px] text-fg-2 tabular-nums">
+          {formatBytes(data.storage.totalUsedBytes)} · {data.storage.diskPercent.toFixed(1)}% of {formatBytes(data.storage.diskTotalBytes)}
+        </span>
+      {:else}
+        <span class="flex items-center gap-1.5 text-[12px] text-fg-3">
+          <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-status-working"></span>
+          Measuring…
+        </span>
+      {/if}
     </div>
+    {#if data.storage.segments.length}
     <div class="flex h-2 w-full overflow-hidden rounded-full bg-surface-3">
       {#each data.storage.segments as seg (seg.id)}
         {#if seg.percent > 0}
@@ -215,10 +247,17 @@
             style:background={segmentColor[seg.tone] ?? '#9E9E9E'}
           ></span>
           <span class="truncate text-fg-3">{seg.label}</span>
-          <span class="ml-auto font-medium text-fg-2 tabular-nums">{formatBytes(seg.bytes)}</span>
+          <span class="ml-auto shrink-0 whitespace-nowrap font-medium text-fg-2 tabular-nums"
+            >{formatBytes(seg.bytes)}</span>
         </div>
       {/each}
     </div>
+    {:else}
+    <div class="h-2 w-full animate-pulse rounded-full bg-surface-3"></div>
+    <p class="text-[11px] text-fg-3">
+      Sizes appear once the first data root scan finishes — the page stays responsive while it runs.
+    </p>
+    {/if}
   </div>
   {/if}
 

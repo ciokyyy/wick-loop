@@ -79,7 +79,7 @@
   $effect(() => {
     if (tab !== 'system' || !live) return;
     const timer = setInterval(() => {
-      void loadSystem(true);
+      void loadSystem();
     }, 5000);
     return () => clearInterval(timer);
   });
@@ -124,19 +124,24 @@
 
     {#if tab === 'system'}
       {#if systemError}
-        <p class="rounded-lg border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-[13px] text-failed-fg">
-          {systemError}
-        </p>
-      {/if}
-      {#if !systemData && !systemError}
-        <div class="grid min-h-[240px] place-items-center text-[13px] text-fg-3">
-          Loading system status…
+        <div
+          class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-[13px] text-failed-fg"
+        >
+          <span>{systemError}</span>
+          <button
+            type="button"
+            class="btn h-7 shrink-0 px-2.5 text-[11px]"
+            onclick={() => void loadSystem(true)}
+          >
+            Retry
+          </button>
         </div>
       {/if}
       <StatusSystem
         data={systemData}
         loading={systemLoading}
         {live}
+        error={systemError}
         binaries={binariesData}
         {binariesLoading}
         {binariesError}

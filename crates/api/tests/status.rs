@@ -79,7 +79,17 @@ async fn system_status_returns_host_memory_disk_and_runtime_rows() {
     assert!(body["disk"]["totalBytes"].as_u64().unwrap() > 0);
     assert_eq!(body["runtime"]["activeSessions"], 1);
     assert_eq!(body["runtime"]["workingSessions"], 1);
-    assert_eq!(body["storage"]["segments"].as_array().unwrap().len(), 4);
+    let mut segments = body["storage"]["segments"].as_array().unwrap().len();
+    assert!(!body["storage"]["rootPath"].as_str().unwrap().is_empty());
+    for _ in 0..200 {
+        if segments == 4 {
+            break;
+        }
+        tokio::task::yield_now().await;
+        let (_, warm) = get_json(&state, "/api/status/system").await;
+        segments = warm["storage"]["segments"].as_array().unwrap().len();
+    }
+    assert_eq!(segments, 4, "the storage walk fills in behind the request");
     assert!(body["processes"]
         .as_array()
         .unwrap()

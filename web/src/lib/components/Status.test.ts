@@ -200,7 +200,7 @@ it('loads external binaries once, keeps them out of live ticks and refreshes on 
     const polled = systemMock.mock.calls.length;
     await vi.advanceTimersByTimeAsync(5000);
     expect(systemMock.mock.calls.length).toBeGreaterThan(polled);
-    expect(systemMock).toHaveBeenCalledWith(true);
+    expect(systemMock).toHaveBeenCalledWith(false);
     expect(binariesMock).toHaveBeenCalledTimes(1);
 
     await fireEvent.click(screen.getByRole('button', { name: 'Check updates' }));
@@ -216,6 +216,7 @@ it('renders external binaries even when system telemetry fails', async () => {
   expect(await screen.findByText('host telemetry down')).toBeTruthy();
   expect(await screen.findByText('External binaries')).toBeTruthy();
   expect(await screen.findByText('Up to date')).toBeTruthy();
+  expect(screen.queryByRole('status', { name: 'Loading system metrics' })).toBeNull();
 });
 
 it('reports a failed binaries check without hiding the system view', async () => {
@@ -260,4 +261,23 @@ it('switches to Tokens tab, filters with chips, groups, steps month, and omits d
   await fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
   await waitFor(() => expect(tokenMock).toHaveBeenCalledWith('2026-10'));
   clickSpy.mockRestore();
+});
+
+it('shows a layout skeleton until the first system sample lands', async () => {
+  systemMock.mockReturnValue(new Promise<SystemStatus>(() => {}));
+  render(Status);
+  const skeleton = await screen.findByRole('status', { name: 'Loading system metrics' });
+  expect(skeleton.textContent).toContain('Loading system status');
+  expect(await screen.findByText('External binaries')).toBeTruthy();
+  expect(screen.queryByText('wickd')).toBeNull();
+});
+
+it('recovers from a failed system load with a forced retry', async () => {
+  systemMock.mockRejectedValueOnce(new Error('host telemetry down'));
+  render(Status);
+  expect(await screen.findByText('host telemetry down')).toBeTruthy();
+  await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(systemMock).toHaveBeenLastCalledWith(true));
+  expect(await screen.findByText('wickd')).toBeTruthy();
+  expect(screen.queryByText('host telemetry down')).toBeNull();
 });

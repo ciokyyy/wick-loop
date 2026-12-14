@@ -14,3 +14,4 @@ One page per feature, for agents and users in other projects. A page says what t
 - [Quota line](quota-line.md): read a subscription model's 5-hour and weekly quota in a thin line under the Session header.
 - [Wake timers](wake-timers.md): schedule a zero-process wakeup with `background(action="wake")` so a Session can end its turn instead of running sleep loops.
 - [Find in a Session](session-find.md): press `⌘F` to search loaded turns and tool calls, or walk the delivered prompts as a turn navigator with `Enter`.
+- [Status page](status-page.md): read the daemon's host, process, storage and external-binary telemetry, and the monthly token ledger with its cache-hit and latency filters.

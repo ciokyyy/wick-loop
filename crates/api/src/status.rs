@@ -1,7 +1,8 @@
 //! System health and monthly token telemetry endpoints backing the Status page.
 
 use std::collections::{BTreeSet, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -261,6 +262,11 @@ fn proc_cpu_cache() -> &'static Mutex<HashMap<(u32, u64), ProcCpuSample>> {
 fn storage_cache() -> &'static Mutex<Option<CachedStorage>> {
     static CACHE: OnceLock<Mutex<Option<CachedStorage>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(None))
+}
+
+fn storage_refreshing() -> &'static AtomicBool {
+    static FLAG: OnceLock<AtomicBool> = OnceLock::new();
+    FLAG.get_or_init(|| AtomicBool::new(false))
 }
 
 #[utoipa::path(
@@ -859,18 +865,7 @@ fn format_process_row(p: &ProcRaw, version: &str, cpu_percent: f64) -> ProcessRo
     }
 }
 
-fn compute_storage(root: &Path, disk_total_bytes: u64, force_refresh: bool) -> StorageBreakdownDto {
-    let root_str = root.to_string_lossy().to_string();
-    if !force_refresh {
-        if let Ok(guard) = storage_cache().lock() {
-            if let Some(cached) = guard.as_ref() {
-                if cached.root == root_str && cached.at.elapsed() < STORAGE_CACHE_TTL {
-                    return cached.data.clone();
-                }
-            }
-        }
-    }
-
+fn walk_storage(root: &Path, disk_total_bytes: u64) -> StorageBreakdownDto {
     let mut harnesses = 0u64;
     let mut sessions = 0u64;
     let mut releases = 0u64;
@@ -902,8 +897,8 @@ fn compute_storage(root: &Path, disk_total_bytes: u64, force_refresh: bool) -> S
     } else {
         0.0
     };
-    let data = StorageBreakdownDto {
-        root_path: root_str.clone(),
+    StorageBreakdownDto {
+        root_path: root.to_string_lossy().to_string(),
         total_used_bytes: total_used,
         disk_total_bytes,
         disk_percent,
@@ -937,16 +932,61 @@ fn compute_storage(root: &Path, disk_total_bytes: u64, force_refresh: bool) -> S
                 tone: "muted".into(),
             },
         ],
-    };
-
-    if let Ok(mut guard) = storage_cache().lock() {
-        *guard = Some(CachedStorage {
-            at: Instant::now(),
-            root: root_str,
-            data: data.clone(),
-        });
     }
-    data
+}
+
+fn compute_storage(root: &Path, disk_total_bytes: u64, force_refresh: bool) -> StorageBreakdownDto {
+    let root_str = root.to_string_lossy().to_string();
+    let cached = storage_cache().lock().ok().and_then(|guard| {
+        guard
+            .as_ref()
+            .filter(|c| c.root == root_str)
+            .map(|c| (c.data.clone(), c.at.elapsed()))
+    });
+    if let Some((data, age)) = cached {
+        if !force_refresh && age < STORAGE_CACHE_TTL {
+            return data;
+        }
+        spawn_storage_walk(root.to_path_buf(), disk_total_bytes);
+        return data;
+    }
+    spawn_storage_walk(root.to_path_buf(), disk_total_bytes);
+    empty_storage(root, disk_total_bytes)
+}
+
+fn spawn_storage_walk(root: PathBuf, disk_total_bytes: u64) {
+    if storage_refreshing().swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(move || {
+        let _flag = RefreshFlag;
+        let data = walk_storage(&root, disk_total_bytes);
+        if let Ok(mut guard) = storage_cache().lock() {
+            *guard = Some(CachedStorage {
+                at: Instant::now(),
+                root: data.root_path.clone(),
+                data,
+            });
+        }
+    });
+}
+
+struct RefreshFlag;
+
+impl Drop for RefreshFlag {
+    fn drop(&mut self) {
+        storage_refreshing().store(false, Ordering::SeqCst);
+    }
+}
+
+fn empty_storage(root: &Path, disk_total_bytes: u64) -> StorageBreakdownDto {
+    StorageBreakdownDto {
+        root_path: root.to_string_lossy().to_string(),
+        total_used_bytes: 0,
+        disk_total_bytes,
+        disk_percent: 0.0,
+        segments: Vec::new(),
+    }
 }
 
 fn dir_size(path: &Path) -> u64 {
@@ -1560,5 +1600,54 @@ mod tests {
         assert_eq!(year_month_from_ms(start), (2026, 11));
         assert_eq!(year_month_from_ms(end - 1), (2026, 11));
         assert_eq!(year_month_from_ms(end), (2026, 12));
+    }
+
+    #[test]
+    fn walk_storage_splits_the_data_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("claude-homes")).unwrap();
+        std::fs::create_dir_all(root.join("sessions")).unwrap();
+        std::fs::create_dir_all(root.join("cache")).unwrap();
+        std::fs::write(root.join("claude-homes/a"), vec![b'x'; 100]).unwrap();
+        std::fs::write(root.join("sessions/b"), vec![b'y'; 200]).unwrap();
+        std::fs::write(root.join("cache/c"), vec![b'z'; 50]).unwrap();
+
+        let dto = walk_storage(root, 0);
+
+        assert_eq!(dto.total_used_bytes, 350);
+        assert_eq!(dto.disk_percent, 0.0);
+        let bytes = |id: &str| dto.segments.iter().find(|s| s.id == id).unwrap().bytes;
+        assert_eq!(bytes("harnesses"), 100);
+        assert_eq!(bytes("sessions"), 200);
+        assert_eq!(bytes("other"), 50);
+        assert_eq!(bytes("releases"), 0);
+    }
+
+    #[test]
+    fn a_cold_storage_request_serves_while_the_walk_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("sessions")).unwrap();
+        std::fs::write(root.join("sessions/log.json"), vec![b'x'; 4096]).unwrap();
+
+        let cold = compute_storage(root, 1_000_000, false);
+        assert!(
+            cold.segments.is_empty(),
+            "a request must not wait for the walk"
+        );
+
+        let mut warm = compute_storage(root, 1_000_000, false);
+        for _ in 0..20_000 {
+            if warm.total_used_bytes > 0 {
+                break;
+            }
+            std::thread::yield_now();
+            warm = compute_storage(root, 1_000_000, false);
+        }
+        assert_eq!(warm.total_used_bytes, 4096);
+        assert_eq!(warm.segments.len(), 4);
+        let sessions = warm.segments.iter().find(|s| s.id == "sessions").unwrap();
+        assert_eq!(sessions.bytes, 4096);
     }
 }
