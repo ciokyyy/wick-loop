@@ -28,12 +28,25 @@
     settings = { ...saved };
   });
   const dirty = $derived(JSON.stringify(settings) !== JSON.stringify(saved));
+  const changes = $derived(Object.keys(settings).filter((key) => JSON.stringify(settings[key as keyof Settings]) !== JSON.stringify(saved[key as keyof Settings])).length);
   const change = (patch: Partial<Settings>) => {
     settings = { ...settings, ...patch };
   };
   const discard = () => {
     settings = { ...saved };
   };
+  const sections = [
+    { id: 'g-new', label: 'New sessions' },
+    { id: 'g-access', label: 'Access' },
+    { id: 'g-titles', label: 'Titles' },
+    { id: 'g-notifications', label: 'Alerts' },
+    { id: 'g-context', label: 'Context' },
+    { id: 'g-tools', label: 'Tools' },
+    { id: 'g-web', label: 'Search keys' },
+    { id: 'g-prompts', label: 'Prompts' },
+    { id: 'g-subagents', label: 'Sub-agents' },
+  ];
+  const jump = (id: string) => document.getElementById(id)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
 
   const levels = ['off', 'lite', 'full', 'ultra'];
   const percent = (n: number) => `${n}%`;
@@ -157,10 +170,16 @@
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col" in:rise|global>
+  <div class="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2" role="group" aria-label="Jump to a settings section">
+    {#each sections as section (section.id)}
+      <button type="button" class="chip shrink-0 hover:border-border-strong hover:text-fg-1"
+        onclick={() => jump(section.id)}>{section.label}</button>
+    {/each}
+  </div>
   <div class="flex-1 overflow-y-auto px-4 py-4">
     <div class="mx-auto flex max-w-[720px] flex-col gap-3">
       <section class="flex flex-col gap-2" aria-labelledby="g-new">
-        <h3 id="g-new" class="px-1 text-[14px] font-semibold text-fg-1">New sessions</h3>
+        <h3 id="g-new" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">New sessions</h3>
         <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
           <div class="px-3.5 py-2">
             <ModelPicker label="Default model" {models} value={settings.default_model}
@@ -184,7 +203,7 @@
       </section>
 
       <section class="flex flex-col gap-2" aria-labelledby="g-access">
-        <h3 id="g-access" class="px-1 text-[14px] font-semibold text-fg-1">Remote access</h3>
+        <h3 id="g-access" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Remote access</h3>
         <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
           <label class="flex flex-col gap-1 px-3.5 py-2 text-[13px] text-fg-2">
             Base URL
@@ -198,7 +217,7 @@
       </section>
 
       <section class="flex flex-col gap-2" aria-labelledby="g-titles">
-        <h3 id="g-titles" class="px-1 text-[14px] font-semibold text-fg-1">Session titles</h3>
+        <h3 id="g-titles" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Session titles</h3>
         <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
           <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2">
             <div>
@@ -216,7 +235,7 @@
       </section>
 
       <section class="flex flex-col gap-2" aria-labelledby="g-notifications">
-        <h3 id="g-notifications" class="px-1 text-[14px] font-semibold text-fg-1">Notifications</h3>
+        <h3 id="g-notifications" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Notifications</h3>
         <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
           <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2">
             <div>
@@ -241,16 +260,18 @@
       </section>
 
       <section class="flex flex-col gap-2" aria-labelledby="g-context">
-        <h3 id="g-context" class="px-1 text-[14px] font-semibold text-fg-1">Context</h3>
+        <h3 id="g-context" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Context</h3>
         <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
           <div class="px-3.5 py-3">
             <Slider label="Pressure band" min={1} max={100} step={1} format={percent}
               hint="Share of the context window where the model gets a nudge to compress, every turn."
+              presets={[60, 70, 80]}
               value={settings.max_context_limit} onchange={(max_context_limit) => change({ max_context_limit })} />
           </div>
           <div class="px-3.5 py-3">
             <Slider label="Emergency band" min={1} max={100} step={1} format={percent}
               hint="Share of the context window where large tool output gets cut short."
+              presets={[90, 95, 98]}
               value={settings.emergency_threshold_percent}
               onchange={(emergency_threshold_percent) => change({ emergency_threshold_percent })} />
           </div>
@@ -263,6 +284,7 @@
           <div class="px-3.5 py-3">
             <Slider label="Preserved recent messages" min={0} max={50} step={1}
               hint="Newest messages that never fold."
+              presets={[2, 4, 8]}
               value={settings.preserve_recent_messages}
               onchange={(preserve_recent_messages) => change({ preserve_recent_messages })} />
           </div>
@@ -278,7 +300,7 @@
       </section>
 
       <section class="flex flex-col gap-2" aria-labelledby="g-tools">
-        <h3 id="g-tools" class="px-1 text-[14px] font-semibold text-fg-1">Tools and proxy</h3>
+        <h3 id="g-tools" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Tools and proxy</h3>
         <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
           <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2">
             <div>
@@ -317,7 +339,7 @@
       </section>
 
       <section class="flex flex-col gap-2" aria-labelledby="g-web">
-        <h3 id="g-web" class="px-1 text-[14px] font-semibold text-fg-1">Web search and fetching</h3>
+        <h3 id="g-web" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Web search and fetching</h3>
         <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
           <p class="px-3.5 py-2 text-[12px] text-fg-3">
             API keys for search and page reading. Saved to the tool keys file; the tools read it on their
@@ -341,10 +363,10 @@
         </div>
       </section>
 
-      <Prompts />
+      <div id="g-prompts"><Prompts /></div>
 
       <section class="flex flex-col gap-2" aria-labelledby="g-subagents">
-        <h3 id="g-subagents" class="px-1 text-[14px] font-semibold text-fg-1">Sub-agents</h3>
+        <h3 id="g-subagents" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Sub-agents</h3>
         <p class="px-1 text-[12px] text-fg-3">Ordered fallback ladders for reviewers and subagent tiers. Transient errors retry up to twice before escalating to the next rung.</p>
         {#snippet ladderEditor(prefix: string, ladder: FallbackLadder, onupdate: (next: FallbackLadder) => void)}
           <div class="flex flex-col gap-2.5">
@@ -451,8 +473,9 @@
   </div>
 
   <div class="flex h-[52px] shrink-0 items-center justify-between gap-3 border-t border-border bg-surface-0 px-4">
-    <span class="text-[12px] text-fg-4">
-      {dirty ? 'Unsaved changes' : 'All changes saved'}{saving ? ' · Saving…' : ''}
+    <span class="flex items-center gap-2 text-[12px] text-fg-4">
+      {#if dirty}<span class="dot bg-status-needs"></span>{/if}
+      {dirty ? `${changes} unsaved ${changes === 1 ? 'change' : 'changes'}` : 'All changes saved'}{saving ? ' · Saving…' : ''}
     </span>
     <div class="flex gap-2">
       <Button disabled={!dirty || saving} onclick={discard}>Discard</Button>

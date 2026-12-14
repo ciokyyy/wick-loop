@@ -16,3 +16,4 @@ One page per feature, for agents and users in other projects. A page says what t
 - [Find in a Session](session-find.md): press `⌘F` to search loaded turns and tool calls, or walk the delivered prompts as a turn navigator with `Enter`.
 - [Status page](status-page.md): read the daemon's host, process, storage and external-binary telemetry, and the monthly token ledger with its cache-hit and latency filters.
 - [Providers and Usage](providers-and-usage.md): connect a key or account on Providers, search the available providers, and read each quota window's coloured bar, reset line and balance on Usage.
+- [Settings page](settings-page.md): jump between the Settings sections with the chip bar, use the slider presets, and read the sticky dirty-state save bar.

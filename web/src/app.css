@@ -218,7 +218,7 @@
     font-size: 13px;
   }
 
-  .btn:hover {
+  .btn:hover:not(:disabled) {
     background: var(--surface-3);
   }
 
@@ -229,21 +229,16 @@
     font-weight: 600;
   }
 
-  .btn-pri:hover {
+  .btn-pri:hover:not(:disabled) {
     border-color: #fff;
     background: #fff;
   }
 
   .btn:disabled {
     cursor: not-allowed;
-    opacity: 0.55;
-  }
-
-  .btn-pri:disabled {
     border-color: var(--border);
     background: var(--surface-1);
     color: var(--fg-4);
-    opacity: 1;
   }
 
   .field {

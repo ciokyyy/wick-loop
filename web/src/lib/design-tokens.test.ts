@@ -27,7 +27,7 @@ describe('design tokens', () => {
   });
 
   it('disables a primary button without fading brand into secondary grey', () => {
-    const disabled = rule('\\.btn-pri:disabled');
+    const disabled = rule('\\.btn:disabled');
     expect(disabled).toMatch(/background: var\(--surface-1\)/);
     expect(disabled).toMatch(/color: var\(--fg-4\)/);
   });

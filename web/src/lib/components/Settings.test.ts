@@ -138,3 +138,18 @@ it('saves the base URL used for share links and carries the hidden flags through
     expect.objectContaining({ base_url: 'https://box.ts.net', inject_tool: true })
   );
 });
+
+it('jumps to a section from the chip bar and counts one unsaved change', async () => {
+  const view = render(Settings, { settings: saved, models, onsave: vi.fn() });
+  const chips = within(view.getByRole('group', { name: 'Jump to a settings section' }));
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  await fireEvent.click(chips.getByRole('button', { name: 'Prompts' }));
+  expect(scroll).toHaveBeenCalled();
+  expect(document.getElementById('g-context')).toBeTruthy();
+  expect(view.getByText('All changes saved')).toBeTruthy();
+  const presets = within(view.getByRole('group', { name: 'Pressure band presets' }));
+  await fireEvent.click(presets.getByRole('button', { name: '80%' }));
+  expect(view.getByText('1 unsaved change')).toBeTruthy();
+  expect(presets.getByRole('button', { name: '80%' }).getAttribute('aria-pressed')).toBe('true');
+});

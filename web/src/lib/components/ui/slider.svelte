@@ -9,6 +9,7 @@
     label,
     hint = '',
     format = (n: number) => String(n),
+    presets = [],
     onchange
   }: {
     value: number;
@@ -18,6 +19,7 @@
     label: string;
     hint?: string;
     format?: (n: number) => string;
+    presets?: number[];
     onchange: (value: number) => void;
   } = $props();
 
@@ -53,4 +55,11 @@
       class="block h-4 w-4 rounded-full border border-border bg-fg-1 shadow focus-visible:outline-2 focus-visible:outline-brand"
     />
   </Slider.Root>
+  {#if presets.length}
+    <div class="seg self-start" role="group" aria-label={`${label} presets`}>
+      {#each presets as preset (preset)}
+        <button type="button" aria-pressed={value === preset} onclick={() => onchange(preset)}>{format(preset)}</button>
+      {/each}
+    </div>
+  {/if}
 </div>
