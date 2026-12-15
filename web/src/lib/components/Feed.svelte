@@ -13,6 +13,7 @@
     fadeAt,
     isReducedMotion,
     launch,
+    popPanel,
     rise,
     slideUp,
     springConfig,
@@ -156,7 +157,9 @@
       return seg ? (seg.type === 'item' ? seg.item.id : seg.id) : index;
     }
   });
-  const rows = $derived($virtualizer.getVirtualItems());
+  const rows = $derived(
+    $virtualizer.getVirtualItems().filter((row) => row.index >= 0 && row.index < segs.length)
+  );
   const total = $derived($virtualizer.getTotalSize());
 
   $effect(() => {
@@ -436,8 +439,8 @@
   {#if item.report}
     <SubagentReport report={item.report} route={item.route} {projectId} {grouped} />
   {:else}
-  <div class="my-1.5 max-w-[85%] self-end text-right" in:slideUp|global={{ skip: !arrived.has(item.id) }}>
-    <div class="inline-block rounded-2xl bg-surface-3 px-4 py-2 text-left whitespace-pre-wrap [overflow-wrap:anywhere]">
+  <div class="group/steer my-1.5 max-w-[85%] self-end text-right" in:slideUp|global={{ skip: !arrived.has(item.id) }}>
+    <div class="inline-block rounded-2xl border border-border-strong/50 bg-surface-2/90 px-4 py-2 text-left whitespace-pre-wrap shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] backdrop-blur-sm [overflow-wrap:anywhere]">
       {item.text}
       {#if item.imagesCount}
         <div class="mt-1 text-[11px] text-fg-3">
@@ -445,9 +448,9 @@
         </div>
       {/if}
     </div>
-    <div class="mt-0.5 text-[12px] text-fg-3">
-      Steer ·
-      <span class={item.route === 'pending' ? 'text-status-needs' : 'text-status-done'}>
+    <div class="mt-1 flex items-center justify-end gap-1.5 text-[11px] text-fg-3">
+      <span>Steer</span>
+      <span class={item.route === 'pending' ? 'chip shrink-0 text-status-needs' : 'chip shrink-0 text-status-done'}>
         {routeLabel(item.route)}
       </span>
     </div>
@@ -502,9 +505,9 @@
 {#snippet backgroundNoticeRow(item: FeedItem)}
   {@const lines = noticeLines(item)}
   <div
-    class="my-1 flex min-h-[32px] flex-wrap items-center gap-x-2 px-2 py-1 text-[13px] text-fg-3"
+    class="my-1 flex min-h-[32px] flex-wrap items-center gap-x-2 rounded-lg border border-border/70 bg-surface-1/60 px-2.5 py-1.5 text-[13px] text-fg-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] backdrop-blur-sm"
     data-testid="background-notice"
-    in:fadeAt|global={{ skip: !arrived.has(item.id) }}
+    transition:popPanel|global={{ skip: !arrived.has(item.id) }}
   >
     <span class="h-[5px] w-[5px] shrink-0 rounded-full bg-fg-4" aria-hidden="true"></span>
     <span class="min-w-0">{lines.title}</span>
@@ -517,13 +520,13 @@
 
 {#snippet noticeRow(item: FeedItem)}
   <div
-    class="my-1.5 flex items-center gap-2 rounded-xl border bg-surface-1 px-3 py-2 text-[13px] {isReminder(
+    class="my-1.5 flex items-center gap-2 rounded-xl border border-border bg-surface-2/80 px-3 py-2 text-[13px] text-fg-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] backdrop-blur-sm {isReminder(
       item
     )
       ? 'border-dashed border-fg-3'
       : 'border-border'}"
     data-reminder={isReminder(item) ? 'true' : undefined}
-    in:fadeAt|global={{ skip: !arrived.has(item.id) }}
+    transition:popPanel|global={{ skip: !arrived.has(item.id) }}
   >
     <span class="min-w-0 flex-1">{item.text}</span>
     <span

@@ -40,3 +40,12 @@ it('does not repeat the running step inside its own open list', () => {
   expect(view.getByTestId('live-line').textContent).toContain('cargo test');
   expect(view.getByTestId('tool-feed').textContent).not.toContain('cargo test');
 });
+
+it('renders a single duration summary without a duplicate tools line', () => {
+  const runs = [run('read', { path: 'src/a.ts' }, { status: 'completed', elapsedMs: 1200 })];
+  const view = render(WorkFold, { runs, live: false, open: false, ontoggle: () => {} });
+  const text = view.getByTestId('work-fold').textContent ?? '';
+  expect(text).toContain('Worked for 1s · 1 call');
+  expect(text).not.toContain('tools');
+  expect(text.match(/Worked for/g)).toHaveLength(1);
+});

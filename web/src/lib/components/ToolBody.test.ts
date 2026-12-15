@@ -33,3 +33,14 @@ it('hides its top bar inside a call row', () => {
   const view = render(ToolBody, { text: 'x', embedded: true });
   expect(view.queryByTestId('tool-body-bar')).toBeNull();
 });
+
+it('shows one deduplicated header badge instead of repeating the kind', () => {
+  const pathView = render(ToolBody, { text: 'const a = 1;', path: '/root/src/a.ts', language: 'code' });
+  const pathBar = pathView.getByTestId('tool-body-bar').textContent ?? '';
+  expect(pathBar).toContain('a.ts');
+  expect(pathBar.toLowerCase()).not.toContain('code');
+  pathView.unmount();
+  const langView = render(ToolBody, { text: 'const a = 1;', language: 'code' });
+  const langBar = langView.getByTestId('tool-body-bar').textContent ?? '';
+  expect(langBar.toLowerCase().match(/code/g)).toHaveLength(1);
+});

@@ -36,8 +36,8 @@ it('includes reasoning effort in the new Session and updates its choices per mod
     { id: 'a', label: 'A', provider: 'pi', kind: 'chat', efforts: ['high'], image_input: true, context_window: 1000, source: 'pi', stale: false, updated_at: 0 },
     { id: 'b', label: 'B', provider: 'pi', kind: 'chat', efforts: ['max'], image_input: false, context_window: 1000, source: 'pi', stale: false, updated_at: 0 }
   ], oncreate });
-  await fireEvent.click(screen.getByRole('button', { name: 'Show model options' }));
-  await fireEvent.pointerUp(screen.getByRole('option', { name: /B ·/ }));
+  await fireEvent.click(await screen.findByRole('button', { name: 'Show model options' }));
+  await fireEvent.click(await screen.findByRole('option', { name: /B ·/ }));
   await fireEvent.click(screen.getByRole('combobox', { name: 'Reasoning effort' }));
   await fireEvent.pointerUp(screen.getByRole('option', { name: 'max' }));
   await fireEvent.click(screen.getByText('Create'));

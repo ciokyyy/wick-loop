@@ -80,7 +80,7 @@ it('saves intelligence tier presets and resets effort on model change without mu
   await fireEvent.click(smol.getByRole('button', { name: 'low', hidden: true }));
   await fireEvent.click(top.getByRole('button', { name: 'high', hidden: true }));
   await fireEvent.click(view.getByRole('button', { name: 'Show smol tier rung 1 model options', hidden: true }));
-  await fireEvent.pointerUp(view.getByRole('option', { name: /Fast/, hidden: true }));
+  await fireEvent.click(view.getByRole('option', { name: /Fast/, hidden: true }));
   await fireEvent.click(view.getByRole('button', { name: 'Save' }));
   expect(onsave).toHaveBeenCalledWith(expect.objectContaining({
     subagent_tiers: {
@@ -122,7 +122,7 @@ it('adds, reorders, and removes fallback ladder rungs without mutating saved set
 
   await fireEvent.click(view.getByRole('button', { name: 'Add Spec reviewer fallback', hidden: true }));
   await fireEvent.click(view.getByRole('button', { name: 'Show spec reviewer rung 2 model options', hidden: true }));
-  await fireEvent.pointerUp(view.getByRole('option', { name: /Fast/, hidden: true }));
+  await fireEvent.click(view.getByRole('option', { name: /Fast/, hidden: true }));
   const rung2Effort = within(view.getByRole('group', { name: 'Spec reviewer rung 2 reasoning effort', hidden: true }));
   await fireEvent.click(rung2Effort.getByRole('button', { name: 'low', hidden: true }));
 
@@ -131,7 +131,7 @@ it('adds, reorders, and removes fallback ladder rungs without mutating saved set
   await fireEvent.click(view.getByRole('button', { name: 'Add Mid tier fallback', hidden: true }));
   await fireEvent.click(view.getByRole('button', { name: 'Add Mid tier fallback', hidden: true }));
   await fireEvent.click(view.getByRole('button', { name: 'Show mid tier rung 3 model options', hidden: true }));
-  await fireEvent.pointerUp(view.getByRole('option', { name: /Fast/, hidden: true }));
+  await fireEvent.click(view.getByRole('option', { name: /Fast/, hidden: true }));
   await fireEvent.click(view.getByRole('button', { name: 'Remove Mid tier rung 2', hidden: true }));
 
   await fireEvent.click(view.getByRole('button', { name: 'Save' }));

@@ -34,19 +34,19 @@ const models: Model[] = [
 describe('ModelPicker', () => {
   it('lists models with their context window and reports a selection', async () => {
     const onchange = vi.fn();
-    const { getByLabelText, getByRole } = render(ModelPicker, {
+    const { getByRole } = render(ModelPicker, {
       models,
       value: 'gemini-3.8-flash',
       onchange
     });
 
-    const select = getByLabelText('Model') as HTMLInputElement;
-    expect(select.value).toBe('Gemini 3.8 Flash');
-    await fireEvent.click(getByRole('button', { name: 'Show model options' }));
+    const trigger = getByRole('button', { name: 'Show model options' });
+    expect(trigger.textContent).toContain('Gemini 3.8 Flash');
+    await fireEvent.click(trigger);
     expect(getByRole('option', { name: /Gemini 3.8 Flash · 1M/ })).toBeTruthy();
     expect(getByRole('option', { name: /Gemini 2.5 Pro · 1M · stale/ })).toBeTruthy();
 
-    await fireEvent.pointerUp(getByRole('option', { name: /Gemini 2.5 Pro/ }));
+    await fireEvent.click(getByRole('option', { name: /Gemini 2.5 Pro/ }));
     expect(onchange).toHaveBeenCalledWith('gemini-2.5-pro');
   });
 });
@@ -54,17 +54,18 @@ describe('ModelPicker', () => {
 describe('NewSessionDialog model picker', () => {
   it('carries the selected model into the create request', async () => {
     const oncreate = vi.fn();
-    const { getByLabelText, getByRole } = render(NewSessionDialog, {
+    const { findByRole, getByRole } = render(NewSessionDialog, {
       open: true,
       projects: [{ id: 'proj_1', name: 'Demo', root: '/tmp/demo', tools: [] }],
       models,
       oncreate
     });
 
-    const select = getByLabelText('Model') as HTMLInputElement;
-    expect(select.value).toBe('Gemini 3.8 Flash');
-    await fireEvent.click(getByRole('button', { name: 'Show model options' }));
-    await fireEvent.pointerUp(getByRole('option', { name: /Gemini 2.5 Pro/ }));
+    const trigger = await findByRole('button', { name: 'Show model options' });
+    expect(trigger.textContent).toContain('Gemini 3.8 Flash');
+    await fireEvent.click(trigger);
+    const option = await findByRole('option', { name: /Gemini 2.5 Pro/ });
+    await fireEvent.click(option);
     await fireEvent.click(getByRole('button', { name: 'Create' }));
 
     expect(oncreate).toHaveBeenCalledWith(
@@ -75,15 +76,18 @@ describe('NewSessionDialog model picker', () => {
 
 it('filters models by label/provider without dropping the current selection', async () => {
   const view = render(ModelPicker, { models, value: 'gemini-3.8-flash', searchable: true });
+  await fireEvent.click(view.getByRole('button', { name: 'Show model options' }));
   await fireEvent.input(view.getByRole('combobox', { name: 'Model' }), { target: { value: 'missing' } });
   expect(view.queryByRole('option', { name: /Gemini 2.5 Pro/ })).toBeNull();
   expect(view.getByRole('combobox')).toHaveProperty('value', 'missing');
+  expect(view.getByRole('button', { name: 'Show model options' }).textContent).toContain('Gemini 3.8 Flash');
   await fireEvent.input(view.getByRole('combobox', { name: 'Model' }), { target: { value: 'agy' } });
   expect(view.getByRole('option', { name: /Gemini 2.5 Pro/ })).toBeTruthy();
 });
 
 it('searches model names and groups matches by harness and provider', async () => {
   const { getByRole, queryByRole, getByText } = render(ModelPicker, { models, searchable: true });
+  await fireEvent.click(getByRole('button', { name: 'Show model options' }));
   const input = getByRole('combobox', { name: 'Model' });
   await fireEvent.input(input, { target: { value: 'flash' } });
   expect(getByRole('option', { name: /Gemini 3.8 Flash/ })).toBeTruthy();
@@ -95,17 +99,18 @@ it('keeps the selected model when its option is selected again', async () => {
   const onchange = vi.fn();
   const view = render(ModelPicker, { models, value: 'gemini-3.8-flash', onchange });
   await fireEvent.click(view.getByRole('button', { name: 'Show model options' }));
-  await fireEvent.pointerUp(view.getByRole('option', { name: /Gemini 3.8 Flash/ }));
-  expect(view.getByRole('combobox')).toHaveProperty('value', 'Gemini 3.8 Flash');
+  await fireEvent.click(view.getByRole('option', { name: /Gemini 3.8 Flash/ }));
+  expect(view.getByRole('button', { name: 'Show model options' }).textContent).toContain('Gemini 3.8 Flash');
   expect(onchange).not.toHaveBeenCalledWith('');
 });
 
-it('virtualizes long model lists and gives each option a provider logo', async () => {
-  const many: Model[] = Array.from({ length: 300 }, (_, i) => ({ ...models[0], id: `m-${i}`, label: `Model ${i}` }));
+it('keeps long model lists compact, searchable, and gives each option a provider logo', async () => {
+  const many: Model[] = Array.from({ length: 120 }, (_, i) => ({ ...models[0], id: `m-${i}`, label: `Model ${i}` }));
   const view = render(ModelPicker, { models: many, value: 'm-0' });
   await fireEvent.click(view.getByRole('button', { name: 'Show model options' }));
+  expect(view.getByTestId('model-viewport').className).toContain('max-h-');
+  await fireEvent.input(view.getByRole('combobox', { name: 'Model' }), { target: { value: 'Model 119' } });
   const rendered = view.getAllByRole('option');
-  expect(rendered.length).toBeGreaterThan(0);
-  expect(rendered.length).toBeLessThan(60);
+  expect(rendered.length).toBe(1);
   expect(rendered[0].querySelector('svg')).toBeTruthy();
 });

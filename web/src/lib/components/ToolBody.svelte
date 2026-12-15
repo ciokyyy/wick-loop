@@ -34,7 +34,7 @@
   );
   const tooBig = $derived(raw.length > MAX_CHARS || rows.length > MAX_LINES);
   const lang = $derived(tooBig ? '' : language || (isDiff ? 'diff' : CODE_PATH.test(path) ? 'code' : ''));
-  const barLabel = $derived(path ? (path.split('/').pop() ?? 'output') : lang === 'diff' ? 'diff' : lang || 'output');
+  const barLabel = $derived(path ? (path.split('/').pop() ?? 'output') : lang || 'output');
 
   let copied = $state(false);
   async function copy() {
@@ -69,8 +69,7 @@
   {#if !embedded}
     <div class="tool-body-bar" data-testid="tool-body-bar">
       <span class="flex min-w-0 items-center gap-2">
-        <span class="truncate">{barLabel}</span>
-        {#if lang}<span class="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-fg-4">{lang}</span>{/if}
+        <span class="truncate rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-fg-4">{barLabel}</span>
       </span>
       <button type="button" class="tool-body-copy" data-testid="copy-output" aria-label="Copy output" onclick={copy}>
         {copied ? '\u2713 Copied' : 'Copy'}

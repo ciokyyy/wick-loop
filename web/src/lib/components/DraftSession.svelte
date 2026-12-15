@@ -39,17 +39,20 @@
   });
 </script>
 
-<div class="flex flex-1 flex-col items-center justify-center gap-4 px-4 pb-6 pt-10 text-center">
-  {#if project}
-    <span class="inline-flex min-w-0 max-w-full items-center gap-2 rounded-full border border-border bg-surface-1 px-3 py-1 text-[12px] text-fg-2">
-      <FolderClosed class="size-3.5 shrink-0 text-fg-4" />
-      <span class="truncate font-medium">{project.name}</span>
-      <span class="hidden max-w-[260px] truncate font-mono text-[11px] text-fg-4 sm:inline">{project.root}</span>
-    </span>
-  {/if}
-  <div class="flex flex-col items-center gap-1.5">
-    <h1 class="text-2xl font-semibold tracking-[-0.01em]">What are we working on today?</h1>
-    <p class="max-w-md text-[13px] text-fg-3">Describe the outcome. The Session starts in this Project's folder.</p>
+<div class="flex flex-1 items-center justify-center px-4 pb-4 pt-8 sm:pt-12">
+  <div class="flex w-full max-w-[820px] flex-col items-center gap-4 text-center sm:gap-5">
+    {#if project}
+      <span class="inline-flex min-w-0 max-w-full items-center gap-2 rounded-full border border-border-strong/70 bg-surface-1/90 px-3 py-1.5 text-[12px] text-fg-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_1px_2px_rgb(0_0_0/0.25)] backdrop-blur-md">
+        <FolderClosed class="size-3.5 shrink-0 text-fg-4" />
+        <span class="truncate font-medium">{project.name}</span>
+        <span class="hidden h-3 w-px bg-border-strong/70 sm:block"></span>
+        <span class="hidden max-w-[300px] truncate font-mono text-[11px] text-fg-4 sm:inline">{project.root}</span>
+      </span>
+    {/if}
+    <div class="flex flex-col items-center gap-2">
+      <h1 class="text-[26px] leading-tight font-semibold tracking-[-0.02em] text-fg-1 sm:text-[32px]">What are we working on today?</h1>
+      <p class="max-w-md text-[13px] leading-relaxed text-fg-3">Describe the outcome. The Session starts in this Project's folder.</p>
+    </div>
   </div>
 </div>
 <Composer {sessionId} model={selected?.label ?? model} contextSize={size} effort={effort} starters={starters}

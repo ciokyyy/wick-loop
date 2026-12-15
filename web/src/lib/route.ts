@@ -3,7 +3,7 @@ export type View = 'session' | 'new' | 'settings' | 'providers' | 'usage' | 'sta
 
 export type ProjectTab = 'sessions' | 'general' | 'rules' | 'mcp' | 'env' | 'skills';
 
-export const PROJECT_TABS: ProjectTab[] = ['sessions', 'general', 'rules', 'mcp', 'env', 'skills'];
+const PROJECT_TABS: ProjectTab[] = ['sessions', 'general', 'rules', 'mcp', 'env', 'skills'];
 
 export type Page = Exclude<View, 'session' | 'new' | 'cache' | 'skill' | 'spec' | 'project' | 'plugin'>;
 

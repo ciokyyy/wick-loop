@@ -3,9 +3,7 @@ import { pluginPath } from '$lib/route';
 import { clearPluginSlots, registerSlotItem } from './slots.svelte';
 import type {
   ActionSlotItem,
-  CommandSlotItem,
   IconName,
-  PageViewItem,
   RightPanelItem,
   SidebarNavItem,
   TabSlotItem

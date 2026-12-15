@@ -84,7 +84,7 @@ export interface SidebarNavItem extends SlotItemBase {
   badge?: () => string | null;
 }
 
-export interface PageViewItem extends SlotItemBase {
+interface PageViewItem extends SlotItemBase {
   view: string;
   title: string;
   component?: Component<any>;
@@ -116,7 +116,7 @@ export interface TabSlotItem extends SlotItemBase {
   href?: string;
 }
 
-export interface CommandSlotItem extends SlotItemBase {
+interface CommandSlotItem extends SlotItemBase {
   label: string;
   group: string;
   hint?: string;

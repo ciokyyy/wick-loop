@@ -32,9 +32,7 @@ export type ExternalBinaryState = S['ExternalBinaryState'];
 export type BinariesStatus = S['BinariesStatusDto'];
 export type PluginStatusDto = S['PluginStatusDto'];
 export type PluginUpdateRequest = S['PluginUpdateRequest'];
-export type ExternalPluginSummary = S['ExternalPluginSummary'];
 export type PluginLogsDto = S['PluginLogsDto'];
-export type ExternalPluginRequest = S['ExternalPluginRequest'];
 
 /** `BuildDetail.state` is a Rust `String`; the union keeps `SpecView.svelte`'s banner record exhaustive. */
 type BuildState = 'live' | 'ended' | 'superseded' | 'unreadable' | 'complete' | 'quiet';

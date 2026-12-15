@@ -4,11 +4,12 @@
   import { MAX_IMAGES, pickImages, splitAttachments, type ImageAttachment, type RejectReason } from '$lib/images';
   import { api } from '$lib/api';
   import { insertAt, MAX_AUDIO_BYTES, pickAudioType } from '$lib/voice';
-  import { collapse, fadeAt, flip, flipAnimation, flipReady, rise, slideDown } from '$lib/motion';
+  import { collapse, fadeAt, flip, flipAnimation, flipReady, MOTION_CLASS, popPanel, rise, slideDown, staggerDelay } from '$lib/motion';
   import { cn } from '$lib/utils';
   import ContextRing from './ContextRing.svelte';
   import Brand from './Brand.svelte';
   import Icon from './Icon.svelte';
+  import Tooltip from './ui/tooltip.svelte';
   import { formatPluginContextPrefix, type ComposerContextChip } from '$lib/plugins/hostApi';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import { resolveIcon, type ActionSlotItem } from '$lib/plugins/types';
@@ -404,19 +405,21 @@
       <div class="mb-2.5 flex flex-wrap gap-2.5 pt-2" transition:collapse>
         {#each attachments as item, index (item.url)}
           <div
-            class="relative"
+            class="group relative"
             use:flipReady
             animate:flip={flipAnimation()}
-            in:rise
-            out:fadeAt
+            transition:popPanel
           >
-            <img
-              src={item.url}
-              alt={item.file.name}
-              class="h-16 w-16 rounded-lg border border-border object-cover"
-            />
+            <div class="overflow-hidden rounded-xl border border-border bg-surface-1 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]">
+              <img
+                src={item.url}
+                alt={item.file.name}
+                class="h-16 w-16 object-cover transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none"
+              />
+            </div>
             <button
-              class="absolute -right-2 -top-2 grid h-5 w-5 place-items-center rounded-full border border-border bg-surface-3 text-[12px] leading-none"
+              type="button"
+              class="ui-press absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full border border-border-strong bg-surface-3/95 text-[12px] leading-none text-fg-1 shadow-popover backdrop-blur-sm hover:bg-surface-3"
               aria-label={`Remove ${item.file.name}`}
               onclick={() => removeAt(index)}
             >×</button>
@@ -432,12 +435,11 @@
             class="flex min-w-0 items-center gap-1 rounded-lg border border-border bg-surface-2 py-1 pl-2 pr-1 text-[12px]"
             use:flipReady
             animate:flip={flipAnimation()}
-            in:rise
-            out:fadeAt
+            transition:popPanel
           >
             <span class="max-w-[200px] truncate">{file.name}</span>
             <button
-              class="grid h-5 w-5 shrink-0 place-items-center rounded-full text-[12px] leading-none hover:bg-surface-3"
+              class="ui-press grid h-5 w-5 shrink-0 place-items-center rounded-full text-[12px] leading-none hover:bg-surface-3"
               aria-label={`Remove ${file.name}`}
               onclick={() => removeDocument(index)}
             >×</button>
@@ -449,14 +451,14 @@
     {#if starters.length > 0 && !text}
       <div class="mb-2 flex min-w-0 flex-wrap items-center justify-center gap-1.5 max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto max-sm:[scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)]" aria-label="Starter prompts">
         <span class="shrink-0 whitespace-nowrap text-[11px] text-fg-4">Start with</span>
-        {#each starters as starter (starter.label)}
-          <button type="button" class="press shrink-0 whitespace-nowrap rounded-full border border-border bg-surface-1 px-2.5 py-1 text-[11px] text-fg-3 transition-colors hover:border-border-strong hover:text-fg-1"
+        {#each starters as starter, index (starter.label)}
+          <button type="button" class="press shrink-0 whitespace-nowrap rounded-full border border-border-strong/60 bg-surface-1 px-2.5 py-1 text-[11px] text-fg-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[color,background-color,border-color,transform] hover:-translate-y-px hover:border-border-strong hover:text-fg-1" in:rise={{ delay: staggerDelay(index) }}
             onclick={() => { text = starter.text; textarea?.focus(); }}>{starter.label}</button>
         {/each}
       </div>
     {/if}
     <div
-      class={cn('composer-card relative rounded-2xl border border-input bg-surface-1 p-2 transition-[border-color,box-shadow] focus-within:border-border-strong', dragging && 'border-brand')}
+      class={cn('composer-card relative rounded-2xl border border-border-strong/75 bg-surface-1/90 p-2 shadow-card backdrop-blur-xl transition-[border-color,box-shadow] focus-within:border-fg-3/50', dragging && 'border-brand')}
       role="group"
       ondragover={(event) => {
         event.preventDefault();
@@ -470,7 +472,10 @@
       {/if}
       {#if voice !== 'idle'}
         <div class="flex min-w-0 items-center gap-2 px-2 pb-1 pt-2 text-[12px]" role="status" aria-live="polite">
-          <span class={cn('dot animate-pulse', voice === 'transcribing' ? 'bg-status-working' : 'bg-status-failed')}></span>
+          <span class="relative flex h-2 w-2 shrink-0 items-center justify-center" aria-hidden="true">
+            {#if voice === 'recording'}<span class="{MOTION_CLASS.radarRing} absolute -inset-1 rounded-full border border-status-failed/50"></span>{/if}
+            <span class={cn('h-1.5 w-1.5 rounded-full', voice === 'transcribing' ? 'animate-pulse bg-status-working' : 'bg-status-failed', voice === 'recording' && MOTION_CLASS.radarCore)}></span>
+          </span>
           <span class="shrink-0 text-fg-2">
             {#if voice === 'recording'}Recording {clock} · tap the mic to stop
             {:else if voice === 'transcribing'}Transcribing…
@@ -478,8 +483,8 @@
           </span>
           {#if voice === 'failed'}
             <span class="min-w-0 flex-1 truncate text-fg-3">{voiceError}</span>
-            <button type="button" class="chip shrink-0 hover:bg-surface-3" onclick={() => audio && void transcribe(audio)}>Retry</button>
-            <button type="button" class="chip shrink-0 hover:bg-surface-3" onclick={discardVoice}>Discard</button>
+            <button type="button" class="chip ui-press shrink-0 hover:bg-surface-3" onclick={() => audio && void transcribe(audio)}>Retry</button>
+            <button type="button" class="chip ui-press shrink-0 hover:bg-surface-3" onclick={discardVoice}>Discard</button>
           {/if}
         </div>
       {/if}
@@ -521,7 +526,7 @@
           {working ? 'Steer the agent…' : 'Message the agent…'}
         </span>
       </div>
-      <div class="flex min-w-0 flex-nowrap items-center gap-1 px-1 pt-1 sm:gap-1.5">
+      <div class="flex min-w-0 flex-nowrap items-center gap-1 px-1 pt-1 max-sm:gap-0.5 max-sm:px-0 sm:gap-1.5">
         <button type="button" class="press inline-flex min-w-0 items-center gap-1.5 rounded-full py-1 pl-1 pr-1.5 text-[12px] text-fg-3 hover:bg-surface-3 hover:text-fg-1" aria-label="Choose model and reasoning effort" title="Model and reasoning effort" onclick={() => ondetails?.('model')}>
           {#if providerIcon}<span class="shrink-0"><Brand id={providerIcon} size={16} /></span>{/if}
           <span class="min-w-0 truncate">{model || 'Model'}</span>
@@ -554,43 +559,51 @@
           }}
         />
         {#if transcribeEnabled}
-          <button
-            type="button"
-            class={cn('icon-btn', recording && 'text-status-failed')}
-            aria-label={recording ? 'Stop recording' : 'Record voice note'}
-            title={recording ? 'Stop and transcribe' : 'Record voice note'}
+          <Tooltip
+            label={recording ? 'Stop recording' : 'Record voice note'}
+            shortcut={recording ? 'Esc' : '⌘M'}
+            side="top"
+            class={cn('icon-btn h-8 w-8', recording && 'text-status-failed')}
             disabled={disabled || busy}
             onclick={() => void toggleVoice()}
-          >{#if voice === 'transcribing'}<span class="h-4 w-4 animate-spin rounded-full border-2 border-fg-3 border-t-transparent"></span>{:else}<Icon name="mic" size={16} />{/if}</button>
+          >
+            {#if voice === 'transcribing'}<span class="h-4 w-4 animate-spin rounded-full border-2 border-fg-3 border-t-transparent"></span>{:else}<Icon name="mic" size={16} />{/if}
+          </Tooltip>
         {/if}
-        <button
-          type="button"
-          class="icon-btn"
-          aria-label="Attach file"
-          title="Attach a file · images reach the model, other files are saved in the Project"
+        <Tooltip
+          label="Attach file"
+          shortcut="⌘U"
+          side="top"
+          class="icon-btn h-8 w-8"
           disabled={disabled}
           onclick={() => picker?.click()}
-        ><Icon name="paperclip" size={16} /></button>
+        >
+          <Icon name="paperclip" size={16} />
+        </Tooltip>
         {#if working}
-          <button
-            type="button"
-            class="icon-btn pop-in text-status-failed"
-            aria-label="Stop"
-            title="Stop"
-            onclick={() => void oncancel()}
-            disabled={busy}
-            transition:fadeAt
-          ><Icon name="square" size={14} /></button>
+          <div class="flex" transition:fadeAt>
+            <Tooltip
+              label="Stop"
+              shortcut="Esc"
+              side="top"
+              class="icon-btn h-8 w-8 pop-in text-status-failed"
+              disabled={busy}
+              onclick={() => void oncancel()}
+            >
+              <Icon name="square" size={14} />
+            </Tooltip>
+          </div>
         {/if}
-        <button
-          type="button"
-          class="icon-btn group bg-brand text-on-accent transition-transform hover:bg-brand-strong active:scale-90 disabled:scale-90 disabled:opacity-40 motion-reduce:transition-none"
-          aria-label={action === 'steer' ? 'Steer' : 'Send'}
-          title={action === 'steer' ? 'Steer (Enter)' : 'Send (Enter)'}
-          data-mode={action}
-          onclick={() => void submit()}
+        <Tooltip
+          label={action === 'steer' ? 'Steer' : 'Send'}
+          shortcut="↵"
+          side="top"
+          class={cn('icon-btn h-8 w-8 group bg-brand text-on-accent hover:bg-brand-strong', MOTION_CLASS.press, 'active:scale-90 disabled:scale-90 disabled:opacity-40 aria-disabled:scale-90 aria-disabled:opacity-40')}
           disabled={!canSend}
-        ><span class="inline-block transition-transform group-active:-translate-y-0.5 motion-reduce:transition-none"><Icon name="arrow-up" size={16} /></span></button>
+          onclick={() => void submit()}
+        >
+          <span class="inline-block transition-transform group-active:-translate-y-0.5 motion-reduce:transition-none"><Icon name="arrow-up" size={16} /></span>
+        </Tooltip>
       </div>
     </div>
   </div>

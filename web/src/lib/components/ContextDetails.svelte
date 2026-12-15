@@ -4,6 +4,7 @@
   import { percentLabel, sessionHit } from '$lib/cache';
   import { formatTokens } from '$lib/contextMeter';
   import { pluginStore } from '$lib/plugins/store.svelte';
+  import { Meter, MeterIndicator, MeterTrack } from '@ui-sdk/svelte/meter';
   import Button from './ui/button.svelte';
 
   let { used = null, size = 0, breakdown = null, oncache, sessionId = '' }: {
@@ -79,35 +80,44 @@
     {/if}
   </div>
   {#if breakdown}
-    <div>
-      <h3 class="text-[13px] font-semibold">What is in context</h3>
-      <p class="mt-1 text-[12px] text-fg-3">Estimated from the latest outgoing proxy request, after compression. Not an exact allocation of the provider total.</p>
+    <div class="rounded-xl border border-border/80 bg-surface-0/60 p-3">
+      <div>
+        <h3 class="text-[13px] font-semibold">What is in context</h3>
+        <p class="mt-1 text-[12px] text-fg-3">Estimated from the latest outgoing proxy request, after compression. Not an exact allocation of the provider total.</p>
+      </div>
+      <div class="mt-3 flex h-2 overflow-hidden rounded bg-surface-3" role="img" data-testid="context-bar"
+        aria-label={`Context estimate by category, ${count(breakdown.estimatedTokens)} tokens`}>
+        {#each categories as [key, label, color] (key)}
+          {@const value = breakdown[key]}
+          <span
+            style:background={color}
+            style:width={`${breakdown.estimatedTokens ? value / breakdown.estimatedTokens * 100 : 0}%`}
+            style:min-width={value > 0 ? '3px' : '0'}
+            title={`${label}: ≈ ${count(value)}`}
+          ></span>
+        {/each}
+      </div>
+      <dl class="mt-3 flex flex-col gap-2.5 text-[13px]">
+        {#each categories as [key, label, color] (key)}
+          <div class="flex flex-col gap-1">
+            <div class="flex items-center justify-between gap-3">
+              <dt class="flex items-center gap-2 text-fg-2"><span class="size-2 rounded-full" style:background={color}></span>{label}</dt>
+              <dd class="tabular-nums">≈ {count(breakdown[key])} <span class="text-fg-3">· {share(key)}</span></dd>
+            </div>
+            <Meter value={breakdown[key]} min={0} max={breakdown.estimatedTokens || 1} aria-label={`${label} share`} class="block">
+              <MeterTrack class="h-1 overflow-hidden rounded-full bg-surface-3">
+                <MeterIndicator class="h-full rounded-full" style="background:{color}" />
+              </MeterTrack>
+            </Meter>
+          </div>
+        {/each}
+        <div class="flex justify-between border-t border-border pt-2.5"><dt>Total</dt><dd class="font-semibold tabular-nums">≈ {count(breakdown.estimatedTokens)}</dd></div>
+      </dl>
+      {#if breakdown.imageCount}
+        <p class="mt-3 text-[12px] text-fg-3">{breakdown.imageCount} image(s) in context. Image token cost is not available; image bytes are excluded from the text estimate.</p>
+      {/if}
+      <p class="mt-2 text-[11px] text-fg-3">Text estimates use UTF-8 bytes ÷ 4. Provider tokenizers, message framing and hidden overhead differ. Compression counts retained summaries, not the original folded text.</p>
     </div>
-    <div class="flex h-2 overflow-hidden rounded bg-surface-3" role="img" data-testid="context-bar"
-      aria-label={`Context estimate by category, ${count(breakdown.estimatedTokens)} tokens`}>
-      {#each categories as [key, label, color] (key)}
-        {@const value = breakdown[key]}
-        <span
-          style:background={color}
-          style:width={`${breakdown.estimatedTokens ? value / breakdown.estimatedTokens * 100 : 0}%`}
-          style:min-width={value > 0 ? '3px' : '0'}
-          title={`${label}: ≈ ${count(value)}`}
-        ></span>
-      {/each}
-    </div>
-    <dl class="flex flex-col gap-2.5 text-[13px]">
-      {#each categories as [key, label, color] (key)}
-        <div class="flex items-center justify-between gap-3">
-          <dt class="flex items-center gap-2 text-fg-2"><span class="size-2 rounded-full" style:background={color}></span>{label}</dt>
-          <dd class="tabular-nums">≈ {count(breakdown[key])} <span class="text-fg-3">· {share(key)}</span></dd>
-        </div>
-      {/each}
-      <div class="flex justify-between border-t border-border pt-2.5"><dt>Total</dt><dd class="font-semibold tabular-nums">≈ {count(breakdown.estimatedTokens)}</dd></div>
-    </dl>
-    {#if breakdown.imageCount}
-      <p class="text-[12px] text-fg-3">{breakdown.imageCount} image(s) in context. Image token cost is not available; image bytes are excluded from the text estimate.</p>
-    {/if}
-    <p class="text-[11px] text-fg-3">Text estimates use UTF-8 bytes ÷ 4. Provider tokenizers, message framing and hidden overhead differ. Compression counts retained summaries, not the original folded text.</p>
   {:else if used !== null}
     <p class="rounded-xl border border-dashed border-border p-4 text-[13px] text-fg-3">Not available for this harness: the proxy never sees its requests, so there is no request body to break down.</p>
   {:else}

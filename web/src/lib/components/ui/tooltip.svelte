@@ -11,6 +11,7 @@
     class: className = '',
     pressed,
     current,
+    disabled = false,
     onclick,
     children
   }: {
@@ -20,6 +21,7 @@
     class?: string;
     pressed?: boolean;
     current?: boolean;
+    disabled?: boolean;
     onclick?: (event: MouseEvent) => unknown;
     children?: Snippet;
   } = $props();
@@ -28,11 +30,16 @@
 <TooltipPrimitive>
   <TooltipTrigger
     type="button"
-    class={cn('ui-focus-ring h-auto border-0 bg-transparent px-0 py-0 shadow-none', className)}
+    class={cn('ui-focus-ring h-auto border-0 bg-transparent px-0 py-0 shadow-none aria-disabled:opacity-40', className)}
     aria-label={label}
     aria-pressed={pressed}
     aria-current={current ? 'page' : undefined}
+    aria-disabled={disabled || undefined}
     onclick={(event) => {
+      if (disabled) {
+        event.preventDefault();
+        return;
+      }
       onclick?.(event);
     }}
   >
