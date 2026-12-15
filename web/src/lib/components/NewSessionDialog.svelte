@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { Dialog } from 'bits-ui';
   import { untrack } from 'svelte';
   import { api } from '$lib/api';
-  import { fadeAt, rise } from '$lib/motion';
   import type { Model, Project } from '$lib/api/types';
+  import { Dialog, DialogBackdrop, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/svelte/dialog';
+  import { Field, FieldControl, FieldDescription, FieldGroup, FieldLabel } from '@ui-sdk/svelte/field';
   import Button from './ui/button.svelte';
   import FolderPicker from './FolderPicker.svelte';
   import Icon from './Icon.svelte';
@@ -132,35 +132,30 @@
   }
 </script>
 
-<Dialog.Root bind:open>
-  <Dialog.Portal>
-    <Dialog.Overlay forceMount class="fixed inset-0 z-40 bg-black/60">
-      {#snippet child({ props, open: shown })}
-        {#if shown}<div {...props} transition:fadeAt></div>{/if}
-      {/snippet}
-    </Dialog.Overlay>
-    <Dialog.Content
-      forceMount
-      class="fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[min(92vw,440px)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-2xl border border-border bg-surface-2 p-5"
-    >
-      {#snippet child({ props, open: shown })}
-        {#if shown}
-          <div {...props} transition:rise>
-      <Dialog.Title class="text-[1.0625rem] font-semibold">
+<Dialog bind:open>
+  <DialogBackdrop class="ui-backdrop fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px]" />
+  <DialogContent
+    class="ui-popup inset-auto left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[min(92vw,460px)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-2xl border border-border-strong bg-surface-2/95 p-5 backdrop-blur-2xl"
+    style="box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), var(--shadow-popover)"
+  >
+    <div class="flex flex-col gap-1">
+      <DialogTitle class="text-[1.0625rem] font-semibold tracking-[-0.01em] text-fg-1">
         {newProject ? 'Add project' : 'New session'}
-      </Dialog.Title>
-      <Dialog.Description class="sr-only">
+      </DialogTitle>
+      <DialogDescription class="text-[12px] text-fg-3">
         Create a Session in an existing Project or in a new Project by path.
-      </Dialog.Description>
+      </DialogDescription>
+    </div>
 
-      <form class="flex flex-col gap-4" onsubmit={submit}>
-        {#if newProject}
-          <div class="flex border-b border-border" role="tablist" aria-label="Add project">
-            <button class="flex-1 -mb-px border-b-2 border-transparent pt-1 pb-2 text-center text-[13px] text-fg-3 aria-selected:border-fg-1 aria-selected:font-semibold aria-selected:text-fg-1" type="button" role="tab" aria-selected={mode === 'new'} aria-controls="add-project-new" id="add-project-new-tab" onclick={() => (mode = 'new')}>Open folder</button>
-            <button class="flex-1 -mb-px border-b-2 border-transparent pt-1 pb-2 text-center text-[13px] text-fg-3 aria-selected:border-fg-1 aria-selected:font-semibold aria-selected:text-fg-1" type="button" role="tab" aria-selected={mode === 'clone'} aria-controls="add-project-clone" id="add-project-clone-tab" onclick={() => (mode = 'clone')}>Clone from GitHub</button>
-          </div>
-        {/if}
+    <form class="flex flex-col gap-4" onsubmit={submit}>
+      {#if newProject}
+        <div class="flex border-b border-border" role="tablist" aria-label="Add project">
+          <button class="flex-1 -mb-px border-b-2 border-transparent pt-1 pb-2 text-center text-[13px] text-fg-3 aria-selected:border-fg-1 aria-selected:font-semibold aria-selected:text-fg-1" type="button" role="tab" aria-selected={mode === 'new'} aria-controls="add-project-new" id="add-project-new-tab" onclick={() => (mode = 'new')}>Open folder</button>
+          <button class="flex-1 -mb-px border-b-2 border-transparent pt-1 pb-2 text-center text-[13px] text-fg-3 aria-selected:border-fg-1 aria-selected:font-semibold aria-selected:text-fg-1" type="button" role="tab" aria-selected={mode === 'clone'} aria-controls="add-project-clone" id="add-project-clone-tab" onclick={() => (mode = 'clone')}>Clone from GitHub</button>
+        </div>
+      {/if}
 
+      <FieldGroup class="flex flex-col gap-4">
         {#if projects.length && !newProject}
           <div class="flex flex-col gap-1.5 text-[13px] text-fg-3">
             Project
@@ -171,21 +166,21 @@
         {/if}
 
         {#if newProject && mode === 'clone'}
-          <label class="flex flex-col gap-1.5 text-[13px] text-fg-3">
-            Repository URL
-            <input class="field font-mono" bind:value={repo} placeholder="https://github.com/you/name" />
-            <span class="text-[12px] text-fg-4">Private repos use your local git credentials.</span>
-          </label>
-          <div class="flex flex-col gap-1.5 text-[13px] text-fg-3">
+          <Field class="flex flex-col gap-1.5">
+            <FieldLabel class="text-[13px] text-fg-3">Repository URL</FieldLabel>
+            <FieldControl class="field font-mono" value={repo} oninput={(event) => (repo = event.currentTarget.value)} placeholder="https://github.com/you/name" />
+            <FieldDescription class="text-[12px] text-fg-4">Private repos use your local git credentials.</FieldDescription>
+          </Field>
+          <Field class="flex flex-col gap-1.5">
             <div class="flex items-end gap-2">
-              <label class="flex min-w-0 flex-1 flex-col gap-1.5">
-                Clone into
-                <input class="field font-mono" bind:value={location} placeholder="~/projects" />
-              </label>
+              <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+                <FieldLabel class="text-[13px] text-fg-3">Clone into</FieldLabel>
+                <FieldControl class="field font-mono" value={location} oninput={(event) => (location = event.currentTarget.value)} placeholder="~/projects" />
+              </div>
               <Button class="shrink-0" onclick={() => (pickLocation = true)}>Browse…</Button>
             </div>
-            <span class="text-[12px] text-fg-4">Folder name is taken from the repository.</span>
-          </div>
+            <FieldDescription class="text-[12px] text-fg-4">Folder name is taken from the repository.</FieldDescription>
+          </Field>
           {#if cloneName}
             <div class="flex items-center gap-2 text-[13px] text-fg-3">
               <Icon name="git-branch" />
@@ -193,42 +188,40 @@
             </div>
           {/if}
         {:else}
-          <div class="flex items-end gap-2">
-            <label class="flex min-w-0 flex-1 flex-col gap-1.5 text-[13px] text-fg-3">
-              {newProject ? 'Folder' : 'Or add a Project by path'}
-              <input class="field font-mono" bind:value={root} placeholder="/home/you/Projects/name" />
-            </label>
-            {#if newProject}
-              <Button class="shrink-0" onclick={() => (pickRoot = true)}>Browse…</Button>
-            {/if}
-          </div>
+          <Field class="flex flex-col gap-1.5">
+            <div class="flex items-end gap-2">
+              <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+                <FieldLabel class="text-[13px] text-fg-3">{newProject ? 'Folder' : 'Or add a Project by path'}</FieldLabel>
+                <FieldControl class="field font-mono" value={root} oninput={(event) => (root = event.currentTarget.value)} placeholder="/home/you/Projects/name" />
+              </div>
+              {#if newProject}
+                <Button class="shrink-0" onclick={() => (pickRoot = true)}>Browse…</Button>
+              {/if}
+            </div>
+          </Field>
         {/if}
 
         {#if !newProject}
-        <ModelPicker searchable {models} bind:value={model} />
-        {#if efforts.length}
-          <div class="flex flex-col gap-1.5 text-[12px] text-fg-3">
-            Reasoning effort
-            <Select label="Reasoning effort" value={effort} options={efforts.map((option) => ({ value: option, label: option }))}
-              onchange={(next) => (effort = next)} />
-          </div>
+          <ModelPicker searchable {models} bind:value={model} />
+          {#if efforts.length}
+            <div class="flex flex-col gap-1.5 text-[12px] text-fg-3">
+              Reasoning effort
+              <Select label="Reasoning effort" value={effort} options={efforts.map((option) => ({ value: option, label: option }))}
+                onchange={(next) => (effort = next)} />
+            </div>
+          {/if}
         {/if}
+      </FieldGroup>
 
-        {/if}
+      {#if error}<p class="text-[12px] text-status-failed">{error}</p>{/if}
 
-        {#if error}<p class="text-[12px] text-status-failed">{error}</p>{/if}
-
-        <div class="flex justify-end gap-2">
-          <Button onclick={() => (open = false)}>Cancel</Button>
-          <Button variant="primary" type="submit" disabled={busy}>{newProject && mode === 'clone' ? 'Clone project' : 'Create'}</Button>
-        </div>
-      </form>
-          </div>
-        {/if}
-      {/snippet}
-    </Dialog.Content>
-  </Dialog.Portal>
-</Dialog.Root>
+      <div class="flex justify-end gap-2">
+        <Button onclick={() => (open = false)}>Cancel</Button>
+        <Button variant="primary" type="submit" disabled={busy}>{newProject && mode === 'clone' ? 'Clone project' : 'Create'}</Button>
+      </div>
+    </form>
+  </DialogContent>
+</Dialog>
 
 <FolderPicker bind:open={pickRoot} start={root} onchoose={(path) => (root = path)} />
 <FolderPicker bind:open={pickLocation} start={location} onchoose={(path) => (location = path)} />

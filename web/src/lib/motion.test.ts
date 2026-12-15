@@ -116,15 +116,15 @@ describe('unified motion helpers', () => {
   });
 
   it('builds spring presets and snaps instantly under reduced motion', () => {
-    expect(springConfig()).toEqual({ stiffness: 420, damping: 32, precision: 0.01 });
-    expect(springConfig('gentle')).toEqual({ stiffness: 160, damping: 22, precision: 0.01 });
-    expect(springConfig('tactile')).toEqual({ stiffness: 300, damping: 26, precision: 0.01 });
+    expect(springConfig()).toEqual({ stiffness: 0.24, damping: 0.82, precision: 0.005 });
+    expect(springConfig('gentle')).toEqual({ stiffness: 0.12, damping: 0.78, precision: 0.005 });
+    expect(springConfig('tactile')).toEqual({ stiffness: 0.28, damping: 0.72, precision: 0.005 });
     const spring = createSpring(2, 'gentle');
     expect(spring.current).toBe(2);
     spring.set(10, { instant: true });
     expect(spring.current).toBe(10);
     reducedMotion();
-    expect(springConfig()).toEqual({ stiffness: 10000, damping: 1000, precision: 0.001 });
+    expect(springConfig()).toEqual({ stiffness: 1, damping: 1, precision: 0.001 });
     const instant = createSpring(1, 'snappy');
     instant.set(7);
     expect(instant.current).toBe(7);
@@ -154,9 +154,11 @@ describe('unified motion helpers', () => {
     setTokens();
     const bottom = sheetSlide(null);
     expect(bottom.duration).toBe(320);
-    expect(css(bottom, 0)).toContain('translateY(100%)');
+    expect(css(bottom, 0)).toContain('translateY(100.00%)');
+    expect(css(bottom, 0.5)).toContain('translateY(50.00%)');
     expect(css(bottom, 1)).toContain('none');
-    expect(css(sheetSlide(null, { side: 'right' }), 0)).toContain('translateX(100%)');
+    expect(css(sheetSlide(null, { side: 'right' }), 0)).toContain('translateX(100.00%)');
+    expect(css(sheetSlide(null, { side: 'right' }), 0.5)).toContain('translateX(50.00%)');
     expect(sheetSlide(null, { skip: true }).duration).toBe(0);
     reducedMotion();
     const reduced = sheetSlide(null, { side: 'right' });

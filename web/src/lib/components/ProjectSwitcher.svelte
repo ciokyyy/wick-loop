@@ -23,31 +23,31 @@
 </script>
 
 {#snippet mark(project: Project, size: string)}
-  <span class={cn('grid shrink-0 place-items-center rounded-md font-semibold uppercase', size)} style={tint(project.id)} aria-hidden="true">{project.name.charAt(0)}</span>
+  <span class={cn('grid shrink-0 place-items-center rounded-lg border border-white/10 font-semibold uppercase shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]', size)} style={tint(project.id)} aria-hidden="true">{project.name.charAt(0)}</span>
 {/snippet}
 
 <Select label="Project" placeholder="Select a Project"
-  class={cn('h-9 min-w-0 rounded-lg border-border bg-surface-1 px-2 hover:bg-surface-2', className)}
+  class={cn('ui-press h-9 min-w-0 rounded-lg border-border-strong bg-surface-2/60 px-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] hover:bg-surface-2', className)}
   contentClass="max-h-[min(70dvh,560px)] w-[min(340px,calc(100vw-1.5rem))]"
   value={projectId ?? ''} onchange={pick}
   options={[...[...projects].sort((a, b) => Number(b.id === projectId) - Number(a.id === projectId)).map((project) => ({ value: project.id, label: `${project.name} — ${project.root}` })), { value: ADD, label: 'Add project', divider: true }]}>
   {#snippet trigger(name: string)}
     {@const current = projectOf(projectId)}
-    {#if current}{@render mark(current, 'size-6 text-[12px] max-sm:hidden')}{/if}
-    <span class="min-w-0 flex-1 truncate text-[14px] font-semibold text-fg-1">{current?.name ?? name}</span>
-    <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0 fill-none stroke-current stroke-[1.75] text-fg-3" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+    {#if current}{@render mark(current, 'size-6 text-[11px] max-sm:hidden')}{/if}
+    <span class="min-w-0 flex-1 truncate text-[14px] font-semibold tracking-[-0.01em] text-fg-1">{current?.name ?? name}</span>
+    <svg viewBox="0 0 24 24" class="h-3.5 w-3.5 shrink-0 fill-none stroke-current stroke-[2] text-fg-3" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
   {/snippet}
   {#snippet item(option)}
     {@const project = projectOf(option.value)}
     {#if project}
-      {@render mark(project, 'size-8 text-[14px]')}
+      {@render mark(project, 'size-8 text-[13px]')}
       <span class="ml-2.5 min-w-0 flex-1">
-        <span class="block truncate text-[13px] font-medium">{project.name}</span>
+        <span class="block truncate text-[13px] font-medium text-fg-1">{project.name}</span>
         <span class="block truncate font-mono text-[11px] text-fg-3">{project.root}</span>
       </span>
     {:else}
-      <span class="grid size-8 shrink-0 place-items-center rounded-md border border-dashed border-border text-fg-2"><PlusIcon class="size-4" /></span>
-      <span class="ml-2.5 text-[13px] font-medium">{option.label}</span>
+      <span class="grid size-8 shrink-0 place-items-center rounded-lg border border-dashed border-border-strong text-fg-2"><PlusIcon class="size-4" /></span>
+      <span class="ml-2.5 text-[13px] font-medium text-fg-1">{option.label}</span>
     {/if}
   {/snippet}
 </Select>

@@ -350,13 +350,13 @@ it('filters the compact sidebar by status and time, keeping a family whole', asy
     ]
   });
   expect(view.getByText('Ancient')).toBeTruthy();
-  await fireEvent.click(view.getByRole('button', { name: '10m' }));
+  await fireEvent.click(view.getByRole('radio', { name: '10m' }));
   expect(view.queryByText('Ancient')).toBeNull();
   expect(view.getByText('Family')).toBeTruthy();
   expect(view.getByText('Child')).toBeTruthy();
-  await fireEvent.click(view.getByRole('button', { name: 'All' }));
+  await fireEvent.click(view.getByRole('radio', { name: 'All' }));
   expect(view.getByText('Ancient')).toBeTruthy();
-  await fireEvent.click(view.getByRole('button', { name: 'Active' }));
+  await fireEvent.click(view.getByRole('radio', { name: 'Active' }));
   expect(view.getByText('Child')).toBeTruthy();
   expect(view.queryByText('Ancient')).toBeNull();
 });
@@ -386,7 +386,7 @@ it('searches and filters the full-page Sessions tab, not just the sidebar', asyn
   expect(view.getByText('Billing fix')).toBeTruthy();
   expect(view.queryByText('Auth refactor')).toBeNull();
   await fireEvent.input(search, { target: { value: '' } });
-  await fireEvent.click(view.getByRole('button', { name: 'Today' }));
+  await fireEvent.click(view.getByRole('radio', { name: 'Today' }));
   expect(view.getByText('Auth refactor')).toBeTruthy();
   expect(view.queryByText('Billing fix')).toBeNull();
 });

@@ -95,3 +95,16 @@ it('merges slot-contributed commands and runs them on Enter', async () => {
     dispose();
   }
 });
+
+it('merges commands with repeated group names into one section', () => {
+  setup({
+    commands: [
+      { id: 'a', label: 'Alpha', group: 'Views', run: vi.fn() },
+      { id: 'b', label: 'Beta', group: 'Projects', run: vi.fn() },
+      { id: 'c', label: 'Gamma', group: 'Views', run: vi.fn() }
+    ]
+  });
+  expect(screen.getByRole('option', { name: /Alpha/ })).toBeTruthy();
+  expect(screen.getByRole('option', { name: /Gamma/ })).toBeTruthy();
+  expect(screen.getAllByText('Views')).toHaveLength(1);
+});

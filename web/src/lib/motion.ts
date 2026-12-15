@@ -125,13 +125,13 @@ export function flipReady(node: Element) {
 }
 
 const SPRING_PRESETS: Record<SpringPreset, { stiffness: number; damping: number; precision: number }> = {
-  snappy: { stiffness: 420, damping: 32, precision: 0.01 },
-  gentle: { stiffness: 160, damping: 22, precision: 0.01 },
-  tactile: { stiffness: 300, damping: 26, precision: 0.01 },
+  snappy: { stiffness: 0.24, damping: 0.82, precision: 0.005 },
+  gentle: { stiffness: 0.12, damping: 0.78, precision: 0.005 },
+  tactile: { stiffness: 0.28, damping: 0.72, precision: 0.005 }
 };
 
 export function springConfig(preset: SpringPreset = 'snappy') {
-  if (isReducedMotion()) return { stiffness: 10000, damping: 1000, precision: 0.001 };
+  if (isReducedMotion()) return { stiffness: 1, damping: 1, precision: 0.001 };
   return SPRING_PRESETS[preset];
 }
 
@@ -182,11 +182,14 @@ export function sheetSlide(
   if (isReducedMotion()) return { duration: 0, css: (t) => `opacity: ${t};` };
   const { duration } = motionParams(options.step ?? 'emphasis');
   const easing = cubicBezier(token('--ease-out-expo') || '0.16, 1, 0.3, 1');
-  const transform = options.side === 'right' ? 'translateX(100%)' : 'translateY(100%)';
   return {
     duration,
     easing,
-    css: (t) => `opacity: ${t}; transform: ${t === 1 ? 'none' : transform};`,
+    css: (t) => {
+      const pct = ((1 - t) * 100).toFixed(2);
+      const transform = t >= 1 ? 'none' : options.side === 'right' ? `translateX(${pct}%)` : `translateY(${pct}%)`;
+      return `opacity: ${t}; transform: ${transform};`;
+    }
   };
 }
 

@@ -33,6 +33,7 @@ HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
 
 Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.releasePointerCapture ??= () => {};
+Element.prototype.scrollIntoView ??= () => {};
 
 Element.prototype.animate ??= function () {
   const animation = { playState: 'running', currentTime: 0, effect: null, onfinish: null as null | (() => void), cancel() {} };

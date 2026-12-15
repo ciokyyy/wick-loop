@@ -106,6 +106,20 @@
   --ease-in-out-quint: cubic-bezier(0.83, 0, 0.17, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --drawer-width: 280px;
+  --ui-background: var(--surface-1);
+  --ui-foreground: var(--fg-1);
+  --ui-muted: var(--surface-3);
+  --ui-muted-foreground: var(--fg-3);
+  --ui-border: var(--border);
+  --ui-input: var(--border-strong);
+  --ui-ring: var(--ring);
+  --ui-ring-border: var(--ring);
+  --ui-overlay: rgb(0 0 0 / 0.55);
+  --ui-destructive: var(--status-failed);
+  --ui-shadow: var(--shadow-popover);
+  --ui-radius: 10px;
+  --ui-font-sans: var(--font-sans);
+  --ui-font-mono: var(--font-mono);
 }
 
 @layer base {

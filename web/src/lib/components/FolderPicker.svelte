@@ -2,9 +2,9 @@
   import { untrack } from 'svelte';
   import { api } from '$lib/api';
   import type { Folder } from '$lib/api/types';
+  import { Folder as FolderIcon, FolderGit2 } from '@lucide/svelte';
   import * as AlertDialog from './ui/alert-dialog';
   import Switch from './ui/switch.svelte';
-
   let { open = $bindable(false), start = '', onchoose = () => {} }: {
     open?: boolean;
     start?: string;
@@ -73,9 +73,10 @@
         Folders on the machine that runs the daemon, inside the allowed roots.
       </AlertDialog.Description>
     </AlertDialog.Header>
-    <div class="flex items-center gap-2">
+    <div class="flex items-center gap-2 rounded-xl border border-border bg-surface-1/60 px-3 py-2">
+      <FolderIcon class="size-4 shrink-0 text-fg-3" />
       <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-fg-2">{path ?? 'Allowed roots'}</span>
-      <span class="flex items-center gap-1.5 text-[12px] text-fg-3">
+      <span class="flex items-center gap-2 text-[12px] text-fg-3">
         Show hidden
         <Switch
           checked={hidden}
@@ -87,22 +88,27 @@
         />
       </span>
     </div>
-    <div class="max-h-[45vh] min-h-24 overflow-auto rounded-lg border border-border">
+    <div class="max-h-[45vh] min-h-24 overflow-auto rounded-xl border border-border bg-surface-1/40 p-1">
       {#if path}
         <button
-          class="row flex h-8 w-full items-center px-2 text-left text-[13px] text-fg-2"
+          class="ui-press row flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] text-fg-2"
           type="button"
           onclick={() => void load(parent)}
         >
-          ..
+          <span aria-hidden="true">..</span>
         </button>
       {/if}
       {#each entries as entry (entry.path)}
         <button
-          class="row flex h-8 w-full items-center gap-2 px-2 text-left text-[13px]"
+          class="ui-press row flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] text-fg-1"
           type="button"
           onclick={() => void load(entry.path)}
         >
+          {#if entry.isGit}
+            <FolderGit2 class="size-4 shrink-0 text-fg-3" />
+          {:else}
+            <FolderIcon class="size-4 shrink-0 text-fg-3" />
+          {/if}
           <span class="min-w-0 flex-1 truncate">{entry.name}</span>
           {#if entry.isGit}
             <span class="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-fg-3">git</span>
@@ -120,11 +126,11 @@
     {/if}
     <div class="flex gap-2">
       <input class="field" placeholder="New folder" aria-label="New folder name" bind:value={newName} />
-      <button class="btn shrink-0" type="button" disabled={!path || !newName.trim()} onclick={create}>Create</button>
+      <button class="btn ui-press shrink-0" type="button" disabled={!path || !newName.trim()} onclick={create}>Create</button>
     </div>
     <AlertDialog.Footer>
       <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-      <button class="btn btn-pri" type="button" disabled={!path} onclick={choose}>Choose this folder</button>
+      <button class="btn btn-pri ui-press" type="button" disabled={!path} onclick={choose}>Choose this folder</button>
     </AlertDialog.Footer>
   </AlertDialog.Content>
 </AlertDialog.Root>

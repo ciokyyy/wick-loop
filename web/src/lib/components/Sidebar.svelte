@@ -3,11 +3,13 @@
   import type { BuildSummary, Model, Project, Session, SessionStatus } from '$lib/api/types';
   import { cn } from '$lib/utils';
   import { PanelLeftClose, Plus } from '@lucide/svelte';
+  import { slide } from '$lib/motion';
   import '$lib/plugins/builtins';
   import { resolveSlot } from '$lib/plugins/slots.svelte';
   import { resolveIcon, type SidebarNavItem } from '$lib/plugins/types';
   import ProjectSwitcher from './ProjectSwitcher.svelte';
   import SessionList from './SessionList.svelte';
+  import Tooltip from './ui/tooltip.svelte';
 
   let {
     projects,
@@ -97,27 +99,28 @@
 </script>
 
 <!-- Wide screens only: phones reach the same Sessions through the Project screen. -->
-<aside class="hidden w-[280px] shrink-0 flex-col border-r border-border bg-sidebar lg:flex" aria-label="Sessions sidebar">
-  <div class="flex h-14 shrink-0 items-center gap-1 border-b border-border px-3">
+<aside
+  class="hidden w-[280px] shrink-0 flex-col border-r border-border bg-sidebar lg:flex"
+  aria-label="Sessions sidebar"
+  in:slide={{ axis: 'x', amount: -12, step: 'emphasis' }}
+>
+  <div class="flex h-12 shrink-0 items-center gap-1 border-b border-border px-3">
     <ProjectSwitcher {projects} {projectId} class="min-w-0 flex-1" {onselectproject} {onnewproject} />
-    <button
-      type="button"
-      class="grid size-8 shrink-0 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
-      aria-label="New session"
-      title="New session"
+    <Tooltip
+      label="New session"
+      class="ui-press grid size-8 shrink-0 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
       onclick={onnew}
     >
       <Plus class="size-4" />
-    </button>
-    <button
-      type="button"
-      class="grid size-8 shrink-0 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
-      aria-label="Hide sidebar"
-      title="Hide sidebar (⌘B)"
+    </Tooltip>
+    <Tooltip
+      label="Hide sidebar"
+      shortcut="⌘B"
+      class="ui-press grid size-8 shrink-0 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
       onclick={oncollapse}
     >
       <PanelLeftClose class="size-4" />
-    </button>
+    </Tooltip>
   </div>
   <div class="min-h-0 flex-1 overflow-y-auto">
     <SessionList compact {projects} {projectId} {selectedId} {models} {sessions} {statuses} {builds} {onselect} {onrename} {ondelete} onpalette={onsearch} />
@@ -131,19 +134,20 @@
 
 {#snippet navItem(item: NavItem)}
   {@const Icon = item.icon}
-  <button
-    type="button"
+  <Tooltip
+    label={item.label}
+    current={active === item.activeKey}
     class={cn(
-      'grid size-8 place-items-center rounded-lg transition-colors',
+      'ui-press relative grid size-8 place-items-center rounded-lg transition-colors',
       active === item.activeKey
         ? 'bg-surface-2 text-fg-1'
         : 'text-fg-3 hover:bg-surface-1 hover:text-fg-1'
     )}
-    aria-label={item.label}
-    title={item.label}
-    aria-current={active === item.activeKey ? 'page' : undefined}
     onclick={item.open}
   >
     <Icon class="size-4" />
-  </button>
+    {#if active === item.activeKey}
+      <span class="absolute bottom-1 left-1/2 h-0.5 w-3 -translate-x-1/2 rounded-full bg-fg-1" aria-hidden="true"></span>
+    {/if}
+  </Tooltip>
 {/snippet}

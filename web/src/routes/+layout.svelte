@@ -764,10 +764,11 @@
     />
   {/if}
   <main class="flex min-w-0 flex-1 flex-col">
-    <header class="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4">
+    <header class="flex h-12 shrink-0 items-center gap-2.5 border-b border-border/80 bg-background/80 px-3.5 backdrop-blur-xl">
       {#if !sidebarOpen}
         <Tooltip
           label="Show sidebar"
+          shortcut="⌘B"
           class="hidden size-9 shrink-0 place-items-center rounded-lg text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg-1 lg:grid"
           onclick={toggleSidebar}
         >
@@ -798,10 +799,10 @@
           <a class="grid size-9 shrink-0 place-items-center rounded-lg text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg-1 lg:hidden" href={projectPath(activeProject.id, 'sessions')} aria-label="Back to Sessions" title="Sessions"><ChevronLeft size={16} /></a>
         {/if}
       <SessionMenu session={current} project={projectOf} baseUrl={settings.base_url}>
-        <h1 class="truncate text-[14px] font-semibold tracking-[-0.01em] text-fg-1">
+        <h1 class="truncate text-[13.5px] font-semibold tracking-[-0.01em] text-fg-1">
           {heading}
         </h1>
-        <div class="truncate text-[12px] text-fg-3">
+        <div class="truncate text-[11.5px] text-fg-3">
           {#if view === 'new'}
             {scopeProject?.name ?? ''}<span class="max-sm:hidden"> · {scopeProject?.root ?? ''}</span>
           {:else if view === 'skill'}
@@ -817,6 +818,16 @@
       </SessionMenu>
 
       <div class="flex shrink-0 items-center gap-1.5">
+        <Tooltip
+          label="Command palette"
+          shortcut="⌘K"
+          class="ui-press hidden h-8 shrink-0 items-center gap-2 rounded-lg border border-border/70 bg-surface-1/60 px-2.5 text-[12px] text-fg-3 transition-colors hover:border-border-strong hover:bg-surface-2 hover:text-fg-1 md:flex"
+          onclick={() => (paletteOpen = true)}
+        >
+          <Search class="size-3.5" />
+          <span>Search</span>
+          <kbd class="rounded border border-border-strong/70 bg-surface-2/80 px-1.5 py-0.5 font-mono text-[10px] leading-none text-fg-3">⌘K</kbd>
+        </Tooltip>
         {#if view === 'session'}
           {#each headerActions as action (action.id)}
             {@const HeaderIcon = resolveIcon(action.icon)}
@@ -848,6 +859,7 @@
         {#if view === 'session' && current}
           <Tooltip
             label="Find in session"
+            shortcut="⌘F"
             pressed={findOpen}
             class="grid size-9 shrink-0 place-items-center rounded-lg transition-colors {findOpen
               ? 'bg-surface-2 text-fg-1'

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { BuildSummary, Model, Project, Session, SessionStatus } from '$lib/api/types';
   import { fade } from 'svelte/transition';
-  import { flip, flipAnimation, flipReady, motionParams, rise, rowEnter, slide } from '$lib/motion';
+  import { flip, flipAnimation, flipReady, motionParams, rowEnter, slide, staggerDelay } from '$lib/motion';
   import { marqueeShift } from '$lib/marquee';
   import { cn } from '$lib/utils';
   import BuildLine from './BuildLine.svelte';
@@ -9,7 +9,10 @@
   import { sessionPath, specPath } from '$lib/route';
   import { holdToLift } from '$lib/hold';
   import * as AlertDialog from './ui/alert-dialog';
-  import { DropdownMenu } from 'bits-ui';
+  import { Menu, MenuContent, MenuItem, MenuItemIcon, MenuTrigger } from '@ui-sdk/svelte/menu';
+  import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/svelte/segmented-control';
+  import { toast } from '@ui-sdk/svelte/toast';
+  import { Copy, Pencil, Trash2 } from '@lucide/svelte';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
 
   let {
@@ -223,9 +226,7 @@
   let trashEl: HTMLElement | undefined = $state();
   let pending = $state<Session | null>(null);
   let overTrash = $state(false);
-  let moreOpen = $state(false);
-  let moreBox: HTMLElement | undefined = $state();
-  const menuItem = 'flex h-8 w-full cursor-pointer items-center rounded-md px-2 text-[13px] text-fg-2 outline-none select-none data-highlighted:bg-surface-3 data-highlighted:text-fg-1';
+  const menuItem = 'flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] text-fg-2 outline-none select-none data-[highlighted]:bg-surface-3 data-[highlighted]:text-fg-1';
 
   const COLLAPSED_KEY = 'wick-loop:collapsed-families';
   const readCollapsed = (): Set<string> => {
@@ -250,23 +251,6 @@
     }
   }
 
-  $effect(() => {
-    if (!moreOpen) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (moreBox && event.target instanceof Node && !moreBox.contains(event.target)) {
-        moreOpen = false;
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') moreOpen = false;
-    };
-    window.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  });
   const HOLD_MS = 450;
 
   function focusAll(node: HTMLInputElement) {
@@ -321,6 +305,10 @@
     pending = null;
   }
 
+  function copyLink(session: Session) {
+    void navigator.clipboard?.writeText(`${location.origin}${sessionPath(session.projectId, session.id)}`);
+    toast.success('Copied');
+  }
   const ago = (ms: number) => {
     const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
     if (s < 60) return 'now';
@@ -338,7 +326,7 @@
     <div class="relative">
       <svg viewBox="0 0 24 24" class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 fill-none stroke-current stroke-2 text-fg-4" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
       <input
-        class={cn('w-full rounded-lg border border-border bg-surface-1 pl-8 text-[13px] text-fg-1 placeholder:text-fg-4 focus:border-border-strong focus:outline-none', compact ? 'h-8 pr-12' : 'h-9 rounded-xl pr-2')}
+        class={cn('ui-focus-ring w-full rounded-lg border border-border bg-surface-1 pl-8 text-[13px] text-fg-1 placeholder:text-fg-4 focus:border-border-strong', compact ? 'h-8 pr-12' : 'h-9 rounded-xl pr-2')}
         placeholder="Search sessions"
         aria-label="Search sessions"
         bind:value={query}
@@ -346,29 +334,34 @@
       {#if compact && onpalette}
         <button
           type="button"
-          class="absolute top-1/2 right-1 grid h-6 min-w-6 -translate-y-1/2 place-items-center rounded-md px-1 font-mono text-[10px] text-fg-4 transition-colors hover:bg-surface-2 hover:text-fg-1"
+          class="ui-press ui-focus-ring absolute top-1/2 right-1 grid h-6 min-w-6 -translate-y-1/2 place-items-center rounded-md border border-border-strong/70 bg-surface-2/70 px-1 font-mono text-[10px] leading-none text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg-1"
           aria-label="Command palette"
           title="Command palette (⌘K)"
           onclick={onpalette}
         >⌘K</button>
       {/if}
     </div>
-    <div class="mt-2 flex items-center gap-1">
+    <SegmentedControl
+      aria-label="Filter sessions"
+      value={filter}
+      onValueChange={(value) => {
+        if (value) filter = value as TimeFilter;
+      }}
+      class={cn('mt-2 flex w-full items-center gap-0.5 border-border/70 bg-surface-1/60 p-0.5', compact ? 'h-7' : 'h-8')}
+    >
+      <SegmentedControlIndicator class="rounded-md border border-border-strong/70 bg-surface-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,width,top,height] duration-200 ease-[var(--ease-smooth)]" />
       {#each FILTERS as pill (pill.key)}
-        <button
-          type="button"
+        <SegmentedControlItem
+          value={pill.key}
           class={cn(
-            'rounded-md text-[11px] font-medium transition-colors',
-            compact ? 'px-1.5 py-0.5' : 'inline-flex min-h-6 items-center px-2 py-1',
-            filter === pill.key ? 'bg-surface-2 text-fg-1' : 'text-fg-4 hover:bg-surface-1 hover:text-fg-2'
+            'flex h-full flex-1 items-center justify-center rounded-md px-1.5 text-[11px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2',
+            !compact && 'min-h-6 py-1'
           )}
-          aria-pressed={filter === pill.key}
-          onclick={() => (filter = pill.key)}
         >
           {pill.label}
-        </button>
+        </SegmentedControlItem>
       {/each}
-    </div>
+    </SegmentedControl>
   </div>
   {#if dragging}
     <div
@@ -406,36 +399,36 @@
   </AlertDialog.Content>
 </AlertDialog.Root>
 {#snippet rowMenu(session: Session)}
-  <DropdownMenu.Root>
-    <DropdownMenu.Trigger
+  <Menu>
+    <MenuTrigger
       class={cn(
-        'ml-1 grid shrink-0 place-items-center rounded-md text-fg-3 transition-opacity hover:bg-surface-2 hover:text-fg-1 focus-visible:opacity-100 aria-expanded:opacity-100',
-        compact ? 'size-6 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100' : 'size-8'
+        'ui-focus-ring ml-1 grid shrink-0 place-items-center border-0 bg-transparent p-0 text-fg-3 shadow-none transition-opacity hover:bg-surface-2 hover:text-fg-1 focus-visible:opacity-100 aria-expanded:bg-surface-2 aria-expanded:text-fg-1 aria-expanded:opacity-100',
+        compact ? 'size-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100' : 'size-8'
       )}
       aria-label="Session actions"
     >
       <Ellipsis class="size-4" />
-    </DropdownMenu.Trigger>
-    <DropdownMenu.Portal>
-      <DropdownMenu.Content sideOffset={4} align="end" class="z-50 outline-none">
-        <div transition:rise class="min-w-40 rounded-lg border border-border bg-surface-2 p-1 shadow-popover">
-          <DropdownMenu.Item class={menuItem} onSelect={() => startRename(session)}>Rename</DropdownMenu.Item>
-          <DropdownMenu.Item
-            class={menuItem}
-            onSelect={() =>
-              void navigator.clipboard?.writeText(
-                `${location.origin}${sessionPath(session.projectId, session.id)}`
-              )}
-          >
-            Copy link
-          </DropdownMenu.Item>
-          <DropdownMenu.Item class={cn(menuItem, 'text-status-failed')} onSelect={() => (pending = session)}>
-            Delete
-          </DropdownMenu.Item>
-        </div>
-      </DropdownMenu.Content>
-    </DropdownMenu.Portal>
-  </DropdownMenu.Root>
+    </MenuTrigger>
+    <MenuContent
+      side="bottom"
+      align="end"
+      sideOffset={4}
+      class="ui-popup z-50 flex min-w-44 flex-col rounded-xl border border-border-strong bg-surface-2/95 p-1 text-fg-1 shadow-popover backdrop-blur-md"
+    >
+      <MenuItem value="rename" label="Rename" class={menuItem} onSelect={() => startRename(session)}>
+        <MenuItemIcon><Pencil class="size-3.5" /></MenuItemIcon>
+        Rename
+      </MenuItem>
+      <MenuItem value="copy" label="Copy link" class={menuItem} onSelect={() => copyLink(session)}>
+        <MenuItemIcon><Copy class="size-3.5" /></MenuItemIcon>
+        Copy link
+      </MenuItem>
+      <MenuItem value="delete" label="Delete" destructive class={cn(menuItem, 'text-status-failed data-[highlighted]:bg-status-failed/15 data-[highlighted]:text-status-failed')} onSelect={() => (pending = session)}>
+        <MenuItemIcon><Trash2 class="size-3.5" /></MenuItemIcon>
+        Delete
+      </MenuItem>
+    </MenuContent>
+  </Menu>
 {/snippet}
 
 {#snippet sessionRow(row: Row, family: Family, open: boolean)}
@@ -447,8 +440,7 @@
       'row group relative flex items-center',
       compact
         ? 'h-[52px] rounded-lg px-3'
-        : 'min-h-14 rounded-xl bg-surface-1/60 px-3 py-2.5 transition-transform active:scale-[0.985]',
-      compact &&
+        : 'min-h-14 rounded-xl bg-surface-1/60 border border-border/50 px-3 py-2.5 transition-[transform,background-color,border-color] duration-150 active:scale-[0.985]',
         !row.parent &&
         'ml-6 before:absolute before:-left-[11px] before:w-px before:bg-border after:absolute after:top-1/2 after:-left-[11px] after:h-px after:w-3 after:bg-border',
       compact && !row.parent && (row.last ? 'before:-top-1.5 before:bottom-1/2' : 'before:-top-1.5 before:bottom-0'),
@@ -511,7 +503,7 @@
     ></span>
     <span class="grid min-w-0 flex-1">
       <span class="overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,#000_calc(100%-22px),transparent)]">
-        <span class="inline-block text-[14px] text-fg-1" use:marquee>{session.title}</span>
+        <span class="inline-block text-[14px] font-medium tracking-[-0.01em] text-fg-1" use:marquee>{session.title}</span>
       </span>
       <span class="truncate text-[12px] text-fg-3">{modelName(session.model)} · {ago(session.updatedAt)}</span>
     </span>
@@ -564,12 +556,12 @@
     </div>
     {#each group.families as family (family.id)}
       {@const open = !collapsed.has(family.id)}
-      {#each rowsOf(family, open) as row (row.session.id)}
+      {#each rowsOf(family, open) as row, index (row.session.id)}
         <div
           class={cn('flex flex-col', !compact && 'gap-1')}
           use:flipReady
           animate:flip={flipAnimation()}
-          in:slide={rowEnter}
+          in:slide={{ ...rowEnter, delay: staggerDelay(index) }}
           out:fade={motionParams()}
         >
           {@render sessionRow(row, family, open)}
