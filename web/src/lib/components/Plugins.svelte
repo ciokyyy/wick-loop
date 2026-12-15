@@ -1,6 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Copy from '@lucide/svelte/icons/copy';
+  import { Collapsible, CollapsiblePanel } from '@ui-sdk/svelte/collapsible';
+  import { Field, FieldLabel } from '@ui-sdk/svelte/field';
+  import { Input } from '@ui-sdk/svelte/input';
+  import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/svelte/segmented-control';
+  import { toast } from '@ui-sdk/svelte/toast';
   import type { PluginStatusDto } from '$lib/api/types';
+  import { rise, staggerDelay } from '$lib/motion';
   import { addExternal, fetchLogs, pluginStore, refreshPlugins, reloadPlugin, removeExternal, setDevMode, togglePlugin } from '$lib/plugins/store.svelte';
   import Switch from '$lib/components/ui/switch.svelte';
   import Button from '$lib/components/ui/button.svelte';
@@ -24,8 +31,25 @@
     'harness.claude': { title: 'Claude Code', description: 'Claude Code harness provider.' }
   };
 
+  const KIND_FILTERS = [
+    { key: 'all', label: 'All' },
+    { key: 'builtin', label: 'Built-in' },
+    { key: 'external', label: 'External' }
+  ] as const;
+  const STATUS_FILTERS = [
+    { key: 'all', label: 'All' },
+    { key: 'enabled', label: 'Enabled' },
+    { key: 'error', label: 'Error' },
+    { key: 'disabled', label: 'Disabled' }
+  ] as const;
+
   const builtins = $derived(pluginStore.plugins.filter((plugin) => plugin.kind !== 'external'));
   const externals = $derived(pluginStore.plugins.filter((plugin) => plugin.kind === 'external'));
+  const filteredBuiltins = $derived(builtins.filter((plugin) => matches(plugin)));
+  const filteredExternals = $derived(externals.filter((plugin) => matches(plugin)));
+  let search = $state('');
+  let kindFilter = $state<string>('all');
+  let statusFilter = $state<string>('all');
   let pathInput = $state('');
   let adding = $state(false);
   let addError = $state('');
@@ -57,13 +81,34 @@
     state === 'crashed' ? 'text-status-failed border-status-failed/40' :
     state === 'starting' || state === 'dev' ? 'text-status-working border-status-working/40' :
     state === 'idle' ? 'text-status-needs border-status-needs/40' : 'text-fg-3';
+  const dotClass = (plugin: PluginStatusDto) => {
+    if (!plugin.enabled || plugin.state === 'disabled') return 'bg-fg-4';
+    if (plugin.state === 'crashed' || plugin.error) return 'bg-status-failed';
+    if (plugin.state === 'starting' || plugin.devMode) return 'bg-status-working';
+    if (plugin.state === 'running') return 'bg-status-done';
+    if (plugin.state === 'idle') return 'bg-status-needs';
+    return 'bg-fg-4';
+  };
+  const matches = (plugin: PluginStatusDto) => {
+    const query = search.trim().toLowerCase();
+    if (query && !`${titleOf(plugin)} ${plugin.id} ${descOf(plugin)}`.toLowerCase().includes(query)) return false;
+    if (kindFilter === 'builtin' && plugin.kind === 'external') return false;
+    if (kindFilter === 'external' && plugin.kind !== 'external') return false;
+    if (statusFilter === 'enabled' && !plugin.enabled) return false;
+    if (statusFilter === 'disabled' && plugin.enabled) return false;
+    if (statusFilter === 'error' && !(plugin.enabled && (plugin.state === 'crashed' || !!plugin.error))) return false;
+    return true;
+  };
 
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, successMessage: string) {
     opError = '';
     try {
       await action();
+      toast.success(successMessage);
     } catch (cause) {
-      opError = cause instanceof Error ? cause.message : String(cause);
+      const message = cause instanceof Error ? cause.message : String(cause);
+      opError = message;
+      toast.error(message);
     }
   }
 
@@ -73,11 +118,18 @@
     opError = '';
     mutating = { ...mutating, [id]: true };
     try {
-      if (patch.enabled !== undefined) await togglePlugin(id, patch.enabled);
-      else if (patch.devMode !== undefined) await setDevMode(id, patch.devMode);
+      if (patch.enabled !== undefined) {
+        await togglePlugin(id, patch.enabled);
+        toast.success(`${titleOf(plugin)} ${patch.enabled ? 'enabled' : 'disabled'}`);
+      } else if (patch.devMode !== undefined) {
+        await setDevMode(id, patch.devMode);
+        toast.success(`Developer mode ${patch.devMode ? 'on' : 'off'} for ${titleOf(plugin)}`);
+      }
     } catch (cause) {
-      opError = cause instanceof Error ? cause.message : String(cause);
+      const message = cause instanceof Error ? cause.message : String(cause);
+      opError = message;
       revisions = { ...revisions, [id]: (revisions[id] ?? 0) + 1 };
+      toast.error(message);
     } finally {
       mutating = { ...mutating, [id]: false };
     }
@@ -102,6 +154,15 @@
     }
   }
 
+  async function copyLogs() {
+    try {
+      await navigator.clipboard.writeText(logs.join('\n'));
+      toast.success('Copied');
+    } catch {
+      toast.error('Could not copy logs');
+    }
+  }
+
   async function submitExternal(event: SubmitEvent) {
     event.preventDefault();
     const path = pathInput.trim();
@@ -114,8 +175,11 @@
     try {
       await addExternal(path);
       pathInput = '';
+      toast.success('External plugin added');
     } catch (cause) {
-      addError = cause instanceof Error ? cause.message : String(cause);
+      const message = cause instanceof Error ? cause.message : String(cause);
+      addError = message;
+      toast.error(message);
     } finally {
       adding = false;
     }
@@ -126,6 +190,7 @@
   <div class="flex min-w-0 items-start justify-between gap-3">
     <div class="min-w-0 flex-1">
       <div class="flex min-w-0 flex-wrap items-center gap-2">
+        <span class="dot {dotClass(plugin)}" aria-hidden="true"></span>
         <h3 class="truncate text-sm font-semibold text-fg-1">{titleOf(plugin)}</h3>
         <code class="break-all text-xs text-fg-3">{plugin.id}</code>
         <span class="chip {badgeClass(badgeOf(plugin))}">{badgeOf(plugin)}</span>
@@ -149,82 +214,169 @@
 {/snippet}
 
 <section class="h-full overflow-y-auto">
-  <div class="mx-auto flex w-full max-w-[720px] flex-col gap-7 px-4 py-6 sm:px-6">
-  {#if opError}
-    <p class="rounded-xl border border-status-failed/40 bg-surface-1 px-3 py-2 text-sm text-status-failed" role="alert">{opError}</p>
-  {/if}
-  {#if pluginStore.error}
-    <p class="rounded-xl border border-status-failed/40 bg-surface-1 px-3 py-2 text-sm text-status-failed" role="alert">{pluginStore.error}</p>
-  {/if}
-
-  <section class="flex flex-col gap-3">
-    <h2 class="text-sm font-semibold text-fg-1">Built-in Plugins</h2>
-    {#each builtins as plugin (plugin.id)}
-      <article class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-surface-1 p-4">
-        {@render pluginHeader(plugin)}
-      </article>
-    {/each}
-    {#if builtins.length === 0}
-      <p class="text-sm text-fg-3">{pluginStore.loading ? 'Loading plugins...' : 'No built-in plugins.'}</p>
+  <div class="mx-auto flex w-full max-w-[720px] flex-col gap-6 px-4 py-6 sm:px-6">
+    {#if opError}
+      <p class="rounded-xl border border-status-failed/40 bg-surface-1/90 px-3 py-2 text-sm text-status-failed" role="alert">{opError}</p>
     {/if}
-  </section>
-
-  <section class="flex flex-col gap-3">
-    <h2 class="text-sm font-semibold text-fg-1">External Plugins</h2>
-    {#each externals as plugin (plugin.id)}
-      <article class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-surface-1 p-4">
-        {@render pluginHeader(plugin)}
-        <div class="flex flex-wrap items-center gap-2">
-          {#if plugin.manifest?.hasDevUrl}
-            <label class="flex items-center gap-2 text-xs text-fg-3">
-              {#key revisions[plugin.id] ?? 0}
-                <Switch
-                  label={`Developer mode for ${titleOf(plugin)}`}
-                  checked={plugin.devMode}
-                  disabled={mutating[plugin.id] ?? false}
-                  onchange={(checked) => void setSwitch(plugin, { devMode: checked })}
-                />
-              {/key}
-              Developer mode
-            </label>
-          {/if}
-          <Button aria-label={`Logs for ${titleOf(plugin)}`} onclick={() => void openLogs(plugin)}>Logs</Button>
-          <Button aria-label={`Reload ${titleOf(plugin)}`} onclick={() => void run(() => reloadPlugin(plugin.id))}>Reload</Button>
-          <Button aria-label={`Remove ${titleOf(plugin)}`} onclick={() => void run(() => removeExternal(plugin.id))}>Remove</Button>
-        </div>
-        {#if logsFor === plugin.id}
-          <div class="min-w-0 rounded-xl border border-border bg-surface-0 p-3">
-            {#if logsError}
-              <p class="break-words text-xs text-status-failed">{logsError}</p>
-            {:else if logs.length === 0}
-              <p class="text-xs text-fg-3">No log lines.</p>
-            {:else}
-              <pre class="max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-fg-2">{logs.join('\n')}</pre>
-            {/if}
-          </div>
-        {/if}
-      </article>
-    {/each}
-    {#if externals.length === 0}
-      <p class="text-sm text-fg-3">No external plugins installed.</p>
+    {#if pluginStore.error}
+      <p class="rounded-xl border border-status-failed/40 bg-surface-1/90 px-3 py-2 text-sm text-status-failed" role="alert">{pluginStore.error}</p>
     {/if}
 
-    <form class="flex min-w-0 flex-col gap-2 rounded-2xl border border-border bg-surface-1 p-4" onsubmit={submitExternal}>
-      <label class="text-sm font-medium text-fg-1" for="external-plugin-path">External plugin path</label>
-      <div class="flex min-w-0 flex-col gap-2 sm:flex-row">
-        <input
-          id="external-plugin-path"
+    {#if pluginStore.loaded}
+      <div class="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface-1/80 p-3 shadow-card sm:flex-row sm:items-center">
+        <Input
+          value={search}
+          onValueChange={(value) => (search = value)}
           class="field min-w-0 flex-1"
-          placeholder="/path/to/plugin"
-          bind:value={pathInput}
-          disabled={adding}
+          placeholder="Search plugins"
+          aria-label="Search plugins"
         />
-        <Button type="submit" variant="primary" disabled={adding}>Add plugin</Button>
+        <div class="flex flex-wrap items-center gap-2">
+          <SegmentedControl
+            aria-label="Filter plugins by kind"
+            value={kindFilter}
+            onValueChange={(value) => {
+              if (value) kindFilter = value;
+            }}
+            class="flex h-8 min-w-[170px] flex-1 items-center gap-0.5 border border-border/70 bg-surface-0/70 p-0.5 sm:flex-none"
+          >
+            <SegmentedControlIndicator class="rounded-md border border-border-strong/70 bg-surface-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,width,top,height] duration-200 ease-[var(--ease-out-expo)]" />
+            {#each KIND_FILTERS as filter (filter.key)}
+              <SegmentedControlItem
+                value={filter.key}
+                class="flex h-full flex-1 items-center justify-center rounded-md px-2 text-[11px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2"
+              >
+                {filter.label}
+              </SegmentedControlItem>
+            {/each}
+          </SegmentedControl>
+          <SegmentedControl
+            aria-label="Filter plugins by status"
+            value={statusFilter}
+            onValueChange={(value) => {
+              if (value) statusFilter = value;
+            }}
+            class="flex h-8 min-w-[210px] flex-1 items-center gap-0.5 border border-border/70 bg-surface-0/70 p-0.5 sm:flex-none"
+          >
+            <SegmentedControlIndicator class="rounded-md border border-border-strong/70 bg-surface-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,width,top,height] duration-200 ease-[var(--ease-out-expo)]" />
+            {#each STATUS_FILTERS as filter (filter.key)}
+              <SegmentedControlItem
+                value={filter.key}
+                class="flex h-full flex-1 items-center justify-center rounded-md px-2 text-[11px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2"
+              >
+                {filter.label}
+              </SegmentedControlItem>
+            {/each}
+          </SegmentedControl>
+        </div>
       </div>
-      {#if addError}
-        <p class="break-words text-sm text-status-failed" role="alert">{addError}</p>
+    {/if}
+
+    <section class="flex flex-col gap-3">
+      <div class="flex items-center gap-2">
+        <h2 class="text-sm font-semibold text-fg-1">Built-in Plugins</h2>
+        <span class="chip text-fg-3">{filteredBuiltins.length}</span>
+      </div>
+      {#each filteredBuiltins as plugin, index (plugin.id)}
+        <article
+          in:rise={{ delay: staggerDelay(index) }}
+          class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-surface-1/80 p-4 shadow-card transition-colors hover:border-border-strong"
+        >
+          {@render pluginHeader(plugin)}
+        </article>
+      {/each}
+      {#if builtins.length === 0}
+        <p class="text-sm text-fg-3">{pluginStore.loading ? 'Loading plugins...' : 'No built-in plugins.'}</p>
+      {:else if filteredBuiltins.length === 0}
+        <p class="rounded-2xl border border-dashed border-border bg-surface-1/60 px-4 py-5 text-sm text-fg-3">No built-in plugins match these filters.</p>
       {/if}
-    </form>
-  </section>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <div class="flex items-center gap-2">
+        <h2 class="text-sm font-semibold text-fg-1">External Plugins</h2>
+        <span class="chip text-fg-3">{filteredExternals.length}</span>
+      </div>
+      {#each filteredExternals as plugin, index (plugin.id)}
+        <article
+          in:rise={{ delay: staggerDelay(index) }}
+          class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-surface-1/80 p-4 shadow-card transition-colors hover:border-border-strong"
+        >
+          {@render pluginHeader(plugin)}
+          <div class="flex flex-wrap items-center gap-2">
+            {#if plugin.manifest?.hasDevUrl}
+              <label class="flex items-center gap-2 text-xs text-fg-3">
+                {#key revisions[plugin.id] ?? 0}
+                  <Switch
+                    label={`Developer mode for ${titleOf(plugin)}`}
+                    checked={plugin.devMode}
+                    disabled={mutating[plugin.id] ?? false}
+                    onchange={(checked) => void setSwitch(plugin, { devMode: checked })}
+                  />
+                {/key}
+                Developer mode
+              </label>
+            {/if}
+            <Button aria-label={`Logs for ${titleOf(plugin)}`} onclick={() => void openLogs(plugin)}>Logs</Button>
+            <Button aria-label={`Reload ${titleOf(plugin)}`} onclick={() => void run(() => reloadPlugin(plugin.id), `Reloaded ${titleOf(plugin)}`)}>Reload</Button>
+            <Button aria-label={`Remove ${titleOf(plugin)}`} onclick={() => void run(() => removeExternal(plugin.id), `Removed ${titleOf(plugin)}`)}>Remove</Button>
+          </div>
+          <Collapsible open={logsFor === plugin.id} class="min-w-0">
+            <CollapsiblePanel>
+              {#if logsFor === plugin.id}
+                <div class="min-w-0 rounded-xl border border-code-border bg-code-bg p-3">
+                  <div class="mb-2 flex items-center justify-between gap-2">
+                    <span class="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-fg-4">Logs</span>
+                    {#if logs.length > 0}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Copy logs for ${titleOf(plugin)}`}
+                        onclick={() => void copyLogs()}
+                      >
+                        <Copy size={12} aria-hidden="true" />
+                        Copy
+                      </Button>
+                    {/if}
+                  </div>
+                  {#if logsError}
+                    <p class="break-words font-mono text-xs text-status-failed">{logsError}</p>
+                  {:else if logs.length === 0}
+                    <p class="font-mono text-xs text-fg-3">No log lines.</p>
+                  {:else}
+                    <pre class="scroll-thin max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-fg-2">{logs.join('\n')}</pre>
+                  {/if}
+                </div>
+              {/if}
+            </CollapsiblePanel>
+          </Collapsible>
+        </article>
+      {/each}
+      {#if externals.length === 0}
+        <p class="text-sm text-fg-3">No external plugins installed.</p>
+      {:else if filteredExternals.length === 0}
+        <p class="rounded-2xl border border-dashed border-border bg-surface-1/60 px-4 py-5 text-sm text-fg-3">No external plugins match these filters.</p>
+      {/if}
+
+      <form class="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-border bg-surface-1/80 p-4 shadow-card" onsubmit={submitExternal}>
+        <Field class="flex min-w-0 flex-col gap-2">
+          <FieldLabel class="text-sm font-medium text-fg-1" for="external-plugin-path">External plugin path</FieldLabel>
+          <div class="flex min-w-0 flex-col gap-2 sm:flex-row">
+            <Input
+              id="external-plugin-path"
+              class="field min-w-0 flex-1"
+              placeholder="/path/to/plugin"
+              value={pathInput}
+              onValueChange={(value) => (pathInput = value)}
+              disabled={adding}
+            />
+            <Button type="submit" variant="primary" disabled={adding}>Add plugin</Button>
+          </div>
+        </Field>
+        {#if addError}
+          <p class="break-words text-sm text-status-failed" role="alert">{addError}</p>
+        {/if}
+      </form>
+    </section>
   </div>
 </section>

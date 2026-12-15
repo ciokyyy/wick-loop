@@ -1,9 +1,16 @@
 <script lang="ts">
-  import { ArrowDown, ArrowUp } from '@lucide/svelte';
+  import ArrowDown from '@lucide/svelte/icons/arrow-down';
+  import ArrowUp from '@lucide/svelte/icons/arrow-up';
+  import Eye from '@lucide/svelte/icons/eye';
+  import EyeOff from '@lucide/svelte/icons/eye-off';
   import { onMount } from 'svelte';
+  import { Field, FieldDescription, FieldLabel } from '@ui-sdk/svelte/field';
+  import { Input } from '@ui-sdk/svelte/input';
+  import { PasswordInput, PasswordInputControl, PasswordInputToggle } from '@ui-sdk/svelte/password-input';
+  import { toast } from '@ui-sdk/svelte/toast';
   import { api } from '$lib/api';
   import type { FallbackLadder, Model, ModelRung, Settings, ToolKey } from '$lib/api/types';
-  import { rise } from '$lib/motion';
+  import { popPanel, rise } from '$lib/motion';
   import { disablePush, pushSubscribed, sendTestPush } from '$lib/notify';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import ModelPicker from './ModelPicker.svelte';
@@ -35,6 +42,10 @@
   };
   const discard = () => {
     settings = { ...saved };
+  };
+  const save = () => {
+    onsave(settings);
+    toast.success('Settings saved');
   };
   const promptsEnabled = $derived(pluginStore.loaded && pluginStore.isEnabled('plugin.prompts'));
   const pushEnabled = $derived(pluginStore.loaded && pluginStore.isEnabled('plugin.push'));
@@ -174,18 +185,18 @@
   }
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col" in:rise|global>
-  <div class="flex shrink-0 gap-1 overflow-x-auto border-b border-border px-3 py-1.5 [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_18px),transparent)] md:[mask-image:none]" role="group" aria-label="Jump to a settings section">
+<div class="relative flex min-h-0 flex-1 flex-col" in:rise|global>
+  <div class="flex shrink-0 flex-wrap gap-1.5 border-b border-border bg-surface-0/40 px-3 py-2" role="group" aria-label="Jump to a settings section">
     {#each sections as section (section.id)}
-      <button type="button" class="shrink-0 rounded-md px-2 py-1 text-[12px] text-fg-3 transition-colors hover:bg-surface-1 hover:text-fg-1"
+      <button type="button" class="shrink-0 rounded-lg border border-transparent px-2 py-1 text-[12px] text-fg-3 transition-colors duration-[var(--dur-instant)] hover:border-border hover:bg-surface-1 hover:text-fg-1"
         onclick={() => jump(section.id)}>{section.label}</button>
     {/each}
   </div>
-  <div class="flex-1 overflow-y-auto px-4 py-4">
+  <div class="flex-1 overflow-y-auto px-4 pt-4 pb-24">
     <div class="mx-auto flex max-w-[720px] flex-col gap-3">
       <section class="flex flex-col gap-2" aria-labelledby="g-new">
         <h3 id="g-new" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">New sessions</h3>
-        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
+        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/80 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
           <div class="px-3.5 py-2">
             <ModelPicker label="Default model" {models} value={settings.default_model}
               onchange={(default_model) => change({ default_model })} />
@@ -209,21 +220,23 @@
 
       <section class="flex flex-col gap-2" aria-labelledby="g-access">
         <h3 id="g-access" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Remote access</h3>
-        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
-          <label class="flex flex-col gap-1 px-3.5 py-2 text-[13px] text-fg-2">
-            Base URL
-            <input class="field" value={settings.base_url} placeholder="https://box.ts.net"
-              onchange={(event) => change({ base_url: (event.currentTarget as HTMLInputElement).value })} />
-            <span class="text-[12px] text-fg-3">
-              The address a browser uses to reach the daemon. It builds share links, the OAuth callback for MCP server logins and the address every agent is told. Without it, logins are refused and agents get no address; share links fall back to this page's address.
-            </span>
-          </label>
+        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/80 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
+          <div class="px-3.5 py-3">
+            <Field class="flex flex-col gap-1.5">
+              <FieldLabel class="text-[13px] font-normal text-fg-2">Base URL</FieldLabel>
+              <Input class="field font-mono text-[12px]" value={settings.base_url} placeholder="https://box.ts.net"
+                onchange={(event) => change({ base_url: (event.currentTarget as HTMLInputElement).value })} />
+              <FieldDescription class="text-[12px] leading-relaxed text-fg-3">
+                The address a browser uses to reach the daemon. It builds share links, the OAuth callback for MCP server logins and the address every agent is told. Without it, logins are refused and agents get no address; share links fall back to this page's address.
+              </FieldDescription>
+            </Field>
+          </div>
         </div>
       </section>
 
       <section class="flex flex-col gap-2" aria-labelledby="g-titles">
         <h3 id="g-titles" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Session titles</h3>
-        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
+        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/80 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
           <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
             <div>
               <div class="text-[13px] text-fg-2">Generate titles automatically</div>
@@ -241,7 +254,7 @@
       {#if pushEnabled}
         <section class="flex flex-col gap-2" aria-labelledby="g-notifications">
           <h3 id="g-notifications" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Notifications</h3>
-          <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
+          <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/80 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
             <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
               <div>
                 <div class="text-[13px] text-fg-2">Alerts for this browser</div>
@@ -267,7 +280,7 @@
 
       <section class="flex flex-col gap-2" aria-labelledby="g-context">
         <h3 id="g-context" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Context</h3>
-        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
+        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/80 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
           <div class="px-3.5 py-3">
             <Slider label="Pressure band" min={1} max={100} step={1} format={percent}
               hint="Share of the context window where the model gets a nudge to compress, every turn."
@@ -307,7 +320,7 @@
 
       <section class="flex flex-col gap-2" aria-labelledby="g-tools">
         <h3 id="g-tools" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Tools and proxy</h3>
-        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
+        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/80 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
           <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
             <div>
               <div class="text-[13px] text-fg-2">Billion context</div>
@@ -332,34 +345,58 @@
             <Switch label="Inject nudges" checked={settings.inject_nudge}
               onchange={(inject_nudge) => change({ inject_nudge })} />
           </div>
-          <label class="flex flex-col gap-1 px-3.5 py-2 text-[13px] text-fg-2">
-            Protected tools
-            <input class="field" value={settings.protected_tools.join(', ')} placeholder="comma separated, e.g. read, bash"
-              onchange={(event) => change({
-                protected_tools: (event.currentTarget as HTMLInputElement).value
-                  .split(',').map((name) => name.trim()).filter(Boolean)
-              })} />
-            <span class="text-[12px] text-fg-3">Their results never fold.</span>
-          </label>
+          <div class="px-3.5 py-3">
+            <Field class="flex flex-col gap-1.5">
+              <FieldLabel class="text-[13px] font-normal text-fg-2">Protected tools</FieldLabel>
+              <Input class="field font-mono text-[12px]" value={settings.protected_tools.join(', ')} placeholder="comma separated, e.g. read, bash"
+                onchange={(event) => change({
+                  protected_tools: (event.currentTarget as HTMLInputElement).value
+                    .split(',').map((name) => name.trim()).filter(Boolean)
+                })} />
+              <FieldDescription class="text-[12px] text-fg-3">Their results never fold.</FieldDescription>
+            </Field>
+          </div>
         </div>
       </section>
 
       <section class="flex flex-col gap-2" aria-labelledby="g-web">
         <h3 id="g-web" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Web search and fetching</h3>
-        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
+        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/80 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
           <p class="px-3.5 py-2 text-[12px] text-fg-3">
             API keys for search and page reading. Saved to the tool keys file; the tools read it on their
             next call. An empty value removes a key.
           </p>
           {#each toolKeys as key (key.name)}
-            <div class="flex items-end gap-2 px-3.5 py-2">
-              <label class="flex min-w-0 flex-1 flex-col gap-1 text-[12px] text-fg-3">
-                {labels[key.name] ?? key.name} <span class="font-mono text-fg-4">{key.variable}</span>
-                ({key.set ? 'set' : 'not set'})
-                <input class="field" type="password" autocomplete="off"
-                  placeholder={key.set ? 'Replace saved key' : 'Paste key'} bind:value={drafts[key.name]} />
-              </label>
-              <Button disabled={toolSaving === key.name || !(drafts[key.name] ?? '').trim()}
+            <div class="flex flex-col gap-2 px-3.5 py-3 sm:flex-row sm:items-end">
+              <Field class="min-w-0 flex-1">
+                <FieldLabel class="flex flex-wrap items-baseline gap-1 text-[12px] font-normal text-fg-3">
+                  <span>{labels[key.name] ?? key.name}</span>
+                  <span class="font-mono text-fg-4">{key.variable}</span>
+                  <span>({key.set ? 'set' : 'not set'})</span>
+                </FieldLabel>
+                <PasswordInput
+                  value={drafts[key.name] ?? ''}
+                  autoComplete="off"
+                  class="relative mt-1 block"
+                  onValueChange={(value) => (drafts = { ...drafts, [key.name]: value })}
+                >
+                  <PasswordInputControl class="field w-full pr-10 font-mono text-[12px]"
+                    placeholder={key.set ? 'Replace saved key' : 'Paste key'} />
+                  <PasswordInputToggle
+                    aria-label={`Show ${labels[key.name] ?? key.name} key`}
+                    class="absolute top-1/2 right-1 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
+                  >
+                    {#snippet children(state)}
+                      {#if state.visible}
+                        <EyeOff class="size-4" aria-hidden="true" />
+                      {:else}
+                        <Eye class="size-4" aria-hidden="true" />
+                      {/if}
+                    {/snippet}
+                  </PasswordInputToggle>
+                </PasswordInput>
+              </Field>
+              <Button class="shrink-0 max-sm:w-full" disabled={toolSaving === key.name || !(drafts[key.name] ?? '').trim()}
                 onclick={() => void saveToolKey(key.name)}>Save</Button>
             </div>
           {/each}
@@ -380,7 +417,7 @@
           <div class="flex flex-col gap-2.5">
             {#each ladder as rung, index (rungKey(rung))}
               {@const efforts = models.find((model) => model.id === rung.model)?.efforts ?? []}
-              <div class="flex flex-col gap-2 rounded-lg border border-border bg-surface-0 p-2.5">
+              <div class="flex flex-col gap-2 rounded-lg border border-border bg-surface-0/70 p-2.5">
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-[12px] font-medium text-fg-2">
                     {index === 0 ? 'Rung 1 · Primary' : `Rung ${index + 1} · Fallback`}
@@ -436,7 +473,7 @@
         {/snippet}
         <div class="grid gap-3 sm:grid-cols-2">
           {#each subagents as agent (agent.key)}
-            <div class="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface-1 p-3.5">
+            <div class="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface-1/80 p-3.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
               <div>
                 <h4 class="text-[13px] font-semibold text-fg-1">{agent.name}</h4>
                 <p class="text-[12px] text-fg-3">{agent.description}</p>
@@ -450,7 +487,7 @@
         <p class="px-1 text-[12px] text-fg-3">Presets selected by tier (smol, mid, top) when spawning or steering workers and scouts.</p>
         <div class="grid gap-3 sm:grid-cols-2">
           {#each tiers as tier (tier.key)}
-            <div class="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface-1 p-3.5">
+            <div class="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface-1/80 p-3.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
               <div>
                 <h4 class="text-[13px] font-semibold text-fg-1">{tier.name}</h4>
                 <p class="text-[12px] text-fg-3">{tier.description}</p>
@@ -465,7 +502,7 @@
         <p class="px-1 text-[12px] text-fg-3">Ladders for goldfish reviewers. Use a model family different from your main model, so reviewers do not share its blind spots. Wick cannot enforce this. An empty ladder uses the matching subagent ladder.</p>
         <div class="grid gap-3 sm:grid-cols-2">
           {#each tiers as tier (tier.key)}
-            <div class="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface-1 p-3.5">
+            <div class="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface-1/80 p-3.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
               <div>
                 <h4 class="text-[13px] font-semibold text-fg-1">Goldfish {tier.name.toLowerCase()}</h4>
                 <p class="text-[12px] text-fg-3">{tier.description}</p>
@@ -481,14 +518,16 @@
   </div>
 
   {#if dirty || saving}
-    <div class="flex h-[52px] shrink-0 items-center justify-between gap-3 border-t border-border bg-surface-0 px-4">
-      <span class="flex items-center gap-2 text-[12px] text-fg-4">
-        {#if dirty}<span class="dot bg-status-needs"></span>{/if}
-        {dirty ? `${changes} unsaved ${changes === 1 ? 'change' : 'changes'}` : 'All changes saved'}{saving ? ' · Saving…' : ''}
-      </span>
-      <div class="flex gap-2">
-        <Button disabled={!dirty || saving} onclick={discard}>Discard</Button>
-        <Button variant="primary" disabled={!dirty || saving} onclick={() => onsave(settings)}>Save</Button>
+    <div in:popPanel out:popPanel class="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-4">
+      <div class="pointer-events-auto flex w-full max-w-[520px] items-center justify-between gap-3 rounded-2xl border border-border-strong/60 bg-surface-1/85 px-4 py-2.5 shadow-dock backdrop-blur-xl">
+        <span class="flex min-w-0 items-center gap-2 text-[12px] text-fg-3">
+          {#if dirty}<span class="dot bg-status-needs"></span>{/if}
+          {dirty ? `${changes} unsaved ${changes === 1 ? 'change' : 'changes'}` : 'All changes saved'}{saving ? ' · Saving…' : ''}
+        </span>
+        <div class="flex shrink-0 gap-2">
+          <Button disabled={!dirty || saving} onclick={discard}>Discard</Button>
+          <Button variant="primary" disabled={!dirty || saving} onclick={save}>Save</Button>
+        </div>
       </div>
     </div>
   {/if}
