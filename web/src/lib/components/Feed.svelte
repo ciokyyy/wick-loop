@@ -1,13 +1,26 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { get } from 'svelte/store';
+  import { Spring } from 'svelte/motion';
   import { createVirtualizer } from '@tanstack/svelte-virtual';
   import type { FeedItem, FeedState } from '$lib/feed';
   import { sessionFileBase } from '$lib/api';
   import { fileEmbeds } from '$lib/fileEmbeds';
   import { renderMarkdown } from '$lib/markdown';
-  import { arrive, fadeAt, launch, rise, slideUp } from '$lib/motion';
+  import {
+    arrive,
+    createSpring,
+    fadeAt,
+    isReducedMotion,
+    launch,
+    rise,
+    slideUp,
+    springConfig,
+    staggerDelay,
+    viewSwap
+  } from '$lib/motion';
   import { segments } from '$lib/toolRuns';
+  import { toast } from '@ui-sdk/svelte/toast';
   import Icon from './Icon.svelte';
   import WorkFold from './WorkFold.svelte';
   import SubagentReport from './SubagentReport.svelte';
@@ -36,6 +49,13 @@
   let scroller: HTMLDivElement;
   let stick = $state(true);
   let missed = $state(0);
+  const missedSpring = createSpring(0, 'tactile');
+  const arrowSpring = new Spring(0, springConfig('snappy'));
+
+  $effect(() => {
+    missedSpring.target = missed > 0 ? 1 : 0;
+    arrowSpring.target = missed > 0 ? 1 : 0;
+  });
 
   async function copyMessage(text: string, button: HTMLButtonElement) {
     try {
@@ -44,6 +64,7 @@
       return;
     }
     button.classList.add('copied');
+    toast.success('Copied');
     setTimeout(() => {
       if (button.isConnected) button.classList.remove('copied');
     }, 1600);
@@ -177,7 +198,14 @@
   function toTail() {
     stick = true;
     missed = 0;
-    scroller.scrollTop = scroller.scrollHeight;
+    if (typeof scroller.scrollTo === 'function') {
+      scroller.scrollTo({
+        top: scroller.scrollHeight,
+        behavior: isReducedMotion() ? 'auto' : 'smooth'
+      });
+    } else {
+      scroller.scrollTop = scroller.scrollHeight;
+    }
     void tick().then(() => {
       if (stick && scroller) scroller.scrollTop = scroller.scrollHeight;
     });
@@ -269,15 +297,15 @@
   <div data-testid="feed-scrim" aria-hidden="true" class="feed-scrim pointer-events-none absolute inset-x-0 bottom-0 h-10"></div>
 
   {#if !stick}
-    <div class="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center" transition:fadeAt>
+    <div class="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center" transition:viewSwap>
       <button
         type="button"
         class="jump-pill pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-1/85 px-3 py-1 text-[12px] font-medium text-fg-2 shadow-popover backdrop-blur-md hover:bg-surface-2"
         onclick={toTail}
       >
-        {#if missed > 0}<span class="jump-dot size-1.5 rounded-full bg-brand" aria-hidden="true"></span>{/if}
+        {#if missed > 0}<span class="jump-dot size-1.5 rounded-full bg-brand" style:transform="scale({0.96 + missedSpring.current * 0.04})" aria-hidden="true"></span>{/if}
         {missed > 0 ? `${missed} new · Jump to latest` : 'Jump to latest'}
-        <span class="jump-arrow inline-block transition-transform duration-150" aria-hidden="true">↓</span>
+        <span class="jump-arrow inline-block" style:transform="translateY({arrowSpring.current * 2}px)" aria-hidden="true">↓</span>
       </button>
     </div>
   {/if}
@@ -305,7 +333,7 @@
     {@render userBubble(item)}
   {:else if item.kind === 'assistant'}
     {@const html = renderMarkdown(item.text ?? '', sessionId ? sessionFileBase(sessionId) : '')}
-    <div class="group/msg my-1.5 min-w-0 w-full" in:arrive|global={{ skip: !arrived.has(item.id) }}>
+    <div class="group/msg my-1.5 min-w-0 w-full" in:arrive|global={{ skip: !arrived.has(item.id), delay: staggerDelay([...arrived].indexOf(item.id)) }}>
       <div class="md min-w-0 w-full text-[15px]" use:fileEmbeds={html}>
         {@html html}
         {#if item.live}<span class="stream-beam" aria-hidden="true"></span>{/if}
@@ -346,7 +374,7 @@
 {/snippet}
 
 {#snippet userBubble(item: FeedItem)}
-  <div class="group/msg my-1.5 self-end" in:launch|global={{ skip: !arrived.has(item.id) }}>
+  <div class="group/msg my-1.5 self-end" in:launch|global={{ skip: !arrived.has(item.id), delay: staggerDelay([...arrived].indexOf(item.id)) }}>
     <div class="max-w-[85vw] rounded-2xl bg-surface-3 px-4 py-2.5 sm:max-w-[85%]">
       <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{item.text}</p>
       {#if item.imagesCount}

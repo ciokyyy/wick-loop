@@ -6,7 +6,7 @@
 </script>
 
 <span
-  class="inline-flex shrink-0 items-center justify-center [&>svg]:size-full"
+  class="inline-flex shrink-0 select-none items-center justify-center [&>svg]:size-full"
   style:width="{size}px"
   style:height="{size}px"
   style:color={brandTint(id)}
@@ -14,7 +14,7 @@
 >
   {#if svg}
     {@html svg}
-  {:else}
+    <span class="text-[10px] font-semibold uppercase leading-none text-fg-3">{id.slice(0, 1)}</span>
     <span class="text-[10px] font-semibold uppercase text-fg-3">{id.slice(0, 1)}</span>
   {/if}
 </span>

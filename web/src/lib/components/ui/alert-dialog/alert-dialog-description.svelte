@@ -1,17 +1,17 @@
 <script lang="ts">
-	import { AlertDialog as AlertDialogPrimitive } from "bits-ui";
-	import { cn } from "$lib/utils.js";
+  import { AlertDialogDescription as AlertDialogDescriptionPrimitive } from '@ui-sdk/svelte/alert-dialog';
+  import { cn } from '$lib/utils.js';
+  import type { Snippet } from 'svelte';
 
-	let {
-		ref = $bindable(null),
-		class: className,
-		...restProps
-	}: AlertDialogPrimitive.DescriptionProps = $props();
+  let {
+    class: className = '',
+    children
+  }: {
+    class?: string;
+    children?: Snippet;
+  } = $props();
 </script>
 
-<AlertDialogPrimitive.Description
-	bind:ref
-	data-slot="alert-dialog-description"
-	class={cn("text-muted-foreground *:[a]:hover:text-foreground text-sm text-balance md:text-pretty *:[a]:underline *:[a]:underline-offset-3", className)}
-	{...restProps}
-/>
+<AlertDialogDescriptionPrimitive class={cn('text-sm text-fg-3 text-balance md:text-pretty', className)}>
+  {@render children?.()}
+</AlertDialogDescriptionPrimitive>

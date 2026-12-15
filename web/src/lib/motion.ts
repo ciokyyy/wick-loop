@@ -1,9 +1,11 @@
+import { Spring } from 'svelte/motion';
 import { fade, slide as slideHeight, type TransitionConfig } from 'svelte/transition';
 
 export { flip } from 'svelte/animate';
 
 type Step = 'instant' | 'standard' | 'emphasis';
 type SlideOptions = { axis?: 'x' | 'y'; amount?: number; step?: Step; delay?: number; skip?: boolean };
+type SpringPreset = 'snappy' | 'gentle' | 'tactile';
 
 const DURATION_TOKENS: Record<Step, string> = {
   instant: '--dur-instant',
@@ -33,10 +35,12 @@ function cubicBezier(value: string): (t: number) => number {
   };
 }
 
-function prefersReducedMotion(): boolean {
+export function isReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
   return Boolean(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 }
+
+const prefersReducedMotion = isReducedMotion;
 
 const token = (name: string) =>
   typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).getPropertyValue(name);
@@ -119,3 +123,82 @@ export const rowEnter: SlideOptions = { amount: 8, step: 'standard' };
 export function flipReady(node: Element) {
   if (typeof node.getAnimations !== 'function') node.getAnimations = () => [];
 }
+
+const SPRING_PRESETS: Record<SpringPreset, { stiffness: number; damping: number; precision: number }> = {
+  snappy: { stiffness: 420, damping: 32, precision: 0.01 },
+  gentle: { stiffness: 160, damping: 22, precision: 0.01 },
+  tactile: { stiffness: 300, damping: 26, precision: 0.01 },
+};
+
+export function springConfig(preset: SpringPreset = 'snappy') {
+  if (isReducedMotion()) return { stiffness: 10000, damping: 1000, precision: 0.001 };
+  return SPRING_PRESETS[preset];
+}
+
+export function createSpring(initial: number, preset: SpringPreset = 'snappy'): Spring<number> {
+  const spring = new Spring<number>(initial, springConfig(preset));
+  if (isReducedMotion()) {
+    const set = spring.set.bind(spring);
+    spring.set = (value, options) => set(value, { ...options, instant: true });
+  }
+  return spring;
+}
+
+export function staggerDelay(index: number, stepMs = 28, maxMs = 220): number {
+  if (isReducedMotion()) return 0;
+  return Math.min(maxMs, Math.max(0, index) * stepMs);
+}
+
+type OverlayOptions = { step?: Step; skip?: boolean };
+
+export function popPanel(_node: Element | null, options: OverlayOptions = {}): TransitionConfig {
+  if (options.skip) return { duration: 0 };
+  if (isReducedMotion()) return { duration: 0, css: (t) => `opacity: ${t};` };
+  const { duration, easing } = motionParams(options.step ?? 'standard');
+  return {
+    duration,
+    easing,
+    css: (t) => `opacity: ${t}; transform: translateY(${((1 - t) * -4).toFixed(2)}px) scale(${(0.97 + 0.03 * t).toFixed(3)});`,
+  };
+}
+
+export function viewSwap(_node: Element | null, options: OverlayOptions = {}): TransitionConfig {
+  if (options.skip) return { duration: 0 };
+  if (isReducedMotion()) return { duration: 0, css: (t) => `opacity: ${t};` };
+  const { duration, easing } = motionParams(options.step ?? 'standard');
+  return {
+    duration,
+    easing,
+    css: (t) =>
+      `opacity: ${t}; transform: translateY(${((1 - t) * 6).toFixed(2)}px); filter: blur(${((1 - t) * 1.2).toFixed(2)}px);`,
+  };
+}
+
+export function sheetSlide(
+  _node: Element | null,
+  options: { side?: 'bottom' | 'right'; step?: Step; skip?: boolean } = {},
+): TransitionConfig {
+  if (options.skip) return { duration: 0 };
+  if (isReducedMotion()) return { duration: 0, css: (t) => `opacity: ${t};` };
+  const { duration } = motionParams(options.step ?? 'emphasis');
+  const easing = cubicBezier(token('--ease-out-expo') || '0.16, 1, 0.3, 1');
+  const transform = options.side === 'right' ? 'translateX(100%)' : 'translateY(100%)';
+  return {
+    duration,
+    easing,
+    css: (t) => `opacity: ${t}; transform: ${t === 1 ? 'none' : transform};`,
+  };
+}
+
+export const MOTION_CLASS = {
+  press: 'ui-press',
+  popup: 'ui-popup',
+  backdrop: 'ui-backdrop',
+  drawerBottom: 'ui-drawer-bottom',
+  drawerRight: 'ui-drawer-right',
+  radarCore: 'radar-core',
+  radarRing: 'radar-ring',
+  beam: 'composer-beam',
+  shimmer: 'live-shimmer',
+  streamBeam: 'stream-beam',
+} as const;

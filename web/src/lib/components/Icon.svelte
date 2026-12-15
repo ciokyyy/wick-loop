@@ -79,7 +79,8 @@
   stroke-width="2"
   stroke-linecap="round"
   stroke-linejoin="round"
-  class={className}
+  focusable="false"
+  class={className ? `shrink-0 ${className}` : 'shrink-0'}
   aria-hidden="true"
 >
   {#each shape.d ?? [] as d, index (index)}<path {d} />{/each}

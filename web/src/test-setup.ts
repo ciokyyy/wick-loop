@@ -39,3 +39,7 @@ Element.prototype.animate ??= function () {
   queueMicrotask(() => animation.onfinish?.());
   return animation as unknown as Animation;
 };
+
+const popoverStyle = document.createElement('style');
+popoverStyle.textContent = '[popover] { display: block !important; }';
+document.head.append(popoverStyle);

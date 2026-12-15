@@ -57,7 +57,7 @@
 
 <Popover.Root bind:open>
   <Popover.Trigger>
-    {#snippet child({ props })}
+    {#snippet render({ props })}
       <div
         {...props}
         class="min-w-0 flex-1"

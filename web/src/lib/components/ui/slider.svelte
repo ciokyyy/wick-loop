@@ -1,5 +1,11 @@
 <script lang="ts">
-  import { Slider } from 'bits-ui';
+  import {
+    Slider,
+    SliderControl,
+    SliderIndicator,
+    SliderThumb,
+    SliderTrack
+  } from '@ui-sdk/svelte/slider';
 
   let {
     value,
@@ -18,47 +24,58 @@
     step?: number;
     label: string;
     hint?: string;
-    format?: (n: number) => string;
+    format?: (value: number) => string;
     presets?: number[];
-    onchange: (value: number) => void;
+    onchange?: (value: number) => void;
   } = $props();
 
   let dragging = $state<number | null>(null);
   const shown = $derived(dragging ?? value);
+  const single = (next: number | number[]) => (Array.isArray(next) ? (next[0] ?? value) : next);
 </script>
 
-<div class="flex flex-col gap-2">
-  <div class="flex items-baseline justify-between gap-4 text-[13px]">
+<div class="grid gap-2">
+  <div class="flex items-center justify-between gap-3 text-xs text-fg-3">
     <span>{label}</span>
-    <span class="font-mono text-fg-2">{format(shown)}</span>
+    <span class="font-medium tabular-nums text-fg-1">{format(shown)}</span>
   </div>
-  {#if hint}<p class="text-[12px] text-fg-3">{hint}</p>{/if}
-  <Slider.Root
-    type="single"
+  <Slider
     {min}
     {max}
     {step}
     value={shown}
-    onValueChange={(next) => (dragging = next)}
-    onValueCommit={(next) => {
-      dragging = null;
-      onchange(next);
+    onValueChange={(next) => {
+      dragging = single(next);
     }}
-    class="relative flex h-5 w-full touch-none select-none items-center"
+    onValueCommit={(next) => {
+      const committed = single(next);
+      dragging = null;
+      onchange?.(committed);
+    }}
   >
-    <span class="relative h-1.5 w-full grow rounded-full bg-surface-3">
-      <Slider.Range class="absolute h-full rounded-full bg-brand-strong" />
-    </span>
-    <Slider.Thumb
-      index={0}
-      aria-label={label}
-      class="block h-4 w-4 rounded-full border border-border bg-fg-1 shadow focus-visible:outline-2 focus-visible:outline-brand"
-    />
-  </Slider.Root>
+    <SliderControl class="flex h-5 w-full items-center">
+      <SliderTrack class="relative h-1.5 w-full rounded-full bg-surface-3">
+        <SliderIndicator class="rounded-full bg-brand-strong" />
+        <SliderThumb
+          index={0}
+          aria-label={label}
+          class="slider-thumb h-4 w-4 rounded-full border border-border-strong bg-fg-1 shadow-card"
+        />
+      </SliderTrack>
+    </SliderControl>
+  </Slider>
+  {#if hint}<p class="text-xs text-fg-3">{hint}</p>{/if}
   {#if presets.length}
-    <div class="seg self-start" role="group" aria-label={`${label} presets`}>
+    <div class="seg w-fit" role="group" aria-label={`${label} presets`}>
       {#each presets as preset (preset)}
-        <button type="button" aria-pressed={value === preset} onclick={() => onchange(preset)}>{format(preset)}</button>
+        <button
+          type="button"
+          aria-pressed={shown === preset}
+          onclick={() => {
+            dragging = null;
+            onchange?.(preset);
+          }}
+        >{format(preset)}</button>
       {/each}
     </div>
   {/if}

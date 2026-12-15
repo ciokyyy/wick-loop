@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { Popover } from 'bits-ui';
-  import PopoverContent from '$lib/components/ui/popover/popover-content.svelte';
+  import * as Popover from '$lib/components/ui/popover';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import { api } from '$lib/api';
   import type { UsageView } from '$lib/api/types';
@@ -60,7 +59,7 @@
       <span class="truncate text-fg-4">resets {resets(shown.resetsAt)}</span>
       <ChevronDown class="size-3.5 shrink-0 text-fg-4 transition-transform group-aria-expanded:rotate-180" />
     </Popover.Trigger>
-    <PopoverContent side="bottom" align="start" alignOffset={12} sideOffset={4} class="w-80 gap-0 border border-border-strong bg-surface-2 p-0">
+    <Popover.Content side="bottom" align="start" alignOffset={12} sideOffset={4} class="w-80 gap-0 border border-border-strong bg-surface-2 p-0">
       <div class="border-b border-border px-3.5 py-2.5">
         <p class="text-[12px] font-medium text-fg-1">Quota</p>
         <p class="mt-0.5 text-[10.5px] text-fg-4">Provider limits for this Session.</p>
@@ -89,6 +88,6 @@
           </div>
         {/each}
       </div>
-    </PopoverContent>
+    </Popover.Content>
   </Popover.Root>
 {/if}

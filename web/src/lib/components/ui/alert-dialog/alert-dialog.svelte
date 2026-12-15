@@ -1,7 +1,18 @@
 <script lang="ts">
-	import { AlertDialog as AlertDialogPrimitive } from "bits-ui";
+  import { AlertDialog as AlertDialogPrimitive } from '@ui-sdk/svelte/alert-dialog';
+  import type { Snippet } from 'svelte';
 
-	let { open = $bindable(false), ...restProps }: AlertDialogPrimitive.RootProps = $props();
+  let {
+    open = $bindable(false),
+    onOpenChange,
+    children
+  }: {
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+    children?: Snippet;
+  } = $props();
 </script>
 
-<AlertDialogPrimitive.Root bind:open {...restProps} />
+<AlertDialogPrimitive bind:open onOpenChange={(next) => onOpenChange?.(next)}>
+  {@render children?.()}
+</AlertDialogPrimitive>

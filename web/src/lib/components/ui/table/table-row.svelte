@@ -13,7 +13,7 @@
 <tr
 	bind:this={ref}
 	data-slot="table-row"
-	class={cn("hover:bg-muted/50 data-[state=selected]:bg-muted border-b transition-colors has-aria-expanded:bg-muted/50", className)}
+	class={cn("border-b border-border/70 transition-colors hover:bg-surface-2/50 data-[state=selected]:bg-surface-3", className)}
 	{...restProps}
 >
 	{@render children?.()}

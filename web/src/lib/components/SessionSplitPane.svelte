@@ -5,6 +5,7 @@
   import { pluginStore } from '$lib/plugins/store.svelte';
   import PluginMount from './PluginMount.svelte';
   import Select from './Select.svelte';
+  import { sheetSlide } from '$lib/motion';
 
   let {
     open = $bindable(false),
@@ -226,6 +227,7 @@
       <aside
         data-testid="right-panel"
         class="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-border bg-surface-1 shadow-xl"
+        in:sheetSlide|global={{ side: 'right' }}
         style="width:{Math.min(width, viewportWidth)}px"
         aria-label={active.title}
       >

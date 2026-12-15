@@ -5,4 +5,4 @@
   const icon = $derived(getIcon(fileName(path)));
 </script>
 
-<span class="md-file-icon" aria-hidden="true" data-file-icon={icon.name}>{@html icon.svg}</span>
+<span class="md-file-icon shrink-0" aria-hidden="true" data-file-icon={icon.name}>{@html icon.svg}</span>

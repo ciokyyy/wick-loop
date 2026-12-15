@@ -1,8 +1,23 @@
 <script lang="ts">
-  import { AlertDialog as AlertDialogPrimitive } from 'bits-ui';
+  import { AlertDialogClose } from '@ui-sdk/svelte/alert-dialog';
   import { cn } from '$lib/utils';
+  import type { Snippet } from 'svelte';
 
-  let { ref = $bindable(null), class: className, ...restProps }: AlertDialogPrimitive.ActionProps = $props();
+  let {
+    class: className = '',
+    onclick,
+    children
+  }: {
+    class?: string;
+    onclick?: (event: MouseEvent) => void | Promise<void>;
+    children?: Snippet;
+  } = $props();
 </script>
 
-<AlertDialogPrimitive.Action bind:ref data-slot="alert-dialog-action" class={cn('btn btn-pri', className)} {...restProps} />
+<AlertDialogClose
+  value="confirm"
+  class={cn('btn btn-pri', className)}
+  onclick={(event) => onclick?.(event)}
+>
+  {@render children?.()}
+</AlertDialogClose>

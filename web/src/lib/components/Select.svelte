@@ -1,9 +1,15 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { Select as SelectPrimitive } from 'bits-ui';
+  import {
+    Select as SelectPrimitive,
+    SelectTrigger,
+    SelectContent,
+    SelectItem,
+    SelectItemIndicator,
+    SelectSeparator
+  } from '@ui-sdk/svelte/select';
   import CheckIcon from '@lucide/svelte/icons/check';
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-  import { slideDown } from '$lib/motion';
   import { cn } from '$lib/utils';
 
   type Option = { value: string; label: string; divider?: boolean };
@@ -22,37 +28,38 @@
 
   let open = $state(false);
   const shown = $derived(options.find((option) => option.value === value)?.label ?? placeholder);
+  const items = $derived(options.map(({ value: optionValue, label: optionLabel }) => ({ value: optionValue, label: optionLabel })));
 </script>
 
-<SelectPrimitive.Root type="single" {value} bind:open {disabled} onValueChange={(next) => onchange?.(next)}>
-  <SelectPrimitive.Trigger aria-label={label} class={cn('field flex items-center justify-between gap-2 text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 hover:border-fg-3 focus-visible:outline-none focus-visible:border-fg-3', className)}>
+<SelectPrimitive
+  {items}
+  value={value === '' ? null : value}
+  bind:open
+  {disabled}
+  {placeholder}
+  onValueChange={(next) => { if (next != null) onchange?.(next); }}
+>
+  <SelectTrigger aria-label={label} class={cn('field flex items-center justify-between gap-2 text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 hover:border-fg-3 focus-visible:outline-none focus-visible:border-fg-3', className)}>
     {#if trigger}
       {@render trigger(shown)}
     {:else}
       <span class="truncate">{shown}</span>
       <ChevronDownIcon class={cn('size-4 shrink-0 text-fg-3 transition-transform', open && 'rotate-180')} />
     {/if}
-  </SelectPrimitive.Trigger>
-  <SelectPrimitive.Portal>
-    <SelectPrimitive.Content forceMount sideOffset={6}>
-      {#snippet child({ props, wrapperProps })}
-        {#if open}
-          <div {...wrapperProps} class="z-[70]">
-            <div {...props} transition:slideDown class={cn('z-[70] max-h-[min(45dvh,360px)] min-w-(--bits-select-anchor-width) overflow-y-auto rounded-xl border border-border bg-surface-2 p-1 shadow-popover', contentClass)}>
-              {#each options as option (option.value)}
-                {#if option.divider}<div class="my-1 h-px bg-border" role="separator"></div>{/if}
-                <SelectPrimitive.Item value={option.value} label={option.label}
-                  class="relative flex w-full cursor-pointer select-none items-center rounded-lg py-2 pr-8 pl-2 text-[13px] text-fg-1 outline-none transition-colors data-highlighted:bg-surface-3">
-                  {#snippet children({ selected })}
-                    {#if item}{@render item(option)}{:else}{option.label}{/if}
-                    {#if selected}<CheckIcon class="absolute right-2 size-4 text-fg-2" />{/if}
-                  {/snippet}
-                </SelectPrimitive.Item>
-              {/each}
-            </div>
-          </div>
-        {/if}
-      {/snippet}
-    </SelectPrimitive.Content>
-  </SelectPrimitive.Portal>
-</SelectPrimitive.Root>
+  </SelectTrigger>
+  <SelectContent
+    sideOffset={6}
+    class={cn('ui-popup z-[70] max-h-[min(45dvh,var(--available-height))] min-w-(--anchor-width) overflow-y-auto rounded-xl border border-border bg-surface-2 p-1 shadow-popover outline-hidden [transform-origin:var(--transform-origin)]', contentClass)}
+  >
+    {#each options as option (option.value)}
+      {#if option.divider}<SelectSeparator class="my-1 h-px bg-border" />{/if}
+      <SelectItem value={option.value} label={option.label}
+        class="relative flex w-full cursor-pointer select-none items-center rounded-lg py-2 pr-8 pl-2 text-[13px] text-fg-1 outline-none transition-colors data-highlighted:bg-surface-3 data-disabled:cursor-not-allowed data-disabled:opacity-50">
+        {#if item}{@render item(option)}{:else}{option.label}{/if}
+        <SelectItemIndicator class="absolute right-2 flex size-4 items-center justify-center text-fg-2">
+          <CheckIcon class="size-4" />
+        </SelectItemIndicator>
+      </SelectItem>
+    {/each}
+  </SelectContent>
+</SelectPrimitive>

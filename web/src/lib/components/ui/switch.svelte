@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Switch } from 'bits-ui';
+  import { Switch as UISwitch, SwitchThumb } from '@ui-sdk/svelte/switch';
 
   let {
     checked = $bindable(false),
@@ -16,6 +16,13 @@
   } = $props();
 </script>
 
-<Switch.Root bind:checked {disabled} {title} aria-label={label} class="switch" onCheckedChange={onchange}>
-  <Switch.Thumb class="switch-thumb" />
-</Switch.Root>
+<UISwitch
+  bind:checked
+  {disabled}
+  {title}
+  aria-label={label}
+  class="switch"
+  onCheckedChange={(next) => onchange?.(next)}
+>
+  <SwitchThumb class="switch-thumb" />
+</UISwitch>

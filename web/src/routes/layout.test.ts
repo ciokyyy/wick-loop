@@ -135,7 +135,7 @@ it('waits for plugins before mounting Usage when usage is disabled', async () =>
   const usage = vi.spyOn(api, 'providerUsage').mockResolvedValue({ windows: [], balance: null } as never);
 
   const view = render(Layout, { children: child });
-  expect(screen.getByRole('status').textContent).toContain('Loading');
+  expect(screen.getAllByRole('status').some((node) => node.textContent?.includes('Loading'))).toBe(true);
   expect(providers).not.toHaveBeenCalled();
   expect(usage).not.toHaveBeenCalled();
 

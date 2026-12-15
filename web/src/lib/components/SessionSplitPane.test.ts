@@ -69,7 +69,7 @@ describe('SessionSplitPane', () => {
     expect(screen.getByTestId('retry-row')).toBeTruthy();
     const trigger = screen.getByTestId('right-panel').querySelector('header button') as HTMLElement;
     await fireEvent.click(trigger);
-    await fireEvent.pointerUp(screen.getByRole('option', { name: 'Second Panel', hidden: true }));
+    await fireEvent.click(screen.getByRole('option', { name: 'Second Panel', hidden: true }));
     expect(screen.getByTestId('right-panel').textContent).toContain('Second Panel');
     expect(view.container.querySelectorAll('[data-testid="retry-row"]').length).toBe(1);
   });

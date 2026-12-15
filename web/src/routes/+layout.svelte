@@ -15,6 +15,8 @@
     Settings as SettingsDto
   } from '$lib/api/types';
   import { slideDown } from '$lib/motion';
+  import Tooltip from '$lib/components/ui/tooltip.svelte';
+  import Toast from '$lib/components/ui/toast.svelte';
   import { playAlert, registerWorker, reportVisible, unlockSound } from '$lib/notify';
   import SessionDialog from '$lib/components/SessionDialog.svelte';
   import CacheView from '$lib/components/CacheView.svelte';
@@ -764,15 +766,13 @@
   <main class="flex min-w-0 flex-1 flex-col">
     <header class="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4">
       {#if !sidebarOpen}
-        <button
-          type="button"
+        <Tooltip
+          label="Show sidebar"
           class="hidden size-9 shrink-0 place-items-center rounded-lg text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg-1 lg:grid"
-          aria-label="Show sidebar"
-          title="Show sidebar (⌘B)"
           onclick={toggleSidebar}
         >
           <PanelLeft class="size-4" />
-        </button>
+        </Tooltip>
       {/if}
       {#if view === 'project' && activeProject}
         <ProjectBar
@@ -820,46 +820,42 @@
         {#if view === 'session'}
           {#each headerActions as action (action.id)}
             {@const HeaderIcon = resolveIcon(action.icon)}
-            <button
-              type="button"
-              class="grid size-9 shrink-0 place-items-center rounded-lg transition-colors {action.active?.()
+            {@const actionActive = action.active?.() ?? false}
+            <Tooltip
+              label={action.label}
+              pressed={actionActive}
+              class="grid size-9 shrink-0 place-items-center rounded-lg transition-colors {actionActive
                 ? 'bg-surface-2 text-fg-1'
                 : 'text-fg-2 hover:bg-surface-2 hover:text-fg-1'}"
-              aria-label={action.label}
-              title={action.label}
               onclick={action.run}
             >
               <HeaderIcon class="size-4" />
-            </button>
+            </Tooltip>
           {/each}
           {#if current && rightPanels.length > 0}
-            <button
-              type="button"
+            <Tooltip
+              label="Toggle session panel"
+              pressed={rightPanelOpen}
               class="grid size-9 shrink-0 place-items-center rounded-lg transition-colors {rightPanelOpen
                 ? 'bg-surface-2 text-fg-1'
                 : 'text-fg-2 hover:bg-surface-2 hover:text-fg-1'}"
-              aria-label="Toggle session panel"
-              aria-pressed={rightPanelOpen}
-              title="Session panel"
               onclick={toggleRightPanel}
             >
               <PanelRight class="size-4" />
-            </button>
+            </Tooltip>
           {/if}
         {/if}
         {#if view === 'session' && current}
-          <button
-            type="button"
+          <Tooltip
+            label="Find in session"
+            pressed={findOpen}
             class="grid size-9 shrink-0 place-items-center rounded-lg transition-colors {findOpen
               ? 'bg-surface-2 text-fg-1'
               : 'text-fg-2 hover:bg-surface-2 hover:text-fg-1'}"
-            aria-label="Find in session"
-            aria-pressed={findOpen}
-            title="Find in session (⌘F)"
             onclick={() => (findOpen = !findOpen)}
           >
             <Search class="size-4" />
-          </button>
+          </Tooltip>
         {/if}
         {#if activeProject}
           <div class="lg:hidden">
@@ -1054,4 +1050,6 @@
   onclose={() => (paletteOpen = false)}
   onsession={(session) => select(session.id)}
 />
+
+<Toast />
 
