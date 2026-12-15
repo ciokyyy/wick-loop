@@ -14,7 +14,7 @@
 >
   {#if svg}
     {@html svg}
+  {:else}
     <span class="text-[10px] font-semibold uppercase leading-none text-fg-3">{id.slice(0, 1)}</span>
-    <span class="text-[10px] font-semibold uppercase text-fg-3">{id.slice(0, 1)}</span>
   {/if}
 </span>

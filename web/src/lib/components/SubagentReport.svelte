@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/svelte/collapsible';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import type { SubagentReport, SteerRoute } from '$lib/api/types';
   import { renderMarkdown } from '$lib/markdown';
   import { sessionPath } from '$lib/route';
@@ -41,7 +43,7 @@
     >
       {roleLabel}
     </a>
-    <span class="chip shrink-0">{report.status}</span>
+    <span class="chip shrink-0 status-pill" data-status={report.status}>{report.status}</span>
     <span class="ml-auto shrink-0 text-[12px] text-fg-3">{route === 'pending' ? 'Queued' : 'Delivered'}</span>
   </div>
   <div class="mt-0.5 flex min-w-0 items-center gap-2 text-[12px] text-fg-3">
@@ -54,16 +56,16 @@
     <p class="mt-1 break-words text-fg-2 {reportOpen ? '' : 'line-clamp-2'}">{report.summary}</p>
   {/if}
   {#if report.report}
-    <details class="mt-1" open={reportOpen}>
-      <summary
-        class="cursor-pointer text-[12px] text-fg-3 select-none"
-        aria-expanded={reportOpen}
-        onclick={(e) => {
-          e.preventDefault();
-          reportOpen = !reportOpen;
-        }}
-      >Full report</summary>
-      <div class="md mt-1.5 min-w-0">{@html renderMarkdown(report.report)}</div>
-    </details>
+    <Collapsible bind:open={reportOpen} class="mt-1">
+      <CollapsibleTrigger
+        class="group flex items-center gap-1 text-[12px] text-fg-3 select-none hover:text-fg-2"
+      >
+        Full report
+        <ChevronDown class="size-3.5 transition-transform duration-150 group-data-[open]:rotate-180" />
+      </CollapsibleTrigger>
+      <CollapsiblePanel>
+        <div class="md mt-1.5 min-w-0">{@html renderMarkdown(report.report)}</div>
+      </CollapsiblePanel>
+    </Collapsible>
   {/if}
 </section>

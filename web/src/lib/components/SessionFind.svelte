@@ -4,6 +4,7 @@
   import Search from '@lucide/svelte/icons/search';
   import X from '@lucide/svelte/icons/x';
   import type { FeedItem } from '$lib/feed';
+  import { MOTION_CLASS, popPanel } from '$lib/motion';
   import { findHits, promptTurns } from '$lib/sessionFind';
 
   let { items, onselect, onclose }: {
@@ -59,8 +60,12 @@
   }}
 />
 
-<div class="shrink-0 border-b border-border bg-surface-1" data-testid="session-find">
-  <div class="flex h-11 items-center gap-2 px-4">
+<div
+  class="m-2 shrink-0 overflow-hidden rounded-xl border border-border-strong bg-surface-2/95 shadow-popover backdrop-blur-2xl"
+  data-testid="session-find"
+  transition:popPanel
+>
+  <div class="flex h-11 items-center gap-2 px-3.5">
     <Search class="size-4 shrink-0 text-fg-3" />
     <input
       class="min-w-0 flex-1 bg-transparent text-[13px] text-fg-1 outline-none placeholder:text-fg-4"
@@ -72,14 +77,15 @@
       onkeydown={onkey}
       use:autofocus
     />
-    <span class="shrink-0 text-[12px] text-fg-3 tabular-nums">
+    <span class="shrink-0 font-mono text-[12px] text-fg-3 tabular-nums">
       {query.trim()
-        ? `${cursor >= 0 ? `${cursor + 1}/` : ''}${total} match${total === 1 ? '' : 'es'}`
+        ? `${cursor >= 0 ? `${cursor + 1} / ` : ''}${total} match${total === 1 ? '' : 'es'}`
         : `${total} prompt${total === 1 ? '' : 's'}`}
     </span>
+    <kbd class="hidden shrink-0 rounded border border-border bg-surface-1 px-1.5 py-0.5 font-mono text-[10px] text-fg-3 sm:inline">ESC</kbd>
     <button
       type="button"
-      class="icon-btn"
+      class="icon-btn {MOTION_CLASS.press}"
       aria-label="Previous match"
       title="Previous match (Shift+Enter)"
       disabled={!total}
@@ -89,7 +95,7 @@
     </button>
     <button
       type="button"
-      class="icon-btn"
+      class="icon-btn {MOTION_CLASS.press}"
       aria-label="Next match"
       title="Next match (Enter)"
       disabled={!total}
@@ -97,7 +103,7 @@
     >
       <ArrowDown class="size-4" />
     </button>
-    <button type="button" class="icon-btn" aria-label="Close find" title="Close (Esc)" onclick={onclose}>
+    <button type="button" class="icon-btn {MOTION_CLASS.press}" aria-label="Close find" title="Close (Esc)" onclick={onclose}>
       <X class="size-4" />
     </button>
   </div>
@@ -116,10 +122,9 @@
               type="button"
               data-testid="find-hit"
               aria-current={cursor === index ? 'true' : undefined}
-              class="flex w-full items-center gap-2 px-4 py-1.5 text-left transition-colors hover:bg-surface-2 {cursor ===
-              index
-                ? 'bg-surface-2'
-                : ''}"
+              class="flex w-full items-center gap-2 px-3.5 py-1.5 text-left transition-colors hover:bg-surface-3 {cursor === index
+              ? 'bg-surface-3'
+              : ''}"
               onclick={() => pick(index)}
             >
               <span class="chip shrink-0">{hit.label}</span>

@@ -375,7 +375,7 @@
 
 {#snippet userBubble(item: FeedItem)}
   <div class="group/msg my-1.5 self-end" in:launch|global={{ skip: !arrived.has(item.id), delay: staggerDelay([...arrived].indexOf(item.id)) }}>
-    <div class="max-w-[85vw] rounded-2xl bg-surface-3 px-4 py-2.5 sm:max-w-[85%]">
+    <div class="max-w-[85vw] rounded-2xl bg-surface-3 px-4 py-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] sm:max-w-[85%]">
       <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{item.text}</p>
       {#if item.imagesCount}
         <div class="mt-2 flex gap-2">

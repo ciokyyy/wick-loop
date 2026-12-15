@@ -88,7 +88,7 @@ describe('paging', () => {
   });
 });
 
-it('shows each incoming sub-agent report with a reviewer link and its delivery state', () => {
+it('shows each incoming sub-agent report with a reviewer link and its delivery state', async () => {
   const report = { sessionId: 'child', role: 'spec', ticketPath: 'ticket.md', status: 'done', summary: 'Missing acceptance check', report: '**Finding:** missing check.' };
   const view = render(Feed, { feed: state([{ id: 'submit1', kind: 'steer', route: 'pending', report }]) });
   expect(view.getByText('Sub-agent report')).toBeTruthy();
@@ -96,7 +96,8 @@ it('shows each incoming sub-agent report with a reviewer link and its delivery s
   expect(view.getByText('ticket.md')).toBeTruthy();
   expect(view.getByText('Missing acceptance check')).toBeTruthy();
   expect(view.getByText('Queued')).toBeTruthy();
-  expect(view.container.querySelector('details strong')?.textContent).toBe('Finding:');
+  await view.getByText('Full report').click();
+  expect(view.container.querySelector('.md strong')?.textContent).toBe('Finding:');
   expect(view.queryByText('Steer ·')).toBeNull();
 });
 

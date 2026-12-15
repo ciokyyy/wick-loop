@@ -97,7 +97,7 @@ describe('SubagentReport', () => {
     await fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(summaryEl.className).not.toContain('line-clamp-2');
-    expect(container.querySelector('details strong')?.textContent).toBe('Detailed');
+    expect(container.querySelector('.md strong')?.textContent).toBe('Detailed');
   });
 
   it('keeps role, status, and delivery on one non-wrapping first row and failed border intact', () => {

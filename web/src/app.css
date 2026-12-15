@@ -1415,3 +1415,53 @@ body {
     --y: calc(var(--toast-index) * -12px);
   }
 }
+[data-slot="segmented-control"] {
+  position: relative;
+  isolation: isolate;
+}
+[data-slot="segmented-control-indicator"] {
+  position: absolute;
+  z-index: -1;
+  top: var(--segmented-control-indicator-top);
+  left: var(--segmented-control-indicator-left);
+  width: var(--segmented-control-indicator-width);
+  height: var(--segmented-control-indicator-height);
+  transition:
+    left var(--dur-standard) var(--ease-smooth),
+    width var(--dur-standard) var(--ease-smooth),
+    top var(--dur-standard) var(--ease-smooth),
+    height var(--dur-standard) var(--ease-smooth),
+    opacity var(--dur-instant) var(--ease-smooth);
+}
+[data-slot="segmented-control-indicator"]:not([data-visible]) {
+  opacity: 0;
+}
+[data-slot="collapsible-panel"] {
+  height: var(--collapsible-panel-height);
+  overflow: hidden;
+  transition: height var(--dur-standard) var(--ease-out-quint);
+}
+[data-slot="collapsible-panel"]:is([data-starting-style], [data-ending-style]) {
+  height: 0;
+}
+.radar-core {
+  box-shadow: 0 0 0 0 rgb(95 220 160 / 0.45);
+  animation: radar-core-pulse 1.8s var(--ease-smooth) infinite;
+}
+@keyframes radar-core-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(95 220 160 / 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgb(95 220 160 / 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="collapsible-panel"] {
+    transition: none;
+  }
+  .radar-core {
+    animation: none;
+  }
+}

@@ -7,6 +7,19 @@ class ResizeObserverStub {
 
 globalThis.ResizeObserver ??= ResizeObserverStub as unknown as typeof ResizeObserver;
 
+class PointerEventStub extends MouseEvent {
+  pointerId: number;
+  pointerType: string;
+  isPrimary: boolean;
+  constructor(type: string, init: PointerEventInit = {}) {
+    super(type, init as MouseEventInit);
+    this.pointerId = init.pointerId ?? 0;
+    this.pointerType = init.pointerType ?? 'mouse';
+    this.isPrimary = init.isPrimary ?? true;
+  }
+}
+globalThis.PointerEvent ??= PointerEventStub as unknown as typeof PointerEvent;
+
 const VIEWPORT = { width: 800, height: 600 };
 const VIRTUAL_VIEWPORTS = new Set(['feed-scroller', 'model-viewport']);
 

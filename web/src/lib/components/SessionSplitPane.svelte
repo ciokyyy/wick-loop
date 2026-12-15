@@ -3,6 +3,7 @@
   import type { ComposerContextInput, HostApiExtras } from '$lib/plugins/hostApi';
   import type { RightPanelItem } from '$lib/plugins/types';
   import { pluginStore } from '$lib/plugins/store.svelte';
+  import { Resizable, ResizableHandle, ResizablePanel } from '@ui-sdk/svelte/resizable';
   import PluginMount from './PluginMount.svelte';
   import Select from './Select.svelte';
   import { sheetSlide } from '$lib/motion';
@@ -35,11 +36,13 @@
 
   const WIDTH_KEY = 'wick:right-panel-width';
   const MIN_WIDTH = 320;
-  let containerEl = $state<HTMLElement | null>(null);
+  let splitEl = $state<HTMLElement | null>(null);
   const stored = readStoredWidth();
   let width = $state(stored ?? 420);
   let userSized = stored !== null;
   let viewportWidth = $state(typeof window === 'undefined' ? 1200 : window.innerWidth);
+  let layout = $state<number[]>([100]);
+  let syncedKey = '';
 
   function readStoredWidth(): number | null {
     try {
@@ -66,22 +69,42 @@
   );
   const compact = $derived(viewportWidth <= 900);
 
+  function clampPercent(pct: number, total: number) {
+    const minPct = (MIN_WIDTH / total) * 100;
+    const maxPct = Math.max(minPct, 60);
+    return Math.min(Math.max(pct, minPct), maxPct);
+  }
+
   $effect(() => {
     const panel = active;
     if (panel && !userSized && typeof panel.defaultWidth === 'number') width = panel.defaultWidth;
   });
 
-  function clampWidth(value: number): number {
-    const containerWidth = containerEl?.getBoundingClientRect().width ?? 0;
-    const upper = Math.max(MIN_WIDTH, 0.6 * containerWidth);
-    return Math.min(Math.max(value, MIN_WIDTH), upper);
-  }
+  $effect(() => {
+    const showPanel = open && active && !compact;
+    const count = showPanel ? 2 : 1;
+    const total = splitEl?.getBoundingClientRect().width || viewportWidth || 1200;
+    const key = `${count}:${active?.id ?? ''}:${active?.defaultWidth ?? ''}:${total}`;
+    if (key === syncedKey) return;
+    syncedKey = key;
+    if (!showPanel) {
+      layout = [100];
+      return;
+    }
+    const pct = clampPercent((width / total) * 100, total);
+    layout = [100 - pct, pct];
+  });
 
-  function setWidth(next: number) {
-    width = clampWidth(next);
+  function persistLayout(next: number[]) {
+    if (next.length < 2 || !splitEl) return;
+    const total = splitEl.getBoundingClientRect().width || viewportWidth;
+    if (!total) return;
+    const nextWidth = Math.round((next[1] / 100) * total);
+    const clamped = Math.min(Math.max(nextWidth, MIN_WIDTH), Math.max(MIN_WIDTH, 0.6 * total));
+    width = clamped;
     userSized = true;
     try {
-      if (typeof localStorage !== 'undefined') localStorage.setItem(WIDTH_KEY, String(width));
+      if (typeof localStorage !== 'undefined') localStorage.setItem(WIDTH_KEY, String(clamped));
     } catch (error) {
       console.warn('Failed to persist right panel width', error);
     }
@@ -108,44 +131,6 @@
     activeId = next;
   }
 
-  function resizeKey(event: KeyboardEvent) {
-    if (compact) return;
-    if (event.key === 'ArrowLeft') {
-      event.preventDefault();
-      setWidth(width + 20);
-    } else if (event.key === 'ArrowRight') {
-      event.preventDefault();
-      setWidth(width - 20);
-    }
-  }
-
-  function startDrag(event: PointerEvent) {
-    if (compact) return;
-    event.preventDefault();
-    const startX = event.clientX;
-    const startWidth = width;
-    const move = (next: PointerEvent) => setWidth(startWidth + (startX - next.clientX));
-    const stop = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', stop);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', stop);
-  }
-  function separatorResize(node: HTMLElement) {
-    node.tabIndex = 0;
-    const down = (event: PointerEvent) => startDrag(event);
-    const key = (event: KeyboardEvent) => resizeKey(event);
-    node.addEventListener('pointerdown', down);
-    node.addEventListener('keydown', key);
-    return {
-      destroy() {
-        node.removeEventListener('pointerdown', down);
-        node.removeEventListener('keydown', key);
-      }
-    };
-  }
-
   const apiOptions = $derived.by<HostApiExtras>(() => {
     const pluginId = activePluginId;
     return {
@@ -168,13 +153,13 @@
 
 {#snippet panelContent()}
   {#if active}
-    <header class="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3">
+    <header class="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-surface-1/85 px-3 backdrop-blur-md">
       <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-fg-1">{active.title}</span>
       {#if panels.length > 1}
         <Select
           label="Select panel"
           value={active.id}
-          class="h-8 max-w-[160px] px-2 text-[12px]"
+          class="h-8 max-w-[160px] rounded-lg border border-border bg-surface-2/70 px-2 text-[12px]"
           options={panels.map((panel) => ({ value: panel.id, label: panel.title }))}
           onchange={choosePanel}
         />
@@ -212,43 +197,54 @@
   {/if}
 {/snippet}
 
-<div bind:this={containerEl} data-testid="session-split" class="flex min-h-0 min-w-0 flex-1">
-  <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-    {@render children()}
-  </div>
-  {#if open && active}
-    {#if compact}
-      <button
-        type="button"
-        aria-label="Close panel backdrop"
-        class="fixed inset-0 z-30 bg-black/40"
-        onclick={closePanel}
-      ></button>
-      <aside
-        data-testid="right-panel"
-        class="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-border bg-surface-1 shadow-xl"
-        in:sheetSlide|global={{ side: 'right' }}
-        style="width:{Math.min(width, viewportWidth)}px"
-        aria-label={active.title}
-      >
-        {@render panelContent()}
-      </aside>
-    {:else}
-      <div
-        role="separator"
-        aria-orientation="vertical"
+<div bind:this={splitEl} data-testid="session-split" class="flex min-h-0 min-w-0 flex-1">
+  <Resizable
+    bind:layout={layout}
+    step={2}
+    largeStep={10}
+    onLayoutCommit={persistLayout}
+    class="flex min-h-0 min-w-0 flex-1"
+  >
+    <ResizablePanel id="main" class="flex min-h-0 min-w-0 flex-1 flex-col">
+      {@render children()}
+    </ResizablePanel>
+    {#if open && active && !compact}
+      <ResizableHandle
         aria-label="Resize right panel"
-        class="w-1 shrink-0 cursor-col-resize bg-border/60 hover:bg-border"
-        use:separatorResize
-      ></div>
-      <aside
+        class="group relative w-px shrink-0 cursor-col-resize bg-border transition-colors hover:bg-border-strong data-[dragging]:bg-accent"
+      >
+        <span
+          class="pointer-events-none absolute top-1/2 left-1/2 h-8 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-border-strong/70 transition-all group-hover:bg-fg-3/70 group-data-[dragging]:bg-accent"
+        ></span>
+      </ResizableHandle>
+      <ResizablePanel
+        id="right-panel"
+        defaultSize={`${width}px`}
+        minSize="320px"
+        maxSize="60%"
         data-testid="right-panel"
-        class="flex min-h-0 shrink-0 flex-col border-l border-border bg-surface-1"
-        style="width:{width}px"
         aria-label={active.title}
+        class="flex min-h-0 shrink-0 flex-col border-l border-border bg-surface-1/85 backdrop-blur-md"
       >
         {@render panelContent()}
-      </aside>
+      </ResizablePanel>
     {/if}
+  </Resizable>
+  {#if open && active && compact}
+    <button
+      type="button"
+      aria-label="Close panel backdrop"
+      class="fixed inset-0 z-30 bg-black/40"
+      onclick={closePanel}
+    ></button>
+    <aside
+      data-testid="right-panel"
+      class="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-border bg-surface-1/95 shadow-xl backdrop-blur-xl"
+      in:sheetSlide|global={{ side: 'right' }}
+      style="width:{Math.min(width, viewportWidth)}px"
+      aria-label={active.title}
+    >
+      {@render panelContent()}
+    </aside>
   {/if}
 </div>

@@ -39,8 +39,13 @@ function rect(width: number): DOMRect {
   } as DOMRect;
 }
 
+function panelPct(el: HTMLElement) {
+  const m = el.getAttribute('style')?.match(/--resizable-panel-size:\s*([\d.]+)%/);
+  return parseFloat(m?.[1] ?? 'NaN');
+}
+
 function setup(extra: Record<string, unknown> = {}) {
-  Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1200 });
+  Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1000 });
   return render(SessionSplitPane, {
     open: true,
     panels: [panel],
@@ -78,27 +83,42 @@ describe('SessionSplitPane', () => {
     const view = setup();
     const container = view.container.querySelector('[data-testid="session-split"]') as HTMLElement;
     container.getBoundingClientRect = () => rect(1000);
-    const separator = screen.getByRole('separator');
+    const main = view.container.querySelector('#main') as HTMLElement;
     const right = screen.getByTestId('right-panel') as HTMLElement;
-    expect(right.style.width).toBe('420px');
-    await fireEvent.pointerDown(separator, { clientX: 700, button: 0 });
-    await fireEvent.pointerMove(window, { clientX: 50 });
-    expect(right.style.width).toBe('600px');
-    expect(localStorage.getItem('wick:right-panel-width')).toBe('600');
-    await fireEvent.pointerUp(window);
-    await fireEvent.pointerDown(separator, { clientX: 300, button: 0 });
-    await fireEvent.pointerMove(window, { clientX: 900 });
-    expect(right.style.width).toBe('320px');
-    expect(localStorage.getItem('wick:right-panel-width')).toBe('320');
-    await fireEvent.pointerUp(window);
+    const separator = screen.getByRole('separator') as HTMLElement;
+    const panelRect = (left: number, width: number) =>
+      ({ ...rect(width), left, x: left, right: left + width }) as DOMRect;
+    main.getBoundingClientRect = () => panelRect(0, 580);
+    right.getBoundingClientRect = () => panelRect(580, 420);
+    separator.getBoundingClientRect = () => ({ ...panelRect(580, 1), height: 800 }) as DOMRect;
+    const pct = () => panelPct(right);
+    await waitFor(() => expect(panelPct(right)).toBeCloseTo(42, 1));
+    await fireEvent.pointerDown(separator, {
+      clientX: 580, clientY: 400, button: 0, isPrimary: true, pointerId: 1, pointerType: 'mouse'
+    });
+    await fireEvent.pointerMove(document, { clientX: 50, clientY: 400, buttons: 1, pointerId: 1, pointerType: 'mouse' });
+    await waitFor(() => expect(pct()).toBeCloseTo(60, 1));
+    await fireEvent.pointerUp(document, { pointerId: 1, pointerType: 'mouse' });
+    await waitFor(() => expect(localStorage.getItem('wick:right-panel-width')).toBe('600'));
+    await fireEvent.pointerDown(separator, {
+      clientX: 580, clientY: 400, button: 0, isPrimary: true, pointerId: 1, pointerType: 'mouse'
+    });
+    await fireEvent.pointerMove(document, { clientX: 900, clientY: 400, buttons: 1, pointerId: 1, pointerType: 'mouse' });
+    await waitFor(() => expect(pct()).toBeCloseTo(32, 1));
+    await fireEvent.pointerUp(document, { pointerId: 1, pointerType: 'mouse' });
+    await waitFor(() => expect(localStorage.getItem('wick:right-panel-width')).toBe('320'));
     await fireEvent.keyDown(separator, { key: 'ArrowLeft' });
-    expect(right.style.width).toBe('340px');
+    expect(pct()).toBeCloseTo(34, 1);
+    await fireEvent.keyUp(separator, { key: 'ArrowLeft' });
+    await waitFor(() => expect(localStorage.getItem('wick:right-panel-width')).toBe('340'));
     for (let i = 0; i < 30; i += 1) await fireEvent.keyDown(separator, { key: 'ArrowLeft' });
-    expect(right.style.width).toBe('600px');
-    expect(localStorage.getItem('wick:right-panel-width')).toBe('600');
+    expect(pct()).toBeCloseTo(60, 1);
+    await fireEvent.keyUp(separator, { key: 'ArrowLeft' });
+    await waitFor(() => expect(localStorage.getItem('wick:right-panel-width')).toBe('600'));
     for (let i = 0; i < 30; i += 1) await fireEvent.keyDown(separator, { key: 'ArrowRight' });
-    expect(right.style.width).toBe('320px');
-    expect(localStorage.getItem('wick:right-panel-width')).toBe('320');
+    expect(pct()).toBeCloseTo(32, 1);
+    await fireEvent.keyUp(separator, { key: 'ArrowRight' });
+    await waitFor(() => expect(localStorage.getItem('wick:right-panel-width')).toBe('320'));
   });
 
   it('closes on Escape and invokes the close callback', async () => {
@@ -111,19 +131,21 @@ describe('SessionSplitPane', () => {
 
   it('opens as a compact slide-over drawer and closes from the backdrop', async () => {
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 800 });
-    render(SessionSplitPane, { open: true, panels: [panel], activeId: panel.id, children });
+    const onclose = vi.fn();
+    render(SessionSplitPane, { open: true, panels: [panel], activeId: panel.id, onclose, children });
     expect(screen.getByTestId('right-panel')).toBeTruthy();
     expect(screen.queryByRole('separator')).toBeNull();
-    await fireEvent.click(screen.getByLabelText('Close panel backdrop'));
-    expect(screen.queryByTestId('right-panel')).toBeNull();
+    const btn = screen.getByLabelText('Close panel backdrop');
+    await fireEvent.pointerDown(btn, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    await fireEvent.click(btn);
+    expect(onclose).toHaveBeenCalledWith('core');
+    expect(screen.queryByLabelText('Close panel backdrop')).toBeNull();
   });
 
   it('applies the panel default width and invokes reload', async () => {
     const onreload = vi.fn();
     setup({ panels: [{ ...panel, defaultWidth: 380 }], onreload });
-    await waitFor(() =>
-      expect((screen.getByTestId('right-panel') as HTMLElement).style.width).toBe('380px')
-    );
+    await waitFor(() => expect(panelPct(screen.getByTestId('right-panel') as HTMLElement)).toBeCloseTo(38, 1));
     await fireEvent.click(screen.getByTitle('Reload panel'));
     expect(onreload).toHaveBeenCalledWith('core');
   });

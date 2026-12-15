@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { collapse } from '$lib/motion';
+  import { collapse, staggerDelay } from '$lib/motion';
   import { compactFeed } from '$lib/compactFeed';
   import ToolBody from './ToolBody.svelte';
   import FileIcon from './FileIcon.svelte';
@@ -69,6 +69,18 @@
     expanded[key] = !isRowExpanded(key, defaultVal);
   }
 
+  function staggerRows(node: HTMLElement) {
+    const apply = () => {
+      Array.from(node.children).forEach((child, i) => {
+        (child as HTMLElement).style.setProperty('--stagger-delay', `${staggerDelay(i, 24, 180)}ms`);
+      });
+    };
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(node, { childList: true });
+    return { destroy: () => observer.disconnect() };
+  }
+
   function childMs(ms: unknown) {
     const n = Number(ms) || 0;
     if (n <= 0) return '';
@@ -76,7 +88,7 @@
   }
 </script>
 
-<div class="tool-feed font-sans text-[13px] leading-5 text-fg-2" data-testid="tool-feed" data-card="toolstrip">
+<div class="tool-feed font-sans text-[13px] leading-5 text-fg-2" data-testid="tool-feed" data-card="toolstrip" use:staggerRows>
   {#each items as item, idx (idx)}
     {#if item.type === 'turn-line'}
       {@render turnLine(item, idx)}
@@ -549,7 +561,37 @@
 
 <style>
   .tool-feed {
+    position: relative;
     padding: 2px 0;
+  }
+
+  .tool-feed::before {
+    content: '';
+    position: absolute;
+    left: 12px;
+    top: 8px;
+    bottom: 8px;
+    width: 1px;
+    background: rgb(255 255 255 / 0.10);
+    pointer-events: none;
+  }
+
+  .tool-feed > * {
+    animation: trace-row 180ms var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)) both;
+    animation-delay: var(--stagger-delay, 0ms);
+  }
+
+  @keyframes trace-row {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+      filter: blur(1px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+      filter: none;
+    }
   }
 
   .tool-feed :global(.md-file-icon) {
@@ -567,6 +609,9 @@
 
   @media (prefers-reduced-motion: reduce) {
     .running-dot {
+      animation: none;
+    }
+    .tool-feed > * {
       animation: none;
     }
     .group-children, .expanded-box {

@@ -38,9 +38,13 @@ it('shows one compact window and opens every window in a popover', async () => {
 
   expect(view.getAllByText('5-hour').length).toBe(2);
   expect(view.getByText('91% used')).toBeTruthy();
-  expect(view.getByRole('progressbar', { name: 'Weekly' }).getAttribute('aria-valuenow')).toBe('91');
-  expect(view.getByRole('progressbar', { name: 'Weekly' }).firstElementChild?.className).toContain('bg-status-failed');
-  expect(view.getByRole('progressbar', { name: '5-hour' }).firstElementChild?.className).toContain('bg-status-done');
+  expect(view.getByRole('meter', { name: 'Weekly' }).getAttribute('aria-valuenow')).toBe('91');
+  expect(
+    view.getByRole('meter', { name: 'Weekly' }).querySelector('[data-slot="meter-indicator"]')?.className
+  ).toContain('bg-status-failed');
+  expect(
+    view.getByRole('meter', { name: '5-hour' }).querySelector('[data-slot="meter-indicator"]')?.className
+  ).toContain('bg-status-done');
 });
 
 it('stays out of the way when the provider has no windows', async () => {

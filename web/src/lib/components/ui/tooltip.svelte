@@ -36,6 +36,7 @@
       onclick?.(event);
     }}
   >
+    {@render children?.()}
   </TooltipTrigger>
   <TooltipContent
     {side}

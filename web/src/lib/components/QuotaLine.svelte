@@ -1,5 +1,6 @@
 <script lang="ts">
   import * as Popover from '$lib/components/ui/popover';
+  import { Meter, MeterIndicator, MeterTrack } from '@ui-sdk/svelte/meter';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import { api } from '$lib/api';
   import type { UsageView } from '$lib/api/types';
@@ -12,6 +13,7 @@
   const shown = $derived(
     windows.find((entry) => entry.label.endsWith('5-hour')) ?? windows[0]
   );
+  const toneName = (percent: number) => (percent >= 90 ? 'hot' : percent >= 70 ? 'warn' : 'ok');
   const tone = (percent: number) =>
     percent >= 90 ? 'bg-status-failed' : percent >= 70 ? 'bg-status-needs' : 'bg-status-done';
 
@@ -56,35 +58,41 @@
           style:width={`${Math.min(100, shown.usedPercent)}%`}
         ></span>
       </span>
-      <span class="truncate text-fg-4">resets {resets(shown.resetsAt)}</span>
+      <span class="truncate text-fg-4 tabular-nums">resets {resets(shown.resetsAt)}</span>
       <ChevronDown class="size-3.5 shrink-0 text-fg-4 transition-transform group-aria-expanded:rotate-180" />
     </Popover.Trigger>
-    <Popover.Content side="bottom" align="start" alignOffset={12} sideOffset={4} class="w-80 gap-0 border border-border-strong bg-surface-2 p-0">
+    <Popover.Content
+      side="bottom"
+      align="start"
+      alignOffset={12}
+      sideOffset={4}
+      class="w-80 gap-0 border border-border-strong bg-surface-2/95 p-0 shadow-popover backdrop-blur-2xl"
+    >
       <div class="border-b border-border px-3.5 py-2.5">
         <p class="text-[12px] font-medium text-fg-1">Quota</p>
         <p class="mt-0.5 text-[10.5px] text-fg-4">Provider limits for this Session.</p>
       </div>
       <div class="grid gap-3 px-3.5 py-3">
         {#each windows as window (window.label)}
+          {@const percent = Math.min(100, Math.max(0, window.usedPercent))}
           <div>
             <div class="flex items-baseline justify-between gap-2 text-[11.5px]">
               <span class="text-fg-2">{window.label}</span>
               <span class="tabular-nums text-fg-3">{Math.round(window.usedPercent)}% used</span>
             </div>
-            <div
-              class="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-3"
-              role="progressbar"
+            <Meter
+              value={window.usedPercent}
+              min={0}
+              max={100}
               aria-label={window.label}
-              aria-valuenow={window.usedPercent}
-              aria-valuemin="0"
-              aria-valuemax="100"
+              data-tone={toneName(window.usedPercent)}
+              class="mt-1.5 block"
             >
-              <div
-                class="h-full rounded-full {tone(window.usedPercent)}"
-                style:width={`${Math.min(100, window.usedPercent)}%`}
-              ></div>
-            </div>
-            <p class="mt-1 text-[10.5px] text-fg-4">Resets {resets(window.resetsAt)}</p>
+              <MeterTrack class="h-1 overflow-hidden rounded-full bg-surface-3">
+                <MeterIndicator class="h-full rounded-full {tone(window.usedPercent)}" />
+              </MeterTrack>
+            </Meter>
+            <p class="mt-1 text-[10.5px] text-fg-4 tabular-nums">Resets {resets(window.resetsAt)}</p>
           </div>
         {/each}
       </div>

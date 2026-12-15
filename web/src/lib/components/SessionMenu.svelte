@@ -1,5 +1,12 @@
 <script lang="ts">
-  import * as Popover from '$lib/components/ui/popover';
+  import {
+    Menu,
+    MenuContent,
+    MenuItem,
+    MenuItemIcon,
+    MenuTrigger
+  } from '@ui-sdk/svelte/menu';
+  import { toast } from '@ui-sdk/svelte/toast';
   import { holdToLift } from '$lib/hold';
   import { specPath } from '$lib/route';
   import type { Project, Session } from '$lib/api/types';
@@ -19,10 +26,9 @@
   } = $props();
 
   let open = $state(false);
-  let copied = $state('');
 
   const row =
-    'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] text-fg-2 transition-colors hover:bg-surface-1 hover:text-fg-1';
+    'flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] text-fg-2 transition-colors data-[highlighted]:bg-surface-1 data-[highlighted]:text-fg-1';
 
   const link = $derived(
     session && project
@@ -37,12 +43,12 @@
     ].join('\n')
   );
 
-  async function copy(text: string, which: string) {
+  async function copy(text: string, label: string) {
     try {
       await navigator.clipboard.writeText(text);
-      copied = which;
+      toast.success(label);
     } catch {
-      copied = '';
+      toast.error('Clipboard unavailable');
     }
   }
 
@@ -55,8 +61,8 @@
   }
 </script>
 
-<Popover.Root bind:open>
-  <Popover.Trigger>
+<Menu bind:open>
+  <MenuTrigger>
     {#snippet render({ props })}
       <div
         {...props}
@@ -70,18 +76,42 @@
         {@render children?.()}
       </div>
     {/snippet}
-  </Popover.Trigger>
-  <Popover.Content side="bottom" align="start" class="pop-panel w-56 rounded-xl border border-border-strong bg-surface-2/95 p-1.5 shadow-popover backdrop-blur-md">
-    <button type="button" role="menuitem" class={row} onclick={() => void copy(link, 'link')}>
-      <Link class="size-4 shrink-0" />{copied === 'link' ? 'Copied link' : 'Copy link'}
-    </button>
-    <button type="button" role="menuitem" class={row} onclick={() => void copy(reference, 'reference')}>
-      <Copy class="size-4 shrink-0" />{copied === 'reference' ? 'Copied reference' : 'Copy session reference'}
-    </button>
+  </MenuTrigger>
+  <MenuContent
+    side="bottom"
+    align="start"
+    class="ui-popup w-56 rounded-xl border border-border-strong bg-surface-2/95 p-1.5 shadow-popover backdrop-blur-md"
+  >
+    <MenuItem
+      value="copy-link"
+      label="Copy link"
+      class={row}
+      closeOnSelect={false}
+      onSelect={() => void copy(link, 'Copied link')}
+    >
+      <MenuItemIcon><Link class="size-4 shrink-0" /></MenuItemIcon>
+      Copy link
+    </MenuItem>
+    <MenuItem
+      value="copy-reference"
+      label="Copy session reference"
+      class={row}
+      closeOnSelect={false}
+      onSelect={() => void copy(reference, 'Copied reference')}
+    >
+      <MenuItemIcon><Copy class="size-4 shrink-0" /></MenuItemIcon>
+      Copy session reference
+    </MenuItem>
     {#if session && pluginStore.isEnabled('plugin.spec')}
-      <a role="menuitem" class={row} href={specPath(session.projectId, session.id)}>
-        <FileText class="size-4 shrink-0" />Spec
-      </a>
+      <MenuItem value="spec" label="Spec" class={row}>
+        {#snippet render({ props })}
+          <a {...props} href={specPath(session.projectId, session.id)}>
+            <MenuItemIcon><FileText class="size-4 shrink-0" /></MenuItemIcon>
+            Spec
+          </a>
+        {/snippet}
+      </MenuItem>
     {/if}
-  </Popover.Content>
-</Popover.Root>
+  </MenuContent>
+</Menu>
+
