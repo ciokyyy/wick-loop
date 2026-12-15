@@ -1,4 +1,12 @@
-use std::{collections::HashSet, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    collections::HashSet,
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
 
 use api::state::Settings;
 use pi_ai::{
@@ -16,6 +24,7 @@ pub(crate) struct Titles {
     events: Arc<EventBus>,
     keys: PathBuf,
     auth: PathBuf,
+    enabled: Arc<AtomicBool>,
     active: Arc<Mutex<HashSet<String>>>,
 }
 
@@ -26,6 +35,7 @@ impl Titles {
         events: Arc<EventBus>,
         keys: PathBuf,
         auth: PathBuf,
+        enabled: Arc<AtomicBool>,
     ) -> Self {
         Self {
             sessions,
@@ -33,6 +43,7 @@ impl Titles {
             events,
             keys,
             auth,
+            enabled,
             active: Arc::default(),
         }
     }
@@ -51,6 +62,9 @@ impl Titles {
     }
 
     async fn title_model(&self, id: &str) -> Option<String> {
+        if !self.enabled.load(Ordering::Relaxed) {
+            return None;
+        }
         let settings = self.settings.read().await;
         if !settings.title_generation {
             return None;
@@ -62,16 +76,23 @@ impl Titles {
     async fn run(&self, id: &str, prompt: &str) {
         let mut attempt: u32 = 0;
         let mut pending = None;
-        let mut retry = tokio::time::interval(Duration::from_secs(60));
         loop {
-            retry.tick().await;
+            if !self.enabled.load(Ordering::Relaxed) {
+                return;
+            }
             let Some(model) = self.title_model(id).await else {
                 return;
             };
             if pending.is_none() {
                 pending = self.generate(&model, prompt).await;
             }
+            if !self.enabled.load(Ordering::Relaxed) {
+                return;
+            }
             if !self.settings.read().await.title_generation {
+                return;
+            }
+            if !self.enabled.load(Ordering::Relaxed) {
                 return;
             }
             if let Some(title) = &pending {
@@ -79,9 +100,27 @@ impl Titles {
                     return;
                 }
             }
-            retry.reset_after(retry_delay(attempt));
+            if !self.wait_retry(attempt).await {
+                return;
+            }
             attempt = attempt.saturating_add(1);
         }
+    }
+
+    async fn wait_retry(&self, attempt: u32) -> bool {
+        let step = Duration::from_millis(100);
+        let mut tick = tokio::time::interval(step);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut remaining = retry_delay(attempt);
+        tick.tick().await;
+        while !remaining.is_zero() {
+            if !self.enabled.load(Ordering::Relaxed) {
+                return false;
+            }
+            tick.tick().await;
+            remaining = remaining.saturating_sub(step);
+        }
+        self.enabled.load(Ordering::Relaxed)
     }
 
     async fn persist(&self, id: &str, title: &str) -> bool {
@@ -205,6 +244,7 @@ mod tests {
             events,
             dir.path().join("keys.json"),
             dir.path().join("auth.json"),
+            Arc::new(AtomicBool::new(true)),
         );
         assert!(titles.persist("s", "Saved title").await);
         assert_eq!(sessions.get("s").await.unwrap().title, "Saved title");
@@ -212,6 +252,83 @@ mod tests {
         assert!(titles.persist("s", "Replacement").await);
         assert!(subscriber.try_recv().is_err());
         assert!(titles.title_model("s").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn disabled_plugin_exits_before_model_lookup_or_persisting() {
+        let dir = tempfile::tempdir().unwrap();
+        let sessions = SessionsStore::load(store::DataRoot::new(dir.path()))
+            .await
+            .unwrap();
+        sessions
+            .insert(store::SessionMeta {
+                id: "s".into(),
+                title: "New Session".into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let enabled = Arc::new(AtomicBool::new(false));
+        let titles = Titles::new(
+            sessions.clone(),
+            Arc::new(RwLock::new(Settings::default())),
+            Arc::new(EventBus::default()),
+            dir.path().join("keys.json"),
+            dir.path().join("auth.json"),
+            Arc::clone(&enabled),
+        );
+        assert!(titles.title_model("s").await.is_none());
+        assert!(
+            tokio::time::timeout(Duration::from_secs(1), titles.run("s", "prompt"))
+                .await
+                .is_ok()
+        );
+        assert_eq!(sessions.get("s").await.unwrap().title, "New Session");
+        enabled.store(true, Ordering::Relaxed);
+        assert!(titles.title_model("s").await.is_some());
+    }
+
+    #[tokio::test]
+    async fn disabling_exits_an_in_flight_retry_without_persisting() {
+        let dir = tempfile::tempdir().unwrap();
+        let sessions = SessionsStore::load(store::DataRoot::new(dir.path()))
+            .await
+            .unwrap();
+        sessions
+            .insert(store::SessionMeta {
+                id: "s".into(),
+                title: "New Session".into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let enabled = Arc::new(AtomicBool::new(true));
+        let settings = Settings {
+            title_model: "missing/model".into(),
+            ..Default::default()
+        };
+        let titles = Titles::new(
+            sessions.clone(),
+            Arc::new(RwLock::new(settings)),
+            Arc::new(EventBus::default()),
+            dir.path().join("keys.json"),
+            dir.path().join("auth.json"),
+            Arc::clone(&enabled),
+        );
+        let task = {
+            let titles = titles.clone();
+            tokio::spawn(async move { titles.run("s", "prompt").await })
+        };
+        let mut tick = tokio::time::interval(Duration::from_millis(50));
+        tick.tick().await;
+        tick.tick().await;
+        tick.tick().await;
+        enabled.store(false, Ordering::Relaxed);
+        tokio::time::timeout(Duration::from_millis(600), task)
+            .await
+            .expect("retry loop must exit when plugin.titles is disabled")
+            .unwrap();
+        assert_eq!(sessions.get("s").await.unwrap().title, "New Session");
     }
 
     #[test]

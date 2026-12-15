@@ -1,6 +1,8 @@
 use harness::HarnessWiring;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use store::{DataRoot, Project, SessionMeta};
 use tools::ToolConfig;
 
@@ -13,6 +15,7 @@ pub struct LaunchParams<'a> {
     pub global_skills: Option<&'a Path>,
     pub base_url: &'a str,
     pub proxy_token: &'a str,
+    pub supervision: Arc<AtomicBool>,
 }
 
 pub struct SessionLaunch {
@@ -31,6 +34,7 @@ pub struct SessionLaunch {
     thought_level: Option<String>,
     resume_token: Option<String>,
     env: BTreeMap<String, String>,
+    supervision: Arc<AtomicBool>,
 }
 
 impl SessionLaunch {
@@ -54,6 +58,7 @@ impl SessionLaunch {
             thought_level: params.meta.thought_level.clone(),
             resume_token: params.meta.resume_token.clone(),
             env: params.project.env.clone(),
+            supervision: params.supervision,
         }
     }
 
@@ -63,6 +68,9 @@ impl SessionLaunch {
             ("WICK_IMAGE_INPUT".into(), flag(self.image_input).into()),
         ];
         self.push_subagent_env(&mut env);
+        if !self.supervision.load(Ordering::Relaxed) {
+            env.push(("WICK_SUPERVISION_ENABLED".into(), "0".into()));
+        }
         if !self.env.is_empty() {
             env.push((
                 "WICK_PROJECT_ENV".into(),
@@ -93,6 +101,7 @@ impl SessionLaunch {
             reviewer: self.reviewer,
             subagent_role: self.role.clone(),
             image_input: self.image_input,
+            supervision_enabled: self.supervision.load(Ordering::Relaxed),
             project_env: self.env.clone(),
             ..ToolConfig::new(self.project_root.clone(), self.spill.clone())
         }
@@ -174,6 +183,7 @@ mod tests {
             global_skills: None,
             base_url: "http://127.0.0.1:3000",
             proxy_token: "tok",
+            supervision: Arc::new(AtomicBool::new(true)),
         });
         assert_eq!(
             launch.mcp_argv(Path::new("/bin/wick")),
@@ -213,6 +223,7 @@ mod tests {
             global_skills: None,
             base_url: "http://127.0.0.1:3000",
             proxy_token: "tok",
+            supervision: Arc::new(AtomicBool::new(true)),
         });
 
         let wiring = launch.wiring();
@@ -259,6 +270,7 @@ mod tests {
             global_skills: None,
             base_url: "http://127.0.0.1:3000",
             proxy_token: "tok",
+            supervision: Arc::new(AtomicBool::new(true)),
         });
         assert!(!launch
             .wiring()
@@ -266,5 +278,38 @@ mod tests {
             .iter()
             .any(|(name, _)| name == "WICK_PROJECT_ENV"));
         assert!(launch.tool_config().project_env.is_empty());
+    }
+
+    #[test]
+    fn disabled_supervision_reaches_the_tool_process_and_config() {
+        let data_root = DataRoot::new(PathBuf::from("/data"));
+        let project = Project {
+            id: "p".into(),
+            name: "P".into(),
+            root: PathBuf::from("/work/p"),
+            tools: Vec::new(),
+            env: BTreeMap::new(),
+        };
+        let meta = SessionMeta {
+            id: "ses_1".into(),
+            ..SessionMeta::default()
+        };
+        let launch = SessionLaunch::build(LaunchParams {
+            data_root: &data_root,
+            project: &project,
+            meta: &meta,
+            image_input: false,
+            config_root: None,
+            global_skills: None,
+            base_url: "http://127.0.0.1:3000",
+            proxy_token: "tok",
+            supervision: Arc::new(AtomicBool::new(false)),
+        });
+        assert!(launch
+            .wiring()
+            .env
+            .iter()
+            .any(|(name, value)| name == "WICK_SUPERVISION_ENABLED" && value == "0"));
+        assert!(!launch.tool_config().supervision_enabled);
     }
 }

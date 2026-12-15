@@ -93,6 +93,7 @@ pub struct ToolConfig {
     pub session_url: Option<String>,
     pub reviewer: bool,
     pub subagent_role: Option<String>,
+    pub supervision_enabled: bool,
     /// False when the Session's model takes no image input: `read` then refuses image files.
     pub image_input: bool,
     /// A harness cuts an MCP call that blocks longer (Antigravity: 3 minutes) and then dies, so
@@ -124,6 +125,7 @@ impl ToolConfig {
             mcp_host_url: None,
             reviewer: false,
             subagent_role: None,
+            supervision_enabled: true,
             max_call_secs: None,
             image_input: true,
             capture_mcp_output: false,
@@ -468,6 +470,10 @@ impl Toolbox {
     }
 
     fn denied_reason(&self, name: &str) -> Option<String> {
+        if !self.config.supervision_enabled && matches!(name, "spawn" | "steer" | "stop" | "result")
+        {
+            return Some("plugin.supervision is disabled".into());
+        }
         let kind = self.subagent_kind();
         if wick_core::toolset::allows(name, kind.role()) {
             return None;
@@ -490,6 +496,10 @@ impl Toolbox {
     }
 
     pub(crate) fn tool_available(&self, name: &str) -> bool {
+        if !self.config.supervision_enabled && matches!(name, "spawn" | "steer" | "stop" | "result")
+        {
+            return false;
+        }
         wick_core::toolset::available(name, self.availability())
     }
 
@@ -587,5 +597,40 @@ impl Toolbox {
                 Err(error)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn supervision_disabled_hides_subagent_tools() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("project");
+        let spill = dir.path().join("spill");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&spill).unwrap();
+        let toolbox = Toolbox::new(ToolConfig {
+            session_url: Some("http://127.0.0.1:3000/api/sessions/s".into()),
+            supervision_enabled: false,
+            ..ToolConfig::new(&root, &spill)
+        })
+        .unwrap();
+        for name in ["spawn", "steer", "stop", "result"] {
+            assert!(!toolbox.tool_available(name), "{name}");
+            assert_eq!(
+                toolbox.denied_reason(name).as_deref(),
+                Some("plugin.supervision is disabled"),
+                "{name}"
+            );
+        }
+        assert!(toolbox.denied_reason("read").is_none());
+        let enabled = Toolbox::new(ToolConfig {
+            session_url: Some("http://127.0.0.1:3000/api/sessions/s".into()),
+            ..ToolConfig::new(&root, &spill)
+        })
+        .unwrap();
+        assert!(enabled.tool_available("spawn"));
     }
 }

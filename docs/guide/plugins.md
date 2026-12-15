@@ -4,14 +4,34 @@ Wick's daemon owns a plugin kernel and manages built-in plugins at runtime. Buil
 
 ## Built-in plugins
 
-Four built-in plugins ship in the daemon:
+Sixteen built-in plugins ship in the daemon, all enabled by default. Disabling a built-in persists in `<config_root>/plugins.json` and takes effect without a restart. Routes owned by a disabled plugin answer `404 Not Found`.
 
-- `plugin.design`: owns the FigCraft route family. While disabled, `/figcraft/*`, `/api/figcraft/live/`, and `/api/projects/{id}/design` return `404 Not Found`. `/craft/*` and `/api/craft` are not affected.
+View and workspace plugins:
+
+- `plugin.design`: owns the FigCraft route family. While disabled, `/figcraft/*`, `/api/figcraft/live/`, and `/api/projects/{id}/design` return `404 Not Found`; `/craft/*` and `/api/craft` are not affected.
+- `plugin.usage`: gates `/api/providers/{provider}/usage`.
+- `plugin.status`: gates `/api/status/system`, `/api/status/binaries`, and `/api/status/tokens`; `/api/status/sessions/events` stays available.
+- `plugin.cache`: gates `/api/sessions/{id}/usage`.
+- `plugin.spec`: gates `/api/builds` and `/api/sessions/{id}/build`.
+- `plugin.skills`: gates `/api/skills`, `/api/skills/{name}`, and `/api/skills/{name}/history`.
+- `plugin.craft`: owns the Craft route family `/craft/*` and `/api/craft`.
+- `plugin.prompts`: gates `/api/prompts` and `/api/prompts/{id}`.
+- `plugin.personas`: gates `/api/personas` and rejects a Subagent `spawn` that names a persona with `400` and `plugin.personas is disabled`.
+
+Service plugins:
+
+- `plugin.transcribe`: gates `POST /api/transcribe` and hides the Composer microphone button while disabled.
+- `plugin.push`: gates `/api/push/key`, `/api/push/subscribe`, `/api/push/unsubscribe`, `/api/push/visible`, and `/api/push/test`. While disabled the push watcher skips browser notifications, and Settings hides the notification controls.
+- `plugin.titles`: controls automatic Session title generation. While disabled, new title runs make no model call and persist nothing, in-flight retries stop promptly, and the runner does not start title generation.
+- `plugin.supervision`: gates `/api/sessions/{id}/subagents`, hides the `spawn`, `steer`, `stop`, and `result` tools from the model Toolbox with denied reason `plugin.supervision is disabled`, and launches tool processes with `WICK_SUPERVISION_ENABLED=0`.
+
+Harness plugins:
+
 - `harness.claude`: handles Claude models (`claude/*`).
 - `harness.pi`: handles `opencode-go/*`, `openai-codex/*`, and models from the provider registry.
 - `harness.agy`: fallback harness for models not claimed by Claude or Pi; it requires the Antigravity account token.
 
-All four are enabled by default. A prompt for a model whose harness plugin is disabled returns `409 Conflict` naming that plugin, for example `model 'claude/haiku' requires disabled plugin 'harness.claude'`, before any Session event is appended.
+A prompt for a model whose harness plugin is disabled returns `409 Conflict` naming that plugin, for example `model 'claude/haiku' requires disabled plugin 'harness.claude'`, before any Session event is appended. The proxy-policy plugins `plugin.compression` and `plugin.ponytail` are not registered yet.
 
 ## plugins.json
 

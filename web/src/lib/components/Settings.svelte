@@ -37,6 +37,7 @@
     settings = { ...saved };
   };
   const promptsEnabled = $derived(pluginStore.loaded && pluginStore.isEnabled('plugin.prompts'));
+  const pushEnabled = $derived(pluginStore.loaded && pluginStore.isEnabled('plugin.push'));
   const sections = $derived([
     { id: 'g-new', label: 'New sessions' },
     { id: 'g-access', label: 'Access' },
@@ -47,7 +48,7 @@
     { id: 'g-web', label: 'Search keys' },
     { id: 'g-prompts', label: 'Prompts' },
     { id: 'g-subagents', label: 'Sub-agents' },
-  ].filter((section) => section.id !== 'g-prompts' || promptsEnabled));
+  ].filter((section) => (section.id !== 'g-prompts' || promptsEnabled) && (section.id !== 'g-notifications' || pushEnabled)));
   const jump = (id: string) => document.getElementById(id)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
 
   const levels = ['off', 'lite', 'full', 'ultra'];
@@ -122,7 +123,9 @@
   let pushMessage = $state('');
   onMount(() => {
     void loadToolKeys();
-    void pushSubscribed().then((on) => (subscribed = on));
+  });
+  $effect(() => {
+    if (pushEnabled) void pushSubscribed().then((on) => (subscribed = on));
   });
 
   async function requestAlerts() {
@@ -235,31 +238,32 @@
           </div>
         </div>
       </section>
-
-      <section class="flex flex-col gap-2" aria-labelledby="g-notifications">
-        <h3 id="g-notifications" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Notifications</h3>
-        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
-          <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
-            <div>
-              <div class="text-[13px] text-fg-2">Alerts for this browser</div>
-              <div class="text-[12px] text-fg-3">
-                {subscribed
-                  ? 'A sound and a notice while the app is open, a system alert when it is closed.'
-                  : 'Off. The app asks for permission when you turn this on.'}
+      {#if pushEnabled}
+        <section class="flex flex-col gap-2" aria-labelledby="g-notifications">
+          <h3 id="g-notifications" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Notifications</h3>
+          <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
+            <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
+              <div>
+                <div class="text-[13px] text-fg-2">Alerts for this browser</div>
+                <div class="text-[12px] text-fg-3">
+                  {subscribed
+                    ? 'A sound and a notice while the app is open, a system alert when it is closed.'
+                    : 'Off. The app asks for permission when you turn this on.'}
+                </div>
+                {#if pushMessage}
+                  <div class="text-[12px] text-fg-3">{pushMessage}</div>
+                {/if}
               </div>
-              {#if pushMessage}
-                <div class="text-[12px] text-fg-3">{pushMessage}</div>
-              {/if}
-            </div>
-            <div class="flex shrink-0 gap-2">
-              <Button disabled={pushBusy} onclick={() => void requestAlerts()}>Send test</Button>
-              <Button disabled={pushBusy} onclick={() => void (subscribed ? silenceAlerts() : requestAlerts())}>
-                {subscribed ? 'Turn off' : 'Turn on'}
-              </Button>
+              <div class="flex shrink-0 gap-2">
+                <Button disabled={pushBusy} onclick={() => void requestAlerts()}>Send test</Button>
+                <Button disabled={pushBusy} onclick={() => void (subscribed ? silenceAlerts() : requestAlerts())}>
+                  {subscribed ? 'Turn off' : 'Turn on'}
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      {/if}
 
       <section class="flex flex-col gap-2" aria-labelledby="g-context">
         <h3 id="g-context" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Context</h3>

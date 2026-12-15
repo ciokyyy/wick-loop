@@ -23,7 +23,7 @@ const pluginEntry = (id: string, enabled: boolean): PluginStatusDto => ({
 
 beforeEach(() => {
   pluginStore.loaded = true;
-  pluginStore.plugins = [pluginEntry('plugin.skills', true)];
+  pluginStore.plugins = [pluginEntry('plugin.skills', true), pluginEntry('plugin.transcribe', true)];
 });
 describe('Composer attachments', () => {
   it('sends an image-only prompt and clears its preview after success', async () => {
@@ -192,6 +192,12 @@ it('starts the recorder so a second mic tap can stop it', async () => {
   await fireEvent.click(screen.getByRole('button', { name: 'Record voice note' }));
   await fireEvent.click(await screen.findByRole('button', { name: 'Stop recording' }));
   expect(await screen.findByText('Transcription failed')).toBeTruthy();
+});
+
+it('hides the microphone button while the transcribe plugin is disabled', async () => {
+  pluginStore.plugins = [pluginEntry('plugin.skills', true), pluginEntry('plugin.transcribe', false)];
+  setup();
+  expect(screen.queryByRole('button', { name: 'Record voice note' })).toBeNull();
 });
 
 const skills = (names: string[]) => ({

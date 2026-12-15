@@ -2,10 +2,16 @@ import { fireEvent, render, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from '$lib/api';
 import type { Model, PluginStatusDto, Settings as SettingsData } from '$lib/api/types';
+import { pushSubscribed } from '$lib/notify';
 import { pluginStore } from '$lib/plugins/store.svelte';
 import Settings from './Settings.svelte';
 
 vi.mock('$lib/api', () => ({ api: { listToolKeys: async () => [], listPrompts: async () => [] } }));
+vi.mock('$lib/notify', () => ({
+  disablePush: vi.fn(async () => {}),
+  pushSubscribed: vi.fn(async () => false),
+  sendTestPush: vi.fn(async () => 'ok')
+}));
 
 const saved: SettingsData = {
   title_generation: true, title_model: 'model', default_model: 'model',
@@ -41,7 +47,9 @@ const pluginEntry = (id: string, enabled: boolean): PluginStatusDto => ({
 
 beforeEach(() => {
   pluginStore.loaded = true;
-  pluginStore.plugins = [pluginEntry('plugin.prompts', true)];
+  pluginStore.plugins = [pluginEntry('plugin.prompts', true), pluginEntry('plugin.push', true)];
+  vi.mocked(pushSubscribed).mockClear();
+  vi.mocked(pushSubscribed).mockResolvedValue(false);
 });
 
 afterEach(() => {
@@ -181,4 +189,16 @@ it('hides Prompts and skips listPrompts when plugin.prompts is disabled', () => 
   expect(view.queryByRole('button', { name: 'Prompts' })).toBeNull();
   expect(document.getElementById('g-prompts')).toBeNull();
   expect(listPrompts).not.toHaveBeenCalled();
+});
+
+it('hides Notifications and skips pushSubscribed when plugin.push is disabled', () => {
+  pluginStore.plugins = [pluginEntry('plugin.prompts', true), pluginEntry('plugin.push', false)];
+  vi.mocked(pushSubscribed).mockClear();
+  const view = render(Settings, { settings: saved, models, onsave: vi.fn() });
+  expect(view.queryByRole('heading', { name: 'Notifications' })).toBeNull();
+  expect(view.queryByRole('button', { name: 'Send test' })).toBeNull();
+  expect(view.queryByRole('button', { name: 'Turn on' })).toBeNull();
+  expect(document.getElementById('g-notifications')).toBeNull();
+  expect(view.queryByRole('button', { name: 'Alerts' })).toBeNull();
+  expect(pushSubscribed).not.toHaveBeenCalled();
 });

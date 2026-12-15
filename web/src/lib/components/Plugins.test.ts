@@ -137,10 +137,11 @@ it('rolls back a failed switch and surfaces operation errors', async () => {
   expect(await screen.findByText('remove failed')).toBeTruthy();
 });
 
-it('shows titles and descriptions for the built-in view and workspace plugins', async () => {
+it('shows titles and descriptions for the built-in view, workspace and service plugins', async () => {
   const views = ['plugin.usage', 'plugin.status', 'plugin.cache', 'plugin.spec'].map((id) => ({ ...builtin, id }));
   const workspace = ['plugin.skills', 'plugin.craft', 'plugin.prompts', 'plugin.personas'].map((id) => ({ ...builtin, id }));
-  await mount([...views, ...workspace, external]);
+  const service = ['plugin.transcribe', 'plugin.push', 'plugin.titles', 'plugin.supervision'].map((id) => ({ ...builtin, id }));
+  await mount([...views, ...workspace, ...service, external]);
   expect(screen.getByText('Usage')).toBeTruthy();
   expect(screen.getByText('Provider usage and cost dashboards.')).toBeTruthy();
   expect(screen.getByText('Status')).toBeTruthy();
@@ -154,4 +155,12 @@ it('shows titles and descriptions for the built-in view and workspace plugins', 
   expect(screen.getByText('Prompt template editor in Settings.')).toBeTruthy();
   expect(screen.getByText('Personas')).toBeTruthy();
   expect(screen.getByText('Goldfish subagent personas.')).toBeTruthy();
+  expect(screen.getByText('Voice input')).toBeTruthy();
+  expect(screen.getByText('Speech-to-text voice notes in the Composer.')).toBeTruthy();
+  expect(screen.getByText('Push notifications')).toBeTruthy();
+  expect(screen.getByText('Browser notifications for finished turns and errors.')).toBeTruthy();
+  expect(screen.getByText('Session titles')).toBeTruthy();
+  expect(screen.getByText('Automatic AI-generated Session titles.')).toBeTruthy();
+  expect(screen.getByText('Subagent supervision')).toBeTruthy();
+  expect(screen.getByText('Spawn, steer, stop and collect Subagent Sessions.')).toBeTruthy();
 });

@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use futures::StreamExt as _;
 use std::collections::HashMap;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use api::driver::SessionDriver;
@@ -313,6 +314,7 @@ async fn the_runner_and_a_standalone_launch_agree_on_every_wiring_field() {
         global_skills: Some(&global_skills),
         base_url: "http://127.0.0.1:1",
         proxy_token: &fixture.proxy_token,
+        supervision: Arc::new(AtomicBool::new(true)),
     })
     .wiring();
     // Destructured without `..` so a new HarnessWiring field fails to compile here.

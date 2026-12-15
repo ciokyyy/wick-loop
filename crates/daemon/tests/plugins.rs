@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use axum::body::{to_bytes, Body};
@@ -267,6 +268,60 @@ async fn lists_workspace_plugins_enabled_by_default() {
                 .any(|plugin| plugin["id"] == id && plugin["enabled"] == true),
             "{id}"
         );
+    }
+}
+
+#[tokio::test]
+async fn lists_service_plugins_enabled_by_default() {
+    let env = harness().await;
+    let app = env.daemon.router();
+    let (status, plugins) = send_json(&app, Method::GET, "/api/plugins", None).await;
+    assert_eq!(status, StatusCode::OK);
+    for id in [
+        "plugin.transcribe",
+        "plugin.push",
+        "plugin.titles",
+        "plugin.supervision",
+    ] {
+        assert!(
+            plugins
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|plugin| plugin["id"] == id && plugin["enabled"] == true),
+            "{id}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn toggling_service_plugins_updates_runtime_flags() {
+    let env = harness().await;
+    let app = env.daemon.router();
+    let flags = env.daemon.plugins().service_flags();
+    for (id, flag) in [
+        ("plugin.titles", flags.titles.clone()),
+        ("plugin.push", flags.push.clone()),
+        ("plugin.supervision", flags.supervision.clone()),
+    ] {
+        let (status, dto) = send_json(
+            &app,
+            Method::PUT,
+            &format!("/api/plugins/{id}"),
+            Some(json!({"enabled": false})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{id}: {dto}");
+        assert!(!flag.load(Ordering::Relaxed), "{id}");
+        let (status, dto) = send_json(
+            &app,
+            Method::PUT,
+            &format!("/api/plugins/{id}"),
+            Some(json!({"enabled": true})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{id}: {dto}");
+        assert!(flag.load(Ordering::Relaxed), "{id}");
     }
 }
 

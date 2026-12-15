@@ -1,6 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 use store::{DataRoot, Project, ProjectTool, SessionMeta};
 use tempfile::TempDir;
 use wick_daemon::{LaunchParams, SessionLaunch};
@@ -61,6 +63,7 @@ fn fixture_with_env(env: BTreeMap<String, String>) -> Fixture {
         global_skills: Some(&global_skills),
         base_url: "http://127.0.0.1:3000/",
         proxy_token: "tok-session",
+        supervision: Arc::new(AtomicBool::new(true)),
     });
     Fixture {
         _dir: dir,
@@ -189,6 +192,7 @@ fn a_launch_without_a_config_root_names_no_config_files() {
         global_skills: None,
         base_url: "http://localhost:8080",
         proxy_token: "tok",
+        supervision: Arc::new(AtomicBool::new(true)),
     });
 
     let config = launch.tool_config();

@@ -54,6 +54,8 @@ pub struct Push {
     subscriptions: Mutex<Vec<Subscription>>,
     visible: Mutex<HashMap<String, Instant>>,
     http: reqwest::Client,
+    #[cfg(test)]
+    sends: std::sync::atomic::AtomicUsize,
 }
 
 impl Push {
@@ -72,6 +74,8 @@ impl Push {
                 .timeout(PUSH_TIMEOUT)
                 .build()
                 .unwrap_or_default(),
+            #[cfg(test)]
+            sends: std::sync::atomic::AtomicUsize::new(0),
         }
     }
 
@@ -128,6 +132,9 @@ impl Push {
     /// Sends `{title, body, url}` to every subscribed browser, and forgets the endpoints the push
     /// service reports as gone.
     pub async fn send(&self, title: &str, body: &str, url: &str) {
+        #[cfg(test)]
+        self.sends
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let payload = serde_json::json!({ "title": title, "body": body, "url": url }).to_string();
         let held = self
             .subscriptions
@@ -336,7 +343,11 @@ pub fn watch(state: AppState) {
     tokio::spawn(async move {
         loop {
             match events.recv().await {
-                Ok(event) => notify(&state, &event).await,
+                Ok(event) => {
+                    if state.plugins.is_enabled("plugin.push").await {
+                        notify(&state, &event).await;
+                    }
+                }
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(_) => break,
             }
@@ -345,6 +356,9 @@ pub fn watch(state: AppState) {
 }
 
 async fn notify(state: &AppState, event: &SessionEvent) {
+    if !state.plugins.is_enabled("plugin.push").await {
+        return;
+    }
     let Some(body) = alert(event) else {
         return;
     };
@@ -377,7 +391,60 @@ fn alert(event: &SessionEvent) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plugins::{
+        ExternalProxyTarget, PluginApiError, PluginController, PluginStatusDto, PluginUpdateRequest,
+    };
+    use async_trait::async_trait;
     use ct_codecs::Decoder;
+    use std::sync::Arc;
+    use store::{DataRoot, ProjectsStore, SessionMeta, SessionsStore};
+    use wick_core::events::EventBus;
+
+    struct Toggle(bool);
+
+    #[async_trait]
+    impl PluginController for Toggle {
+        async fn list(&self) -> Vec<PluginStatusDto> {
+            Vec::new()
+        }
+        async fn update(
+            &self,
+            id: &str,
+            _patch: PluginUpdateRequest,
+        ) -> Result<PluginStatusDto, PluginApiError> {
+            Err(PluginApiError::NotFound(id.to_string()))
+        }
+        async fn reload(&self, id: &str) -> Result<PluginStatusDto, PluginApiError> {
+            Err(PluginApiError::NotFound(id.to_string()))
+        }
+        async fn add_external(&self, _path: &str) -> Result<PluginStatusDto, PluginApiError> {
+            Err(PluginApiError::Unavailable("unavailable".into()))
+        }
+        async fn remove_external(&self, id: &str) -> Result<(), PluginApiError> {
+            Err(PluginApiError::NotFound(id.to_string()))
+        }
+        async fn logs(&self, id: &str) -> Result<Vec<String>, PluginApiError> {
+            Err(PluginApiError::NotFound(id.to_string()))
+        }
+        async fn is_enabled(&self, _id: &str) -> bool {
+            self.0
+        }
+        async fn is_model_available(&self, _model: &str) -> Result<(), String> {
+            Ok(())
+        }
+        async fn resolve_external_target(
+            &self,
+            id: &str,
+        ) -> Result<ExternalProxyTarget, PluginApiError> {
+            Err(PluginApiError::NotFound(id.to_string()))
+        }
+    }
+
+    impl Push {
+        fn sends(&self) -> usize {
+            self.sends.load(std::sync::atomic::Ordering::Relaxed)
+        }
+    }
 
     fn push() -> (tempfile::TempDir, Push) {
         let dir = tempfile::tempdir().unwrap();
@@ -447,5 +514,37 @@ mod tests {
         ))
         .is_some());
         assert!(alert(&event(EventKind::Notice, serde_json::json!({}))).is_none());
+    }
+
+    #[tokio::test]
+    async fn disabled_push_plugin_skips_delivery() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = DataRoot::new(dir.path());
+        let projects = ProjectsStore::load(root.projects_file()).await.unwrap();
+        let sessions = SessionsStore::load(root.clone()).await.unwrap();
+        sessions
+            .insert(SessionMeta {
+                id: "s".into(),
+                project_id: "p".into(),
+                title: "Title".into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let mut state = AppState::new(root, projects, sessions, Arc::new(EventBus::default()))
+            .with_plugins(Arc::new(Toggle(false)));
+        let event = SessionEvent {
+            v: 1,
+            seq: 1,
+            session_id: "s".into(),
+            kind: EventKind::Status,
+            at: 0,
+            data: serde_json::json!({"state": "idle"}),
+        };
+        notify(&state, &event).await;
+        assert_eq!(state.push.sends(), 0);
+        state.plugins = Arc::new(Toggle(true));
+        notify(&state, &event).await;
+        assert_eq!(state.push.sends(), 1);
     }
 }

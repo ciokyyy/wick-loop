@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use api::plugins::{
@@ -37,6 +38,31 @@ impl Plugin for ViewPlugin {
     }
 }
 
+#[derive(Clone, Default)]
+pub struct ServiceFlags {
+    pub push: Arc<AtomicBool>,
+    pub titles: Arc<AtomicBool>,
+    pub supervision: Arc<AtomicBool>,
+}
+
+struct ServicePlugin {
+    id: &'static str,
+    flag: Arc<AtomicBool>,
+}
+
+impl Plugin for ServicePlugin {
+    fn name(&self) -> &str {
+        self.id
+    }
+
+    fn apply(&self, ctx: &Context) -> Result<(), ContextError> {
+        self.flag.store(true, Ordering::Relaxed);
+        let flag = Arc::clone(&self.flag);
+        ctx.on_dispose(move || flag.store(false, Ordering::Relaxed));
+        Ok(())
+    }
+}
+
 #[derive(Clone)]
 struct Builtin {
     id: &'static str,
@@ -56,6 +82,7 @@ pub struct PluginManager {
     harness: Arc<HarnessRouter>,
     file: Arc<Mutex<PluginsFile>>,
     external: Arc<ExternalPluginHost>,
+    flags: ServiceFlags,
     inner: Mutex<Inner>,
 }
 
@@ -73,6 +100,7 @@ impl PluginManager {
         let file = ext_plugins::load_plugins_file(&config_path)?;
         let shared_file = Arc::new(Mutex::new(file.clone()));
         let ctx = Context::new();
+        let flags = ServiceFlags::default();
         let builtins = vec![
             Builtin {
                 id: "plugin.design",
@@ -109,6 +137,31 @@ impl PluginManager {
             Builtin {
                 id: "plugin.personas",
                 plugin: Arc::new(ViewPlugin("plugin.personas")),
+            },
+            Builtin {
+                id: "plugin.transcribe",
+                plugin: Arc::new(ViewPlugin("plugin.transcribe")),
+            },
+            Builtin {
+                id: "plugin.push",
+                plugin: Arc::new(ServicePlugin {
+                    id: "plugin.push",
+                    flag: Arc::clone(&flags.push),
+                }),
+            },
+            Builtin {
+                id: "plugin.titles",
+                plugin: Arc::new(ServicePlugin {
+                    id: "plugin.titles",
+                    flag: Arc::clone(&flags.titles),
+                }),
+            },
+            Builtin {
+                id: "plugin.supervision",
+                plugin: Arc::new(ServicePlugin {
+                    id: "plugin.supervision",
+                    flag: Arc::clone(&flags.supervision),
+                }),
             },
             Builtin {
                 id: "harness.agy",
@@ -150,12 +203,17 @@ impl PluginManager {
             harness,
             file: shared_file,
             external,
+            flags,
             inner: Mutex::new(Inner {
                 builtins,
                 active,
                 generations,
             }),
         })
+    }
+
+    pub fn service_flags(&self) -> ServiceFlags {
+        self.flags.clone()
     }
 
     pub fn harness_router(&self) -> Arc<HarnessRouter> {

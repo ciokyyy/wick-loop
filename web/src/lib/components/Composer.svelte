@@ -84,6 +84,7 @@
   let chunks: Blob[] = [];
   const recording = $derived(voice === 'recording');
   const clock = $derived(`${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`);
+  const transcribeEnabled = $derived(pluginStore.loaded && pluginStore.isEnabled('plugin.transcribe'));
 
   const action = $derived(resolveComposerAction(working));
   let cursor = $state(0);
@@ -552,14 +553,16 @@
             event.currentTarget.value = '';
           }}
         />
-        <button
-          type="button"
-          class={cn('icon-btn', recording && 'text-status-failed')}
-          aria-label={recording ? 'Stop recording' : 'Record voice note'}
-          title={recording ? 'Stop and transcribe' : 'Record voice note'}
-          disabled={disabled || busy}
-          onclick={() => void toggleVoice()}
-        >{#if voice === 'transcribing'}<span class="h-4 w-4 animate-spin rounded-full border-2 border-fg-3 border-t-transparent"></span>{:else}<Icon name="mic" size={16} />{/if}</button>
+        {#if transcribeEnabled}
+          <button
+            type="button"
+            class={cn('icon-btn', recording && 'text-status-failed')}
+            aria-label={recording ? 'Stop recording' : 'Record voice note'}
+            title={recording ? 'Stop and transcribe' : 'Record voice note'}
+            disabled={disabled || busy}
+            onclick={() => void toggleVoice()}
+          >{#if voice === 'transcribing'}<span class="h-4 w-4 animate-spin rounded-full border-2 border-fg-3 border-t-transparent"></span>{:else}<Icon name="mic" size={16} />{/if}</button>
+        {/if}
         <button
           type="button"
           class="icon-btn"

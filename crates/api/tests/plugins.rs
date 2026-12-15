@@ -380,6 +380,104 @@ async fn workspace_plugins_gate_routes() {
 }
 
 #[tokio::test]
+async fn service_plugins_gate_routes() {
+    let dir = tempfile::tempdir().unwrap();
+    let enabled = setup(dir.path(), &[]).await;
+    assert_eq!(
+        call(&enabled, Method::GET, "/api/push/key", None).await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(
+            &enabled,
+            Method::POST,
+            "/api/push/visible",
+            Some(json!({"sessionId": "s"}))
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    let audio = Request::builder()
+        .method(Method::POST)
+        .uri("/api/transcribe")
+        .header("content-type", "audio/webm")
+        .body(Body::from("audio"))
+        .unwrap();
+    let response = build_router(enabled.clone()).oneshot(audio).await.unwrap();
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+
+    let personas_off = setup(dir.path(), &["plugin.personas"]).await;
+    let (status, body) = call_text(
+        &personas_off,
+        Method::POST,
+        "/api/sessions/s/subagents",
+        Some(json!({
+            "action": "spawn",
+            "role": "goldfish",
+            "text": "check",
+            "persona": "reviewer"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, "plugin.personas is disabled");
+
+    let disabled = setup(
+        dir.path(),
+        &["plugin.transcribe", "plugin.push", "plugin.supervision"],
+    )
+    .await;
+    let audio = Request::builder()
+        .method(Method::POST)
+        .uri("/api/transcribe")
+        .header("content-type", "audio/webm")
+        .body(Body::from("audio"))
+        .unwrap();
+    let response = build_router(disabled.clone()).oneshot(audio).await.unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    for (method, uri, body) in [
+        (Method::GET, "/api/push/key", None),
+        (
+            Method::POST,
+            "/api/push/subscribe",
+            Some(json!({"endpoint": "e", "p256dh": "k", "auth": "a"})),
+        ),
+        (
+            Method::POST,
+            "/api/push/unsubscribe",
+            Some(json!({"endpoint": "e"})),
+        ),
+        (
+            Method::POST,
+            "/api/push/visible",
+            Some(json!({"sessionId": "s"})),
+        ),
+        (Method::POST, "/api/push/test", None),
+    ] {
+        assert_eq!(
+            call(&disabled, method, uri, body).await,
+            StatusCode::NOT_FOUND,
+            "{uri}"
+        );
+    }
+    assert_eq!(
+        call(
+            &disabled,
+            Method::POST,
+            "/api/sessions/s/subagents",
+            Some(json!({
+                "action": "spawn",
+                "role": "goldfish",
+                "text": "check",
+                "persona": "reviewer"
+            }))
+        )
+        .await,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
 async fn disabled_personas_plugin_rejects_goldfish_persona_spawn() {
     let dir = tempfile::tempdir().unwrap();
     let disabled = setup(dir.path(), &["plugin.personas"]).await;

@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use crate::idle::{self, Activity, Clock, SystemClock, DEFAULT_IDLE_TIMEOUT};
@@ -37,10 +38,12 @@ pub struct SessionRunner {
     handles: Arc<Mutex<HashMap<String, Arc<Handle>>>>,
     watched_bg: Arc<Mutex<HashMap<String, HashSet<String>>>>,
     titles: Option<crate::titles::Titles>,
+    titles_enabled: Arc<AtomicBool>,
     models: Option<Arc<api::models::ModelCatalogue>>,
     config_root: Option<std::path::PathBuf>,
     global_skills: Option<std::path::PathBuf>,
     prompts: Option<Arc<PromptStore>>,
+    supervision: Arc<AtomicBool>,
     clock: Arc<dyn Clock>,
     idle_timeout: Duration,
     cancel_grace: Duration,
@@ -123,10 +126,12 @@ impl SessionRunner {
             handles: Arc::new(Mutex::new(HashMap::new())),
             watched_bg: Arc::new(Mutex::new(HashMap::new())),
             titles: None,
+            titles_enabled: Arc::new(AtomicBool::new(true)),
             models: None,
             config_root: None,
             global_skills: None,
             prompts: None,
+            supervision: Arc::new(AtomicBool::new(true)),
             clock: Arc::new(SystemClock),
             idle_timeout: DEFAULT_IDLE_TIMEOUT,
             cancel_grace: CANCEL_GRACE,
@@ -334,6 +339,16 @@ impl SessionRunner {
         self
     }
 
+    pub(crate) fn with_titles_enabled(mut self, enabled: Arc<AtomicBool>) -> Self {
+        self.titles_enabled = enabled;
+        self
+    }
+
+    pub(crate) fn with_supervision(mut self, supervision: Arc<AtomicBool>) -> Self {
+        self.supervision = supervision;
+        self
+    }
+
     pub fn watch_updates(&self) -> tokio::task::JoinHandle<()> {
         watch_updates(
             self.data_root.clone(),
@@ -427,6 +442,7 @@ impl SessionRunner {
             global_skills: self.global_skills.as_deref(),
             base_url: &self.proxy_base,
             proxy_token: &self.proxy.token_for(session_id),
+            supervision: Arc::clone(&self.supervision),
         });
         let wiring = launch.wiring();
         self.freeze_catalog(session_id, &project.root);
@@ -576,8 +592,10 @@ impl SessionDriver for SessionRunner {
                 data_base64: image.data_base64,
             })
             .collect();
-        if let Some(titles) = &self.titles {
-            titles.start(session_id, text).await;
+        if self.titles_enabled.load(Ordering::Relaxed) {
+            if let Some(titles) = &self.titles {
+                titles.start(session_id, text).await;
+            }
         }
         handle.queue.set_turn_active(true).await;
         if let Err(error) = handle.session.send(text, images).await {

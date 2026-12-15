@@ -534,6 +534,7 @@ impl Daemon {
             claude_harness,
             account_home.clone(),
         )?);
+        let service_flags = plugin_manager.service_flags();
         let harness = plugin_manager.harness_router();
         plugin_manager.reconcile_mcp()?;
         let login = Arc::new(
@@ -561,7 +562,10 @@ impl Daemon {
                 Arc::clone(&events),
                 keys_file,
                 pi_auth,
+                Arc::clone(&service_flags.titles),
             ))
+            .with_titles_enabled(Arc::clone(&service_flags.titles))
+            .with_supervision(Arc::clone(&service_flags.supervision))
             .with_models(Arc::clone(&app_state.models))
             .with_config_root(config.config_root.clone())
             .with_global_skills(config.global_skills.clone())
@@ -695,6 +699,7 @@ impl Daemon {
             global_skills: Some(self.config.global_skills.as_path()),
             base_url: &base_url,
             proxy_token: &proxy_token,
+            supervision: self.plugins().service_flags().supervision,
         })))
     }
 
@@ -871,6 +876,7 @@ pub fn mcp_tool_config(
             .ok()
             .filter(|v| !v.is_empty()),
         image_input: std::env::var("WICK_IMAGE_INPUT").as_deref() != Ok("0"),
+        supervision_enabled: std::env::var("WICK_SUPERVISION_ENABLED").as_deref() != Ok("0"),
         max_call_secs: std::env::var("WICK_MAX_CALL_SECS")
             .ok()
             .and_then(|value| value.parse().ok()),

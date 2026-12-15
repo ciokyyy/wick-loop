@@ -1817,7 +1817,9 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route(
             "/api/sessions/{id}/subagents",
-            post(crate::supervision::action),
+            post(crate::supervision::action).layer(axum::middleware::from_fn(
+                crate::plugins::require_plugin("plugin.supervision", state.clone()),
+            )),
         )
         .route("/api/sessions/{id}/file", get(crate::files::session_file))
         .route("/api/fs", get(crate::fs::list_folders))
@@ -1918,8 +1920,12 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/openapi.json", get(|| async { Json(ApiDoc::openapi()) }))
         .merge(providers)
-        .merge(crate::transcribe::router())
-        .merge(crate::push::router())
+        .merge(crate::transcribe::router().layer(axum::middleware::from_fn(
+            crate::plugins::require_plugin("plugin.transcribe", state.clone()),
+        )))
+        .merge(crate::push::router().layer(axum::middleware::from_fn(
+            crate::plugins::require_plugin("plugin.push", state.clone()),
+        )))
         .with_state(state)
 }
 
