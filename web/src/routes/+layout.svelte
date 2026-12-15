@@ -35,6 +35,7 @@
   import Plugins from '$lib/components/Plugins.svelte';
   import { handlePluginsChanged, pluginStore, refreshPlugins, reloadPlugin } from '$lib/plugins/store.svelte';
   import PluginMount from '$lib/components/PluginMount.svelte';
+  import PluginGate from '$lib/components/PluginGate.svelte';
   import { syncExternalPluginSlots } from '$lib/plugins/builtins';
   import { resolveSlot, addComposerContext, removeComposerContext, clearComposerContext, restoreComposerContext, composerContextChips, clearPluginComposerContext } from '$lib/plugins/slots.svelte';
   import { resolveIcon } from '$lib/plugins/types';
@@ -201,6 +202,13 @@
     seenEnabledPlugins = enabled;
   });
   $effect(() => {
+    if (!pluginStore.loaded || !pluginStore.isEnabled('plugin.spec')) {
+      builds = new Map();
+      return;
+    }
+    return pollBuilds(api.builds, (next) => (builds = next));
+  });
+  $effect(() => {
     if (rightPanelOpen && activeRightPanelId && !rightPanels.some((panel) => panel.id === activeRightPanelId)) {
       rightPanelOpen = false;
       activeRightPanelId = null;
@@ -239,14 +247,13 @@
     void registerWorker();
     window.addEventListener('pointerdown', unlockSound, { once: true });
     window.addEventListener('keydown', keys);
-    const stopBuilds = pollBuilds(api.builds, (next) => (builds = next));
     return () => {
       closeStream();
       statusSource?.close();
-      stopBuilds();
       window.removeEventListener('pointerdown', unlockSound);
       window.removeEventListener('keydown', keys);
     };
+
   });
   async function boot() {
     try {
@@ -648,6 +655,13 @@
       .slice(0, 120)
   );
 
+  const commandPlugin: Record<string, string> = {
+    spec: 'plugin.spec',
+    cache: 'plugin.cache',
+    status: 'plugin.status',
+    usage: 'plugin.usage'
+  };
+  const commandEnabled = (id: string) => !commandPlugin[id] || pluginStore.isEnabled(commandPlugin[id]);
   const paletteCommands = $derived<Command[]>([
     { id: 'new', label: 'New session', group: 'Actions', icon: Plus, run: startSession },
     { id: 'sidebar', label: sidebarOpen ? 'Hide sidebar' : 'Show sidebar', group: 'Actions', hint: '⌘B', icon: PanelLeft, run: toggleSidebar },
@@ -693,7 +707,7 @@
           run: () => void goto(projectPath(activeProject.id, tab))
         }))
       : [])
-  ]);
+  ].filter((command) => commandEnabled(command.id)));
 </script>
 
 <svelte:head><title>{heading} · Wick</title></svelte:head>
@@ -901,10 +915,14 @@
         onback={() => openView('skills')} />
     {:else if view === 'usage'}
       <SettingsShell scope="global" tab="usage" project={activeProject} />
-      <Usage />
+      <PluginGate pluginId="plugin.usage" title="Usage is disabled" description="Enable plugin.usage in Plugins to view usage.">
+        <Usage />
+      </PluginGate>
     {:else if view === 'status'}
       <SettingsShell scope="global" tab="status" project={activeProject} />
-      <Status />
+      <PluginGate pluginId="plugin.status" title="Status is disabled" description="Enable plugin.status in Plugins to view status.">
+        <Status />
+      </PluginGate>
     {:else if view === 'plugins'}
       <SettingsShell scope="global" tab="plugins" project={activeProject} />
       <Plugins />
@@ -947,9 +965,14 @@
     {:else if loading}
       <div class="grid flex-1 place-items-center text-[13px] text-fg-3">Loading…</div>
     {:else if view === 'cache' && current}
-      <CacheView sessionId={current.id} status={feed.status} />
+      <PluginGate pluginId="plugin.cache" title="Prompt cache is disabled" description="Enable plugin.cache in Plugins to view prompt cache.">
+        <CacheView sessionId={current.id} status={feed.status} />
+      </PluginGate>
     {:else if view === 'spec' && current}
-      <SpecView sessionId={current.id} />
+      <PluginGate pluginId="plugin.spec" title="Spec is disabled" description="Enable plugin.spec in Plugins to view spec progress.">
+        <SpecView sessionId={current.id} />
+      </PluginGate>
+
     {:else if view === 'new'}
       {#key scope}
         <DraftSession sessionId={`draft:${scope ?? ''}`} {models} project={scopeProject}

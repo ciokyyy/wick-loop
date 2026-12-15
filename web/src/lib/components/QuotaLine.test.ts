@@ -1,9 +1,27 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from '$lib/api';
+import type { PluginStatusDto } from '$lib/api/types';
+import { pluginStore } from '$lib/plugins/store.svelte';
 import QuotaLine from './QuotaLine.svelte';
 
 vi.mock('$lib/api', () => ({ api: { providerUsage: vi.fn() } }));
+
+const entry = (enabled: boolean): PluginStatusDto => ({
+  id: 'plugin.usage', kind: 'builtin', enabled, devMode: false, active: enabled,
+  state: enabled ? 'running' : 'disabled', generation: 0, error: null, manifest: null
+});
+
+beforeEach(() => {
+  pluginStore.loaded = true;
+  pluginStore.plugins = [entry(true)];
+  vi.mocked(api.providerUsage).mockReset();
+});
+
+afterEach(() => {
+  pluginStore.loaded = false;
+  pluginStore.plugins = [];
+});
 
 const windows = [
   { label: '5-hour', usedPercent: 42, resetsAt: String(Math.floor(Date.now() / 1000) + 3600) },
@@ -29,5 +47,14 @@ it('stays out of the way when the provider has no windows', async () => {
   vi.mocked(api.providerUsage).mockResolvedValue({ windows: [] } as never);
   const view = render(QuotaLine, { provider: 'anthropic' });
   await Promise.resolve();
+  expect(view.queryByRole('button', { name: 'Quota windows' })).toBeNull();
+});
+
+it('skips provider usage when plugin.usage is disabled', async () => {
+  pluginStore.plugins = [entry(false)];
+  const usage = vi.mocked(api.providerUsage);
+  const view = render(QuotaLine, { provider: 'anthropic' });
+  await Promise.resolve();
+  expect(usage).not.toHaveBeenCalled();
   expect(view.queryByRole('button', { name: 'Quota windows' })).toBeNull();
 });

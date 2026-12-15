@@ -7,6 +7,10 @@
 
   const BUILTIN: Record<string, { title: string; description: string }> = {
     'plugin.design': { title: 'Design', description: 'FigCraft design canvas integration.' },
+    'plugin.usage': { title: 'Usage', description: 'Provider usage and cost dashboards.' },
+    'plugin.status': { title: 'Status', description: 'Daemon status, binaries and token health.' },
+    'plugin.cache': { title: 'Prompt cache', description: 'Session prompt cache hit rate and cache page.' },
+    'plugin.spec': { title: 'Spec', description: 'Spec build progress and Session links.' },
     'harness.agy': { title: 'Antigravity', description: 'Google Antigravity harness provider.' },
     'harness.pi': { title: 'Pi', description: 'Pi coding agent harness provider.' },
     'harness.claude': { title: 'Claude Code', description: 'Claude Code harness provider.' }

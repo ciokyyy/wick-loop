@@ -26,6 +26,8 @@ beforeEach(() => {
   pluginStore.loaded = true;
   pluginStore.plugins = [
     entry('plugin.design', { kind: 'builtin', enabled: true }),
+    entry('plugin.usage', { kind: 'builtin', enabled: true }),
+    entry('plugin.status', { kind: 'builtin', enabled: true }),
     entry('plugin.alpha', { kind: 'builtin', enabled: true }),
     entry('plugin.ext', { kind: 'external', enabled: true })
   ];
@@ -79,7 +81,7 @@ describe('slot registry', () => {
     const external = replaceSlotItem('sidebar.nav', 'plugin.ext', 'core.sidebar.usage', {
       id: 'core.sidebar.usage', pluginId: 'plugin.ext', order: 1, label: 'Ext', icon: 'plug'
     });
-    expect(resolveSlot('sidebar.nav').find((item) => item.id === 'core.sidebar.usage')?.pluginId).toBe('core');
+    expect(resolveSlot('sidebar.nav').find((item) => item.id === 'core.sidebar.usage')?.pluginId).toBe('plugin.usage');
     external();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     replaceSlotItem('sidebar.nav', 'plugin.design', 'core.sidebar.usage', {
@@ -118,6 +120,16 @@ describe('slot registry', () => {
     clearPluginSlots('plugin.alpha');
     expect(ids('session.rightPanel')).toEqual(['ext.one']);
     expect(resolveSlot('sidebar.nav').find((item) => item.id === 'core.sidebar.usage')?.label).toBe('Usage');
+  });
+
+  it('hides usage and status surfaces when their plugins are disabled', () => {
+    pluginStore.plugins = pluginStore.plugins.map((plugin) =>
+      plugin.id === 'plugin.usage' || plugin.id === 'plugin.status' ? { ...plugin, enabled: false } : plugin
+    );
+    expect(ids('sidebar.nav')).not.toContain('core.sidebar.usage');
+    expect(ids('sidebar.nav')).not.toContain('core.sidebar.status');
+    expect(ids('settings.tabs')).not.toContain('core.settings.usage');
+    expect(ids('settings.tabs')).not.toContain('core.settings.status');
   });
 
   it('resolves the fixed icon allow-map with Plug fallback', () => {

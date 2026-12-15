@@ -25,6 +25,17 @@ impl Plugin for DesignPlugin {
         Ok(())
     }
 }
+struct ViewPlugin(&'static str);
+
+impl Plugin for ViewPlugin {
+    fn name(&self) -> &str {
+        self.0
+    }
+
+    fn apply(&self, _ctx: &Context) -> Result<(), ContextError> {
+        Ok(())
+    }
+}
 
 #[derive(Clone)]
 struct Builtin {
@@ -66,6 +77,22 @@ impl PluginManager {
             Builtin {
                 id: "plugin.design",
                 plugin: Arc::new(DesignPlugin),
+            },
+            Builtin {
+                id: "plugin.usage",
+                plugin: Arc::new(ViewPlugin("plugin.usage")),
+            },
+            Builtin {
+                id: "plugin.status",
+                plugin: Arc::new(ViewPlugin("plugin.status")),
+            },
+            Builtin {
+                id: "plugin.cache",
+                plugin: Arc::new(ViewPlugin("plugin.cache")),
+            },
+            Builtin {
+                id: "plugin.spec",
+                plugin: Arc::new(ViewPlugin("plugin.spec")),
             },
             Builtin {
                 id: "harness.agy",

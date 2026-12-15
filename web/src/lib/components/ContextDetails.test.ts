@@ -1,8 +1,26 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from '$lib/api';
-import type { UsageRecord } from '$lib/api/types';
+import type { PluginStatusDto, UsageRecord } from '$lib/api/types';
+import { pluginStore } from '$lib/plugins/store.svelte';
 import ContextDetails from './ContextDetails.svelte';
+
+const entry = (enabled: boolean): PluginStatusDto => ({
+  id: 'plugin.cache', kind: 'builtin', enabled, devMode: false, active: enabled,
+  state: enabled ? 'running' : 'disabled', generation: 0, error: null, manifest: null
+});
+
+beforeEach(() => {
+  pluginStore.loaded = true;
+  pluginStore.plugins = [entry(true)];
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  pluginStore.loaded = false;
+  pluginStore.plugins = [];
+});
+
 
 it('opens the Session cache page from the context details', async () => {
   const oncache = vi.fn();
@@ -31,4 +49,36 @@ it('labels a context segment with its share of the estimate', () => {
   const shares = [...view.container.querySelectorAll('dd')].map((dd) => dd.textContent?.replace(/\s+/g, ' ').trim());
   expect(shares).toContain('≈ 500 · 50%');
   expect(shares).toContain('≈ 50 · 5%');
+});
+
+it('skips session usage and hides cache UI when plugin.cache is disabled', async () => {
+  pluginStore.loaded = true;
+  pluginStore.plugins = [entry(false)];
+  const usage = vi.spyOn(api, 'sessionUsage').mockResolvedValue([]);
+  const oncache = vi.fn();
+  try {
+    const view = render(ContextDetails, { sessionId: 's1', used: 1000, size: 200000, oncache });
+    await Promise.resolve();
+    expect(usage).not.toHaveBeenCalled();
+    expect(view.queryByTestId('cache-ring')).toBeNull();
+    expect(view.queryByRole('button', { name: 'Prompt cache' })).toBeNull();
+  } finally {
+    pluginStore.loaded = false;
+    pluginStore.plugins = [];
+    usage.mockRestore();
+  }
+});
+
+it('waits for plugin loading before requesting session usage', async () => {
+  pluginStore.loaded = false;
+  pluginStore.plugins = [];
+  const usage = vi.spyOn(api, 'sessionUsage').mockResolvedValue([]);
+  render(ContextDetails, { sessionId: 's1', used: 1000, size: 200000 });
+  await Promise.resolve();
+  expect(usage).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('cache-ring')).toBeNull();
+  pluginStore.loaded = true;
+  pluginStore.plugins = [entry(true)];
+  await waitFor(() => expect(usage).toHaveBeenCalledWith('s1', 200));
+  await waitFor(() => expect(screen.getByTestId('cache-ring')).toBeTruthy());
 });

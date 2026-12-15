@@ -136,3 +136,13 @@ it('rolls back a failed switch and surfaces operation errors', async () => {
   await fireEvent.click(screen.getByRole('button', { name: 'Remove Demo Plugin' }));
   expect(await screen.findByText('remove failed')).toBeTruthy();
 });
+
+it('shows titles and descriptions for the view plugins', async () => {
+  const views = ['plugin.usage', 'plugin.status', 'plugin.cache', 'plugin.spec'].map((id) => ({ ...builtin, id }));
+  await mount([...views, external]);
+  expect(screen.getByText('Usage')).toBeTruthy();
+  expect(screen.getByText('Provider usage and cost dashboards.')).toBeTruthy();
+  expect(screen.getByText('Status')).toBeTruthy();
+  expect(screen.getByText('Prompt cache')).toBeTruthy();
+  expect(screen.getByText('Spec')).toBeTruthy();
+});

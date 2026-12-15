@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { expect, it, vi } from 'vitest';
 import SessionList from './SessionList.svelte';
+import { pluginStore } from '$lib/plugins/store.svelte';
 
 const base = {
   models: [],
@@ -224,30 +225,40 @@ it('marks a goldfish row with a badge and leaves other subagents unmarked', () =
 
 it('shows the build line under the Session that builds a spec, not inside its button', () => {
   const now = Date.now();
-  const view = render(SessionList, {
-    ...base,
-    projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
-    projectId: 'p',
+  pluginStore.loaded = true;
+  pluginStore.plugins = [{
+    id: 'plugin.spec', kind: 'builtin', enabled: true, devMode: false, active: true,
+    state: 'running', generation: 0, error: null, manifest: null
+  }];
+  try {
+    const view = render(SessionList, {
+      ...base,
+      projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+      projectId: 'p',
 
-    sessions: [
-      { id: 's', projectId: 'p', title: 'Building', model: 'x', createdAt: 0, updatedAt: now },
-      { id: 't', projectId: 'p', title: 'Plain', model: 'x', createdAt: 0, updatedAt: now - 1 }
-    ],
-    builds: new Map([
-      [
-        's',
-        { sessionId: 's', projectId: 'p', spec: 'demo', total: 4, done: 1, parked: 0, building: true, ageMs: 1000 }
-      ]
-    ])
-  });
-  const link = view.getByRole('link', { name: 'Spec demo: 1 of 4 done' });
-  expect(link.getAttribute('href')).toBe('/p/p/s/s/spec');
-  expect(link.closest('button')).toBeNull();
-  expect(view.getAllByRole('link', { name: /^Spec / })).toHaveLength(1);
-  const row = view.getByText('Building').closest('button')!;
-  const wrapper = row.parentElement?.parentElement;
-  expect(wrapper?.className).toContain('flex-col');
-  expect(wrapper?.contains(link)).toBe(true);
+      sessions: [
+        { id: 's', projectId: 'p', title: 'Building', model: 'x', createdAt: 0, updatedAt: now },
+        { id: 't', projectId: 'p', title: 'Plain', model: 'x', createdAt: 0, updatedAt: now - 1 }
+      ],
+      builds: new Map([
+        [
+          's',
+          { sessionId: 's', projectId: 'p', spec: 'demo', total: 4, done: 1, parked: 0, building: true, ageMs: 1000 }
+        ]
+      ])
+    });
+    const link = view.getByRole('link', { name: 'Spec demo: 1 of 4 done' });
+    expect(link.getAttribute('href')).toBe('/p/p/s/s/spec');
+    expect(link.closest('button')).toBeNull();
+    expect(view.getAllByRole('link', { name: /^Spec / })).toHaveLength(1);
+    const row = view.getByText('Building').closest('button')!;
+    const wrapper = row.parentElement?.parentElement;
+    expect(wrapper?.className).toContain('flex-col');
+    expect(wrapper?.contains(link)).toBe(true);
+  } finally {
+    pluginStore.loaded = false;
+    pluginStore.plugins = [];
+  }
 });
 
 it('renders no build line for a Session without a link', () => {
@@ -260,6 +271,30 @@ it('renders no build line for a Session without a link', () => {
     sessions: [{ id: 's', projectId: 'p', title: 'Plain', model: 'x', createdAt: 0, updatedAt: now }]
   });
   expect(screen.queryByRole('link', { name: /^Spec / })).toBeNull();
+});
+
+it('hides the build line when plugin.spec is disabled', () => {
+  const now = Date.now();
+  pluginStore.loaded = true;
+  pluginStore.plugins = [{
+    id: 'plugin.spec', kind: 'builtin', enabled: false, devMode: false, active: false,
+    state: 'idle', generation: 0, error: null, manifest: null
+  }];
+  try {
+    render(SessionList, {
+      ...base,
+      projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+      projectId: 'p',
+      sessions: [{ id: 's', projectId: 'p', title: 'Building', model: 'x', createdAt: 0, updatedAt: now }],
+      builds: new Map([
+        ['s', { sessionId: 's', projectId: 'p', spec: 'demo', total: 4, done: 1, parked: 0, building: true, ageMs: 1000 }]
+      ])
+    });
+    expect(screen.queryByRole('link', { name: /^Spec / })).toBeNull();
+  } finally {
+    pluginStore.loaded = false;
+    pluginStore.plugins = [];
+  }
 });
 
 

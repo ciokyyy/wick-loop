@@ -4,6 +4,7 @@
   import { specPath } from '$lib/route';
   import type { Project, Session } from '$lib/api/types';
   import { Copy, FileText, Link } from '@lucide/svelte';
+  import { pluginStore } from '$lib/plugins/store.svelte';
 
   let {
     session,
@@ -77,7 +78,7 @@
     <button type="button" role="menuitem" class={row} onclick={() => void copy(reference, 'reference')}>
       <Copy class="size-4 shrink-0" />{copied === 'reference' ? 'Copied reference' : 'Copy session reference'}
     </button>
-    {#if session}
+    {#if session && pluginStore.isEnabled('plugin.spec')}
       <a role="menuitem" class={row} href={specPath(session.projectId, session.id)}>
         <FileText class="size-4 shrink-0" />Spec
       </a>

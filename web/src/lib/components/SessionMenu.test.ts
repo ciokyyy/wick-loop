@@ -1,6 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import { pluginStore } from '$lib/plugins/store.svelte';
 import SessionMenu from './SessionMenu.svelte';
+
+afterEach(() => {
+  pluginStore.loaded = false;
+  pluginStore.plugins = [];
+});
 
 const project = { id: 'p1', name: 'wick-loop', root: '/project' } as never;
 const session = { id: 's1', projectId: 'p1', title: 'Cache work' } as never;
@@ -53,4 +59,17 @@ it('leads each row with an icon and links the spec', async () => {
   expect(rows).toHaveLength(3);
   for (const r of rows) expect(r.querySelector('svg')).toBeTruthy();
   expect(rows[2].getAttribute('href')).toMatch(/\/p\/p1\/s\/s1\/spec$/);
+});
+
+it('hides the spec link when plugin.spec is disabled', async () => {
+  clipboard();
+  pluginStore.loaded = true;
+  pluginStore.plugins = [{
+    id: 'plugin.spec', kind: 'builtin', enabled: false, devMode: false, active: false,
+    state: 'disabled', generation: 0, error: null, manifest: null
+  }];
+  const { container } = render(SessionMenu, { session, project });
+  await fireEvent.contextMenu(container.querySelector('div.min-w-0')!);
+  expect(screen.getAllByRole('menuitem')).toHaveLength(2);
+  expect(screen.queryByRole('menuitem', { name: 'Spec' })).toBeNull();
 });

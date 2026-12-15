@@ -316,6 +316,44 @@ export function applySnapshot(state: FeedState, snapshot: Snapshot): FeedState {
 function samePromptText(server: string, local: string | undefined): boolean {
   return server === local || (!!local && server.startsWith(`${local}\n`));
 }
+function applySteerQueued(state: FeedState, data: Record<string, unknown>): FeedState {
+  const steerText = text(data.text);
+  const imagesCount = number(data.imagesCount) || undefined;
+  if (data.kind === 'notice') {
+    const row: FeedItem = { id: toolId(data) || nextId('notice'), kind: 'notice', text: steerText, route: 'pending' };
+    return { ...state, items: [...state.items, row] };
+  }
+  const optIndex = state.items.findIndex(
+    (item) => item.optimistic && item.kind === 'steer' && samePromptText(steerText, item.text)
+  );
+  if (optIndex !== -1) {
+    const next = [...state.items];
+    next[optIndex] = {
+      ...next[optIndex],
+      id: toolId(data) || next[optIndex].id,
+      text: steerText,
+      imagesCount,
+      report: subagentReport(data.report) ?? reportFromText(steerText),
+      route: 'pending',
+      optimistic: false
+    };
+    return { ...state, items: next };
+  }
+  return {
+    ...state,
+    items: [
+      ...state.items,
+      {
+        id: toolId(data) || nextId('steer'),
+        kind: 'steer',
+        text: steerText,
+        imagesCount,
+        report: subagentReport(data.report) ?? reportFromText(steerText),
+        route: 'pending'
+      }
+    ]
+  };
+}
 
 export function applyEvent(state: FeedState, event: SessionEvent): FeedState {
   const data = event.data ?? {};
@@ -361,44 +399,8 @@ export function applyEvent(state: FeedState, event: SessionEvent): FeedState {
     case 'tool_finished':
       return { ...state, items: closeLive(finishTool(state.items, event), event.at) };
 
-    case 'steer_queued': {
-      const steerText = text(data.text);
-      const imagesCount = number(data.imagesCount) || undefined;
-      if (data.kind === 'notice') {
-        const row: FeedItem = { id: toolId(data) || nextId('notice'), kind: 'notice', text: steerText, route: 'pending' };
-        return { ...state, items: [...state.items, row] };
-      }
-      const optIndex = state.items.findIndex(
-        (item) => item.optimistic && item.kind === 'steer' && samePromptText(steerText, item.text)
-      );
-      if (optIndex !== -1) {
-        const next = [...state.items];
-        next[optIndex] = {
-          ...next[optIndex],
-          id: toolId(data) || next[optIndex].id,
-          text: steerText,
-          imagesCount,
-          report: subagentReport(data.report) ?? reportFromText(steerText),
-          route: 'pending',
-          optimistic: false
-        };
-        return { ...state, items: next };
-      }
-      return {
-        ...state,
-        items: [
-          ...state.items,
-          {
-            id: toolId(data) || nextId('steer'),
-            kind: 'steer',
-            text: steerText,
-            imagesCount,
-            report: subagentReport(data.report) ?? reportFromText(steerText),
-            route: 'pending'
-          }
-        ]
-      };
-    }
+    case 'steer_queued':
+      return applySteerQueued(state, data);
 
     case 'steer_delivered':
       return { ...state, items: deliver(state.items, event, data.kind === 'notice' ? 'notice' : 'steer') };

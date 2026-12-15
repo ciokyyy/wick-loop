@@ -225,6 +225,29 @@ async fn toggling_design_plugin_persists_gates_routes_and_emits_generations() {
 }
 
 #[tokio::test]
+async fn lists_view_plugins_enabled_by_default() {
+    let env = harness().await;
+    let app = env.daemon.router();
+    let (status, plugins) = send_json(&app, Method::GET, "/api/plugins", None).await;
+    assert_eq!(status, StatusCode::OK);
+    for id in [
+        "plugin.usage",
+        "plugin.status",
+        "plugin.cache",
+        "plugin.spec",
+    ] {
+        assert!(
+            plugins
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|plugin| plugin["id"] == id && plugin["enabled"] == true),
+            "{id}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn disabling_claude_harness_rejects_prompt_without_appending_events() {
     let env = harness().await;
     let app = env.daemon.router();

@@ -12,9 +12,9 @@ import type {
 } from './types';
 
 const sidebar: SidebarNavItem[] = [
-  { id: 'core.sidebar.usage', pluginId: 'core', order: 10, label: 'Usage', icon: 'chart-column', view: 'usage' },
+  { id: 'core.sidebar.usage', pluginId: 'plugin.usage', order: 10, label: 'Usage', icon: 'chart-column', view: 'usage' },
   { id: 'core.sidebar.providers', pluginId: 'core', order: 20, label: 'Providers', icon: 'plug', view: 'providers' },
-  { id: 'core.sidebar.status', pluginId: 'core', order: 30, label: 'Status', icon: 'activity', view: 'status' },
+  { id: 'core.sidebar.status', pluginId: 'plugin.status', order: 30, label: 'Status', icon: 'activity', view: 'status' },
   { id: 'core.sidebar.design', pluginId: 'plugin.design', order: 40, label: 'Design', icon: 'sparkles', view: 'design' },
   { id: 'core.sidebar.project', pluginId: 'core', order: 50, label: 'Project settings', icon: 'wrench', view: 'project' },
   { id: 'core.sidebar.settings', pluginId: 'core', order: 60, label: 'Settings', icon: 'settings', view: 'settings' }
@@ -23,8 +23,8 @@ const sidebar: SidebarNavItem[] = [
 const settingsTabs: TabSlotItem[] = [
   { id: 'core.settings.settings', pluginId: 'core', order: 10, tabId: 'settings', label: 'Preferences', href: '/settings' },
   { id: 'core.settings.providers', pluginId: 'core', order: 20, tabId: 'providers', label: 'Providers', href: '/providers' },
-  { id: 'core.settings.usage', pluginId: 'core', order: 30, tabId: 'usage', label: 'Usage', href: '/usage' },
-  { id: 'core.settings.status', pluginId: 'core', order: 40, tabId: 'status', label: 'Status', href: '/status' },
+  { id: 'core.settings.usage', pluginId: 'plugin.usage', order: 30, tabId: 'usage', label: 'Usage', href: '/usage' },
+  { id: 'core.settings.status', pluginId: 'plugin.status', order: 40, tabId: 'status', label: 'Status', href: '/status' },
   { id: 'core.settings.plugins', pluginId: 'core', order: 50, tabId: 'plugins', label: 'Plugins', href: '/plugins' }
 ];
 

@@ -1718,7 +1718,7 @@ pub async fn version() -> Json<VersionDto> {
 }
 
 pub fn build_router(state: AppState) -> Router {
-    let providers = crate::providers::router();
+    let providers = crate::providers::router(&state);
     Router::new()
         .route("/api/projects", get(list_projects).post(create_project))
         .route("/api/projects/clone", post(clone_project))
@@ -1800,10 +1800,20 @@ pub fn build_router(state: AppState) -> Router {
             post(crate::mcp_host::call)
                 .layer(axum::extract::DefaultBodyLimit::max(16 * 1024 * 1024)),
         )
-        .route("/api/builds", get(crate::build::list))
+        .route(
+            "/api/builds",
+            get(crate::build::list).layer(axum::middleware::from_fn(
+                crate::plugins::require_plugin("plugin.spec", state.clone()),
+            )),
+        )
         .route(
             "/api/sessions/{id}/build",
-            post(crate::build::link).get(crate::build::detail),
+            post(crate::build::link)
+                .get(crate::build::detail)
+                .layer(axum::middleware::from_fn(crate::plugins::require_plugin(
+                    "plugin.spec",
+                    state.clone(),
+                ))),
         )
         .route(
             "/api/sessions/{id}/subagents",
@@ -1826,7 +1836,9 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route(
             "/api/sessions/{id}/usage",
-            get(crate::usage::session_usage_handler),
+            get(crate::usage::session_usage_handler).layer(axum::middleware::from_fn(
+                crate::plugins::require_plugin("plugin.cache", state.clone()),
+            )),
         )
         .route("/api/personas", get(crate::personas::list_personas))
         .route("/api/skills", get(crate::skills::list_skills))
@@ -1847,12 +1859,24 @@ pub fn build_router(state: AppState) -> Router {
             "/api/prompts/{id}",
             get(get_prompt).put(update_prompt).delete(delete_prompt),
         )
-        .route("/api/status/system", get(crate::status::get_system_status))
+        .route(
+            "/api/status/system",
+            get(crate::status::get_system_status).layer(axum::middleware::from_fn(
+                crate::plugins::require_plugin("plugin.status", state.clone()),
+            )),
+        )
         .route(
             "/api/status/binaries",
-            get(crate::status::get_binaries_status),
+            get(crate::status::get_binaries_status).layer(axum::middleware::from_fn(
+                crate::plugins::require_plugin("plugin.status", state.clone()),
+            )),
         )
-        .route("/api/status/tokens", get(crate::status::get_token_status))
+        .route(
+            "/api/status/tokens",
+            get(crate::status::get_token_status).layer(axum::middleware::from_fn(
+                crate::plugins::require_plugin("plugin.status", state.clone()),
+            )),
+        )
         .route(
             "/api/status/sessions/events",
             get(crate::sse::status_events_handler),

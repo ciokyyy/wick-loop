@@ -356,81 +356,7 @@
               {/if}
             </div>
 
-            {#if flow}
-              <div class="border-t border-border pt-2" transition:slideDown>
-                <div class="flex items-center justify-between gap-3">
-                  <div class="text-[13px] font-medium">
-                    {#if flow.state === 'running'}Waiting for sign-in
-                    {:else if flow.state === 'succeeded'}Signed in
-                    {:else if flow.state === 'canceled'}Login canceled
-                    {:else}Login failed{/if}
-                  </div>
-                  {#if flow.state === 'running'}
-                    <button class="btn" onclick={() => void cancelFlow(provider.id)}>Cancel</button>
-                  {:else}
-                    <button class="btn" onclick={() => dismiss(provider.id)}>Dismiss</button>
-                  {/if}
-                </div>
-
-                {#if flow.state === 'running'}
-                  {#if provider.id === 'openai-codex'}
-                    <p class="mt-2 text-[12px] text-fg-3">
-                      Open
-                      <a class="underline" href={codex?.verificationUri} target="_blank" rel="noreferrer">
-                        {codex?.verificationUri}
-                      </a>
-                      and enter this code.
-                    </p>
-                    <code class="mt-2 block w-fit rounded bg-surface-3 px-3 py-1.5 font-mono text-[15px] tracking-wider">
-                      {codex?.userCode}
-                    </code>
-                    {#if codex?.expiresAt}
-                      <p class="mt-1.5 text-[11px] text-fg-3">Expires {new Date(codex.expiresAt).toLocaleTimeString()}.</p>
-                    {/if}
-                  {:else if provider.id === 'claude'}
-                    {#if claude?.url}
-                      <p class="mt-2 text-[12px] text-fg-3">
-                        Open
-                        <a class="underline" href={claude.url} target="_blank" rel="noreferrer">the Claude sign-in page</a>
-                        and approve access. Then paste the code it shows.
-                      </p>
-                      <div class="mt-2 flex gap-2">
-                        <input class="field min-w-0 flex-1" placeholder="Paste code" bind:value={code} />
-                        <button class="btn" disabled={loading || !code.trim()} onclick={() => void completeClaude()}>
-                          Complete
-                        </button>
-                      </div>
-                      {#if cliStatus(claude.output)}
-                        <p class="mt-1.5 truncate text-[11px] text-fg-3">{cliStatus(claude.output)}</p>
-                      {/if}
-                    {:else}
-                      <p class="mt-2 text-[12px] text-fg-3">Waiting for the CLI to print the sign-in link…</p>
-                    {/if}
-                  {:else if login?.url}
-                    <div class="mt-2 flex flex-wrap items-center gap-2">
-                      <a class="btn" href={login.url} target="_blank" rel="noreferrer">Open sign-in page</a>
-                      <button class="btn" onclick={() => void copy()}>{copied ? 'Copied' : 'Copy link'}</button>
-                    </div>
-                    <p class="mt-2 text-[12px] text-fg-3">
-                      After signing in, the browser lands on a <code>127.0.0.1</code> address that does not
-                      load on a remote machine. Paste that address here.
-                    </p>
-                    <div class="mt-2 flex gap-2">
-                      <input class="field min-w-0 flex-1" placeholder="http://127.0.0.1:…" bind:value={address} />
-                      <button class="btn" disabled={loading || !address} onclick={() => void complete()}>
-                        Complete
-                      </button>
-                    </div>
-                  {:else}
-                    <p class="mt-2 text-[12px] text-fg-3">Waiting for the server to print the sign-in link…</p>
-                  {/if}
-                {:else if flow.state === 'succeeded'}
-                  <p class="mt-2 text-[12px] text-fg-3">Tier {flow.tier || 'unknown'}. The Account is ready for Sessions.</p>
-                {:else if flow.error}
-                  <p class="mt-2 text-[12px] text-status-failed">{flow.error}</p>
-                {/if}
-              </div>
-            {/if}
+            {@render providerFlow(provider, flow)}
 
             {#if provider.accounts.length}
               <ul class="mt-2 divide-y divide-border rounded-lg border border-border">
@@ -525,3 +451,81 @@
     </div>
   </div>
 </section>
+
+{#snippet providerFlow(provider: ProviderView, flow: LoginView | null)}
+  {#if flow}
+    <div class="border-t border-border pt-2" transition:slideDown>
+      <div class="flex items-center justify-between gap-3">
+        <div class="text-[13px] font-medium">
+          {#if flow.state === 'running'}Waiting for sign-in
+          {:else if flow.state === 'succeeded'}Signed in
+          {:else if flow.state === 'canceled'}Login canceled
+          {:else}Login failed{/if}
+        </div>
+        {#if flow.state === 'running'}
+          <button class="btn" onclick={() => void cancelFlow(provider.id)}>Cancel</button>
+        {:else}
+          <button class="btn" onclick={() => void dismiss(provider.id)}>Dismiss</button>
+        {/if}
+      </div>
+
+      {#if flow.state === 'running'}
+        {#if provider.id === 'openai-codex'}
+          <p class="mt-2 text-[12px] text-fg-3">
+            Open
+            <a class="underline" href={codex?.verificationUri} target="_blank" rel="noreferrer">
+              {codex?.verificationUri}
+            </a>
+            and enter this code.
+          </p>
+          <code class="mt-2 block w-fit rounded bg-surface-3 px-3 py-1.5 font-mono text-[15px] tracking-wider">
+            {codex?.userCode}
+          </code>
+          {#if codex?.expiresAt}
+            <p class="mt-1.5 text-[11px] text-fg-3">Expires {new Date(codex.expiresAt).toLocaleTimeString()}.</p>
+          {/if}
+        {:else if provider.id === 'claude'}
+          {#if claude?.url}
+            <p class="mt-2 text-[12px] text-fg-3">
+              Open
+              <a class="underline" href={claude.url} target="_blank" rel="noreferrer">the Claude sign-in page</a>
+              and approve access. Then paste the code it shows.
+            </p>
+            <div class="mt-2 flex gap-2">
+              <input class="field min-w-0 flex-1" placeholder="Paste code" bind:value={code} />
+              <button class="btn" disabled={loading || !code.trim()} onclick={() => void completeClaude()}>
+                Complete
+              </button>
+            </div>
+            {#if cliStatus(claude.output)}
+              <p class="mt-1.5 truncate text-[11px] text-fg-3">{cliStatus(claude.output)}</p>
+            {/if}
+          {:else}
+            <p class="mt-2 text-[12px] text-fg-3">Waiting for the CLI to print the sign-in link…</p>
+          {/if}
+        {:else if login?.url}
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <a class="btn" href={login.url} target="_blank" rel="noreferrer">Open sign-in page</a>
+            <button class="btn" onclick={() => void copy()}>{copied ? 'Copied' : 'Copy link'}</button>
+          </div>
+          <p class="mt-2 text-[12px] text-fg-3">
+            After signing in, the browser lands on a <code>127.0.0.1</code> address that does not
+            load on a remote machine. Paste that address here.
+          </p>
+          <div class="mt-2 flex gap-2">
+            <input class="field min-w-0 flex-1" placeholder="http://127.0.0.1:…" bind:value={address} />
+            <button class="btn" disabled={loading || !address} onclick={() => void complete()}>
+              Complete
+            </button>
+          </div>
+        {:else}
+          <p class="mt-2 text-[12px] text-fg-3">Waiting for the server to print the sign-in link…</p>
+        {/if}
+      {:else if flow.state === 'succeeded'}
+        <p class="mt-2 text-[12px] text-fg-3">Tier {flow.tier || 'unknown'}. The Account is ready for Sessions.</p>
+      {:else if flow.error}
+        <p class="mt-2 text-[12px] text-status-failed">{flow.error}</p>
+      {/if}
+    </div>
+  {/if}
+{/snippet}

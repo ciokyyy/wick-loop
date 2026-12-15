@@ -2,7 +2,7 @@
   import { cn } from '$lib/utils';
   import { rise } from '$lib/motion';
   import { Activity, ChartColumn, Plug, Search, Settings as SettingsIcon, SlidersHorizontal } from '@lucide/svelte';
-
+  import { pluginStore } from '$lib/plugins/store.svelte';
   let {
     onsettings,
     onproject,
@@ -76,8 +76,12 @@
       <p class="px-2.5 {onproject ? 'pt-2' : 'pt-1'} pb-1 text-[10px] font-medium tracking-wide text-fg-4 uppercase">Global</p>
       {@render item('Settings', SettingsIcon, onsettings, 'settings')}
       {@render item('Providers', Plug, onproviders, 'providers')}
-      {@render item('Usage', ChartColumn, onusage, 'usage')}
-      {@render item('Status', Activity, onstatus, 'status')}
+      {#if pluginStore.isEnabled('plugin.usage')}
+        {@render item('Usage', ChartColumn, onusage, 'usage')}
+      {/if}
+      {#if pluginStore.isEnabled('plugin.status')}
+        {@render item('Status', Activity, onstatus, 'status')}
+      {/if}
       {#if onpalette}
         <div class="my-1 h-px bg-border"></div>
         {@render item('Commands', Search, onpalette, 'commands')}

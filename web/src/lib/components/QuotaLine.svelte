@@ -4,7 +4,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import { api } from '$lib/api';
   import type { UsageView } from '$lib/api/types';
-
+  import { pluginStore } from '$lib/plugins/store.svelte';
   let { provider, working = false }: { provider: string | null; working?: boolean } = $props();
 
   let windows = $state<UsageView['windows']>([]);
@@ -25,7 +25,10 @@
 
   $effect(() => {
     const id = provider;
-    if (!id || working) return;
+    if (!id || working || !pluginStore.loaded || !pluginStore.isEnabled('plugin.usage')) {
+      windows = [];
+      return;
+    }
     let stale = false;
     api.providerUsage(id).then(
       (view) => { if (!stale) windows = view.windows; },
@@ -40,7 +43,7 @@
   });
 </script>
 
-{#if provider && shown}
+{#if provider && pluginStore.loaded && pluginStore.isEnabled('plugin.usage') && shown}
   <Popover.Root>
     <Popover.Trigger
       class="group flex h-8 w-full shrink-0 items-center gap-2 border-b border-border px-4 text-[11px] text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-2"

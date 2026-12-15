@@ -3,6 +3,7 @@
   import type { ContextBreakdown, UsageRecord } from '$lib/api/types';
   import { percentLabel, sessionHit } from '$lib/cache';
   import { formatTokens } from '$lib/contextMeter';
+  import { pluginStore } from '$lib/plugins/store.svelte';
   import Button from './ui/button.svelte';
 
   let { used = null, size = 0, breakdown = null, oncache, sessionId = '' }: {
@@ -27,10 +28,12 @@
 
   const HISTORY = 200;
   let rows = $state<UsageRecord[]>([]);
+  const cacheEnabled = $derived(pluginStore.loaded && pluginStore.isEnabled('plugin.cache'));
   $effect(() => {
+    const enabled = cacheEnabled;
     const id = sessionId;
     let live = true;
-    if (!id) { rows = []; return; }
+    if (!enabled || !id) { rows = []; return; }
     api.sessionUsage(id, HISTORY)
       .then((loaded) => { if (live) rows = loaded; })
       .catch(() => {});
@@ -52,6 +55,7 @@
           <span class="text-[12px] font-normal text-fg-3">of {size > 0 ? `${formatTokens(size)} tokens` : 'an unknown window'}</span></p>
       {/if}
     </div>
+    {#if cacheEnabled}
     <div class="flex shrink-0 flex-col items-end gap-2.5">
       <div class="flex items-center gap-2.5">
         <span class="inline-flex size-8 shrink-0 items-center justify-center" role="img" aria-label={`Prompt cache hit ${percentLabel(hit)}`} data-testid="cache-ring">
@@ -72,6 +76,7 @@
         <Button onclick={() => oncache()}>Prompt cache</Button>
       {/if}
     </div>
+    {/if}
   </div>
   {#if breakdown}
     <div>

@@ -484,10 +484,16 @@ pub async fn cancel_codex_login(
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
-pub fn router() -> Router<AppState> {
+pub fn router(state: &AppState) -> Router<AppState> {
     Router::new()
         .route("/api/providers", get(list_providers))
-        .route("/api/providers/{provider}/usage", get(provider_usage))
+        .route(
+            "/api/providers/{provider}/usage",
+            get(provider_usage).layer(axum::middleware::from_fn(crate::plugins::require_plugin(
+                "plugin.usage",
+                state.clone(),
+            ))),
+        )
         .route("/api/providers/agy/login", post(start_agy_login))
         .route(
             "/api/providers/agy/login/{id}",

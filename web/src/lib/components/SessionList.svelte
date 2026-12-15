@@ -5,6 +5,7 @@
   import { marqueeShift } from '$lib/marquee';
   import { cn } from '$lib/utils';
   import BuildLine from './BuildLine.svelte';
+  import { pluginStore } from '$lib/plugins/store.svelte';
   import { sessionPath, specPath } from '$lib/route';
   import { holdToLift } from '$lib/hold';
   import * as AlertDialog from './ui/alert-dialog';
@@ -472,7 +473,7 @@
       {@render familyToggle(family, open)}
     {/if}
   </div>
-  {#if build}
+  {#if build && pluginStore.loaded && pluginStore.isEnabled('plugin.spec')}
     <BuildLine {build} working={works(session)} href={specPath(session.projectId, session.id)} />
   {/if}
 {/snippet}
