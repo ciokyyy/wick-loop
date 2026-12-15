@@ -32,7 +32,8 @@
   import Settings from '$lib/components/Settings.svelte';
   import Status from '$lib/components/Status.svelte';
   import Plugins from '$lib/components/Plugins.svelte';
-  import { handlePluginsChanged, pluginStore, refreshPlugins } from '$lib/plugins/store.svelte';
+  import { handlePluginsChanged, pluginStore, refreshPlugins, reloadPlugin } from '$lib/plugins/store.svelte';
+  import PluginMount from '$lib/components/PluginMount.svelte';
   import { syncExternalPluginSlots } from '$lib/plugins/builtins';
   import { resolveSlot } from '$lib/plugins/slots.svelte';
   import ProjectBar from '$lib/components/ProjectBar.svelte';
@@ -130,6 +131,20 @@
   const projectTab = $derived(projectTabOf(page.params.tab));
   const navKey = $derived(view === 'project' ? 'project' : view);
   const designAvailable = $derived(resolveSlot('sidebar.nav').some((item) => item.id === 'core.sidebar.design'));
+  const pluginPage = $derived.by(() => {
+    const id = view === 'plugin' ? page.params.pluginId ?? null : null;
+    const entry = id ? pluginStore.plugins.find((plugin) => plugin.id === id) ?? null : null;
+    const slot = id ? resolveSlot('page.view').find((item) => item.externalPluginId === id) ?? null : null;
+    const ui = entry?.manifest?.ui;
+    const uiEntry = ui && typeof ui === 'object' ? (ui as { entry?: string; css?: string | null }) : null;
+    return {
+      id,
+      entry,
+      mountEntry: slot?.entry ?? uiEntry?.entry ?? null,
+      mountCss: slot?.css ?? uiEntry?.css ?? null,
+      heading: slot?.title ?? entry?.manifest?.title ?? id ?? 'Plugin'
+    };
+  });
 
   $effect(() => {
     if (!scope) return;
@@ -589,6 +604,7 @@
     : view === 'skills' ? 'Skills'
     : view === 'project' ? activeProject?.name ?? 'Project'
     : view === 'usage' ? 'Usage'
+    : view === 'plugin' ? pluginPage.heading
     : view === 'design' ? 'Design Canvas · FigCraft'
     : (current?.title ?? 'Wick')
   );
@@ -657,6 +673,23 @@
 </script>
 
 <svelte:head><title>{heading} · Wick</title></svelte:head>
+
+{#snippet pluginView()}
+  {#if pluginPage.id && pluginPage.mountEntry}
+    <PluginMount
+      pluginId={pluginPage.id}
+      entry={pluginPage.mountEntry}
+      css={pluginPage.mountCss}
+      generation={pluginPage.entry?.generation ?? 0}
+      hostApiOptions={{ session: { id: selected, projectId: activeProject?.id ?? null } }}
+      onReload={() => { if (pluginPage.id) void reloadPlugin(pluginPage.id).catch((cause) => console.warn('Plugin reload failed', cause)); }}
+    />
+  {:else if pluginPage.entry}
+    <div class="grid flex-1 place-items-center p-4 text-[13px] text-fg-3">Plugin has no UI entry.</div>
+  {:else}
+    <div class="grid flex-1 place-items-center text-[13px] text-fg-3">Loading plugin…</div>
+  {/if}
+{/snippet}
 
 <div class="flex h-full">
   {#if view !== 'design' && sidebarOpen}
@@ -821,6 +854,8 @@
     {:else if view === 'plugins'}
       <SettingsShell scope="global" tab="plugins" project={activeProject} />
       <Plugins />
+    {:else if view === 'plugin'}
+      {@render pluginView()}
     {:else if view === 'design' && activeProject}
       <FigcraftView
         project={activeProject}

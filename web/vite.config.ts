@@ -25,7 +25,7 @@ export default defineConfig({
     }),
     svelteTesting(),
   ],
-  server: devApi ? { proxy: { "/api": { target: devApi, ws: true }, "/figcraft": devApi, "/health": devApi } } : {},
+  server: devApi ? { proxy: { "/api": { target: devApi, ws: true }, "/figcraft": devApi, "/health": devApi, "/ext": { target: devApi, ws: true } } } : {},
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.ts"],
