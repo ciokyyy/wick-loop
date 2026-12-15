@@ -4,8 +4,8 @@
     "title": "api",
     "description": "",
     "license": {
-      "name": "MIT OR Apache-2.0",
-      "identifier": "MIT OR Apache-2.0"
+      "name": "Wick Trusted Use License",
+      "url": "https://github.com/ciokyyy/wick-loop/blob/master/LICENSE"
     },
     "version": "0.0.40"
   },

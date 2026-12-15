@@ -17,6 +17,7 @@ use crate::state::{AppState, Settings};
 
 #[derive(OpenApi)]
 #[openapi(
+    info(license(name = "Wick Trusted Use License", url = "https://github.com/ciokyyy/wick-loop/blob/master/LICENSE")),
     paths(
         list_projects,
         create_project,

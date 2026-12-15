@@ -7,7 +7,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/ciokyyy/wick-loop/ci.yml?branch=master&logo=githubactions&logoColor=white&label=CI)](https://github.com/ciokyyy/wick-loop/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ciokyyy/wick-loop?logo=github&label=Release)](https://github.com/ciokyyy/wick-loop/releases/latest)
 [![Rust](https://img.shields.io/badge/Rust-stable-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
-[![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-APACHE)
+[![License: Wick Trusted Use](https://img.shields.io/badge/License-Wick%20Trusted%20Use-blue.svg)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/ciokyyy/wick-loop?style=social)](https://github.com/ciokyyy/wick-loop/stargazers)
 
 **Local coding-agent daemon in Rust where one proxy owns the model wire.**
@@ -533,12 +533,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for workflow, commit format (`type(scope)
 
 ## 📜 License
 
-Dual-licensed under either of:
+Free to use for personal, educational, research and other non-commercial purposes.
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
-- MIT license ([LICENSE-MIT](LICENSE-MIT))
+Commercial use requires emailing [contact@cioky.dev](mailto:contact@cioky.dev) with your name or company, contact details and a short description of your intended use, and receiving confirmation that you have been added to the Trusted by list. See [LICENSE](LICENSE) for the full terms.
 
-at your option. Unless you state otherwise, any contribution you submit for inclusion in this project is licensed under the same terms.
+Unless you state otherwise, any contribution you submit for inclusion in this project is licensed under the same terms.
 
 ---
 

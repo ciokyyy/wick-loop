@@ -80,6 +80,7 @@ Screenshots or a short recording help for UI changes.
 
 ## Licensing of contributions
 
-wick-loop is dual-licensed under Apache-2.0 and MIT ([README](README.md#license)).
-By opening a pull request you license your contribution under the same terms. No
+wick-loop is licensed under the [Wick Trusted Use License](LICENSE): free to
+use, with commercial use requiring a request to contact@cioky.dev. By opening
+a pull request you license your contribution under the same terms. No
 CLA and no sign-off trailer are required.
