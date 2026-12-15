@@ -20,32 +20,71 @@ Project page's MCP tools tab (`CraftApps.svelte`).
 
 Rules:
 
-- Nothing hard-codes a duration or easing at the call site; read the tokens below.
+- Nothing hard-codes a duration or easing at the call site; read the tokens
+  below through `motion.ts` (`motionParams`, `popPanel`, `viewSwap`, `rise`,
+  `sheetSlide`, `createSpring`) instead of bespoke timing.
 - Never write `0.5s`, `300ms` or a bezier literal in a component. If a surface
   needs a new step, add a `--dur-*` token and read it.
+- Ugoku-style exponential-out (`--ease-out-expo`, `cubic-bezier(0.16, 1, 0.3, 1)`)
+  drives entrances, sheets and spring-like HUD motion; ordinary colour and
+  background transitions use `--ease-smooth`. `createSpring` presets
+  (`snappy`/`gentle`/`tactile`) are the only springs.
 - Reduced motion wins: `@media (prefers-reduced-motion: reduce)` in `app.css`
-  zeroes transitions, and `motionParams()` returns a zero duration so the end
-  state lands at once.
+  zeroes transitions and CSS animations, `motionParams()` returns zero duration,
+  `createSpring()` sets instantly and `staggerDelay()` returns 0.
+- Components use unstyled `@ui-sdk/svelte` parts; never overwrite `data-slot`.
+  `bits-ui` is not a dependency.
 
 ## Sheets
 
-The phone form of the agent pill (`FigcraftAgentHud.svelte`) is a bottom sheet,
-not a drawer: full width, top corners rounded, rises with the same
-`--dur-standard`/`--ease-smooth` pair (`.sheet` + `sheet-up` keyframes scoped to
-`max-width: 639px`). Anything that anchors to an edge uses these tokens too.
+The phone form of the agent pill (`FigcraftAgentHud.svelte`) is a frosted glass
+floating HUD (`bg-surface-1/85 backdrop-blur-xl shadow-popover`, `in:popPanel`);
+below 640 px the opened pill becomes a full-width bottom sheet (`sheet` +
+`sheet-up` keyframes scoped to `max-width: 639px`, `--dur-standard`/`--ease-smooth`).
+Anything that anchors to an edge uses these tokens too.
 
 ## Motion scale
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--dur-instant` | `100ms` | hover/tint feedback |
-| `--dur-standard` | `180ms` | drawers, sheets, colour and background transitions |
-| `--dur-emphasis` | `320ms` | one-off emphasis (meters, larger moves) |
-| `--ease-smooth` | `cubic-bezier(0.22, 1, 0.36, 1)` | the only easing |
+| `--dur-instant` | `100ms` | hover/tint/press feedback |
+| `--dur-exit` | `130ms` | exits and dismissals |
+| `--dur-standard` | `180ms` | drawers, sheets, popovers and view swaps |
+| `--dur-emphasis` | `280ms` | one-off emphasis (meters, larger moves) |
+| `--dur-focal` | `420ms` | focal reveals and telemetry entrances |
+| `--ease-smooth` | `cubic-bezier(0.22, 1, 0.36, 1)` | ordinary transitions |
+| `--ease-out-expo` | `cubic-bezier(0.16, 1, 0.3, 1)` | Ugoku exponential-out entrances and sheets |
+| `--ease-in-out-quint` | `cubic-bezier(0.83, 0, 0.17, 1)` | reversible content moves |
+| `--ease-exit` | `cubic-bezier(0.4, 0, 1, 1)` | exits |
 
 ## Colour floors
 
-`--fg-4` (`#8c8c8c`) is the lightest muted text and holds 4.5:1 on `--surface-0`, `--surface-1` and the sidebar, because it carries real content: timestamps, counts, captions. Disabled controls use their own `--fg-disabled` (`#6b6b6b`) so "unavailable" still reads as unavailable. Any interactive chip, switch, reorder arrow, icon button, inline link or `<summary>` is at least 24x24, padded rather than enlarged.
+`--fg-4` (`#9898a2`) is the lightest muted text and holds 4.5:1 on `--surface-0`, `--surface-1` and the sidebar, because it carries real content: timestamps, counts, captions. Disabled controls use their own `--fg-disabled` (`#73737c`) so "unavailable" still reads as unavailable. Any interactive chip, switch, reorder arrow, icon button, inline link or `<summary>` is at least 24x24, padded rather than enlarged.
+
+## Surfaces, UI kit and plugins
+
+Surfaces use the obsidian scale: `--surface-0` (`#141416`) page, `--surface-1`
+(`#1c1c1f`) cards, `--surface-2` (`#252529`) controls and `--surface-3` (`#323238`)
+active/hover; cards pair `--border`/`--border-strong` hairlines with `--shadow-card`,
+`--shadow-popover` and `--shadow-dock` plus a 1 px inset top highlight. Code and
+log wells use carbon `--code-bg` (`#18181b`) and `--code-border` (`#2a2a30`) in the
+mono face; state colours come only from `--status-working`, `--status-needs`,
+`--status-done`, `--status-failed` and `--failed-fg`.
+
+Interactive primitives come from unstyled `@ui-sdk/svelte` parts through the local
+wrappers in `web/src/lib/components/ui/` and direct exports (Field/FieldLabel/
+FieldDescription, Input, PasswordInput, Switch, Slider, Select, Button, Dialog,
+AlertDialog, Popover, Collapsible, Tabs, SegmentedControl, Meter, Progress). They
+consume the `--ui-*` bridge tokens in `web/src/app.css` (`--ui-background`,
+`--ui-foreground`, `--ui-muted`, `--ui-border`, `--ui-ring`, `--ui-overlay`,
+`--ui-destructive`, `--ui-shadow`, `--ui-radius`, `--ui-font-*`) and never overwrite
+a component's `data-slot`; reset trigger chrome with utilities. `bits-ui` is gone.
+
+Plugins stay inside the same visual system: `PluginGate.svelte` and `PluginMount.svelte`
+render the obsidian shimmer skeleton, calm disabled empty state and error recovery
+card; plugin-slotted project/settings tabs inherit `SettingsShell`; plugin
+preferences and prompts use the same Field/Input/Textarea/Button/Collapsible kit and
+`motion.ts` tokens, so plugin UI carries no separate palette or motion scale.
 
 ## Built surfaces beyond the mocks
 
@@ -58,14 +97,18 @@ The 2026-12-14 sweep added behaviour the mock pages do not draw yet:
   because the snippet is a window of the text, not the text itself.
 - **Sidebar:** `⌘B` collapses the rail and `wick.sidebar` remembers it.
 - **Settings:** a chip strip above the cards jumps to a section, three sliders carry
-  numeric presets, and the sticky save bar counts unsaved changes.
-- **Status:** the first sample draws a skeleton in the page's own layout, the storage
-  panel reads `Measuring…` until the cached walk returns, and a failed read offers
-  `Retry`, which is the only path that forces a refresh.
+  numeric presets, and a floating frosted dirty dock (`in:popPanel`/`out:popPanel`)
+  appears only while dirty or saving, with the unsaved count, Discard and Save.
+- **Status:** SDK Tabs glide between System and Tokens; the first sample draws an
+  elevated skeleton in the page's own layout, the storage panel reads `Measuring…`
+  until the cached walk returns, and a failed read offers `Retry`, which is the only
+  path that forces a refresh. Gauges animate smoothly, horizontal bars use SDK
+  Meter, and the token filters collapse behind `Filters (n)` on phones.
 - **Search and filters:** the Available providers list always shows its search field;
-  Skills adds a search field plus one origin pill per scope and pins the detail
-  header; Craft apps and MCP servers each add a search field and an `Enabled only`
-  pill.
+  Skills adds a search field plus a `SegmentedControl` of origin pills and pins a
+  frosted detail header with Collapsible history; Craft apps and MCP servers each add
+  a search field and an `Enabled only` pill; Plugins adds search, kind/status filters
+  and a Collapsible log viewer.
 - **Feed:** a sub-second run reads `<1s`, a diff never gets sequential line numbers,
   and a background notice wraps its title instead of clipping it.
 
