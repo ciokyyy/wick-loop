@@ -20,6 +20,7 @@
   import CacheView from '$lib/components/CacheView.svelte';
   import SpecView from '$lib/components/SpecView.svelte';
   import Composer from '$lib/components/Composer.svelte';
+  import SessionSplitPane from '$lib/components/SessionSplitPane.svelte';
   import { isOneShot } from '$lib/composer';
   import Feed from '$lib/components/Feed.svelte';
   import SessionFind from '$lib/components/SessionFind.svelte';
@@ -35,7 +36,8 @@
   import { handlePluginsChanged, pluginStore, refreshPlugins, reloadPlugin } from '$lib/plugins/store.svelte';
   import PluginMount from '$lib/components/PluginMount.svelte';
   import { syncExternalPluginSlots } from '$lib/plugins/builtins';
-  import { resolveSlot } from '$lib/plugins/slots.svelte';
+  import { resolveSlot, addComposerContext, removeComposerContext, clearComposerContext, restoreComposerContext, composerContextChips, clearPluginComposerContext } from '$lib/plugins/slots.svelte';
+  import { resolveIcon } from '$lib/plugins/types';
   import ProjectBar from '$lib/components/ProjectBar.svelte';
   import SessionList from '$lib/components/SessionList.svelte';
   import FigcraftView from '$lib/components/FigcraftView.svelte';
@@ -47,7 +49,7 @@
   import SessionMenu from '$lib/components/SessionMenu.svelte';
   import QuotaLine from '$lib/components/QuotaLine.svelte';
   import { quotaProvider } from '$lib/models';
-  import { Activity, Braces, ChartColumn, ChevronLeft, FileText, FolderClosed, Gauge, Link, PanelLeft, Plus, Plug, RotateCw, ScrollText, Search, Settings as SettingsIcon, SlidersHorizontal, Sparkles } from '@lucide/svelte';
+  import { Activity, Braces, ChartColumn, ChevronLeft, FileText, FolderClosed, Gauge, Link, PanelLeft, PanelRight, Plus, Plug, RotateCw, ScrollText, Search, Settings as SettingsIcon, SlidersHorizontal, Sparkles } from '@lucide/svelte';
   import { applyEvent, applySnapshot, emptyFeedState, statusOf, type FeedState } from '$lib/feed';
   import { loadToTurnStart } from '$lib/history';
   import { chosenWindow } from '$lib/contextMeter';
@@ -110,7 +112,9 @@
   let draftModel = $state('');
   let draftProject: string | null = null;
   let settingsSaving = $state(false);
-
+  let rightPanelOpen = $state(false);
+  let activeRightPanelId = $state<string | null>(null);
+  let seenEnabledPlugins = new Set<string>();
   let source: EventSource | null = null;
   let statusSource: EventSource | null = null;
   let sessionsRefreshedAt = 0;
@@ -145,7 +149,14 @@
       heading: slot?.title ?? entry?.manifest?.title ?? id ?? 'Plugin'
     };
   });
-
+  const rightPanels = $derived(resolveSlot('session.rightPanel'));
+  const composerActions = $derived(resolveSlot('session.composer.actions'));
+  const headerActions = $derived(resolveSlot('session.header.actions'));
+  const contextChips = $derived(composerContextChips());
+  function toggleRightPanel() {
+    if (!rightPanelOpen && !activeRightPanelId && rightPanels.length > 0) activeRightPanelId = rightPanels[0].id;
+    rightPanelOpen = !rightPanelOpen;
+  }
   $effect(() => {
     if (!scope) return;
     const target = projectTabRedirect(scope, view);
@@ -181,6 +192,19 @@
   });
   $effect(() => {
     syncExternalPluginSlots(pluginStore.plugins);
+  });
+  $effect(() => {
+    const enabled = new Set(pluginStore.plugins.filter((plugin) => plugin.enabled).map((plugin) => plugin.id));
+    for (const id of seenEnabledPlugins) {
+      if (!enabled.has(id)) clearPluginComposerContext(id);
+    }
+    seenEnabledPlugins = enabled;
+  });
+  $effect(() => {
+    if (rightPanelOpen && activeRightPanelId && !rightPanels.some((panel) => panel.id === activeRightPanelId)) {
+      rightPanelOpen = false;
+      activeRightPanelId = null;
+    }
   });
   const rememberedProject = $derived(projects.find((project) => project.id === lastProject) ?? null);
   const activeProject = $derived(scopeProject ?? projectOf ?? rememberedProject ?? projects[0] ?? null);
@@ -778,6 +802,36 @@
       </SessionMenu>
 
       <div class="flex shrink-0 items-center gap-1.5">
+        {#if view === 'session'}
+          {#each headerActions as action (action.id)}
+            {@const HeaderIcon = resolveIcon(action.icon)}
+            <button
+              type="button"
+              class="grid size-9 shrink-0 place-items-center rounded-lg transition-colors {action.active?.()
+                ? 'bg-surface-2 text-fg-1'
+                : 'text-fg-2 hover:bg-surface-2 hover:text-fg-1'}"
+              aria-label={action.label}
+              title={action.label}
+              onclick={action.run}
+            >
+              <HeaderIcon class="size-4" />
+            </button>
+          {/each}
+          {#if current && rightPanels.length > 0}
+            <button
+              type="button"
+              class="grid size-9 shrink-0 place-items-center rounded-lg transition-colors {rightPanelOpen
+                ? 'bg-surface-2 text-fg-1'
+                : 'text-fg-2 hover:bg-surface-2 hover:text-fg-1'}"
+              aria-label="Toggle session panel"
+              aria-pressed={rightPanelOpen}
+              title="Session panel"
+              onclick={toggleRightPanel}
+            >
+              <PanelRight class="size-4" />
+            </button>
+          {/if}
+        {/if}
         {#if view === 'session' && current}
           <button
             type="button"
@@ -902,30 +956,46 @@
           bind:model={draftModel} onsubmit={sendDraft} />
       {/key}
     {:else if current}
-      <Feed {feed} projectId={current.projectId} sessionId={current.id} {liveThinking} {hasMore} {loadingMore} {findJump} onloadmore={loadEarlier} />
-      {#key selected}
-        {#if isOneShot(current.reviewerRole)}
-          <p class="px-4 pb-3 text-center text-[12px] text-fg-3">One-shot Goldfish: ask the main Session for follow-up.</p>
-        {:else}
-        <Composer
-          sessionId={selected ?? ''}
-          working={working}
-          contextUsed={feed.usage?.used ?? null}
-          {contextSize}
-          model={currentModel?.label ?? current.model}
-          effort={current.thoughtLevel ?? ''}
-          providerIcon={currentModel ? modelIconId(currentModel) : ''}
-          imageInput={currentModel?.image_input ?? false}
-          ondetails={(tab) => { detailsTab = tab; detailsOpen = true; }}
-          onsubmit={sendPrompt}
-          oncancel={cancel}
-        />
-        {/if}
-        <SessionDialog bind:open={detailsOpen} bind:tab={detailsTab} {models}
-          model={current.model} thoughtLevel={current.thoughtLevel ?? ''}
-          used={feed.usage?.used ?? null} size={contextSize} breakdown={feed.usage?.breakdown ?? null}
-          disabled={working} onapply={applyModel} oncache={openCache} sessionId={selected ?? ''} />
-      {/key}
+      <SessionSplitPane
+        bind:open={rightPanelOpen}
+        bind:activeId={activeRightPanelId}
+        panels={rightPanels}
+        sessionId={current.id}
+        projectId={current.projectId}
+        onreload={(id) => { void reloadPlugin(id).catch((cause) => fail(cause)); }}
+        onaddcontext={addComposerContext}
+        onremovecontext={removeComposerContext}
+      >
+        <Feed {feed} projectId={current.projectId} sessionId={current.id} {liveThinking} {hasMore} {loadingMore} {findJump} onloadmore={loadEarlier} />
+        {#key selected}
+          {#if isOneShot(current.reviewerRole)}
+            <p class="px-4 pb-3 text-center text-[12px] text-fg-3">One-shot Goldfish: ask the main Session for follow-up.</p>
+          {:else}
+          <Composer
+            sessionId={selected ?? ''}
+            working={working}
+            contextUsed={feed.usage?.used ?? null}
+            {contextSize}
+            model={currentModel?.label ?? current.model}
+            effort={current.thoughtLevel ?? ''}
+            providerIcon={currentModel ? modelIconId(currentModel) : ''}
+            imageInput={currentModel?.image_input ?? false}
+            contextChips={contextChips}
+            composerActions={composerActions}
+            onRemoveContextChip={removeComposerContext}
+            onRestoreContextChips={restoreComposerContext}
+            onClearContextChips={clearComposerContext}
+            ondetails={(tab) => { detailsTab = tab; detailsOpen = true; }}
+            onsubmit={sendPrompt}
+            oncancel={cancel}
+          />
+          {/if}
+          <SessionDialog bind:open={detailsOpen} bind:tab={detailsTab} {models}
+            model={current.model} thoughtLevel={current.thoughtLevel ?? ''}
+            used={feed.usage?.used ?? null} size={contextSize} breakdown={feed.usage?.breakdown ?? null}
+            disabled={working} onapply={applyModel} oncache={openCache} sessionId={selected ?? ''} />
+        {/key}
+      </SessionSplitPane>
     {:else}
       <div class="grid flex-1 place-items-center">
         <div class="flex flex-col items-center gap-3 text-center">

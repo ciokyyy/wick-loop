@@ -1,4 +1,5 @@
 import { pluginStore } from './store.svelte';
+import type { ComposerContextChip, ComposerContextInput } from './hostApi';
 import type {
   SlotHideEntry,
   SlotItemBase,
@@ -7,6 +8,8 @@ import type {
   SlotReplaceEntry
 } from './types';
 
+export { formatPluginContextPrefix } from './hostApi';
+export type { ComposerContextChip } from './hostApi';
 type Registration = { seq: number; item: SlotItemBase };
 type HideRegistration = SlotHideEntry & { seq: number };
 type ReplaceRegistration = SlotReplaceEntry<SlotItemBase> & { seq: number };
@@ -135,4 +138,66 @@ export function resolveSlot<K extends SlotName>(slot: K): SlotItemMap[K][] {
   return result
     .sort((a, b) => a.item.order - b.item.order || a.seq - b.seq)
     .map((entry) => entry.item) as SlotItemMap[K][];
+}
+
+const MAX_CONTEXT_CHIPS = 5;
+const MAX_CONTEXT_BYTES = 8 * 1024;
+const TRUNCATION_MARKER = '\n[truncated]';
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+let composerContext = $state<ComposerContextChip[]>([]);
+
+function byteLength(value: string): number {
+  return encoder.encode(value).length;
+}
+
+function clampContent(content: string, maxBytes: number): { content: string; truncated: boolean } {
+  if (byteLength(content) <= maxBytes) return { content, truncated: false };
+  const budget = Math.max(0, maxBytes - byteLength(TRUNCATION_MARKER));
+  let cut = decoder.decode(encoder.encode(content).slice(0, budget));
+  while (cut && byteLength(cut + TRUNCATION_MARKER) > maxBytes) {
+    const chars = Array.from(cut);
+    chars.pop();
+    cut = chars.join('');
+  }
+  return { content: cut + TRUNCATION_MARKER, truncated: true };
+}
+
+export function addComposerContext(pluginId: string, chip: ComposerContextInput) {
+  const id = String(chip.id);
+  const kept = composerContext.filter((entry) => !(entry.pluginId === pluginId && entry.id === id));
+  const clamped = clampContent(String(chip.content ?? ''), MAX_CONTEXT_BYTES);
+  const next: ComposerContextChip = clamped.truncated
+    ? { pluginId, id, label: String(chip.label ?? id), content: clamped.content, truncated: true }
+    : { pluginId, id, label: String(chip.label ?? id), content: clamped.content };
+  let total = kept.reduce((sum, entry) => sum + byteLength(entry.content), 0) + byteLength(next.content);
+  while (kept.length > 0 && total > MAX_CONTEXT_BYTES) {
+    const dropped = kept.shift();
+    if (dropped) total -= byteLength(dropped.content);
+  }
+  kept.push(next);
+  while (kept.length > MAX_CONTEXT_CHIPS) kept.shift();
+  composerContext = kept;
+}
+
+export function composerContextChips(): ComposerContextChip[] {
+  return composerContext.map((chip) => ({ ...chip }));
+}
+
+export function removeComposerContext(pluginId: string, id: string) {
+  const next = composerContext.filter((entry) => !(entry.pluginId === pluginId && entry.id === id));
+  if (next.length !== composerContext.length) composerContext = next;
+}
+
+export function clearComposerContext() {
+  composerContext = [];
+}
+
+export function restoreComposerContext(snapshot: ComposerContextChip[]) {
+  composerContext = snapshot.map((chip) => ({ ...chip }));
+}
+
+export function clearPluginComposerContext(pluginId: string) {
+  const next = composerContext.filter((entry) => entry.pluginId !== pluginId);
+  if (next.length !== composerContext.length) composerContext = next;
 }

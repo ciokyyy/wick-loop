@@ -1,14 +1,34 @@
+export interface ComposerContextChip {
+  pluginId: string;
+  id: string;
+  label: string;
+  content: string;
+  truncated?: boolean;
+}
+
+export type ComposerContextInput = Pick<ComposerContextChip, 'id' | 'label' | 'content'>;
+
+function escapeAttribute(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+export function formatPluginContextPrefix(chips: ComposerContextChip[]): string {
+  if (chips.length === 0) return '';
+  const blocks = chips.map(
+    (chip) =>
+      `<plugin-context plugin="${escapeAttribute(chip.pluginId)}" label="${escapeAttribute(chip.label)}">\n${chip.content}\n</plugin-context>`
+  );
+  return `${blocks.join('\n')}\n\n`;
+}
 type PluginTheme = 'dark' | 'light';
 
 interface PluginSessionInfo {
   id: string | null;
   projectId: string | null;
-}
-
-interface ComposerContextChip {
-  id: string;
-  label: string;
-  content: string;
 }
 
 export interface HostApiSession extends PluginSessionInfo {
@@ -21,7 +41,7 @@ export interface HostApiTheme {
 }
 
 interface HostApiComposer {
-  addContext(chip: ComposerContextChip): void;
+  addContext(chip: ComposerContextInput): void;
   removeContext(id: string): void;
 }
 

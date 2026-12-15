@@ -1,6 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import Composer from './Composer.svelte';
+import {
+  addComposerContext,
+  clearComposerContext,
+  composerContextChips,
+  formatPluginContextPrefix
+} from '$lib/plugins/slots.svelte';
 
 function setup(extra = {}) {
   vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() });
@@ -284,5 +290,105 @@ describe('Composer identity', () => {
     expect(pill.textContent).toContain('max');
     await fireEvent.click(screen.getByRole('button', { name: 'ui-polish' }));
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('/ui-polish ');
+  });
+});
+
+describe('Composer plugin context', () => {
+  it('renders context chips and removes one on click', async () => {
+    const onRemoveContextChip = vi.fn();
+    setup({
+      contextChips: [{ pluginId: 'demo-panel', id: 'el-1', label: 'Hero card', content: '<div/>' }],
+      onRemoveContextChip
+    });
+    expect(screen.getByText('Hero card')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove Hero card' }));
+    expect(onRemoveContextChip).toHaveBeenCalledWith('demo-panel', 'el-1');
+  });
+
+  it('prepends plugin context after slash expansion without writing it into the draft', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(skills(['ember-flow'])));
+    const chips = [{ pluginId: 'demo-panel', id: 'el-1', label: 'Hero', content: '<section/>' }];
+    const onsubmit = vi.fn();
+    const onClearContextChips = vi.fn();
+    setup({ onsubmit, contextChips: chips, onClearContextChips });
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement;
+    await fireEvent.input(box, { target: { value: '/ember' } });
+    await screen.findByRole('option', { name: /ember-flow/ });
+    await fireEvent.input(box, { target: { value: '/ember-flow build it' } });
+    await fireEvent.keyDown(box, { key: 'Enter' });
+    const expanded = 'Read `wick://skills/ember-flow` and follow it.\n\nbuild it';
+    await waitFor(() =>
+      expect(onsubmit).toHaveBeenCalledWith(formatPluginContextPrefix(chips) + expanded, [])
+    );
+    expect(box.value).toBe('');
+  });
+
+  it('clears chips optimistically before submit resolves and restores them on failure', async () => {
+    const order: string[] = [];
+    let reject!: (error: Error) => void;
+    const onsubmit = vi.fn(() => {
+      order.push('onsubmit');
+      return new Promise<void>((_, fail) => { reject = fail; });
+    });
+    const onClearContextChips = vi.fn(() => order.push('clear'));
+    const onRestoreContextChips = vi.fn();
+    const chips = [{ pluginId: 'demo-panel', id: 'el-1', label: 'Hero', content: '<section/>' }];
+    setup({ onsubmit, contextChips: chips, onClearContextChips, onRestoreContextChips });
+    await fireEvent.input(screen.getByRole('textbox'), { target: { value: 'hello' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(onClearContextChips).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['clear', 'onsubmit']);
+    expect(onRestoreContextChips).not.toHaveBeenCalled();
+    reject(new Error('send failed'));
+    expect(await screen.findByText('send failed')).toBeTruthy();
+    await waitFor(() => expect(onRestoreContextChips).toHaveBeenCalledWith(chips));
+  });
+
+  it('enforces five chips, dedupes ids and truncates oversized content to 8 KiB', () => {
+    clearComposerContext();
+    addComposerContext('demo-panel', { id: 'c1', label: 'First', content: 'one' });
+    addComposerContext('demo-panel', { id: 'c1', label: 'First again', content: 'two' });
+    expect(composerContextChips()).toEqual([
+      { pluginId: 'demo-panel', id: 'c1', label: 'First again', content: 'two' }
+    ]);
+    for (let i = 2; i <= 6; i += 1) {
+      addComposerContext('demo-panel', { id: `c${i}`, label: `Chip ${i}`, content: `body ${i}` });
+    }
+    const capped = composerContextChips();
+    expect(capped).toHaveLength(5);
+    expect(capped.map((chip) => chip.id)).toEqual(['c2', 'c3', 'c4', 'c5', 'c6']);
+    clearComposerContext();
+    addComposerContext('demo-panel', { id: 'big', label: 'Big', content: 'x'.repeat(9000) });
+    const oversized = composerContextChips();
+    expect(oversized).toHaveLength(1);
+    expect(oversized[0].truncated).toBe(true);
+    expect(new TextEncoder().encode(oversized[0].content).length).toBeLessThanOrEqual(8192);
+    setup({ contextChips: oversized });
+    expect(screen.getByText(/truncated/i)).toBeTruthy();
+    clearComposerContext();
+  });
+
+  it('drops oldest chips until combined context fits 8 KiB', () => {
+    clearComposerContext();
+    for (const id of ['a', 'b', 'c', 'd', 'e']) {
+      addComposerContext('demo-panel', { id, label: id, content: id.repeat(1000) });
+    }
+    addComposerContext('demo-panel', { id: 'f', label: 'f', content: 'z'.repeat(7000) });
+    const kept = composerContextChips();
+    expect(kept.map((chip) => chip.id)).toEqual(['e', 'f']);
+    const total = kept.reduce((sum, chip) => sum + new TextEncoder().encode(chip.content).length, 0);
+    expect(total).toBeLessThanOrEqual(8192);
+    clearComposerContext();
+  });
+
+  it('renders composer action buttons in the toolbar', async () => {
+    const run = vi.fn();
+    setup({
+      composerActions: [
+        { id: 'act', pluginId: 'demo-panel', order: 1, label: 'Insert snippet', icon: 'sparkles', run }
+      ]
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Insert snippet' }));
+    expect(run).toHaveBeenCalledTimes(1);
   });
 });

@@ -9,7 +9,8 @@
   import ContextRing from './ContextRing.svelte';
   import Brand from './Brand.svelte';
   import Icon from './Icon.svelte';
-
+  import { formatPluginContextPrefix, type ComposerContextChip } from '$lib/plugins/hostApi';
+  import { resolveIcon, type ActionSlotItem } from '$lib/plugins/types';
   let {
     sessionId = '',
     working = false,
@@ -21,6 +22,11 @@
     effort = '',
     starters = [],
     imageInput = true,
+    contextChips = [],
+    composerActions = [],
+    onRemoveContextChip,
+    onRestoreContextChips,
+    onClearContextChips,
     ondetails,
     onsubmit,
     oncancel
@@ -35,6 +41,11 @@
     effort?: string;
     starters?: { label: string; text: string }[];
     imageInput?: boolean;
+    contextChips?: ComposerContextChip[];
+    composerActions?: ActionSlotItem[];
+    onRemoveContextChip?: (pluginId: string, id: string) => void;
+    onRestoreContextChips?: (chips: ComposerContextChip[]) => void;
+    onClearContextChips?: () => void;
     ondetails?: (tab: 'model' | 'context') => void;
     onsubmit: (text: string, files: File[]) => Promise<void> | void;
     oncancel: () => Promise<void> | void;
@@ -209,15 +220,19 @@
       return;
     }
     const draftText = text;
-    const trimmed = expandSlash(text.trim(), known);
+    const sentChips = contextChips.map((chip) => ({ ...chip }));
+    const expanded = expandSlash(text.trim(), known);
+    const body = formatPluginContextPrefix(sentChips) + expanded;
     const sent = [...attachments.map((item) => item.file), ...documents];
     text = '';
     clearAttachments();
     errors = [];
+    onClearContextChips?.();
     try {
-      await onsubmit(trimmed, sent);
+      await onsubmit(body, sent);
     } catch (error) {
       errors = [error instanceof Error ? error.message : String(error)];
+      if (sentChips.length > 0) onRestoreContextChips?.(sentChips);
       if (!text && attachments.length === 0 && documents.length === 0) {
         text = draftText;
         const split = splitAttachments(sent);
@@ -466,6 +481,22 @@
           {/if}
         </div>
       {/if}
+      {#if contextChips.length > 0}
+        <div class="flex flex-wrap items-center gap-1.5 px-2 pb-1 pt-2" aria-label="Plugin context">
+          {#each contextChips as chip (chip.pluginId + ':' + chip.id)}
+            <span class="chip inline-flex min-w-0 items-center gap-1">
+              <span class="max-w-[200px] truncate">{chip.label}</span>
+              {#if chip.truncated}<span class="text-[10px] text-fg-4">truncated</span>{/if}
+              <button
+                type="button"
+                class="grid h-4 w-4 shrink-0 place-items-center rounded-full text-[11px] leading-none hover:bg-surface-3"
+                aria-label={`Remove ${chip.label}`}
+                onclick={() => onRemoveContextChip?.(chip.pluginId, chip.id)}
+              >×</button>
+            </span>
+          {/each}
+        </div>
+      {/if}
       <label class="sr-only" for="composer-text">Message</label>
       <div class="relative">
         <textarea
@@ -499,6 +530,16 @@
             <ContextRing used={contextUsed} size={contextSize} />
           </button>
         {/if}
+        {#each composerActions as action (action.id)}
+          {@const ActionIcon = resolveIcon(action.icon)}
+          <button
+            type="button"
+            class={cn('icon-btn', action.active?.() && 'bg-surface-2 text-fg-1')}
+            aria-label={action.label}
+            title={action.label}
+            onclick={action.run}
+          ><ActionIcon size={16} /></button>
+        {/each}
         <span class="flex-1"></span>
         <input
           bind:this={picker}
