@@ -676,7 +676,7 @@ async fn swallows_compress_and_resplices_the_turn_byte_exact() {
         "functionCall": {
             "id": "call_1",
             "name": "compress",
-            "args": { "start": 0, "end": 2, "summary": "[archived to block b1; write full summary text when calling compress]", "topic": "early" }
+            "args": { "start": 0, "end": 2, "summary": "[wick proxy moved your 6-char summary to block b1 above; it is stored, nothing to repair]", "topic": "early" }
         },
         "thoughtSignature": "SIG-1"
     });
@@ -2239,7 +2239,7 @@ fn thinking_compress_blocks_are_kept(
             "type": "tool_use",
             "id": compress_id,
             "name": "compress",
-            "input": {"start": 0, "end": 1, "summary": "[archived to block b1; write full summary text when calling compress]"}
+            "input": {"start": 0, "end": 1, "summary": "[wick proxy moved your 12-char summary to block b1 above; it is stored, nothing to repair]"}
         }),
         "{assistant}"
     );
@@ -4219,6 +4219,124 @@ async fn a_compress_during_an_emergency_restores_the_full_results() {
         Some(full.as_str()),
         "decompress restores the result as the harness sent it"
     );
+}
+
+#[tokio::test]
+async fn google_compress_decompress_recompress_leaves_no_ok_spacer_in_stored_originals() {
+    let fixture = fixture_with(echoed_usage_fake()).await;
+    {
+        let mut settings = fixture.settings.try_write().unwrap();
+        settings.preserve_recent_messages = 0;
+    }
+    let mut rx = fixture.events.subscribe();
+    let history = warm_history(3);
+    let end = history.len();
+    fixture.fake.script.lock().unwrap().extend([
+        json!({"response": {"candidates": [{"content": {"role": "model", "parts": [{
+            "functionCall": {"id": "call_c1", "name": "compress",
+                "args": {"start": 1, "end": end, "summary": "first fold ".repeat(40)}},
+            "thoughtSignature": "SIG-C1"
+        }]}}]}}),
+        json!({"response": {"candidates": [{"content": {"role": "model", "parts": [{
+            "functionCall": {"id": "call_d1", "name": "decompress", "args": {"blockId": "b1"}},
+            "thoughtSignature": "SIG-D1"
+        }]}}]}}),
+        json!({"response": {"candidates": [{"content": {"role": "model", "parts": [{
+            "functionCall": {"id": "call_c2", "name": "compress",
+                "args": {"start": 1, "end": end, "summary": "second fold ".repeat(40)}},
+            "thoughtSignature": "SIG-C2"
+        }]}}]}}),
+        json!({"response": {"candidates": [{"content": {"role": "model", "parts": [{ "text": "done" }]}}]}}),
+    ]);
+    let (status, _) = send(
+        &fixture.state,
+        &fixture.token,
+        "v1internal:generateContent",
+        body(Value::Array(history.clone())),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let after_b1 = fixture.fake.body(1);
+    let after_b1_turns = after_b1["contents"].as_array().unwrap();
+    assert_eq!(
+        after_b1_turns[1],
+        json!({"role": "model", "parts": [{"text": "OK"}]}),
+        "wire request still separates turn 0 from summary with OK"
+    );
+
+    fixture.fake.script.lock().unwrap().push_back(
+        json!({"response": {"candidates": [{"content": {"role": "model", "parts": [{ "text": "next" }]}}]}}),
+    );
+    let mut next = history;
+    next.push(json!({"role": "model", "parts": [{"text": "done"}]}));
+    next.push(json!({"role": "user", "parts": [{"text": "next step"}]}));
+    let (status, _) = send(
+        &fixture.state,
+        &fixture.token,
+        "v1internal:generateContent",
+        body(Value::Array(next)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let mut fold_misses = Vec::new();
+    while let Ok(event) = rx.try_recv() {
+        if event.data.get("action").and_then(Value::as_str) == Some("fold-miss") {
+            fold_misses.push(event.data);
+        }
+    }
+    assert!(
+        fold_misses.is_empty(),
+        "unexpected fold-miss: {fold_misses:?}"
+    );
+
+    let replayed = fixture.fake.body(4);
+    let replayed_turns = replayed["contents"].as_array().unwrap();
+    assert_eq!(
+        replayed_turns[1],
+        json!({"role": "model", "parts": [{"text": "OK"}]}),
+        "replayed Google wire request keeps OK between turn 0 and b2"
+    );
+    assert!(
+        replayed_turns[2]["parts"][0]["text"]
+            .as_str()
+            .is_some_and(|t| t.contains("into block b2")),
+        "b2 must stay applied on replay, got {replayed_turns:?}"
+    );
+}
+
+#[tokio::test]
+async fn google_second_fold_uses_unshifted_turn_indices_after_turn_zero_summary() {
+    let fixture = fixture_with(echoed_usage_fake()).await;
+    {
+        let mut settings = fixture.settings.try_write().unwrap();
+        settings.preserve_recent_messages = 0;
+    }
+    let history = warm_history(4);
+    fixture.fake.script.lock().unwrap().extend([
+        json!({"response": {"candidates": [{"content": {"role": "model", "parts": [{
+            "functionCall": {"id": "call_c1", "name": "compress",
+                "args": {"start": 1, "end": 4, "summary": "first range ".repeat(40)}},
+            "thoughtSignature": "SIG-C1"
+        }]}}]}}),
+        json!({"response": {"candidates": [{"content": {"role": "model", "parts": [{
+            "functionCall": {"id": "call_c2", "name": "compress",
+                "args": {"start": 2, "end": 5, "summary": "second range ".repeat(40)}},
+            "thoughtSignature": "SIG-C2"
+        }]}}]}}),
+        json!({"response": {"candidates": [{"content": {"role": "model", "parts": [{ "text": "done" }]}}]}}),
+    ]);
+    let (status, _) = send(
+        &fixture.state,
+        &fixture.token,
+        "v1internal:generateContent",
+        body(Value::Array(history)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let runtime = fixture.state.runtime("ses_1").await.unwrap();
+    assert_eq!(runtime.history().unwrap().status().active_blocks, 2);
 }
 
 #[tokio::test]

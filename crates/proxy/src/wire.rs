@@ -778,12 +778,33 @@ fn google_turns(contents: &[Value]) -> Vec<Value> {
                 continue;
             }
         }
-        if after_user && crate::compressor::is_summary_turn(turn) {
-            out.push(json!({"role": "model", "parts": [{"text": "OK"}]}));
-        }
         out.push(turn.clone());
     }
     out
+}
+
+pub(crate) fn google_needs_summary_spacers(request: &Value) -> bool {
+    let Some(turns) = request.get("contents").and_then(Value::as_array) else {
+        return false;
+    };
+    turns
+        .windows(2)
+        .any(|pair| pair[0]["role"] == "user" && crate::compressor::is_summary_turn(&pair[1]))
+}
+
+pub(crate) fn google_insert_summary_spacers(request: &mut Value) {
+    let Some(turns) = request.get_mut("contents").and_then(Value::as_array_mut) else {
+        return;
+    };
+    let mut out: Vec<Value> = Vec::with_capacity(turns.len() + 2);
+    for turn in turns.drain(..) {
+        let after_user = out.last().is_some_and(|last| last["role"] == "user");
+        if after_user && crate::compressor::is_summary_turn(&turn) {
+            out.push(json!({"role": "model", "parts": [{"text": "OK"}]}));
+        }
+        out.push(turn);
+    }
+    *turns = out;
 }
 
 /// Drops the proxy's own turn marks; upstream must not see them.
@@ -2355,12 +2376,24 @@ mod tests {
         ];
         let mut request = json!({"contents": []});
         write_core_contents(WireKind::Google, &mut request, &contents);
-        let out = request["contents"].as_array().unwrap();
+        let stored = request["contents"].as_array().unwrap();
+        let stored_roles: Vec<_> = stored
+            .iter()
+            .map(|turn| turn["role"].as_str().unwrap())
+            .collect();
+        assert_eq!(stored_roles, ["user", "user", "user"]);
+        assert_eq!(stored[1], summary);
+        assert!(stored[2]["parts"][0].get("functionResponse").is_some());
+        assert_eq!(stored[2]["parts"][1]["text"], "nudge");
+
+        let outgoing = crate::history::outgoing_body(false, WireKind::Google, &request);
+        let out = outgoing["contents"].as_array().unwrap();
         let roles: Vec<_> = out
             .iter()
             .map(|turn| turn["role"].as_str().unwrap())
             .collect();
         assert_eq!(roles, ["user", "model", "user", "user"]);
+        assert_eq!(out[1], json!({"role": "model", "parts": [{"text": "OK"}]}));
         assert_eq!(out[2], summary);
         assert!(out[3]["parts"][0].get("functionResponse").is_some());
         assert_eq!(out[3]["parts"][1]["text"], "nudge");

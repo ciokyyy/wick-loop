@@ -502,7 +502,9 @@ impl Compressor for NativeCompressor {
             ));
         }
 
-        let position = contents.iter().position(|turn| turn == &block.summary_turn);
+        let position = contents
+            .iter()
+            .position(|turn| turnkeys::same_turn(turn, &block.summary_turn));
         if position.is_none() && find_span(contents, &block.originals, block.start).is_none() {
             return Err(format!(
                 "block {} is not present in this conversation",
@@ -1031,9 +1033,14 @@ fn validate_shape(call: &CompressCall, contents: &[Value]) -> Result<(), String>
     if summary.is_empty() {
         return Err("summary must not be empty".into());
     }
-    if ["(stored in block ", "[archived to block "]
-        .iter()
-        .any(|placeholder| summary.starts_with(placeholder))
+    if [
+        "(stored in block ",
+        "[archived to block ",
+        "[summary omitted here;",
+        "[wick proxy moved your ",
+    ]
+    .iter()
+    .any(|placeholder| summary.starts_with(placeholder))
     {
         return Err("summary is a placeholder left by an earlier fold: write the real self-contained summary of the folded turns, with the facts that must survive".into());
     }
@@ -2011,6 +2018,8 @@ mod tests {
         for placeholder in [
             "(stored in block b1)",
             "  [archived to block b3; write full summary text when calling compress]",
+            "[summary omitted here; full text is in block b2 above]",
+            "[wick proxy moved your 120-char summary to block b2 above; it is stored, nothing to repair]",
         ] {
             let error = compressor
                 .compress_batch(
@@ -2134,6 +2143,34 @@ mod tests {
         compressor
             .compress_batch(&mut contents, vec![call()], &CompressPolicy::default())
             .unwrap();
+
+        compressor
+            .decompress(
+                &mut contents,
+                DecompressCall {
+                    block_id: "b1".into(),
+                    to_file: None,
+                },
+            )
+            .unwrap();
+
+        assert_eq!(contents[1..3], originals);
+        assert_eq!(compressor.status().restored_blocks, 1);
+    }
+
+    #[test]
+    fn decompress_finds_summary_turn_carrying_raw_wire_copy() {
+        let dir = tempdir().unwrap();
+        let mut compressor = NativeCompressor::new(dir.path()).unwrap();
+        let mut contents = turns();
+        let originals = contents[1..3].to_vec();
+        compressor
+            .compress_batch(&mut contents, vec![call()], &CompressPolicy::default())
+            .unwrap();
+        contents[1][turnkeys::RAW] = json!({
+            "role": "user",
+            "content": contents[1]["parts"][0]["text"].clone(),
+        });
 
         compressor
             .decompress(

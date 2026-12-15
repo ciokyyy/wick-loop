@@ -1164,6 +1164,14 @@ async fn settle_steer(
     queue.end_request().await;
 }
 
+pub(crate) fn request_body(root: &Value) -> &Value {
+    if root.get("request").is_some_and(Value::is_object) {
+        &root["request"]
+    } else {
+        root
+    }
+}
+
 pub(crate) fn request_body_mut(root: &mut Value) -> &mut Value {
     if root.get("request").is_some_and(Value::is_object) {
         &mut root["request"]

@@ -26,8 +26,8 @@ use crate::splice::{turn_key, Splice, SpliceStore};
 use crate::tokens::turns_tokens;
 use crate::turnkeys;
 use crate::wire::{
-    extract_core_contents, inject_prompts_for_model, inject_tools_for_wire, write_core_contents,
-    WireKind,
+    extract_core_contents, google_insert_summary_spacers, google_needs_summary_spacers,
+    inject_prompts_for_model, inject_tools_for_wire, write_core_contents, WireKind,
 };
 
 /// One Session's history, guarded as a whole so a request, a fold and a steer cannot interleave.
@@ -382,13 +382,14 @@ impl History {
     }
 
     fn hide_summary(&self, range: &mut Value) {
-        let id = range
-            .get("summary")
-            .and_then(Value::as_str)
-            .and_then(|summary| self.compressor.block_of_summary(summary));
-        if let Some(id) = id {
+        let Some(summary) = range.get("summary").and_then(Value::as_str) else {
+            return;
+        };
+        let chars = summary.chars().count();
+        // Worded as the proxy's act: a model that reads a bare placeholder as its own slip decompresses the block.
+        if let Some(id) = self.compressor.block_of_summary(summary) {
             range["summary"] = Value::String(format!(
-                "[archived to block {id}; write full summary text when calling compress]"
+                "[wick proxy moved your {chars}-char summary to block {id} above; it is stored, nothing to repair]"
             ));
         }
     }
@@ -563,15 +564,21 @@ pub(crate) fn outgoing_body<'a>(
     wire: WireKind,
     request: &'a Value,
 ) -> Cow<'a, Value> {
-    if !truncated {
+    let needs_spacers = wire == WireKind::Google
+        && google_needs_summary_spacers(crate::server::request_body(request));
+    if !truncated && !needs_spacers {
         return Cow::Borrowed(request);
     }
     let mut body = request.clone();
-    if let Some(mut contents) =
-        extract_core_contents(wire, crate::server::request_body_mut(&mut body))
-    {
-        truncate_emergency(&mut contents);
-        write_core_contents(wire, crate::server::request_body_mut(&mut body), &contents);
+    let inner = crate::server::request_body_mut(&mut body);
+    if truncated {
+        if let Some(mut contents) = extract_core_contents(wire, inner) {
+            truncate_emergency(&mut contents);
+            write_core_contents(wire, inner, &contents);
+        }
+    }
+    if needs_spacers {
+        google_insert_summary_spacers(inner);
     }
     Cow::Owned(body)
 }
@@ -1206,13 +1213,13 @@ mod tests {
         let hidden = history.hide_stored_summaries(&ranges);
         assert_eq!(
             hidden["ranges"][0]["summary"],
-            "[archived to block b1; write full summary text when calling compress]"
+            "[wick proxy moved your 12-char summary to block b1 above; it is stored, nothing to repair]"
         );
         assert_eq!(hidden["ranges"][0]["topic"], "t");
         let single = json!({"start": 0, "end": 2, "summary": "long summary"});
         assert_eq!(
             history.hide_stored_summaries(&single)["summary"],
-            "[archived to block b1; write full summary text when calling compress]"
+            "[wick proxy moved your 12-char summary to block b1 above; it is stored, nothing to repair]"
         );
         let unknown = json!({"start": 0, "end": 2, "summary": "never stored"});
         assert_eq!(history.hide_stored_summaries(&unknown), unknown);
