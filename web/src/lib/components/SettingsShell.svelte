@@ -3,6 +3,9 @@
   import { projectPath, type ProjectTab } from '$lib/route';
   import { cn } from '$lib/utils';
   import { ChevronLeft } from '@lucide/svelte';
+  import '$lib/plugins/builtins';
+  import { resolveSlot } from '$lib/plugins/slots.svelte';
+  import type { TabSlotItem } from '$lib/plugins/types';
 
   let { scope, project = null, tab, back = '' }: {
     scope: 'project' | 'global';
@@ -11,25 +14,9 @@
     back?: string;
   } = $props();
 
-  const TABS: Record<'project' | 'global', { id: string; label: string }[]> = {
-    project: [
-      { id: 'general', label: 'General' },
-      { id: 'rules', label: 'Rules' },
-      { id: 'mcp', label: 'MCP tools' },
-      { id: 'env', label: 'Env' },
-      { id: 'skills', label: 'Skills' }
-    ],
-    global: [
-      { id: 'settings', label: 'Preferences' },
-      { id: 'providers', label: 'Providers' },
-      { id: 'usage', label: 'Usage' },
-      { id: 'status', label: 'Status' },
-      { id: 'plugins', label: 'Plugins' }
-    ]
-  };
-  const items = $derived(TABS[scope]);
-  const href = (id: string) =>
-    scope === 'project' && project ? projectPath(project.id, id as ProjectTab) : `/${id}`;
+  const items = $derived(resolveSlot(scope === 'project' ? 'project.tabs' : 'settings.tabs'));
+  const href = (item: TabSlotItem) =>
+    scope === 'project' && project ? projectPath(project.id, item.tabId as ProjectTab) : (item.href ?? `/${item.tabId}`);
 
   let tabEls: Record<string, HTMLElement> = $state({});
   let bar = $state({ x: 0, width: 0 });
@@ -58,7 +45,7 @@
   </div>
   <div class="relative mx-auto flex w-full max-w-[720px] gap-4 overflow-x-auto px-4 pt-1 [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_18px),transparent)] sm:gap-10 sm:px-6" role="tablist" aria-label={scope === 'project' ? 'Project settings' : 'Global settings'}>
     {#each items as item (item.id)}
-      <a bind:this={tabEls[item.id]} href={href(item.id)} role="tab" aria-selected={tab === item.id} class={activeTabClass(item.id)}>
+      <a bind:this={tabEls[item.tabId]} href={href(item)} role="tab" aria-selected={tab === item.tabId} class={activeTabClass(item.tabId)}>
         {item.label}
       </a>
     {/each}

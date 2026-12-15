@@ -5,6 +5,9 @@
   import type { Session } from '$lib/api/types';
   import { cn } from '$lib/utils';
   import { fadeAt, rise } from '$lib/motion';
+  import '$lib/plugins/builtins';
+  import { resolveSlot } from '$lib/plugins/slots.svelte';
+  import { resolveIcon } from '$lib/plugins/types';
 
   export type Command = {
     id: string;
@@ -35,10 +38,21 @@
 
   const needle = $derived(query.trim().toLowerCase());
 
+  const slotCommands = $derived<Command[]>(
+    resolveSlot('commandPalette.commands').map((item) => ({
+      id: item.id,
+      label: item.label,
+      group: item.group,
+      hint: item.hint,
+      icon: resolveIcon(item.icon),
+      run: item.run
+    }))
+  );
+  const allCommands = $derived([...commands, ...slotCommands]);
   const matchedCommands = $derived(
     needle
-      ? commands.filter((command) => `${command.group} ${command.label}`.toLowerCase().includes(needle))
-      : commands
+      ? allCommands.filter((command) => `${command.group} ${command.label}`.toLowerCase().includes(needle))
+      : allCommands
   );
   const matchedSessions = $derived(
     (needle

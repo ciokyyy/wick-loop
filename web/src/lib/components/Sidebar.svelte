@@ -1,7 +1,11 @@
 <script lang="ts">
+  import type { Component } from 'svelte';
   import type { BuildSummary, Model, Project, Session, SessionStatus } from '$lib/api/types';
   import { cn } from '$lib/utils';
-  import { Activity, ChartColumn, PanelLeftClose, Plus, Plug, Settings as SettingsIcon, SlidersHorizontal } from '@lucide/svelte';
+  import { PanelLeftClose, Plus } from '@lucide/svelte';
+  import '$lib/plugins/builtins';
+  import { resolveSlot } from '$lib/plugins/slots.svelte';
+  import { resolveIcon, type SidebarNavItem } from '$lib/plugins/types';
   import ProjectSwitcher from './ProjectSwitcher.svelte';
   import SessionList from './SessionList.svelte';
 
@@ -22,9 +26,11 @@
     onnewproject,
     onprojectsettings,
     onsettings,
+    ondesign = () => {},
     onstatus = () => {},
     onproviders,
     onusage,
+    onnavigate = undefined,
     oncollapse = () => {},
     onsearch = () => {}
   }: {
@@ -44,23 +50,50 @@
     onnewproject: () => void;
     onprojectsettings: () => void;
     onsettings: () => void;
+    ondesign?: () => void;
     onstatus?: () => void;
     onproviders: () => void;
     onusage: () => void;
+    onnavigate?: (href: string) => void;
     oncollapse?: () => void;
     onsearch?: () => void;
   } = $props();
 
-  type NavItem = { key: string; label: string; icon: typeof ChartColumn; open: () => void };
-  const nav: NavItem[] = $derived([
-    { key: 'usage', label: 'Usage', icon: ChartColumn, open: onusage },
-    { key: 'providers', label: 'Providers', icon: Plug, open: onproviders },
-    { key: 'status', label: 'Status', icon: Activity, open: onstatus }
-  ]);
-  const twins: NavItem[] = $derived([
-    { key: 'project', label: 'Project settings', icon: SlidersHorizontal, open: onprojectsettings },
-    { key: 'settings', label: 'Settings', icon: SettingsIcon, open: onsettings }
-  ]);
+  type NavItem = { key: string; label: string; icon: Component; open: () => void; activeKey: string };
+  const ACTIVE_KEY: Record<string, string> = {
+    'core.sidebar.usage': 'usage',
+    'core.sidebar.providers': 'providers',
+    'core.sidebar.status': 'status',
+    'core.sidebar.design': 'design',
+    'core.sidebar.project': 'project',
+    'core.sidebar.settings': 'settings'
+  };
+
+  function openItem(item: SidebarNavItem) {
+    if (item.id === 'core.sidebar.usage') return onusage();
+    if (item.id === 'core.sidebar.providers') return onproviders();
+    if (item.id === 'core.sidebar.status') return onstatus();
+    if (item.id === 'core.sidebar.design') return ondesign();
+    if (item.id === 'core.sidebar.project') return onprojectsettings();
+    if (item.id === 'core.sidebar.settings') return onsettings();
+    if (item.open) return item.open();
+    if (!item.href) return;
+    const href = item.href(projectId);
+    if (onnavigate) onnavigate(href);
+    else window.location.assign(href);
+  }
+
+  const items = $derived<NavItem[]>(
+    resolveSlot('sidebar.nav').map((item) => ({
+      key: item.id,
+      label: item.label,
+      icon: resolveIcon(item.icon),
+      open: () => openItem(item),
+      activeKey: ACTIVE_KEY[item.id] ?? item.view ?? item.id
+    }))
+  );
+  const nav: NavItem[] = $derived(items.filter((item) => item.key !== 'core.sidebar.project' && item.key !== 'core.sidebar.settings'));
+  const twins: NavItem[] = $derived(items.filter((item) => item.key === 'core.sidebar.project' || item.key === 'core.sidebar.settings'));
 </script>
 
 <!-- Wide screens only: phones reach the same Sessions through the Project screen. -->
@@ -102,13 +135,13 @@
     type="button"
     class={cn(
       'grid size-8 place-items-center rounded-lg transition-colors',
-      active === item.key
+      active === item.activeKey
         ? 'bg-surface-2 text-fg-1'
         : 'text-fg-3 hover:bg-surface-1 hover:text-fg-1'
     )}
     aria-label={item.label}
     title={item.label}
-    aria-current={active === item.key ? 'page' : undefined}
+    aria-current={active === item.activeKey ? 'page' : undefined}
     onclick={item.open}
   >
     <Icon class="size-4" />

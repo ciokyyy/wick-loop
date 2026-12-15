@@ -1,11 +1,11 @@
 
-export type View = 'session' | 'new' | 'settings' | 'providers' | 'usage' | 'status' | 'plugins' | 'skills' | 'skill' | 'cache' | 'design' | 'spec' | 'project';
+export type View = 'session' | 'new' | 'settings' | 'providers' | 'usage' | 'status' | 'plugins' | 'plugin' | 'skills' | 'skill' | 'cache' | 'design' | 'spec' | 'project';
 
 export type ProjectTab = 'sessions' | 'general' | 'rules' | 'mcp' | 'env' | 'skills';
 
 export const PROJECT_TABS: ProjectTab[] = ['sessions', 'general', 'rules', 'mcp', 'env', 'skills'];
 
-export type Page = Exclude<View, 'session' | 'new' | 'cache' | 'skill' | 'spec' | 'project'>;
+export type Page = Exclude<View, 'session' | 'new' | 'cache' | 'skill' | 'spec' | 'project' | 'plugin'>;
 
 export const sessionPath = (projectId: string, sessionId: string) => `/p/${projectId}/s/${sessionId}`;
 
@@ -19,6 +19,8 @@ export const skillPath = (projectId: string, name: string) => `/p/${projectId}/s
 
 export const designPath = (projectId: string, sessionId?: string | null) =>
   sessionId ? `/p/${projectId}/design?session=${sessionId}` : `/p/${projectId}/design`;
+export const pluginPath = (projectId: string | null, pluginId: string) =>
+  projectId ? `/p/${projectId}/plugin/${pluginId}` : `/plugin/${pluginId}`;
 export const viewPath = (projectId: string | null, view: Page) =>
   projectId ? `/p/${projectId}/${view}` : `/${view}`;
 
@@ -42,6 +44,7 @@ export function viewOf(routeId: string | null | undefined): View {
   if (routeId?.endsWith('/providers')) return 'providers';
   if (routeId?.endsWith('/usage')) return 'usage';
   if (routeId?.endsWith('/status')) return 'status';
+  if (routeId?.endsWith('/plugin/[pluginId]')) return 'plugin';
   if (routeId?.endsWith('/plugins')) return 'plugins';
   if (routeId?.endsWith('/skills/[name]')) return 'skill';
   if (routeId?.endsWith('/skills')) return 'skills';
@@ -65,6 +68,7 @@ export function projectSwitchPath(
   projectTab: ProjectTab
 ): string {
   if (view === 'project') return projectPath(id, projectTab);
+  if (view === 'plugin') return `/p/${id}/plugins`;
   const latest = sessions.filter((s) => s.projectId === id).sort((a, b) => b.updatedAt - a.updatedAt)[0];
   if (latest) return sessionPath(id, latest.id);
   const page: Page =

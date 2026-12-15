@@ -7,6 +7,7 @@ import {
   missingSessionPath,
   newPath,
   newSessionProjects,
+  pluginPath,
   projectPath,
   projectSwitchPath,
   projectTabOf,
@@ -30,6 +31,8 @@ describe('route', () => {
     expect(cachePath('p1', 's1')).toBe('/p/p1/s/s1/cache');
     expect(specPath('p1', 's1')).toBe('/p/p1/s/s1/spec');
     expect(skillPath('p1', 'research')).toBe('/p/p1/skills/research');
+    expect(pluginPath(null, 'demo')).toBe('/plugin/demo');
+    expect(pluginPath('proj_1', 'demo')).toBe('/p/proj_1/plugin/demo');
   });
 
   it('builds and parses the Project page tabs', () => {
@@ -69,6 +72,8 @@ describe('route', () => {
     expect(viewOf('/p/[project]/plugins')).toBe('plugins');
     expect(viewOf('/p/[project]/skills')).toBe('skills');
     expect(viewOf('/p/[project]/skills/[name]')).toBe('skill');
+    expect(viewOf('/plugin/[pluginId]')).toBe('plugin');
+    expect(viewOf('/p/[project]/plugin/[pluginId]')).toBe('plugin');
     expect(viewOf('/')).toBe('session');
     expect(viewOf(null)).toBe('session');
   });
@@ -82,6 +87,8 @@ describe('route', () => {
     expect(projectSwitchPath('p1', list, 'session', 'sessions')).toBe('/p/p1/s/s2');
     expect(projectSwitchPath('p2', list, 'new', 'sessions')).toBe('/p/p2/settings');
     expect(projectSwitchPath('p2', list, 'skill', 'sessions')).toBe('/p/p2/skills');
+    expect(projectSwitchPath('p2', list, 'plugin', 'sessions')).toBe('/p/p2/plugins');
+    expect(projectSwitchPath('p2', [], 'plugin', 'sessions')).toBe('/p/p2/plugins');
     expect(missingSessionPath(list, 'session', 'nope')).toBe('/p/p1/project/sessions');
     expect(missingSessionPath(list, 'session', 's1')).toBeNull();
     expect(afterSessionDeletePath(list, 's3', 's1', 'p1')).toBeNull();

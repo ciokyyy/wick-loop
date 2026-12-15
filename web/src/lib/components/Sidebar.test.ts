@@ -1,5 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
+import { flushSync } from 'svelte';
 import { expect, it, vi } from 'vitest';
+import { pluginStore } from '$lib/plugins/store.svelte';
+import { registerSlotItem } from '$lib/plugins/slots.svelte';
 import Sidebar from './Sidebar.svelte';
 
 const projects = [{ id: 'p1', name: 'wick-loop', root: '/root/projects/wick-loop', tools: [] }];
@@ -88,4 +91,42 @@ it('keeps the global navigation in one compact dock', () => {
   const dock = screen.getByRole('navigation', { name: 'Global navigation' });
   expect(dock.className).toContain('h-11');
   expect(screen.getByRole('button', { name: 'Status' }).getAttribute('aria-current')).toBe('page');
+});
+
+it('shows Design and hides it reactively when plugin.design is disabled', () => {
+  pluginStore.loaded = true;
+  pluginStore.plugins = [{
+    id: 'plugin.design', kind: 'builtin', enabled: true, devMode: false, active: true,
+    state: 'running', generation: 0, error: null, manifest: null
+  }];
+  const ondesign = vi.fn();
+  render(Sidebar, props({ ondesign }));
+  expect(screen.getByRole('button', { name: 'Design' })).toBeTruthy();
+  pluginStore.plugins = [{ ...pluginStore.plugins[0], enabled: false }];
+  flushSync();
+  expect(screen.queryByRole('button', { name: 'Design' })).toBeNull();
+});
+
+it('renders slot-contributed sidebar items and routes their open and href actions', async () => {
+  const open = vi.fn();
+  const onnavigate = vi.fn();
+  const opened = registerSlotItem('sidebar.nav', {
+    id: 'core.sidebar.demo-open', pluginId: 'core', order: 70, label: 'Demo open', icon: 'terminal', open
+  });
+  const linked = registerSlotItem('sidebar.nav', {
+    id: 'core.sidebar.demo-link', pluginId: 'core', order: 80, label: 'Demo link', icon: 'plug',
+    href: (projectId) => `/p/${projectId}/plugin/demo`
+  });
+  try {
+    render(Sidebar, props({ onnavigate }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Demo open' }));
+    expect(open).toHaveBeenCalledTimes(1);
+    await fireEvent.click(screen.getByRole('button', { name: 'Demo link' }));
+    expect(onnavigate).toHaveBeenCalledWith('/p/p1/plugin/demo');
+  } finally {
+    linked();
+    opened();
+  }
+  flushSync();
+  expect(screen.queryByRole('button', { name: 'Demo link' })).toBeNull();
 });

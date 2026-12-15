@@ -32,7 +32,9 @@
   import Settings from '$lib/components/Settings.svelte';
   import Status from '$lib/components/Status.svelte';
   import Plugins from '$lib/components/Plugins.svelte';
-  import { handlePluginsChanged, refreshPlugins } from '$lib/plugins/store.svelte';
+  import { handlePluginsChanged, pluginStore, refreshPlugins } from '$lib/plugins/store.svelte';
+  import { syncExternalPluginSlots } from '$lib/plugins/builtins';
+  import { resolveSlot } from '$lib/plugins/slots.svelte';
   import ProjectBar from '$lib/components/ProjectBar.svelte';
   import SessionList from '$lib/components/SessionList.svelte';
   import FigcraftView from '$lib/components/FigcraftView.svelte';
@@ -127,6 +129,7 @@
   const listed = $derived(newSessionProjects(scope, projects));
   const projectTab = $derived(projectTabOf(page.params.tab));
   const navKey = $derived(view === 'project' ? 'project' : view);
+  const designAvailable = $derived(resolveSlot('sidebar.nav').some((item) => item.id === 'core.sidebar.design'));
 
   $effect(() => {
     if (!scope) return;
@@ -160,6 +163,9 @@
     if (!scope) return;
     lastProject = scope;
     try { localStorage.setItem('wick-loop:last-project', scope); } catch {}
+  });
+  $effect(() => {
+    syncExternalPluginSlots(pluginStore.plugins);
   });
   const rememberedProject = $derived(projects.find((project) => project.id === lastProject) ?? null);
   const activeProject = $derived(scopeProject ?? projectOf ?? rememberedProject ?? projects[0] ?? null);
@@ -634,6 +640,9 @@
     { id: 'usage', label: 'Usage', group: 'Views', icon: ChartColumn, run: () => openView('usage') },
     { id: 'providers', label: 'Providers', group: 'Views', icon: Plug, run: () => openView('providers') },
     { id: 'settings', label: 'Settings', group: 'Views', icon: SettingsIcon, run: () => openView('settings') },
+    ...(activeProject && designAvailable
+      ? [{ id: 'design', label: 'Design Canvas', group: 'Views', hint: activeProject.name, icon: Sparkles, run: () => void goto(designPath(activeProject.id, current?.id ?? designSession)) }]
+      : []),
     ...(activeProject
       ? (['general', 'rules', 'mcp', 'env', 'skills'] as const).map((tab) => ({
           id: `tab-${tab}`,
@@ -670,6 +679,8 @@
       }}
       onprojectsettings={() => activeProject && void goto(projectPath(activeProject.id, 'general'))}
       onsettings={() => openView('settings')}
+      ondesign={() => activeProject && void goto(designPath(activeProject.id, current?.id ?? designSession))}
+      onnavigate={(href) => void goto(href)}
       onstatus={() => openView('status')}
       onproviders={() => openView('providers')}
       onusage={() => openView('usage')}

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { expect, it, vi } from 'vitest';
+import { registerSlotItem } from '$lib/plugins/slots.svelte';
 import CommandPalette from './CommandPalette.svelte';
 
 const session = (id: string, title: string, model = 'claude/sonnet') => ({
@@ -75,4 +76,22 @@ it('runs the first command after filtering by its name', async () => {
   await fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
   expect(onnew).toHaveBeenCalledTimes(1);
   expect(onclose).toHaveBeenCalled();
+});
+
+it('merges slot-contributed commands and runs them on Enter', async () => {
+  const run = vi.fn();
+  const dispose = registerSlotItem('commandPalette.commands', {
+    id: 'demo.lint', pluginId: 'core', order: 15, label: 'Lint workspace', group: 'Plugins', hint: 'demo', icon: 'code', run
+  });
+  try {
+    const { onclose } = setup();
+    expect(screen.getByRole('option', { name: /Lint workspace/ })).toBeTruthy();
+    await fireEvent.input(screen.getByRole('combobox'), { target: { value: 'lint' } });
+    expect(screen.queryByRole('option', { name: /New session/ })).toBeNull();
+    await fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(onclose).toHaveBeenCalled();
+  } finally {
+    dispose();
+  }
 });
