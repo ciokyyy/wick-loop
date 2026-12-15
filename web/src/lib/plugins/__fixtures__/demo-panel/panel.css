@@ -1,0 +1,12 @@
+.inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--accent);
+}
+
+button {
+  background: red !important;
+}

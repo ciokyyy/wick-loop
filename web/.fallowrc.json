@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
   "entry": ["src/app.html", "src/routes/**/*.svelte"],
-  "ignorePatterns": ["build/**", ".svelte-kit/**"],
+  "ignorePatterns": ["build/**", ".svelte-kit/**", "src/lib/plugins/__fixtures__/**"],
   "health": {
     "maxCyclomatic": 20,
     "maxCognitive": 15,

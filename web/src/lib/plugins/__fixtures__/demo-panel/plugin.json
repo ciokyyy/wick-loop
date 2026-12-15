@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "demo-panel",
+  "title": "Demo Panel",
+  "version": "1.0.0",
+  "server": {
+    "command": ["node", "${WICK_PLUGIN_DIR}/server.mjs", "--port", "${WICK_PLUGIN_PORT}"],
+    "healthPath": "/health",
+    "lazy": true
+  },
+  "ui": {
+    "entry": "ui/panel.mjs",
+    "css": "ui/panel.css",
+    "slots": [
+      {
+        "slot": "session.rightPanel",
+        "id": "demo-panel.inspector",
+        "label": "Demo Inspector",
+        "icon": "panel-right",
+        "defaultWidth": 420
+      }
+    ]
+  }
+}

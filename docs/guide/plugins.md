@@ -92,4 +92,151 @@ curl -X PUT http://127.0.0.1:3000/api/plugins/plugin.design   -H 'content-type: 
 curl -X PUT http://127.0.0.1:3000/api/plugins/plugin.design   -H 'content-type: application/json'   -d '{"enabled":true}'
 ```
 
-Disabling persists `plugin.design` in `plugins.json`, makes the FigCraft routes answer `404`, and increments `generation`. Re-enabling restores the routes immediately without restarting. Each toggle publishes a global `plugins_changed` event (`{ "pluginId": "plugin.design", "generation": N }`), and the SSE stream at `/api/status/sessions/events` forwards it as a named `plugins_changed` frame. The REST API is the management surface; there is no Settings page for plugins yet.
+Disabling persists `plugin.design` in `plugins.json`, makes the FigCraft routes answer `404`, and increments `generation`. Re-enabling restores the routes immediately without restarting. Each toggle publishes a global `plugins_changed` event (`{"pluginId": "plugin.design", "generation": N}`), and the SSE stream at `/api/status/sessions/events` forwards it as a named `plugins_changed` frame. Manage plugins live in **Settings -> Plugins** (`/plugins`), including global switches, `devMode`, reload, logs, and external plugin add/remove.
+
+## Wave 2 Web UI plugins
+
+External plugins with a `server` block can ship a Native ESM UI that Wick mounts in an open Shadow Root inside Workbench slots. There are no iframes: the host fetches the module and stylesheet through `/ext/<id>/*`, applies the stylesheet with `adoptedStyleSheets`, and calls your module's `mount(shadowRoot, hostApi)`.
+
+### Manifest `ui` block and asset MIME types
+
+Add `ui` to `plugin.json`:
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "demo-panel",
+  "title": "Demo Panel",
+  "version": "1.0.0",
+  "server": {
+    "command": ["node", "${WICK_PLUGIN_DIR}/server.mjs", "--port", "${WICK_PLUGIN_PORT}"],
+    "healthPath": "/health"
+  },
+  "ui": {
+    "entry": "ui/panel.mjs",
+    "css": "ui/panel.css",
+    "slots": [
+      {
+        "slot": "session.rightPanel",
+        "id": "demo-panel.inspector",
+        "label": "Demo Inspector",
+        "icon": "panel-right",
+        "defaultWidth": 420
+      }
+    ]
+  }
+}
+```
+
+`ui.entry` and `ui.css` are paths relative to the plugin's `/ext/<id>/` proxy prefix. The daemon's `/ext` proxy sets `X-Content-Type-Options: nosniff`, so your server MUST return `Content-Type: text/javascript; charset=utf-8` for the entry module (`.mjs`/`.js`) and `Content-Type: text/css; charset=utf-8` for the stylesheet. The stylesheet is fetched with `?v=<generation>` and applied synchronously before `mount` runs.
+
+Slot declarations in `ui.slots` use `{ slot, id, label, title?, icon?, order?, defaultWidth?, group?, hint? }`. Icons come from the host allow-map (`chart-column`, `key`, `activity`, `folder`, `settings`, `plug`, `panel-right`, `layers`, `sparkles`, `code`, `layout`, `terminal`, `file-text`, `eye`, `wrench`) and fall back to `plug`. Enabled external plugins are synced into the Workbench immediately; disabling a plugin removes its slots and clears its composer context.
+
+The complete Workbench slot set is:
+
+- `sidebar.nav`: navigation item; `href` routes to the plugin page.
+- `page.view`: full page view that mounts the plugin's `ui.entry` by `view` id.
+- `session.header.actions`: action button; dispatches `wick:plugin-action` on `window` with `{ detail: { pluginId, id } }`.
+- `session.rightPanel`: collapsible/resizable Session side panel; supports `defaultWidth` and mounts `ui.entry`/`ui.css`.
+- `session.composer.actions`: Composer toolbar action.
+- `session.composer.context`: reactive composer context chip store.
+- `project.tabs`: Project settings tab.
+- `settings.tabs`: Settings tab.
+- `commandPalette.commands`: command palette entry; dispatches `wick:plugin-action`.
+
+External `ui.slots` declarations may use `sidebar.nav`, `page.view`, `session.rightPanel`, `session.header.actions`, and `commandPalette.commands`; the remaining slots are currently built-in host slots. Built-in plugins may register, hide, and replace items in all nine slots.
+
+### `mount(shadowRoot, hostApi) -> unmount()`
+
+The module must export a synchronous `mount(shadowRoot, hostApi)` function. It receives the plugin's open Shadow Root and must return an `unmount()` cleanup function (or `undefined`). Wick calls `unmount` before hot-reloading or removing the plugin, then clears the Shadow Root and tears down Host API subscriptions.
+
+```js
+export function mount(shadowRoot, hostApi) {
+  shadowRoot.innerHTML = `
+    <wick-panel title="Demo Inspector">
+      <div class="inspector">
+        <wick-input aria-label="Note" placeholder="Type a note"></wick-input>
+        <wick-button variant="primary">Add to composer</wick-button>
+      </div>
+    </wick-panel>`;
+  const input = shadowRoot.querySelector('wick-input');
+  const button = shadowRoot.querySelector('wick-button');
+  const onClick = () => hostApi.composer.addContext({
+    id: 'demo-panel.selection',
+    label: 'Demo selection',
+    content: input.value || 'Selected element'
+  });
+  button.addEventListener('click', onClick);
+  return () => button.removeEventListener('click', onClick);
+}
+```
+
+The host is `web/src/lib/components/PluginMount.svelte`; the runtime is `web/src/lib/plugins/runtime.ts`. Asset URLs are generation-busted (`/ext/<id>/ui/panel.mjs?v=<generation>`), so a daemon reload produces a fresh module instance. If `mount` throws during load, the host shows a sibling `<wick-empty-state>` error boundary with a `Reload plugin` button; the plugin host element is not left in the DOM. The next generation bump or reload recovers cleanly.
+
+Your stylesheet is scoped to the plugin's Shadow Root. Rules such as `button { background: red !important; }` affect only elements inside that Shadow Root; they do not leak to host controls or other plugins. Use `:host` and CSS custom properties from the host theme rather than global selectors.
+
+### Host API v1
+
+`hostApi` is created per mounted plugin:
+
+- `pluginId`: your manifest `id`.
+- `apiBase`: `/ext/<pluginId>`.
+- `fetch(path, init?)`: `fetch` scoped under `/ext/<pluginId>/`; rejects absolute URLs, protocol-relative URLs, backslashes, and `..` path segments.
+- `wsUrl(path)`: builds a `ws:`/`wss:` URL for `/ext/<pluginId>/<path>` on the current host.
+- `session`: `{ id, projectId, subscribe(fn) }`. `subscribe` calls `fn` immediately with the current `{ id, projectId }` and again when the Session changes; it returns an unsubscribe function. Subscriptions are cleaned up automatically on unmount.
+- `theme`: `{ current(), subscribe(fn) }`. `current()` returns `'dark'` or `'light'` from `<html data-theme="light">`; `subscribe` invokes immediately and on `data-theme` changes, returning an unsubscribe function. Subscriptions are auto-cleaned on unmount.
+- `composer`: `{ addContext({ id, label, content }), removeContext(id) }`. Chips are deduped by `(pluginId, id)`; the store keeps at most **5 chips** and **8 KiB** of UTF-8 content total. Oversized chip content is truncated with `\n[truncated]`; adding chips over the byte budget drops the oldest chips until the total fits.
+- `state`: `{ get<T>(), set<T>(value) }`. JSON-serialized best-effort storage in `sessionStorage` under `wick:plugin-state:<pluginId>`.
+- `panel`: `{ close() }`. Closes the active Session right panel.
+
+### Design System elements and CSS tokens
+
+Register once by the host; all `<wick-*>` tags work inside nested plugin Shadow Roots because their own Shadow Roots use the host tokens:
+
+- `<wick-panel title subtitle>`: titled panel with an optional `slot="actions"` slot and default body slot.
+- `<wick-button variant="primary|ghost|danger" size="sm" disabled>`: native button inside its Shadow Root; supports `disabled`.
+- `<wick-badge tone="accent|ok|warn|danger">`: inline badge.
+- `<wick-input value placeholder disabled type aria-label>`: input with `delegatesFocus`; re-emits composed `input` and `change` events.
+- `<wick-switch checked disabled aria-label>`: toggle switch; emits composed `change` with `detail.checked`.
+- `<wick-tabs value tabs='[{"id":"a","label":"A"}]'>`: tab strip; invalid JSON logs a warning and renders empty; emits composed `change` with `detail.value`.
+- `<wick-empty-state title description>`: empty/error state with default slot for actions.
+
+Use the `:root` tokens defined in `web/src/app.css`: `--surface-0` to `--surface-3`, `--sidebar`, `--fg-1` to `--fg-4`, `--fg-disabled`, `--border`, `--border-strong`, `--input`, `--ring`, `--track`, `--on-accent`, `--brand`, `--brand-strong`, `--status-working`, `--status-needs`, `--status-done`, `--status-failed`, `--status-paused`, `--code-bg`, `--code-border`, `--font-sans`, `--font-mono`. Design System styles also reference legacy aliases (`--fg`, `--fg-muted`, `--accent`, `--danger`, `--ok`, `--warn`, `--radius-sm`, `--radius-md`) with fallbacks to these tokens. Example:
+
+```css
+.inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--brand);
+}
+```
+
+### Session right panel and Composer context
+
+A `session.rightPanel` plugin mounts beside the Session feed. The header shows the panel title, a panel switcher when multiple panels are available, `Reload`, and `Close`; drag the separator or use `ArrowLeft`/`ArrowRight` to resize between 320px and 60% of the container, persisted in `localStorage` under `wick:right-panel-width`. On viewports at or below 900px the panel becomes a slide-over drawer; `Escape` or the backdrop closes it. The `Reload` button calls `POST /api/plugins/{id}/reload` and the SSE `plugins_changed` event bumps the generation, remounting the plugin with fresh assets.
+
+Chips added through `hostApi.composer.addContext` appear above the Composer input with a remove button. On submit, Wick prepends each chip as:
+
+```html
+<plugin-context plugin="<pluginId>" label="<label>">
+<content>
+</plugin-context>
+```
+
+followed by a blank line and the user's prompt (after slash-command expansion). The serialized block is not written into the visible draft; optimistic send clears chips and restores them if sending fails. Disabling a plugin closes its panel and clears its chips.
+
+### Development workflow
+
+Run the daemon and web dev server with the `/ext` proxy:
+
+```sh
+WICK_DEV_API=http://127.0.0.1:3000 bun run dev --prefix web
+```
+
+`web/vite.config.ts` proxies `/api`, `/figcraft`, `/health`, and `/ext` (including WebSockets) to `WICK_DEV_API`. For a plugin with a Vite dev server, add a loopback `server.devUrl` to `plugin.json` and enable dev mode with `PUT /api/plugins/<id>` `{ "devMode": true }`; the daemon stops the managed child and proxies `/ext/<id>/*` to `devUrl` (no plugin token in dev mode). After changing `plugin.json` or assets, call `POST /api/plugins/<id>/reload`; the resulting `plugins_changed` SSE event refreshes the plugin list and remounts panels with a new `?v=<generation>` query. Re-enable the managed server by setting `devMode: false`.
+
+The committed end-to-end fixture is `web/src/lib/plugins/__fixtures__/demo-panel/`: `plugin.json`, a loopback `server.mjs` serving `/health`, `/ui/panel.mjs` (`text/javascript; charset=utf-8`), and `/ui/panel.css` (`text/css; charset=utf-8`), plus `panel.mjs` and `panel.css` with a `?fail=1` throw-on-mount switch. `web/src/lib/plugins/integration.test.ts` covers list -> slot sync -> right panel -> Shadow Root mount -> composer chip -> submit -> generation hot reload -> sibling error boundary -> disable cleanup.
+
