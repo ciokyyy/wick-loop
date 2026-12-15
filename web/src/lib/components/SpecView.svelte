@@ -58,46 +58,50 @@
 <div class="mx-auto flex max-w-[760px] flex-col gap-4">
 <h2 class="text-[17px] font-semibold tracking-[-0.01em]">{detail ? `Spec ${detail.spec}` : 'Spec'}</h2>
 {#if failure}
-  <div class="p-4 text-[13px]" role="alert" style="color:var(--failed-fg)">{failure}</div>
+  <div class="rounded-xl border border-status-failed/40 bg-status-failed/10 p-4 text-[13px] text-failed-fg shadow-card" role="alert">{failure}</div>
 {/if}
 {#if banner}
-  <p class="rounded-xl border border-border bg-surface-1 p-4 text-[13px]" role="status">{banner}</p>
+  <p class="rounded-xl border border-border/80 bg-surface-1/80 p-4 text-[13px] text-fg-2 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]" role="status">{banner}</p>
 {:else if missing}
-  <p class="rounded-xl border border-dashed border-border p-4 text-[13px] text-fg-3" role="status">
+  <p class="rounded-xl border border-dashed border-border bg-surface-1/40 p-4 text-[13px] text-fg-3" role="status">
     No build linked
   </p>
 {:else if detail === null && !failure}
-  <div class="grid flex-1 place-items-center text-[13px] text-fg-3" role="status">Loading…</div>
+  <div class="grid flex-1 place-items-center rounded-xl border border-border/80 bg-surface-1/60 p-8 text-[13px] text-fg-3" role="status">
+    <span class="live-shimmer inline-block rounded-lg px-4 py-2">Loading…</span>
+  </div>
 {/if}
 {#if detail}
   {#if detail.tickets.length > 0}
-    <Table.Root class="text-[13px]">
-      <Table.Header>
-        <Table.Row class="text-[12px] text-fg-3">
-          <Table.Head>Number</Table.Head>
-          <Table.Head>Status</Table.Head>
-          <Table.Head>Blockers</Table.Head>
-          <Table.Head>Title</Table.Head>
-        </Table.Row>
-      </Table.Header>
-      <Table.Body>
-        {#each detail.tickets as ticket (ticket.number)}
-          <Table.Row>
-            <Table.Cell class="font-mono tabular-nums">{ticket.number}</Table.Cell>
-            <Table.Cell>{ticket.status}</Table.Cell>
-            <Table.Cell class="font-mono tabular-nums">{ticket.blockedBy.join(', ') || '–'}</Table.Cell>
-            <Table.Cell class="whitespace-normal">{ticket.title}</Table.Cell>
+    <div class="overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
+      <Table.Root class="text-[13px]">
+        <Table.Header>
+          <Table.Row class="border-border/70 bg-surface-0/60 text-[12px] text-fg-3">
+            <Table.Head>Number</Table.Head>
+            <Table.Head>Status</Table.Head>
+            <Table.Head>Blockers</Table.Head>
+            <Table.Head>Title</Table.Head>
           </Table.Row>
-        {/each}
-      </Table.Body>
-    </Table.Root>
+        </Table.Header>
+        <Table.Body>
+          {#each detail.tickets as ticket (ticket.number)}
+            <Table.Row class="border-border/60 hover:bg-surface-2/50">
+              <Table.Cell class="font-mono tabular-nums text-fg-2">{ticket.number}</Table.Cell>
+              <Table.Cell class="text-fg-2">{ticket.status}</Table.Cell>
+              <Table.Cell class="font-mono tabular-nums text-fg-2">{ticket.blockedBy.join(', ') || '–'}</Table.Cell>
+              <Table.Cell class="whitespace-normal text-fg-1">{ticket.title}</Table.Cell>
+            </Table.Row>
+          {/each}
+        </Table.Body>
+      </Table.Root>
+    </div>
   {/if}
   {#if parked.length > 0}
     <section class="flex flex-col gap-2">
       <h3 class="text-[13px] font-semibold">Parked questions</h3>
       {#each parked as ticket (ticket.number)}
-        <p class="rounded-xl border border-border bg-surface-1 p-4 text-[13px]">
-          <span class="font-mono text-fg-3">{ticket.number}</span>
+        <p class="rounded-xl border border-status-needs/35 bg-surface-1/80 p-4 text-[13px] text-fg-2 shadow-card">
+          <span class="font-mono text-status-needs">{ticket.number}</span>
           {ticket.parked}
         </p>
       {/each}
@@ -106,7 +110,7 @@
   {#if detail.logTail}
     <section class="flex flex-col gap-2">
       <h3 class="text-[13px] font-semibold">Build log</h3>
-      <pre class="overflow-x-auto rounded-xl border border-border bg-surface-1 p-4 font-mono text-[12px] whitespace-pre-wrap" data-testid="log-tail">{detail.logTail}</pre>
+      <pre class="overflow-x-auto rounded-xl border border-code-border bg-code-bg p-4 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-fg-2 shadow-[inset_0_1px_3px_rgb(0_0_0/0.35)]" data-testid="log-tail">{detail.logTail}</pre>
     </section>
   {/if}
 {/if}

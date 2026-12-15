@@ -57,20 +57,20 @@
       <span class="text-[12px] text-fg-3">
         {refreshed ? `Refreshed ${ago(refreshed)} · cached 60 s` : 'Reading usage · cached 60 s'}
       </span>
-      <button class="btn shrink-0" disabled={loading} onclick={() => void refresh(true)}>
+      <button class="btn ui-press shrink-0" disabled={loading} onclick={() => void refresh(true)}>
         {loading ? 'Refreshing…' : 'Refresh'}
       </button>
     </div>
 
     {#if error}
-      <p class="rounded-lg border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-[13px]">{error}</p>
+      <p class="rounded-xl border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-[13px] text-failed-fg" role="alert">{error}</p>
     {/if}
 
     {#each providers as provider (provider.id)}
       {@const usage = values[provider.id]}
       {@const flag = badge(provider)}
-      <div class="rounded-xl border border-border bg-surface-1">
-        <div class="flex h-9 items-center justify-between gap-3 px-3.5">
+      <div class="rounded-xl border border-border/80 bg-surface-1/80 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
+        <div class="flex min-h-10 items-center justify-between gap-3 px-3.5 py-1.5">
           <div class="flex min-w-0 items-center gap-2">
             <Brand id={provider.id} size={20} />
             <span class="truncate text-[12px] font-semibold text-fg-1">{provider.name}</span>
@@ -84,15 +84,16 @@
           </span>
         </div>
 
-        <div class="border-t border-border px-3.5 pb-2.5 pt-1">
+        <div class="border-t border-border/70 px-3.5 pb-2.5 pt-1">
           {#if !provider.signedIn}
             <p class="py-2 text-[12px] text-fg-3">
-              Not connected. <a class="text-fg-1 underline" href="/providers">Connect it on Providers</a> to read
-              usage.
+              Not connected.
+              <a class="font-medium text-fg-1 underline decoration-border-strong underline-offset-2 hover:decoration-fg-1" href="/providers">Connect it on Providers</a>
+              to read usage.
             </p>
           {:else if usage?.error}
             <p class="py-2 text-[12px] text-fg-3" role="status">{usage.error}</p>
-            <a class="mb-1 inline-block py-1 text-[12px] text-fg-1 underline" href="/providers">Open Providers</a>
+            <a class="mb-1 inline-block py-1 text-[12px] font-medium text-fg-1 underline decoration-border-strong underline-offset-2 hover:decoration-fg-1" href="/providers">Open Providers</a>
           {:else if usage}
             {#each usage.windows as window}
               <UsageWindow {window} />

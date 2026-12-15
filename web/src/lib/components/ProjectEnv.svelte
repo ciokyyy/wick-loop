@@ -26,7 +26,6 @@
   let value = $state('');
   let saveError = $state('');
   let saving = $state(false);
-  let revealed = $state<Record<string, boolean>>({});
 
   $effect(() => {
     const id = project.id;
@@ -130,9 +129,7 @@
               <span class="min-w-0 flex-1 truncate font-mono text-[13px] text-fg-1">{variable}</span>
             </div>
             <div class="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
-              <span class="min-w-[76px] font-mono text-[12px] text-fg-4">
-                {revealed[variable] ? 'Write-only' : '••••••••••'}
-              </span>
+              <span class="min-w-[76px] font-mono text-[12px] text-fg-4">••••••••••</span>
               <span
                 class="shrink-0 rounded-full border border-border px-1.5 py-px text-[10px] text-fg-3"
               >
@@ -141,15 +138,7 @@
               <button
                 class="ui-press grid size-7 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
                 type="button"
-                aria-label={revealed[variable] ? `Hide ${variable}` : `Reveal ${variable}`}
-                onclick={() => (revealed[variable] = !revealed[variable])}
-              >
-                {#if revealed[variable]}<EyeOff class="size-3.5" />{:else}<Eye class="size-3.5" />{/if}
-              </button>
-              <button
-                class="ui-press grid size-7 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
-                type="button"
-                aria-label={`Copy ${variable}`}
+                aria-label={`Copy name ${variable}`}
                 onclick={() => copy(variable)}
               >
                 <Copy class="size-3.5" />

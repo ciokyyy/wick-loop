@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { BinariesStatus, ExternalBinaryState, SystemStatus } from '$lib/api/types';
   import { formatBytes, formatUptime, meterTextTone, ringStrokeColor } from '$lib/status';
-
+  import { Meter, MeterIndicator, MeterTrack } from '@ui-sdk/svelte/meter';
   let {
     data,
     loading = false,
@@ -85,13 +85,13 @@
   {#if !data && !error}
     <div class="flex flex-col gap-3" role="status" aria-label="Loading system metrics">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <span class="h-3 w-56 animate-pulse rounded bg-surface-3 sm:w-72"></span>
-        <span class="h-8 w-36 animate-pulse rounded-lg bg-surface-3"></span>
+        <span class="live-shimmer h-3 w-56 rounded bg-surface-2 sm:w-72"></span>
+        <span class="live-shimmer h-8 w-36 rounded-lg bg-surface-2"></span>
       </div>
       <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
         {#each [0, 1, 2] as card (card)}
-          <div class="flex items-center gap-3.5 rounded-xl border border-border bg-surface-2 p-3.5">
-            <span class="h-14 w-14 shrink-0 animate-pulse rounded-full bg-surface-3"></span>
+          <div class="flex items-center gap-3.5 rounded-xl border border-border/80 bg-surface-1/80 p-3.5 shadow-card">
+            <span class="live-shimmer h-14 w-14 shrink-0 rounded-full bg-surface-2"></span>
             <div class="flex min-w-0 flex-1 flex-col gap-2">
               <span class="h-3 w-14 animate-pulse rounded bg-surface-3"></span>
               <span class="h-4 w-28 animate-pulse rounded bg-surface-3"></span>
@@ -100,7 +100,7 @@
           </div>
         {/each}
       </div>
-      <div class="h-40 animate-pulse rounded-xl border border-border bg-surface-2"></div>
+      <div class="h-40 animate-pulse rounded-xl border border-border/80 bg-surface-1/80 shadow-card"></div>
       <span class="sr-only">Loading system status…</span>
     </div>
   {/if}
@@ -112,7 +112,7 @@
     <div class="flex items-center gap-2">
       <button
         type="button"
-        class="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors {live
+        class="ui-press inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors {live
           ? 'border-[#2E4A2E] bg-[#1D2E1D] text-[#90CA90]'
           : 'border-border bg-surface-2 text-fg-3 hover:text-fg-1'}"
         aria-pressed={live}
@@ -123,7 +123,7 @@
       </button>
       <button
         type="button"
-        class="btn h-8 shrink-0 px-3 text-[12px]"
+        class="btn ui-press h-8 shrink-0 px-3 text-[12px]"
         disabled={loading}
         onclick={onrefresh}
       >
@@ -135,7 +135,7 @@
   <div data-testid="gauge-strip" class="grid grid-cols-3 gap-2 md:gap-2.5">
     {#each cards as card (card.label)}
       <div
-        class="flex flex-col rounded-xl border border-border bg-surface-2 p-2.5 md:flex-row md:items-center md:gap-3.5 md:p-3.5"
+        class="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 p-2.5 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] md:flex-row md:items-center md:gap-3.5 md:p-3.5"
       >
         <div class="relative hidden h-14 w-14 shrink-0 place-items-center md:grid">
           <svg viewBox="0 0 56 56" class="h-14 w-14 -rotate-90" aria-hidden="true">
@@ -150,7 +150,7 @@
               stroke-linecap="round"
               stroke-dasharray={C}
               stroke-dashoffset={C * (1 - card.percent / 100)}
-              style="transition: stroke-dashoffset 250ms ease"
+              style="transition: stroke-dashoffset 500ms var(--ease-out-expo), stroke 300ms ease"
             />
           </svg>
         </div>
@@ -161,16 +161,21 @@
               {Math.round(card.percent)}%
             </div>
           </div>
-          <div
+          <Meter
+            value={card.percent}
+            min={0}
+            max={100}
+            aria-label={`${card.label} usage`}
             data-testid="gauge-mini"
-            class="mt-1 h-1 w-full overflow-hidden rounded-full bg-surface-3 md:hidden"
+            class="mt-1 block md:hidden"
           >
-            <div
-              class="h-full rounded-full"
-              style:width="{Math.max(2, card.percent)}%"
-              style:background={ringStrokeColor(card.percent)}
-            ></div>
-          </div>
+            <MeterTrack class="h-1 w-full overflow-hidden rounded-full bg-surface-3">
+              <MeterIndicator
+                class="h-full rounded-full transition-[width] duration-500 ease-[var(--ease-out-expo)]"
+                style="background: {ringStrokeColor(card.percent)}"
+              />
+            </MeterTrack>
+          </Meter>
           <div class="mt-1 truncate text-[10px] text-fg-3 tabular-nums md:hidden">{card.short}</div>
           <div class="hidden truncate text-[12px] font-medium text-fg-2 tabular-nums md:block">
             {card.primary}
@@ -180,7 +185,7 @@
       </div>
     {/each}
   </div>
-  <div class="overflow-hidden rounded-xl border border-border bg-surface-2">
+  <div class="overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
       <h2 class="text-[13px] font-semibold text-fg-1">Processes & runtime</h2>
       <span class="text-[12px] text-fg-3 tabular-nums">
@@ -247,7 +252,7 @@
     </div>
   </div>
 
-  <div class="flex flex-col gap-2.5 rounded-xl border border-border bg-surface-2 p-3.5">
+  <div class="flex flex-col gap-2.5 rounded-xl border border-border/80 bg-surface-1/80 p-3.5 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <span class="truncate text-[12px] font-medium text-fg-1" title={data.storage.rootPath}>
         Data root · <span class="font-normal text-fg-3">{data.storage.rootPath}</span>
@@ -298,7 +303,7 @@
   </div>
   {/if}
 
-  <div class="overflow-hidden rounded-xl border border-border bg-surface-2">
+  <div class="overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
       <div class="flex flex-wrap items-baseline gap-2">
         <h2 class="text-[13px] font-semibold text-fg-1">External binaries</h2>
@@ -307,15 +312,15 @@
             checked {new Date(binaries.checkedAtMs).toLocaleTimeString()}
           </span>
         {/if}
-      </div>
       <button
         type="button"
-        class="btn h-8 shrink-0 px-3 text-[12px]"
+        class="btn ui-press h-8 shrink-0 px-3 text-[12px]"
         disabled={binariesLoading}
         onclick={oncheckbinaries}
       >
         {binariesLoading ? 'Checking…' : 'Check updates'}
       </button>
+    </div>
     </div>
     {#if binariesError}
       <p class="px-3.5 py-2 text-[12px] text-failed-fg">{binariesError}</p>

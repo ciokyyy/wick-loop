@@ -1,10 +1,12 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { ArrowUp, MessageSquare, Bot } from '@lucide/svelte';
+  import ArrowUp from '@lucide/svelte/icons/arrow-up';
+  import Bot from '@lucide/svelte/icons/bot';
+  import MessageSquare from '@lucide/svelte/icons/message-square';
   import type { Project, Session, SessionEvent } from '../api/types';
   import { eventsUrl } from '../api';
   import { applyEvent, applySnapshot, emptyFeedState } from '../feed';
-
+  import { popPanel } from '$lib/motion';
   let { project, sessions, currentSessionId = null, onsendprompt, onbacktofeed }: {
     project: Project;
     sessions: Session[];
@@ -105,15 +107,16 @@
     : ''}"
   style:transform="translate({offset.x}px, {offset.y}px)"
 >
-  {#if error}<p role="alert" class="rounded-lg border border-border bg-surface-1 px-4 py-2 text-sm text-fg-1">{error}</p>{/if}
+  {#if error}<p role="alert" class="rounded-xl border border-status-failed/40 bg-surface-1/90 px-4 py-2 text-sm text-fg-1 shadow-popover backdrop-blur-xl" in:popPanel>{error}</p>{/if}
   <div
-    class="flex items-center gap-2 rounded-2xl border border-border bg-surface-1 px-2 py-1.5 shadow-xl sm:gap-3 sm:rounded-full sm:px-3 {open
+    class="flex items-center gap-2 rounded-2xl border border-border/80 bg-surface-1/85 px-2 py-1.5 shadow-popover backdrop-blur-xl sm:gap-3 sm:rounded-full sm:px-3 {open
       ? 'sheet max-sm:w-full max-sm:flex-col max-sm:items-stretch max-sm:gap-2 max-sm:rounded-b-none max-sm:border-b-0 max-sm:p-3'
       : ''}"
+    in:popPanel
   >
     <button
       type="button"
-      class="grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-full text-fg-2 hover:bg-surface-2 active:cursor-grabbing max-sm:flex max-sm:w-full max-sm:justify-start max-sm:gap-2 max-sm:rounded-lg max-sm:px-1"
+      class="ui-press grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-full text-fg-2 hover:bg-surface-2 active:cursor-grabbing max-sm:flex max-sm:w-full max-sm:justify-start max-sm:gap-2 max-sm:rounded-lg max-sm:px-1"
       aria-label={open ? 'Collapse agent prompt' : 'Open agent prompt'}
       aria-expanded={open}
       onpointerdown={grab}
@@ -126,13 +129,16 @@
       <span class="text-xs text-fg-1 sm:hidden">Agent</span>
     </button>
     {#if open}
-    <span class="text-xs text-fg-3 max-sm:order-1 max-sm:px-1" role="status">{!activeSession
+    <span class="flex items-center gap-1.5 text-xs text-fg-3 max-sm:order-1 max-sm:px-1" role="status">
+      <span class="inline-block size-1.5 rounded-full {connected ? 'bg-status-done' : 'bg-fg-4'}"></span>
+      {!activeSession
       ? 'No session'
       : !connected
         ? 'Connecting'
-        : feed.status}</span>
+        : feed.status}
+    </span>
     <form
-      class="flex w-full min-w-0 items-end gap-1 rounded-2xl border border-input bg-surface-1 p-1 max-sm:order-3 sm:w-80"
+      class="flex w-full min-w-0 items-end gap-1 rounded-2xl border border-border/80 bg-surface-0/70 p-1 shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] max-sm:order-3 sm:w-80"
       onsubmit={(event) => {
         event.preventDefault();
         void send();
@@ -142,7 +148,7 @@
       <textarea
         id="figcraft-prompt"
         rows="1"
-        class="w-full resize-none bg-transparent px-1.5 py-1 text-[13px] outline-none placeholder:text-fg-4"
+        class="w-full resize-none bg-transparent px-1.5 py-1 text-[13px] text-fg-1 outline-none placeholder:text-fg-4"
         placeholder={activeSession
           ? 'Message the agent. Enter sends, Shift+Enter adds a line.'
           : 'Open this board from a session to prompt it.'}
@@ -157,7 +163,7 @@
       ></textarea>
       <button
         type="submit"
-        class="icon-btn shrink-0 bg-brand text-on-accent hover:bg-brand-strong"
+        class="icon-btn ui-press shrink-0 bg-brand text-on-accent hover:bg-brand-strong"
         aria-label="Send to agent"
         title="Send (Enter)"
         disabled={!activeSession || !promptText.trim() || sending}
@@ -168,7 +174,7 @@
     {#if activeSession && onbacktofeed}
       <button
         type="button"
-        class="icon-btn shrink-0 max-sm:order-4"
+        class="icon-btn ui-press shrink-0 max-sm:order-4"
         aria-label="Open chat"
         title="Open chat"
         onclick={() => activeSession && onbacktofeed?.(activeSession.id)}

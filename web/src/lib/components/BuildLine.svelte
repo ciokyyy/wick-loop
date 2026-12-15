@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Progress, ProgressIndicator, ProgressTrack } from '@ui-sdk/svelte/progress';
   import type { BuildSummary } from '$lib/api/types';
   import { cn } from '$lib/utils';
 
@@ -21,13 +22,14 @@
   aria-label={`Spec ${build.spec}: ${build.done} of ${build.total} done`}
   {href}
 >
-  <span class="h-[3px] w-[120px] shrink-0 overflow-hidden rounded-full bg-track">
-    <span
-      class={cn('block h-full rounded-full', !dimmed && build.building ? 'bg-status-working' : 'bg-fg-4')}
-      style:width={`${percent}%`}
-      data-testid="build-bar"
-    ></span>
-  </span>
+  <Progress value={percent} aria-hidden="true" class="block h-[3px] w-[120px] shrink-0 overflow-hidden rounded-full bg-track">
+    <ProgressTrack class="h-full w-full overflow-hidden rounded-full">
+      <ProgressIndicator
+        class={cn('block h-full rounded-full transition-[width] duration-500 ease-[var(--ease-out-expo)]', !dimmed && build.building ? 'bg-status-working' : 'bg-fg-4')}
+        data-testid="build-bar"
+      />
+    </ProgressTrack>
+  </Progress>
   <span class="font-mono tabular-nums text-fg-3">{build.done}/{build.total}</span>
   <span class={cn(dimmed ? 'text-fg-4' : build.building ? 'text-status-working' : 'text-fg-3')}>
     {build.building ? 'building' : 'idle'}

@@ -1,4 +1,14 @@
 <script lang="ts">
+  import Eye from '@lucide/svelte/icons/eye';
+  import EyeOff from '@lucide/svelte/icons/eye-off';
+  import { Field, FieldDescription, FieldLabel } from '@ui-sdk/svelte/field';
+  import { Input } from '@ui-sdk/svelte/input';
+  import {
+    PasswordInput,
+    PasswordInputControl,
+    PasswordInputToggle
+  } from '@ui-sdk/svelte/password-input';
+  import { toast } from '@ui-sdk/svelte/toast';
   import Brand from './Brand.svelte';
   import { onDestroy, onMount } from 'svelte';
   import { api } from '$lib/api';
@@ -31,6 +41,7 @@
       providers = await api.listProviders();
     } catch (cause) {
       error = String(cause);
+      toast.error(error);
     }
   }
 
@@ -115,8 +126,10 @@
       claude = await api.startClaudeLogin();
       code = '';
       watchClaude(claude.id);
+      toast.success('Sign-in started');
     } catch (cause) {
       error = String(cause);
+      toast.error(error);
     } finally {
       loading = false;
     }
@@ -131,6 +144,7 @@
       code = '';
     } catch (cause) {
       error = String(cause);
+      toast.error(error);
     } finally {
       loading = false;
     }
@@ -154,8 +168,10 @@
     try {
       codex = await api.startCodexLogin();
       watchCodex(codex.id);
+      toast.success('Sign-in started');
     } catch (cause) {
       error = String(cause);
+      toast.error(error);
     } finally {
       loading = false;
     }
@@ -180,8 +196,10 @@
       login = await api.startAgyLogin(label);
       address = '';
       watch(login.id);
+      toast.success('Sign-in started');
     } catch (cause) {
       error = String(cause);
+      toast.error(error);
     } finally {
       loading = false;
     }
@@ -195,6 +213,7 @@
       login = await api.completeAgyLogin(login.id, address);
     } catch (cause) {
       error = String(cause);
+      toast.error(error);
     } finally {
       loading = false;
     }
@@ -217,8 +236,10 @@
     try {
       await api.signOutAccount(id);
       await refresh();
+      toast.success('Account removed');
     } catch (cause) {
       error = String(cause);
+      toast.error(error);
     }
   }
 
@@ -261,8 +282,10 @@
       picked = null;
       await refresh();
       onmodels(await api.refreshModels());
+      toast.success('API key saved');
     } catch (cause) {
       error = String(cause);
+      toast.error(error);
     } finally {
       loading = false;
     }
@@ -273,8 +296,10 @@
     error = '';
     try {
       onmodels(await api.refreshModels());
+      toast.success('Models refreshed');
     } catch (cause) {
       error = String(cause);
+      toast.error(error);
     } finally {
       refreshing = false;
     }
@@ -282,9 +307,14 @@
 
   async function copy() {
     if (!login?.url) return;
-    await navigator.clipboard.writeText(login.url);
-    copied = true;
-    setTimeout(() => (copied = false), 1500);
+    try {
+      await navigator.clipboard.writeText(login.url);
+      copied = true;
+      toast.success('Link copied');
+      setTimeout(() => (copied = false), 1500);
+    } catch (cause) {
+      toast.error(String(cause));
+    }
   }
 
   onMount(() => {
@@ -305,51 +335,59 @@
 <section class="h-full overflow-y-auto p-4" in:rise|global>
   <div class="mx-auto flex max-w-[720px] flex-col gap-3">
     <div class="flex h-9 items-center justify-between gap-3">
-      <span class="text-[12px] text-fg-3">
+      <span class="text-[12px] text-fg-3 tabular-nums">
         {connected.length} connected · {addable.length} available
       </span>
       <div class="flex shrink-0 gap-2">
-        <button class="btn" disabled={loading || refreshing} onclick={() => void refreshModels()}>
+        <button class="btn btn-outline ui-press" disabled={loading || refreshing} onclick={() => void refreshModels()}>
           {refreshing ? 'Refreshing…' : 'Refresh models'}
         </button>
       </div>
     </div>
 
     {#if error}
-      <p class="rounded-lg border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-[13px]" transition:slideDown>
+      <p class="rounded-lg border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-[13px] shadow-card" role="alert" transition:slideDown>
         {error}
       </p>
     {/if}
 
     <div class="flex flex-col gap-2">
       <h2 class="px-1 text-[14px] font-semibold text-fg-1">Connected</h2>
-      <div class="divide-y divide-border rounded-xl border border-border bg-surface-1">
+      <div class="divide-y divide-border/70 rounded-xl border border-border/80 bg-surface-1/80 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
         {#each connected as provider (provider.id)}
           {@const flow = flowOf(provider.id)}
-          <div class="px-3.5 py-2" in:rise>
+          <div class="px-3.5 py-2.5" in:rise>
             <div class="flex min-h-10 flex-wrap items-center justify-between gap-3">
               <div class="flex min-w-[9rem] items-center gap-2.5">
                 <Brand id={provider.id} size={20} />
                 <div class="min-w-0">
-                  <div class="truncate text-[13px] font-semibold text-fg-1">{provider.name}</div>
-                  <div class="truncate text-[12px] text-fg-3">
-                    {provider.auth === 'key'
-                      ? `API key · ${provider.signedIn ? 'Configured' : 'Not configured'}`
-                      : `Browser sign-in · ${provider.signedIn ? 'Signed in' : 'Signed out'}`}
+                  <div class="flex items-center gap-2">
+                    <div class="truncate text-[13px] font-semibold text-fg-1">{provider.name}</div>
+                    <span class="rounded-full border border-status-done/30 bg-status-done/10 px-1.5 py-0.5 text-[10px] font-medium text-status-done">
+                      {provider.auth === 'key' ? 'Key' : 'Account'}
+                    </span>
+                  </div>
+                  <div class="flex items-center gap-1.5 truncate text-[12px] text-fg-3">
+                    <span class="inline-block size-1.5 shrink-0 rounded-full {provider.signedIn ? 'bg-status-done' : 'bg-fg-4'}"></span>
+                    <span class="truncate">
+                      {provider.auth === 'key'
+                        ? `API key · ${provider.signedIn ? 'Configured' : 'Not configured'}`
+                        : `Browser sign-in · ${provider.signedIn ? 'Signed in' : 'Signed out'}`}
+                    </span>
                   </div>
                 </div>
               </div>
               {#if provider.auth === 'login' && flow?.state !== 'running'}
                 <div class="ml-auto flex shrink-0 items-center gap-2">
                   {#if provider.id === 'agy'}
-                    <input
+                    <Input
                       class="field h-8 w-36 text-[12px]"
                       placeholder="Label (optional)"
                       aria-label="Account label"
                       bind:value={label}
                     />
                   {/if}
-                  <button class="btn" disabled={loading} onclick={() => void start(provider.id)}>
+                  <button class="btn btn-outline ui-press" disabled={loading} onclick={() => void start(provider.id)}>
                     {provider.signedIn ? (provider.id === 'agy' ? 'Add account' : 'Reconnect') : 'Connect'}
                   </button>
                 </div>
@@ -359,7 +397,7 @@
             {@render providerFlow(provider, flow)}
 
             {#if provider.accounts.length}
-              <ul class="mt-2 divide-y divide-border rounded-lg border border-border">
+              <ul class="mt-2 divide-y divide-border/70 rounded-lg border border-border/70 bg-surface-0/40">
                 {#each provider.accounts as account (account.id)}
                   <li
                     class="flex items-center justify-between gap-3 px-3 py-1.5"
@@ -377,7 +415,7 @@
                       {/if}
                     </div>
                     {#if account.signedIn}
-                      <button class="btn shrink-0" onclick={() => void signOut(account.id)}>
+                      <button class="btn btn-ghost ui-press shrink-0" onclick={() => void signOut(account.id)}>
                         {provider.auth === 'key' ? 'Remove key' : 'Sign out'}
                       </button>
                     {/if}
@@ -395,10 +433,10 @@
 
     <div class="flex flex-col gap-2">
       <h2 class="px-1 text-[14px] font-semibold text-fg-1">Available</h2>
-      <div class="rounded-xl border border-border bg-surface-1">
+      <div class="rounded-xl border border-border/80 bg-surface-1/80 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
         {#if addable.length > 0}
-          <div class="border-b border-border px-3.5 py-2">
-            <input
+          <div class="border-b border-border/70 px-3.5 py-2.5">
+            <Input
               class="field w-full"
               placeholder="Search providers"
               aria-label="Search providers"
@@ -406,9 +444,9 @@
             />
           </div>
         {/if}
-        <ul class="divide-y divide-border">
+        <ul class="divide-y divide-border/70">
           {#each addable as provider (provider.id)}
-            <li class="px-3.5 py-2" in:slide={rowEnter}>
+            <li class="px-3.5 py-2.5" in:slide={rowEnter}>
               <div class="flex min-h-10 items-center justify-between gap-3">
                 <div class="flex min-w-0 items-center gap-2.5">
                   <Brand id={provider.id} size={20} />
@@ -418,27 +456,42 @@
                   </div>
                 </div>
                 <button
-                  class="btn shrink-0"
+                  class="btn btn-outline ui-press shrink-0"
                   onclick={() => ((picked = picked === provider.id ? null : provider.id), (pickedKey = ''))}
                 >
                   {picked === provider.id ? 'Cancel' : 'Connect'}
                 </button>
               </div>
               {#if picked === provider.id}
-                <div class="mt-2 flex gap-2" transition:slideDown>
-                  <input
-                    class="field min-w-0 flex-1"
-                    type="password"
-                    placeholder="{provider.name} API key"
-                    bind:value={pickedKey}
-                  />
-                  <button
-                    class="btn"
-                    disabled={loading || !pickedKey.trim()}
-                    onclick={() => void saveKey(provider.id)}
-                  >
-                    Save key
-                  </button>
+                <div class="mt-2.5" transition:slideDown>
+                  <Field class="gap-2">
+                    <FieldLabel class="sr-only">API key</FieldLabel>
+                    <div class="flex gap-2">
+                      <PasswordInput bind:value={pickedKey} autoComplete="off" class="relative block min-w-0 flex-1">
+                        <PasswordInputControl
+                          class="field w-full pr-10"
+                          placeholder="{provider.name} API key"
+                          aria-label="{provider.name} API key"
+                        />
+                        <PasswordInputToggle
+                          aria-label="Show API key"
+                          class="ui-press absolute top-1/2 right-1 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-fg-3 hover:text-fg-1"
+                        >
+                          {#snippet children(state)}
+                            {#if state.visible}<EyeOff class="size-4" />{:else}<Eye class="size-4" />{/if}
+                          {/snippet}
+                        </PasswordInputToggle>
+                      </PasswordInput>
+                      <button
+                        class="btn btn-pri ui-press shrink-0"
+                        disabled={loading || !pickedKey.trim()}
+                        onclick={() => void saveKey(provider.id)}
+                      >
+                        Save key
+                      </button>
+                    </div>
+                    <FieldDescription>Stored on the daemon for this provider only.</FieldDescription>
+                  </Field>
                 </div>
               {/if}
             </li>
@@ -454,7 +507,10 @@
 
 {#snippet providerFlow(provider: ProviderView, flow: LoginView | null)}
   {#if flow}
-    <div class="border-t border-border pt-2" transition:slideDown>
+    <div
+      class="mt-2 rounded-lg border border-border/70 bg-surface-0/60 p-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]"
+      transition:slideDown
+    >
       <div class="flex items-center justify-between gap-3">
         <div class="text-[13px] font-medium">
           {#if flow.state === 'running'}Waiting for sign-in
@@ -463,9 +519,9 @@
           {:else}Login failed{/if}
         </div>
         {#if flow.state === 'running'}
-          <button class="btn" onclick={() => void cancelFlow(provider.id)}>Cancel</button>
+          <button class="btn btn-ghost btn-sm ui-press" onclick={() => void cancelFlow(provider.id)}>Cancel</button>
         {:else}
-          <button class="btn" onclick={() => void dismiss(provider.id)}>Dismiss</button>
+          <button class="btn btn-ghost btn-sm ui-press" onclick={() => void dismiss(provider.id)}>Dismiss</button>
         {/if}
       </div>
 
@@ -473,12 +529,12 @@
         {#if provider.id === 'openai-codex'}
           <p class="mt-2 text-[12px] text-fg-3">
             Open
-            <a class="underline" href={codex?.verificationUri} target="_blank" rel="noreferrer">
+            <a class="text-fg-1 underline decoration-border-strong underline-offset-2" href={codex?.verificationUri} target="_blank" rel="noreferrer">
               {codex?.verificationUri}
             </a>
             and enter this code.
           </p>
-          <code class="mt-2 block w-fit rounded bg-surface-3 px-3 py-1.5 font-mono text-[15px] tracking-wider">
+          <code class="mt-2 block w-fit rounded-lg border border-code-border bg-code-bg px-3 py-1.5 font-mono text-[15px] tracking-wider text-fg-1">
             {codex?.userCode}
           </code>
           {#if codex?.expiresAt}
@@ -488,12 +544,12 @@
           {#if claude?.url}
             <p class="mt-2 text-[12px] text-fg-3">
               Open
-              <a class="underline" href={claude.url} target="_blank" rel="noreferrer">the Claude sign-in page</a>
+              <a class="text-fg-1 underline decoration-border-strong underline-offset-2" href={claude.url} target="_blank" rel="noreferrer">the Claude sign-in page</a>
               and approve access. Then paste the code it shows.
             </p>
             <div class="mt-2 flex gap-2">
-              <input class="field min-w-0 flex-1" placeholder="Paste code" bind:value={code} />
-              <button class="btn" disabled={loading || !code.trim()} onclick={() => void completeClaude()}>
+              <Input class="field min-w-0 flex-1" placeholder="Paste code" bind:value={code} />
+              <button class="btn btn-pri ui-press" disabled={loading || !code.trim()} onclick={() => void completeClaude()}>
                 Complete
               </button>
             </div>
@@ -505,16 +561,16 @@
           {/if}
         {:else if login?.url}
           <div class="mt-2 flex flex-wrap items-center gap-2">
-            <a class="btn" href={login.url} target="_blank" rel="noreferrer">Open sign-in page</a>
-            <button class="btn" onclick={() => void copy()}>{copied ? 'Copied' : 'Copy link'}</button>
+            <a class="btn btn-outline ui-press" href={login.url} target="_blank" rel="noreferrer">Open sign-in page</a>
+            <button class="btn btn-ghost ui-press" onclick={() => void copy()}>{copied ? 'Copied' : 'Copy link'}</button>
           </div>
           <p class="mt-2 text-[12px] text-fg-3">
-            After signing in, the browser lands on a <code>127.0.0.1</code> address that does not
+            After signing in, the browser lands on a <code class="rounded bg-surface-3 px-1 py-0.5 font-mono text-[11px]">127.0.0.1</code> address that does not
             load on a remote machine. Paste that address here.
           </p>
           <div class="mt-2 flex gap-2">
-            <input class="field min-w-0 flex-1" placeholder="http://127.0.0.1:…" bind:value={address} />
-            <button class="btn" disabled={loading || !address} onclick={() => void complete()}>
+            <Input class="field min-w-0 flex-1" placeholder="http://127.0.0.1:…" bind:value={address} />
+            <button class="btn btn-pri ui-press" disabled={loading || !address} onclick={() => void complete()}>
               Complete
             </button>
           </div>

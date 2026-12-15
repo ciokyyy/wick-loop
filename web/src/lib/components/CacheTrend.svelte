@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CachePoint } from '$lib/cache';
   import { percentLabel } from '$lib/cache';
+  import { rise } from '$lib/motion';
 
   const W = 640;
   const H = 200;
@@ -25,7 +26,8 @@
   );
 </script>
 
-<svg viewBox="0 0 {W} {H}" class="block h-auto w-full" role="img" aria-labelledby="cache-trend-title cache-trend-desc">
+<div class="w-full" in:rise={{ amount: 6 }}>
+<svg viewBox="0 0 {W} {H}" class="block h-auto w-full overflow-visible" role="img" aria-labelledby="cache-trend-title cache-trend-desc">
   <title id="cache-trend-title">Prompt-cache hit rate per request</title>
   <desc id="cache-trend-desc">{desc}</desc>
   <text x={M.left - 8} y={M.top - 4} text-anchor="end" class="fill-fg-3 text-[10px]">Hit %</text>
@@ -50,3 +52,4 @@
     </circle>
   {/each}
 </svg>
+</div>

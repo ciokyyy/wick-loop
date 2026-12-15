@@ -3,7 +3,7 @@
   import type { SkillSummary } from '$lib/api/types';
   import { Input } from '@ui-sdk/svelte/input';
   import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/svelte/segmented-control';
-  import { rise, staggerDelay } from '$lib/motion';
+  import { rise } from '$lib/motion';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import Icon from './Icon.svelte';
   let { projectId = null, onopen = () => {} }: {
@@ -85,12 +85,11 @@
       <p class="px-1 pt-1 text-[11px] font-medium text-fg-3">
         {group.label} ({group.list.length})
       </p>
-      <div class="overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card">
-        {#each group.list as skill, index (skill.path)}
+      <div class="overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card" in:rise={{ amount: 5 }}>
+        {#each group.list as skill (skill.path)}
           <button
             class="ui-press flex h-[60px] w-full min-w-0 items-center gap-3 border-b border-border/70 px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-surface-2/60"
             onclick={() => onopen(skill.name)}
-            in:rise={{ delay: staggerDelay(index) }}
           >
             <span class="grid min-w-0 flex-1 gap-0.5">
               <span class="truncate text-[13px] font-semibold text-fg-1">{skill.name}</span>

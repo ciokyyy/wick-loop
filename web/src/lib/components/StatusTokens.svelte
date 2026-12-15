@@ -1,12 +1,15 @@
 <script lang="ts">
-  import {
-    ArrowDown,
-    ArrowUp,
-    ChevronDown,
-    Download,
-    RefreshCw,
-    SlidersHorizontal
-  } from '@lucide/svelte';
+  import ArrowDown from '@lucide/svelte/icons/arrow-down';
+  import ArrowUp from '@lucide/svelte/icons/arrow-up';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import Download from '@lucide/svelte/icons/download';
+  import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
+  import { Collapsible, CollapsibleTrigger } from '@ui-sdk/svelte/collapsible';
+  import { Input } from '@ui-sdk/svelte/input';
+  import { toast } from '@ui-sdk/svelte/toast';
   import {
     createPaginatedRowModel,
     createSortedRowModel,
@@ -171,6 +174,7 @@
     link.download = `tokens-${data.month}.csv`;
     link.click();
     URL.revokeObjectURL(url);
+    toast.success('CSV exported');
   }
 
   function primaryColumnLabel(mode: GroupMode): string {
@@ -179,13 +183,12 @@
     return 'Model';
   }
 </script>
-
 <div class="flex flex-col gap-3">
   <div data-testid="token-month-bar" class="flex flex-nowrap items-center justify-between gap-2">
-    <div class="inline-flex items-center rounded-lg border border-border bg-surface-2">
+    <div class="inline-flex min-w-0 items-center rounded-lg border border-border/80 bg-surface-1/80 shadow-card">
       <button
         type="button"
-        class="grid h-8 w-8 place-items-center text-fg-2 hover:text-fg-1 disabled:opacity-40"
+        class="ui-press grid h-8 w-8 shrink-0 place-items-center rounded-l-lg text-fg-2 hover:text-fg-1 disabled:opacity-40"
         aria-label="Previous month"
         disabled={loading || !data.prevMonth}
         onclick={() => {
@@ -195,12 +198,12 @@
           }
         }}
       >
-        ‹
+        <ChevronLeft size={15} aria-hidden="true" />
       </button>
       {#if data.availableMonths.length > 1}
         <select
           aria-label="Month"
-          class="h-8 bg-transparent px-1 text-[12px] font-medium text-fg-1 focus:outline-none"
+          class="h-8 min-w-0 max-w-[140px] bg-transparent px-1 text-[12px] font-medium text-fg-1 focus:outline-none"
           value={data.month}
           disabled={loading}
           onchange={(e) => {
@@ -213,11 +216,11 @@
           {/each}
         </select>
       {:else}
-        <span class="px-2 text-[12px] font-medium text-fg-1">{formatMonthLabel(data.month)}</span>
+        <span class="truncate px-2 text-[12px] font-medium text-fg-1">{formatMonthLabel(data.month)}</span>
       {/if}
       <button
         type="button"
-        class="grid h-8 w-8 place-items-center text-fg-2 hover:text-fg-1 disabled:opacity-40"
+        class="ui-press grid h-8 w-8 shrink-0 place-items-center rounded-r-lg text-fg-2 hover:text-fg-1 disabled:opacity-40"
         aria-label="Next month"
         disabled={loading || !data.nextMonth}
         onclick={() => {
@@ -227,14 +230,14 @@
           }
         }}
       >
-        ›
+        <ChevronRight size={15} aria-hidden="true" />
       </button>
     </div>
 
     <div class="flex shrink-0 items-center gap-1.5">
       <button
         type="button"
-        class="btn grid size-9 shrink-0 place-items-center px-0 md:h-8 md:w-auto md:px-3"
+        class="btn ui-press grid size-9 shrink-0 place-items-center px-0 md:h-8 md:w-auto md:px-3"
         aria-label="Export CSV"
         title="Export CSV"
         disabled={groupedRows.length === 0}
@@ -245,7 +248,7 @@
       </button>
       <button
         type="button"
-        class="btn grid size-9 shrink-0 place-items-center px-0 md:h-8 md:w-auto md:px-3"
+        class="btn ui-press grid size-9 shrink-0 place-items-center px-0 md:h-8 md:w-auto md:px-3"
         aria-label="Refresh"
         title="Refresh"
         disabled={loading}
@@ -258,7 +261,7 @@
   </div>
 
   <div class="grid grid-cols-2 gap-2 md:gap-2.5 lg:grid-cols-4">
-    <div class="rounded-xl border border-border bg-surface-2 p-2.5 md:p-3.5">
+    <div class="rounded-xl border border-border/80 bg-surface-1/80 p-2.5 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] md:p-3.5">
       <div class="text-[11px] font-medium text-fg-3">Total tokens</div>
       <div class="mt-1 text-[16px] font-semibold tracking-tight text-fg-1 tabular-nums md:text-[18px]">
         {formatCompactTokens(data.summary.totalTokens)}
@@ -268,7 +271,7 @@
       </div>
     </div>
 
-    <div class="rounded-xl border border-border bg-surface-2 p-2.5 md:p-3.5">
+    <div class="rounded-xl border border-border/80 bg-surface-1/80 p-2.5 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] md:p-3.5">
       <div class="text-[11px] font-medium text-fg-3">Cache hit</div>
       <div class="mt-1 text-[16px] font-semibold tracking-tight text-status-done tabular-nums md:text-[18px]">
         {data.summary.cacheHitPercent.toFixed(1)}%
@@ -278,7 +281,7 @@
       </div>
     </div>
 
-    <div class="rounded-xl border border-border bg-surface-2 p-2.5 md:p-3.5">
+    <div class="rounded-xl border border-border/80 bg-surface-1/80 p-2.5 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] md:p-3.5">
       <div class="text-[11px] font-medium text-fg-3">Avg latency</div>
       <div class="mt-1 whitespace-nowrap text-[16px] font-semibold tracking-tight text-status-working tabular-nums md:text-[18px]">
         {formatLatency(data.summary.avgLatencyMs)}
@@ -288,7 +291,7 @@
       </div>
     </div>
 
-    <div class="rounded-xl border border-border bg-surface-2 p-2.5 md:p-3.5">
+    <div class="rounded-xl border border-border/80 bg-surface-1/80 p-2.5 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] md:p-3.5">
       <div class="text-[11px] font-medium text-fg-3">Top token sink</div>
       <div
         class="mt-1 truncate text-[16px] font-semibold tracking-tight text-fg-1"
@@ -306,37 +309,34 @@
     </div>
   </div>
 
-  <div class="flex flex-col gap-2 rounded-xl border border-border bg-surface-2 p-3">
+  <div class="flex flex-col gap-2 rounded-xl border border-border/80 bg-surface-1/80 p-3 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
     <div class="flex flex-wrap items-center gap-2">
-      <input
+      <Input
         type="search"
         aria-label="Filter telemetry"
         placeholder="Filter model, harness, project…"
         class="h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface-1 px-2.5 text-[12px] text-fg-1 placeholder:text-fg-3 focus:border-fg-3 focus:outline-none md:h-8"
         value={filters.search}
-        oninput={(e) => {
-          filters.search = e.currentTarget.value;
+        onValueChange={(value) => {
+          filters.search = value;
           resetPage();
         }}
       />
 
-      <button
-        type="button"
-        class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-3 text-[12px] font-medium text-fg-2 md:hidden"
-        aria-expanded={filtersOpen}
-        aria-controls="token-filters"
-        onclick={() => (filtersOpen = !filtersOpen)}
-      >
-        <SlidersHorizontal size={13} aria-hidden="true" />
-        Filters{filterCount > 0 ? ` (${filterCount})` : ''}
-        <ChevronDown
-          size={13}
-          aria-hidden="true"
-          class="transition-transform {filtersOpen ? 'rotate-180' : ''}"
-        />
-      </button>
-
-      <div id="token-filters" class={panelClass}>
+      <Collapsible bind:open={filtersOpen} class="contents">
+        <CollapsibleTrigger
+          class="ui-press inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-3 text-[12px] font-medium text-fg-2 md:hidden"
+          aria-controls="token-filters"
+        >
+          <SlidersHorizontal size={13} aria-hidden="true" />
+          Filters{filterCount > 0 ? ` (${filterCount})` : ''}
+          <ChevronDown
+            size={13}
+            aria-hidden="true"
+            class="transition-transform {filtersOpen ? 'rotate-180' : ''}"
+          />
+        </CollapsibleTrigger>
+        <div id="token-filters" class={panelClass}>
         <select
           aria-label="Harness filter"
           class="h-8 rounded-lg border border-border bg-surface-1 px-2 text-[12px] text-fg-2 focus:outline-none"
@@ -411,7 +411,8 @@
           <option value="harness">Group: Harness</option>
           <option value="project">Group: Project</option>
         </select>
-      </div>
+        </div>
+      </Collapsible>
     </div>
 
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -494,16 +495,16 @@
 
   <div data-testid="token-cards" class="flex flex-col gap-2 md:hidden">
     {#if visibleRows.length === 0}
-      <p class="rounded-xl border border-border bg-surface-2 px-3 py-6 text-center text-[13px] text-fg-3">
+      <p class="rounded-xl border border-border/80 bg-surface-1/80 px-3 py-6 text-center text-[13px] text-fg-3 shadow-card">
         {emptyLabel}
       </p>
     {:else}
       {#each visibleRows as row (row.original.id)}
         {@const item = row.original}
-        <div class="overflow-hidden rounded-xl border border-border bg-surface-2">
+        <div class="overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]">
           <button
             type="button"
-            class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left"
+            class="ui-press flex w-full items-center gap-2.5 px-3 py-2.5 text-left"
             aria-expanded={expanded === item.id}
             onclick={() => (expanded = expanded === item.id ? '' : item.id)}
           >
@@ -551,7 +552,7 @@
             </div>
           </div>
           {#if expanded === item.id}
-            <div class="grid grid-cols-2 gap-2 border-t border-border/70 bg-surface-1 px-3 py-2">
+            <div class="grid grid-cols-2 gap-2 border-t border-border/70 bg-surface-0/70 px-3 py-2">
               <div>
                 <div class="text-[10px] text-fg-3">Project</div>
                 <div class="truncate text-[12px] text-fg-2">{item.projectLabel}</div>
@@ -583,7 +584,7 @@
 
   {#if pageCount > 1}
     <div
-      class="flex items-center justify-between rounded-xl border border-border bg-surface-2 px-3 py-1.5 text-[11px] text-fg-3 md:hidden"
+      class="flex items-center justify-between rounded-xl border border-border/80 bg-surface-1/80 px-3 py-1.5 text-[11px] text-fg-3 shadow-card md:hidden"
     >
       <span class="tabular-nums">Page {currentPage} of {pageCount}</span>
       <div class="flex items-center gap-1.5">
@@ -608,12 +609,12 @@
   {/if}
 
 
-  <div data-testid="token-table" class="hidden overflow-hidden rounded-xl border border-border bg-surface-2 md:block">
+  <div data-testid="token-table" class="hidden overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] md:block">
     <div class="overflow-x-auto [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_24px),transparent)] lg:[mask-image:none]">
       <table class="w-full border-collapse text-left">
         <thead>
           {#each table.getHeaderGroups() as headerGroup (headerGroup.id)}
-            <tr class="border-b border-border bg-surface-0 text-[11px] font-medium text-fg-3">
+            <tr class="border-b border-border bg-surface-0/95 text-[11px] font-medium text-fg-3">
               {#each headerGroup.headers as header, idx (header.id)}
                 {@const sorted = header.column.getIsSorted()}
                 {@const alignRight = idx >= 2}
@@ -750,7 +751,7 @@
     {/if}
   </div>
 
-  <div class="flex flex-col gap-2.5 rounded-xl border border-border bg-surface-2 p-3.5">
+  <div class="flex flex-col gap-2.5 rounded-xl border border-border/80 bg-surface-1/80 p-3.5 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]">
     <div class="flex items-center justify-between">
       <h2 class="text-[13px] font-semibold text-fg-1">What uses the most tokens</h2>
       <span class="text-[11px] text-fg-3 tabular-nums">{data.sinks.length} sinks</span>
@@ -772,7 +773,7 @@
             </span>
             <div class="hidden h-1.5 w-28 overflow-hidden rounded-full bg-surface-3 sm:block">
               <div
-                class="h-full rounded-full bg-status-needs"
+                class="h-full rounded-full bg-status-needs transition-[width] duration-500"
                 style:width="{Math.max(2, Math.min(100, sink.sharePercent))}%"
               ></div>
             </div>

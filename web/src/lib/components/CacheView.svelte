@@ -47,28 +47,30 @@
 <div class="mx-auto flex max-w-[760px] flex-col gap-4">
 <h2 class="text-[17px] font-semibold tracking-[-0.01em]">Prompt cache</h2>
 {#if failure}
-  <div class="p-4 text-[13px]" role="alert" style="color:var(--failed-fg)">{failure}</div>
+  <div class="rounded-xl border border-status-failed/40 bg-status-failed/10 p-4 text-[13px] text-failed-fg shadow-card" role="alert">{failure}</div>
 {:else if rows === null}
-  <div class="grid flex-1 place-items-center text-[13px] text-fg-3" role="status">Loading…</div>
+  <div class="grid flex-1 place-items-center rounded-xl border border-border/80 bg-surface-1/60 p-8 text-[13px] text-fg-3" role="status">
+    <span class="live-shimmer inline-block rounded-lg px-4 py-2">Loading…</span>
+  </div>
 {:else if loaded.length === 0}
-  <p class="p-4 text-[13px] text-fg-3">
+  <p class="rounded-xl border border-dashed border-border bg-surface-1/40 p-4 text-[13px] text-fg-3">
     No model requests yet. Each request's prompt-cache counts appear here once the provider answers.
   </p>
 {:else if !reported}
-  <p class="rounded-xl border border-dashed border-border p-4 text-[13px] text-fg-3">
+  <p class="rounded-xl border border-dashed border-border bg-surface-1/40 p-4 text-[13px] text-fg-3">
     The provider reports no cache fields for this Session, so no hit rate is shown. Caching may be
     unsupported, or the prompts are below the provider's minimum prompt size for caching.
   </p>
 {:else}
   <div class="flex flex-col gap-5">
     <section class="grid grid-cols-2 gap-3" aria-label="Prompt-cache hit rate">
-      <div class="rounded-xl border border-border bg-surface-1 p-4">
+      <div class="rounded-xl border border-border/80 bg-surface-1/80 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
         <p class="text-[12px] text-fg-3">Latest request</p>
-        <p class="mt-1 text-4xl font-semibold tabular-nums" data-testid="latest-hit">{percentLabel(latest)}</p>
+        <p class="mt-1 text-4xl font-semibold tracking-tight tabular-nums" data-testid="latest-hit">{percentLabel(latest)}</p>
       </div>
-      <div class="rounded-xl border border-border bg-surface-1 p-4">
+      <div class="rounded-xl border border-border/80 bg-surface-1/80 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
         <p class="text-[12px] text-fg-3">Session, token-weighted</p>
-        <p class="mt-1 text-4xl font-semibold tabular-nums" data-testid="session-hit">{percentLabel(session)}</p>
+        <p class="mt-1 text-4xl font-semibold tracking-tight tabular-nums" data-testid="session-hit">{percentLabel(session)}</p>
         <p class="mt-1 text-[12px] text-fg-3">
           {loaded.length >= HISTORY ? `Across the last ${HISTORY} requests` : `Across ${loaded.length} requests`}
         </p>
@@ -81,7 +83,7 @@
       </p>
     {/if}
 
-    <section class="flex flex-col gap-2" aria-label="Hit rate per request">
+    <section class="rounded-xl border border-border/80 bg-surface-1/60 p-3 shadow-card" aria-label="Hit rate per request">
       <CacheTrend {points} />
     </section>
 

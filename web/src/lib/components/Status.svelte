@@ -3,6 +3,7 @@
   import { api } from '$lib/api';
   import type { BinariesStatus, SystemStatus, TokenStatus } from '$lib/api/types';
   import { rise } from '$lib/motion';
+  import { Tabs, TabsIndicator, TabsList, TabsTab } from '@ui-sdk/svelte/tabs';
   import StatusSystem from './StatusSystem.svelte';
   import StatusTokens from './StatusTokens.svelte';
 
@@ -85,126 +86,128 @@
   });
 </script>
 
-<section class="h-full overflow-y-auto p-4 md:p-6" in:rise|global>
-  <div class="mx-auto flex max-w-[1040px] flex-col gap-3">
-    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-      <div
-        class="inline-flex rounded-xl border border-border bg-surface-2 p-1"
-        role="tablist"
-        aria-label="Status sections"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'system'}
-          class="rounded-lg px-3.5 py-1.5 text-[12px] font-medium transition-colors {tab === 'system'
-            ? 'bg-surface-3 text-fg-1'
-            : 'text-fg-3 hover:text-fg-1'}"
-          onclick={() => switchTab('system')}
+<Tabs
+  value={tab}
+  onValueChange={(next) => {
+    if (next === 'system' || next === 'tokens') switchTab(next);
+  }}
+  class="h-full"
+>
+  <section class="h-full overflow-y-auto p-4 md:p-6" in:rise|global>
+    <div class="mx-auto flex max-w-[1040px] flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
+        <TabsList
+          aria-label="Status sections"
+          class="relative inline-flex rounded-xl border border-border/80 bg-surface-1/80 p-1 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]"
         >
-          System
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'tokens'}
-          class="rounded-lg px-3.5 py-1.5 text-[12px] font-medium transition-colors {tab === 'tokens'
-            ? 'bg-surface-3 text-fg-1'
-            : 'text-fg-3 hover:text-fg-1'}"
-          onclick={() => switchTab('tokens')}
-        >
-          Tokens
-        </button>
+          <TabsIndicator
+            class="pointer-events-none absolute top-[var(--active-tab-top)] left-[var(--active-tab-left)] h-[var(--active-tab-height)] w-[var(--active-tab-width)] rounded-lg border border-border-strong/70 bg-surface-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,top,width,height] duration-300 ease-[var(--ease-out-expo)]"
+          />
+          <TabsTab
+            value="system"
+            class="ui-press relative z-10 rounded-lg px-3.5 py-1.5 text-[12px] font-medium text-fg-3 transition-colors hover:text-fg-1 aria-selected:text-fg-1"
+          >
+            System
+          </TabsTab>
+          <TabsTab
+            value="tokens"
+            class="ui-press relative z-10 rounded-lg px-3.5 py-1.5 text-[12px] font-medium text-fg-3 transition-colors hover:text-fg-1 aria-selected:text-fg-1"
+          >
+            Tokens
+          </TabsTab>
+        </TabsList>
+
+        <span class="text-[11px] text-fg-3">
+          {tab === 'system' ? 'Host, process & storage telemetry' : 'Subscription token & latency ledger'}
+        </span>
       </div>
 
-      <span class="text-[11px] text-fg-3">
-        {tab === 'system' ? 'Host, process & storage telemetry' : 'Subscription token & latency ledger'}
-      </span>
-    </div>
-
-    {#if tab === 'system'}
-      {#if systemError}
-        <div
-          class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-[13px] text-failed-fg"
-        >
-          <span>{systemError}</span>
-          <button
-            type="button"
-            class="btn h-7 shrink-0 px-2.5 text-[11px]"
-            onclick={() => void loadSystem(true)}
+      {#if tab === 'system'}
+        {#if systemError}
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-[13px] text-failed-fg shadow-card"
+            role="alert"
           >
-            Retry
-          </button>
-        </div>
-      {/if}
-      <StatusSystem
-        data={systemData}
-        loading={systemLoading}
-        {live}
-        error={systemError}
-        binaries={binariesData}
-        {binariesLoading}
-        {binariesError}
-        ontogglelive={() => (live = !live)}
-        onrefresh={() => void loadSystem(true)}
-        oncheckbinaries={() => void loadBinaries(true)}
-      />
-    {:else}
-      {#if tokenError}
-        <div
-          class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-[13px] text-failed-fg"
-        >
-          <span>{tokenError}</span>
-          <button
-            type="button"
-            class="btn h-7 shrink-0 px-2.5 text-[11px]"
-            onclick={() => void loadTokens(selectedMonth)}
-          >
-            Retry
-          </button>
-        </div>
-      {/if}
-      {#if tokenData}
-        <StatusTokens
-          data={tokenData}
-          loading={tokenLoading}
-          onmonthchange={(month) => void loadTokens(month)}
-          onrefresh={() => void loadTokens(selectedMonth)}
+            <span>{systemError}</span>
+            <button
+              type="button"
+              class="btn ui-press h-7 shrink-0 px-2.5 text-[11px]"
+              onclick={() => void loadSystem(true)}
+            >
+              Retry
+            </button>
+          </div>
+        {/if}
+        <StatusSystem
+          data={systemData}
+          loading={systemLoading}
+          {live}
+          error={systemError}
+          binaries={binariesData}
+          {binariesLoading}
+          {binariesError}
+          ontogglelive={() => (live = !live)}
+          onrefresh={() => void loadSystem(true)}
+          oncheckbinaries={() => void loadBinaries(true)}
         />
-      {:else if !tokenError}
-        <div class="flex flex-col gap-3" role="status" aria-label="Loading token telemetry">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="h-8 w-44 animate-pulse rounded-lg bg-surface-2"></div>
-            <div class="flex gap-2">
-              <div class="h-8 w-24 animate-pulse rounded-lg bg-surface-2"></div>
-              <div class="h-8 w-20 animate-pulse rounded-lg bg-surface-2"></div>
+      {:else}
+        {#if tokenError}
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-[13px] text-failed-fg shadow-card"
+            role="alert"
+          >
+            <span>{tokenError}</span>
+            <button
+              type="button"
+              class="btn ui-press h-7 shrink-0 px-2.5 text-[11px]"
+              onclick={() => void loadTokens(selectedMonth)}
+            >
+              Retry
+            </button>
+          </div>
+        {/if}
+        {#if tokenData}
+          <StatusTokens
+            data={tokenData}
+            loading={tokenLoading}
+            onmonthchange={(month) => void loadTokens(month)}
+            onrefresh={() => void loadTokens(selectedMonth)}
+          />
+        {:else if !tokenError}
+          <div class="flex flex-col gap-3" role="status" aria-label="Loading token telemetry">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="live-shimmer h-8 w-44 rounded-lg bg-surface-2"></div>
+              <div class="flex gap-2">
+                <div class="live-shimmer h-8 w-24 rounded-lg bg-surface-2"></div>
+                <div class="live-shimmer h-8 w-20 rounded-lg bg-surface-2"></div>
+              </div>
             </div>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {#each [0, 1, 2, 3] as card (card)}
+                <div class="rounded-xl border border-border/80 bg-surface-1/80 p-3 shadow-card">
+                  <div class="live-shimmer h-3 w-24 rounded bg-surface-2"></div>
+                  <div class="mt-3 h-6 w-20 animate-pulse rounded bg-surface-3"></div>
+                  <div class="mt-2 h-3 w-16 animate-pulse rounded bg-surface-3"></div>
+                </div>
+              {/each}
+            </div>
+            <div class="rounded-xl border border-border/80 bg-surface-1/80 p-3 shadow-card">
+              <div class="h-8 animate-pulse rounded-lg bg-surface-3"></div>
+            </div>
+            <div class="overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card">
+              <div class="h-8 animate-pulse border-b border-border bg-surface-3"></div>
+              {#each [0, 1, 2, 3, 4] as row (row)}
+                <div class="flex items-center gap-3 border-b border-border px-3 py-2 last:border-b-0">
+                  <div class="h-3 w-40 animate-pulse rounded bg-surface-3"></div>
+                  <div class="ml-auto h-3 w-16 animate-pulse rounded bg-surface-3"></div>
+                  <div class="h-3 w-12 animate-pulse rounded bg-surface-3"></div>
+                </div>
+              {/each}
+            </div>
+            <span class="sr-only">Loading token telemetry…</span>
           </div>
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {#each [0, 1, 2, 3] as card (card)}
-              <div class="rounded-xl border border-border bg-surface-2 p-3">
-                <div class="h-3 w-24 animate-pulse rounded bg-surface-3"></div>
-                <div class="mt-3 h-6 w-20 animate-pulse rounded bg-surface-3"></div>
-                <div class="mt-2 h-3 w-16 animate-pulse rounded bg-surface-3"></div>
-              </div>
-            {/each}
-          </div>
-          <div class="rounded-xl border border-border bg-surface-2 p-3">
-            <div class="h-8 animate-pulse rounded-lg bg-surface-3"></div>
-          </div>
-          <div class="overflow-hidden rounded-xl border border-border bg-surface-2">
-            <div class="h-8 animate-pulse border-b border-border bg-surface-3"></div>
-            {#each [0, 1, 2, 3, 4] as row (row)}
-              <div class="flex items-center gap-3 border-b border-border px-3 py-2 last:border-b-0">
-                <div class="h-3 w-40 animate-pulse rounded bg-surface-3"></div>
-                <div class="ml-auto h-3 w-16 animate-pulse rounded bg-surface-3"></div>
-                <div class="h-3 w-12 animate-pulse rounded bg-surface-3"></div>
-              </div>
-            {/each}
-          </div>
-          <span class="sr-only">Loading token telemetry…</span>
-        </div>
+        {/if}
       {/if}
-    {/if}
-  </div>
-</section>
+    </div>
+  </section>
+</Tabs>
