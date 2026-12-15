@@ -1,9 +1,11 @@
 <script lang="ts">
   import { api } from '$lib/api';
   import type { SkillSummary } from '$lib/api/types';
+  import { Input } from '@ui-sdk/svelte/input';
+  import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/svelte/segmented-control';
+  import { rise, staggerDelay } from '$lib/motion';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import Icon from './Icon.svelte';
-
   let { projectId = null, onopen = () => {} }: {
     projectId?: string | null;
     onopen?: (name: string) => void;
@@ -42,53 +44,69 @@
   });
 </script>
 
-<section class="flex min-h-0 flex-1 flex-col gap-2 overflow-auto bg-surface-0 p-4">
+<section class="flex min-h-0 w-full flex-1 flex-col gap-3 overflow-auto bg-surface-0 p-4">
   {#if error}
-    <p class="text-[13px] text-red-400">{error}</p>
+    <p class="text-[13px] text-status-failed" role="alert">{error}</p>
   {/if}
 
   {#if skills.length > 0}
     <div class="grid gap-2">
-      <input
+      <Input
         class="field text-[13px]"
         aria-label="Search skills"
         placeholder="Search skills…"
         bind:value={query}
       />
-      <div class="flex flex-wrap items-center gap-1">
+      <SegmentedControl
+        aria-label="Filter skills by origin"
+        value={origin}
+        onValueChange={(next) => {
+          if (next) origin = next;
+        }}
+        class="flex w-fit max-w-full flex-wrap items-center gap-0.5 rounded-xl border border-border/70 bg-surface-1/80 p-0.5 shadow-card"
+      >
+        <SegmentedControlIndicator
+          class="rounded-lg border border-border-strong/70 bg-surface-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]"
+        />
         {#each ['all', ...origins] as key (key)}
-          <button
-            type="button"
-            class={`chip inline-flex min-h-7 shrink-0 items-center px-2.5 text-[11px] font-medium transition-colors hover:border-border-strong hover:text-fg-1 ${origin === key ? 'border-border-strong bg-surface-3 text-fg-1' : ''}`}
-            aria-pressed={origin === key}
-            onclick={() => (origin = key)}
+          <SegmentedControlItem
+            value={key}
+            class="flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-lg px-2.5 text-[11px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-3 data-[unchecked]:hover:text-fg-1"
           >
             {key === 'all' ? `All (${skills.length})` : key}
-          </button>
+          </SegmentedControlItem>
         {/each}
-      </div>
+      </SegmentedControl>
     </div>
   {/if}
 
   {#each [{ label: 'This project', list: scope }, { label: 'Global', list: shared }] as group (group.label)}
-    <div class="grid gap-0.5">
-      <p class="px-2 pt-1.5 pb-1 text-[11px] font-medium text-fg-3">
+    <div class="grid gap-1.5">
+      <p class="px-1 pt-1 text-[11px] font-medium text-fg-3">
         {group.label} ({group.list.length})
       </p>
-      {#each group.list as skill (skill.path)}
-        <button class="row flex h-[60px] items-center gap-3 px-3 py-2.5 text-left" onclick={() => onopen(skill.name)}>
-          <span class="grid min-w-0 flex-1 gap-0.5">
-            <span class="truncate text-[13px] font-semibold text-fg-1">{skill.name}</span>
-            <span class="truncate text-[12px] text-fg-3">{skill.description}</span>
-          </span>
-          <span class="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-fg-3">{skill.origin}</span>
-          <Icon name="chevron-right" class="size-4 shrink-0 text-fg-4" />
-        </button>
-      {:else}
-        <p class="px-3 py-2 text-[13px] text-fg-3">
-          {query || origin !== 'all' ? 'No skills match these filters.' : 'No skills here.'}
-        </p>
-      {/each}
+      <div class="overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card">
+        {#each group.list as skill, index (skill.path)}
+          <button
+            class="ui-press flex h-[60px] w-full min-w-0 items-center gap-3 border-b border-border/70 px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-surface-2/60"
+            onclick={() => onopen(skill.name)}
+            in:rise={{ delay: staggerDelay(index) }}
+          >
+            <span class="grid min-w-0 flex-1 gap-0.5">
+              <span class="truncate text-[13px] font-semibold text-fg-1">{skill.name}</span>
+              <span class="truncate text-[12px] text-fg-3">{skill.description}</span>
+            </span>
+            <span class="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-fg-3">
+              {skill.origin}
+            </span>
+            <Icon name="chevron-right" class="size-4 shrink-0 text-fg-4" />
+          </button>
+        {:else}
+          <p class="px-3 py-2.5 text-[13px] text-fg-3">
+            {query || origin !== 'all' ? 'No skills match these filters.' : 'No skills here.'}
+          </p>
+        {/each}
+      </div>
     </div>
   {/each}
 </section>

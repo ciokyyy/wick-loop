@@ -1,5 +1,8 @@
 <script lang="ts">
   import { api } from '$lib/api';
+  import { Field, FieldDescription, FieldLabel } from '@ui-sdk/svelte/field';
+  import { Textarea } from '@ui-sdk/svelte/textarea';
+  import { toast } from '@ui-sdk/svelte/toast';
   import Button from './ui/button.svelte';
   import type { Project } from '$lib/api/types';
 
@@ -53,6 +56,7 @@
       if (scope === 'global') await api.putRules(draft);
       else await api.putProjectRules(project.id, draft);
       text = draft;
+      toast.success('Rules saved');
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
     } finally {
@@ -61,41 +65,59 @@
   }
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col overflow-auto p-6">
-  <section class="grid w-full max-w-2xl gap-3">
-    <div class="flex items-baseline gap-3">
+<div class="flex min-h-0 flex-1 flex-col overflow-auto p-4 sm:p-6">
+  <section class="grid w-full max-w-2xl min-w-0 gap-3">
+    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
       <h2 class="text-[14px] font-semibold text-fg-1">Rules</h2>
-      <span class="flex-1"></span>
-      <span class="truncate font-mono text-[11px] text-fg-4">
+      <span class="min-w-0 flex-1"></span>
+      <span class="min-w-0 max-w-full truncate font-mono text-[11px] text-fg-4">
         {scope === 'global' ? 'Every project' : `${project.root}/RULES.md`}
       </span>
     </div>
-    <p class="text-[12px] text-fg-3">Sent to the model with every turn, after the system prompt. Edits apply on the next turn.</p>
     <div
       aria-label="Rules scope"
-      class="flex w-fit gap-1 rounded-xl border border-border bg-surface-1 p-1"
+      class="flex w-fit gap-1 rounded-xl border border-border/80 bg-surface-1/80 p-1 shadow-card"
       role="group">
       {#each SCOPES as item}
         <button
           aria-pressed={scope === item.id}
-          class="btn {scope === item.id ? 'btn-pri' : ''}"
+          class="btn ui-press {scope === item.id ? 'btn-pri' : ''}"
           onclick={() => (scope = item.id)}
           type="button">{item.label}</button>
       {/each}
     </div>
-    <div class="flex overflow-hidden rounded-xl border border-border bg-surface-1 focus-within:border-fg-3">
-      <pre
-        aria-hidden="true"
-        class="shrink-0 select-none py-3 pr-2 pl-3 text-right font-mono text-[12px] leading-5 text-fg-4">{numbers}</pre>
-      <textarea
-        aria-label={scope === 'global' ? 'Global rules' : 'Project rules'}
-        class="min-w-0 flex-1 resize-none bg-transparent py-3 pr-3 font-mono text-[12px] leading-5 text-fg-1 outline-none"
-        rows={Math.max(lines, 18)}
-        wrap="off"
-        bind:value={draft}
-      ></textarea>
-    </div>
-    <div class="flex items-center gap-2">
+    <Field class="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-surface-0/90 shadow-[inset_0_1px_3px_rgb(0_0_0/0.35)] focus-within:border-fg-3">
+      <div class="flex flex-col gap-0.5 border-b border-border/70 bg-surface-1/60 px-3 py-2">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <FieldLabel class="text-[12px] font-medium text-fg-2">
+            {scope === 'global' ? 'Global rules' : 'Project rules'}
+          </FieldLabel>
+          <span class="min-w-0 flex-1"></span>
+          {#if !dirty && !saving && !error && text.length > 0}
+            <span class="text-[11px] text-fg-4">Saved</span>
+          {/if}
+          <span class="text-[11px] text-fg-4">RULES.md</span>
+        </div>
+        <FieldDescription class="text-[11px] text-fg-4">
+          Sent to the model with every turn, after the system prompt. Edits apply on the next turn.
+        </FieldDescription>
+      </div>
+      <div class="flex min-w-0 overflow-hidden">
+        <pre
+          aria-hidden="true"
+          class="shrink-0 select-none border-r border-border/60 bg-surface-1/40 py-3 pr-2 pl-3 text-right font-mono text-[12px] leading-5 text-fg-4">{numbers}</pre>
+        <Textarea
+          aria-label={scope === 'global' ? 'Global rules' : 'Project rules'}
+          class="min-w-0 flex-1 resize-none border-0 bg-transparent py-3 pr-3 font-mono text-[12px] leading-5 text-fg-1 shadow-none outline-none focus:outline-none"
+          rows={Math.max(lines, 18)}
+          wrap="off"
+          placeholder="Write rules for this project…"
+          spellcheck="false"
+          bind:value={draft}
+        />
+      </div>
+    </Field>
+    <div class="flex flex-wrap items-center gap-2">
       <span class={tooLong ? 'text-[11px] text-status-failed' : 'text-[11px] text-fg-3'}>
         {bytes.toLocaleString('en-US')} / {MAX.toLocaleString('en-US')} bytes
       </span>
@@ -105,7 +127,7 @@
     </div>
     <p class="text-[11px] text-fg-4">Global rules load first, project rules last. Over 8 KiB is cut with a marker.</p>
     {#if error}
-      <p class="text-[12px] text-status-failed">{error}</p>
+      <p class="text-[12px] text-status-failed" role="alert">{error}</p>
     {/if}
   </section>
 </div>

@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte';
   import type { Project } from '$lib/api/types';
   import { projectPath, type ProjectTab } from '$lib/route';
-  import { rise } from '$lib/motion';
+  import { rise, viewSwap } from '$lib/motion';
   import McpTools from './McpTools.svelte';
   import CraftApps from './CraftApps.svelte';
   import PluginGate from './PluginGate.svelte';
@@ -29,8 +29,8 @@
     <SettingsShell scope="project" {project} {tab} back={projectPath(project.id, 'sessions')} />
   {/if}
   {#key tab}
-    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto" in:rise={{ step: 'standard' }}>
-      <div class="mx-auto flex min-h-0 w-full max-w-[720px] flex-1 flex-col">
+    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto" in:viewSwap={{ step: 'standard' }}>
+      <div class="mx-auto flex min-h-0 w-full min-w-0 max-w-[720px] flex-1 flex-col pb-4" in:rise={{ amount: 5, delay: 20 }}>
         {@render tabPanel()}
       </div>
     </div>
@@ -50,7 +50,7 @@
     {#key project.id}<ProjectRules {project} />{/key}
   {:else if tab === 'mcp'}
     {#key project.id}
-      <div class="shrink-0 px-6 pt-6">
+      <div class="shrink-0 px-4 pt-4 sm:px-6 sm:pt-6">
         <PluginGate pluginId="plugin.craft" title="Craft apps are disabled" description="Enable plugin.craft in Plugins to configure Craft apps.">
           <CraftApps {project} {onupdate} {onopendesign} />
         </PluginGate>

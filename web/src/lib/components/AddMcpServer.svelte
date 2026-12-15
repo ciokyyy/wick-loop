@@ -2,7 +2,11 @@
   import { untrack } from 'svelte';
   import { api } from '$lib/api';
   import type { McpServer, McpServerRequest, Project } from '$lib/api/types';
-  import * as AlertDialog from './ui/alert-dialog';
+  import { Dialog, DialogBackdrop, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/svelte/dialog';
+  import { Field, FieldLabel } from '@ui-sdk/svelte/field';
+  import { Input } from '@ui-sdk/svelte/input';
+  import { Textarea } from '@ui-sdk/svelte/textarea';
+  import { toast } from '@ui-sdk/svelte/toast';
   import Button from './ui/button.svelte';
 
   let {
@@ -87,6 +91,7 @@
       else await api.addMcpServer(request());
       onsave();
       open = false;
+      toast.success(server ? 'MCP server saved' : 'MCP server added');
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
     } finally {
@@ -95,14 +100,21 @@
   }
 </script>
 
-<AlertDialog.Root bind:open>
-  <AlertDialog.Content>
-    <AlertDialog.Header>
-      <AlertDialog.Title>{server ? `Edit ${server.name}` : 'Add MCP server'}</AlertDialog.Title>
-      <AlertDialog.Description>
+<Dialog bind:open>
+  <DialogBackdrop class="ui-backdrop fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px]" />
+  <DialogContent
+    class="ui-popup session-dialog fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-[min(92vw,460px)] flex-col gap-4 overflow-y-auto rounded-2xl border border-border-strong bg-surface-2/95 p-5 backdrop-blur-2xl max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:m-0 max-sm:h-auto max-sm:max-h-[85dvh] max-sm:w-full max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:pb-6"
+    style="box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), var(--shadow-popover)"
+  >
+    <div class="mx-auto -mt-1 mb-1 h-1 w-9 rounded-full bg-border-strong sm:hidden" aria-hidden="true"></div>
+    <div class="flex flex-col gap-1">
+      <DialogTitle class="text-[1.0625rem] font-semibold tracking-[-0.01em] text-fg-1">
+        {server ? `Edit ${server.name}` : 'Add MCP server'}
+      </DialogTitle>
+      <DialogDescription class="text-[12px] text-fg-3">
         Servers are stored in mcp.json. A Project-only server is switched on per Project.
-      </AlertDialog.Description>
-    </AlertDialog.Header>
+      </DialogDescription>
+    </div>
     <div class="flex gap-2">
       <Button variant={mode === 'stdio' ? 'primary' : 'default'} onclick={() => (mode = 'stdio')}>
         Command (stdio)
@@ -111,31 +123,31 @@
         HTTP
       </Button>
     </div>
-    <label class="flex flex-col gap-1.5 text-[13px] text-fg-3">
-      Name
-      <input class="field" bind:value={name} disabled={Boolean(server)} />
-    </label>
+    <Field class="flex flex-col gap-1.5">
+      <FieldLabel class="text-[13px] text-fg-3">Name</FieldLabel>
+      <Input class="field" bind:value={name} disabled={Boolean(server)} />
+    </Field>
     {#if mode === 'stdio'}
-      <label class="flex flex-col gap-1.5 text-[13px] text-fg-3">
-        Command
-        <input class="field font-mono" bind:value={command} />
-      </label>
-      <label class="flex flex-col gap-1.5 text-[13px] text-fg-3">
-        Arguments
-        <input class="field font-mono" bind:value={args} />
-      </label>
+      <Field class="flex flex-col gap-1.5">
+        <FieldLabel class="text-[13px] text-fg-3">Command</FieldLabel>
+        <Input class="field font-mono" bind:value={command} />
+      </Field>
+      <Field class="flex flex-col gap-1.5">
+        <FieldLabel class="text-[13px] text-fg-3">Arguments</FieldLabel>
+        <Input class="field font-mono" bind:value={args} />
+      </Field>
     {:else}
-      <label class="flex flex-col gap-1.5 text-[13px] text-fg-3">
-        URL
-        <input class="field font-mono" bind:value={url} />
-      </label>
-      <label class="flex flex-col gap-1.5 text-[13px] text-fg-3">
-        Headers, one per line
-        <textarea class="field font-mono" rows="3" bind:value={headers}></textarea>
-      </label>
+      <Field class="flex flex-col gap-1.5">
+        <FieldLabel class="text-[13px] text-fg-3">URL</FieldLabel>
+        <Input class="field font-mono" bind:value={url} />
+      </Field>
+      <Field class="flex flex-col gap-1.5">
+        <FieldLabel class="text-[13px] text-fg-3">Headers, one per line</FieldLabel>
+        <Textarea class="field font-mono" rows={3} bind:value={headers} />
+      </Field>
     {/if}
-    <fieldset class="grid gap-2">
-      <legend class="text-[13px] text-fg-3">Available to</legend>
+    <fieldset class="grid gap-2 rounded-xl border border-border/80 bg-surface-1/70 p-3">
+      <legend class="px-1 text-[13px] text-fg-3">Available to</legend>
       <label class="flex items-center gap-2 text-[13px] text-fg-1">
         <input type="radio" bind:group={gated} value={true} /> This project only
       </label>
@@ -149,17 +161,17 @@
       </p>
     {/if}
     {#if error}
-      <p class="text-[12px] text-status-failed">{error}</p>
+      <p class="text-[12px] text-status-failed" role="alert">{error}</p>
     {/if}
     <p class="text-[11px] text-fg-4">A server that needs OAuth: save it, then press Log in.</p>
-    <AlertDialog.Footer>
+    <div class="flex flex-wrap items-center justify-end gap-2 max-sm:sticky max-sm:bottom-0 max-sm:bg-surface-2/95 max-sm:pt-1">
       <Button disabled={testing || !name} onclick={test}>
         {testing ? 'Testing…' : 'Test connection'}
       </Button>
-      <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+      <Button onclick={() => (open = false)}>Cancel</Button>
       <Button variant="primary" disabled={saving || !name} onclick={save}>
         {server ? 'Save server' : 'Add server'}
       </Button>
-    </AlertDialog.Footer>
-  </AlertDialog.Content>
-</AlertDialog.Root>
+    </div>
+  </DialogContent>
+</Dialog>

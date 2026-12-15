@@ -1,8 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Pencil, Plug, Plus, Trash2 } from '@lucide/svelte';
+  import Pencil from '@lucide/svelte/icons/pencil';
+  import Plug from '@lucide/svelte/icons/plug';
+  import Plus from '@lucide/svelte/icons/plus';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
+  import { Input } from '@ui-sdk/svelte/input';
+  import { toast } from '@ui-sdk/svelte/toast';
   import { api } from '$lib/api';
   import type { McpServer, Project } from '$lib/api/types';
+  import { rise, staggerDelay } from '$lib/motion';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import AddMcpServer from './AddMcpServer.svelte';
   import Button from './ui/button.svelte';
@@ -93,6 +99,7 @@
     try {
       await api.removeMcpServer(server.name);
       await reload();
+      toast.success('MCP server removed');
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
     } finally {
@@ -128,6 +135,7 @@
     try {
       await api.mcpLogout(server.name);
       await reload();
+      toast.success('Logged out');
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
     } finally {
@@ -149,6 +157,7 @@
       servers = servers.map((other) =>
         other.name === server.name ? { ...other, enabled: !other.enabled } : other
       );
+      toast.success(`${server.name} ${server.enabled ? 'disabled' : 'enabled'}`);
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
       revision += 1;
@@ -158,9 +167,9 @@
   }
 </script>
 
-<div class="flex shrink-0 flex-col p-6">
-  <section class="grid w-full max-w-2xl gap-3">
-    <div class="flex items-center gap-2">
+<div class="flex shrink-0 flex-col px-4 pt-4 pb-6 sm:px-6 sm:pt-6">
+  <section class="grid w-full max-w-2xl min-w-0 gap-3">
+    <div class="flex flex-wrap items-center gap-2">
       <h2 class="text-[14px] font-semibold text-fg-1">MCP servers</h2>
       <span class="flex-1"></span>
       <Button variant="primary" onclick={add}>
@@ -168,29 +177,40 @@
         Add MCP server
       </Button>
     </div>
-    <div class="flex items-center gap-2">
-      <input
-        class="field text-[13px]"
+    <div class="flex min-w-0 items-center gap-2">
+      <Input
+        class="field min-w-0 flex-1 text-[13px]"
         aria-label="Search MCP servers"
         placeholder="Search MCP servers…"
         bind:value={query}
       />
       <button
         type="button"
-        class={`chip inline-flex min-h-7 shrink-0 items-center px-2.5 text-[11px] font-medium transition-colors hover:border-border-strong hover:text-fg-1 ${enabledOnly ? 'border-border-strong bg-surface-3 text-fg-1' : ''}`}
+        class={`ui-press chip inline-flex min-h-8 shrink-0 items-center px-3 text-[11px] font-medium transition-colors hover:border-border-strong hover:text-fg-1 ${enabledOnly ? 'border-border-strong bg-surface-3 text-fg-1 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]' : ''}`}
         aria-pressed={enabledOnly}
-        onclick={() => (enabledOnly = !enabledOnly)}>Enabled only</button>
+        onclick={() => (enabledOnly = !enabledOnly)}>Enabled only</button
+      >
     </div>
     {#if loading}
       <p class="text-[12px] text-fg-3">Loading…</p>
     {:else if shown.length}
-      <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
-        {#each listed as server (`${server.name}:${revision}`)}
-          <li class="flex w-full min-w-0 items-center gap-2 px-3 py-2">
+      <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card">
+        {#each listed as server, index (`${server.name}:${revision}`)}
+          <li
+            class="flex w-full min-w-0 items-center gap-2 px-3 py-2 transition-colors hover:bg-surface-2/50"
+            in:rise={{ delay: staggerDelay(index) }}
+          >
             <span
-              class="grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-fg-2"
+              class="relative grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-fg-2"
             >
               <Plug class="size-4" />
+              <span
+                class="absolute -top-0.5 -right-0.5 size-2 rounded-full border border-surface-1 {server.enabled
+                  ? 'bg-status-done'
+                  : 'bg-fg-4'}"
+                title={server.enabled ? 'Enabled' : 'Disabled'}
+                aria-hidden="true"
+              ></span>
             </span>
             <span class="min-w-0 flex-1">
               <span class="block truncate text-[13px] text-fg-1">{server.name}</span>
@@ -205,7 +225,7 @@
             </span>
             {#if server.can_login}
               <button
-                class="shrink-0 rounded-md border border-border px-2 py-0.5 text-[11px] text-fg-2 hover:text-fg-1 disabled:opacity-50"
+                class="ui-press shrink-0 rounded-md border border-border px-2 py-0.5 text-[11px] text-fg-2 hover:text-fg-1 disabled:opacity-50"
                 type="button"
                 disabled={busy !== ''}
                 aria-label={`${server.logged_in ? 'Log out of' : 'Log in to'} ${server.name}`}
@@ -224,7 +244,7 @@
               onchange={() => toggle(server)}
             />
             <button
-              class="-m-1.5 shrink-0 p-1.5 text-fg-3 hover:text-fg-1"
+              class="ui-press -m-1.5 shrink-0 p-1.5 text-fg-3 hover:text-fg-1"
               type="button"
               aria-label={`Edit ${server.name}`}
               onclick={() => edit(server)}
@@ -233,7 +253,7 @@
             </button>
             {#if server.gated}
               <button
-                class="-m-1.5 shrink-0 p-1.5 text-fg-3 hover:text-status-failed"
+                class="ui-press -m-1.5 shrink-0 p-1.5 text-fg-3 hover:text-status-failed"
                 type="button"
                 aria-label={`Remove ${server.name}`}
                 onclick={() => remove(server)}
@@ -254,7 +274,7 @@
       root. Project servers are switched on per Project.
     </p>
     {#if error}
-      <p class="text-[12px] text-status-failed">{error}</p>
+      <p class="text-[12px] text-status-failed" role="alert">{error}</p>
     {/if}
   </section>
 </div>

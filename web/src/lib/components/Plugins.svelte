@@ -238,13 +238,13 @@
             onValueChange={(value) => {
               if (value) kindFilter = value;
             }}
-            class="flex h-8 min-w-[170px] flex-1 items-center gap-0.5 border border-border/70 bg-surface-0/70 p-0.5 sm:flex-none"
+            class="flex h-8 items-center gap-0.5 border border-border/70 bg-surface-0/70 p-0.5 sm:flex-none"
           >
             <SegmentedControlIndicator class="rounded-md border border-border-strong/70 bg-surface-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,width,top,height] duration-200 ease-[var(--ease-out-expo)]" />
             {#each KIND_FILTERS as filter (filter.key)}
               <SegmentedControlItem
                 value={filter.key}
-                class="flex h-full flex-1 items-center justify-center rounded-md px-2 text-[11px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2"
+                class="flex h-full items-center justify-center whitespace-nowrap rounded-md px-2.5 text-[11px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2"
               >
                 {filter.label}
               </SegmentedControlItem>
@@ -256,13 +256,13 @@
             onValueChange={(value) => {
               if (value) statusFilter = value;
             }}
-            class="flex h-8 min-w-[210px] flex-1 items-center gap-0.5 border border-border/70 bg-surface-0/70 p-0.5 sm:flex-none"
+            class="flex h-8 items-center gap-0.5 border border-border/70 bg-surface-0/70 p-0.5 sm:flex-none"
           >
             <SegmentedControlIndicator class="rounded-md border border-border-strong/70 bg-surface-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,width,top,height] duration-200 ease-[var(--ease-out-expo)]" />
             {#each STATUS_FILTERS as filter (filter.key)}
               <SegmentedControlItem
                 value={filter.key}
-                class="flex h-full flex-1 items-center justify-center rounded-md px-2 text-[11px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2"
+                class="flex h-full items-center justify-center whitespace-nowrap rounded-md px-2.5 text-[11px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2"
               >
                 {filter.label}
               </SegmentedControlItem>

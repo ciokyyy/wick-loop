@@ -36,11 +36,11 @@ it('narrows the list by text and by origin pill', async () => {
   expect(screen.getByText('This project (0)')).toBeTruthy();
 
   await fireEvent.input(screen.getByRole('textbox', { name: 'Search skills' }), { target: { value: '' } });
-  await fireEvent.click(screen.getByRole('button', { name: 'human' }));
+  await fireEvent.click(screen.getByRole('radio', { name: 'human' }));
   expect(screen.getByText('Global (1)')).toBeTruthy();
   expect(screen.getByText('This project (0)')).toBeTruthy();
   expect(screen.queryByText('web-ui')).toBeNull();
-  expect(screen.getByRole('button', { name: 'human' }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('radio', { name: 'human' }).getAttribute('aria-checked')).toBe('true');
 });
 
 it('skips the fetch and shows no error when plugin.skills is disabled', async () => {

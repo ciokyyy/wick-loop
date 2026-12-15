@@ -1,11 +1,27 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import {
-    Aperture, ArrowUpRight, AudioLines, FileText, FileType, Grid3x3, Image, LayoutTemplate,
-    Palette, PenTool, Plug, Presentation, Ruler, Shapes, Sparkles, Spline, Table
-  } from '@lucide/svelte';
+  import Aperture from '@lucide/svelte/icons/aperture';
+  import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+  import AudioLines from '@lucide/svelte/icons/audio-lines';
+  import FileText from '@lucide/svelte/icons/file-text';
+  import FileType from '@lucide/svelte/icons/file-type';
+  import Grid3x3 from '@lucide/svelte/icons/grid-3x3';
+  import Image from '@lucide/svelte/icons/image';
+  import LayoutTemplate from '@lucide/svelte/icons/layout-template';
+  import Palette from '@lucide/svelte/icons/palette';
+  import PenTool from '@lucide/svelte/icons/pen-tool';
+  import Plug from '@lucide/svelte/icons/plug';
+  import Presentation from '@lucide/svelte/icons/presentation';
+  import Ruler from '@lucide/svelte/icons/ruler';
+  import Shapes from '@lucide/svelte/icons/shapes';
+  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import Spline from '@lucide/svelte/icons/spline';
+  import Table from '@lucide/svelte/icons/table';
+  import { Input } from '@ui-sdk/svelte/input';
+  import { toast } from '@ui-sdk/svelte/toast';
   import { api } from '$lib/api';
   import type { CraftApp, Project } from '../api/types';
+  import { rise, staggerDelay } from '$lib/motion';
   import Switch from './ui/switch.svelte';
 
   let { project, onupdate, onopendesign }: {
@@ -65,6 +81,7 @@
     error = '';
     try {
       onupdate(await api.updateProject(project.id, { tools }));
+      toast.success('Craft apps updated');
     } catch (problem) {
       error = problem instanceof Error ? problem.message : String(problem);
     } finally {
@@ -82,27 +99,31 @@
   }
 </script>
 
-<section class="grid w-full gap-3">
+<section class="grid w-full min-w-0 gap-3">
   <h2 class="text-[14px] font-semibold text-fg-1">Craft apps</h2>
   {#if project.tools.length > 0}
-    <div class="flex items-center gap-2">
-      <input
-        class="field text-[13px]"
+    <div class="flex min-w-0 items-center gap-2">
+      <Input
+        class="field min-w-0 flex-1 text-[13px]"
         aria-label="Search Craft apps"
         placeholder="Search Craft apps…"
         bind:value={query}
       />
       <button
         type="button"
-        class={`chip inline-flex min-h-7 shrink-0 items-center px-2.5 text-[11px] font-medium transition-colors hover:border-border-strong hover:text-fg-1 ${enabledOnly ? 'border-border-strong bg-surface-3 text-fg-1' : ''}`}
+        class={`ui-press chip inline-flex min-h-8 shrink-0 items-center px-3 text-[11px] font-medium transition-colors hover:border-border-strong hover:text-fg-1 ${enabledOnly ? 'border-border-strong bg-surface-3 text-fg-1 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]' : ''}`}
         aria-pressed={enabledOnly}
-        onclick={() => (enabledOnly = !enabledOnly)}>Enabled only</button>
+        onclick={() => (enabledOnly = !enabledOnly)}>Enabled only</button
+      >
     </div>
   {/if}
-  <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1">
-    {#each listed as app (app.name)}
+  <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card">
+    {#each listed as app, index (app.name)}
       {@const Mark = mark(app.name)}
-      <li class="flex w-full min-w-0 items-center gap-2 px-3 py-2">
+      <li
+        class="flex w-full min-w-0 items-center gap-2 px-3 py-2 transition-colors hover:bg-surface-2/50"
+        in:rise={{ delay: staggerDelay(index) }}
+      >
         <span class="grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-fg-2">
           <Mark class="size-4" />
         </span>
@@ -111,12 +132,12 @@
           <span class="block truncate text-[10px] text-fg-3">{app.summary}</span>
         </span>
         {#if !app.installed}
-          <span class="shrink-0 rounded-full border border-border px-1.5 py-px text-[10px] text-fg-3">not installed</span>
+          <span class="shrink-0 rounded-full border border-border bg-surface-0/60 px-1.5 py-px text-[10px] text-fg-3">not installed</span>
         {/if}
         {#if app.name === 'figcraft'}
           <button
             type="button"
-            class="-m-1 shrink-0 p-1 text-fg-3 hover:text-fg-1"
+            class="ui-press -m-1 shrink-0 p-1 text-fg-3 hover:text-fg-1"
             aria-label="Open FigCraft"
             title="Open the design view"
             onclick={onopendesign}
@@ -125,7 +146,7 @@
           </button>
         {:else if app.web || app.url}
           <a
-            class="-m-1 shrink-0 p-1 text-fg-3 hover:text-fg-1"
+            class="ui-press -m-1 shrink-0 p-1 text-fg-3 hover:text-fg-1"
             href={app.web || app.url}
             target="_blank"
             rel="noopener"
