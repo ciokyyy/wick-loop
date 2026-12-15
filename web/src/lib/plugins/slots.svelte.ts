@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { pluginStore } from './store.svelte';
 import type { ComposerContextChip, ComposerContextInput } from './hostApi';
 import type {
@@ -21,7 +22,7 @@ const replaces: Partial<Record<SlotName, ReplaceRegistration[]>> = {};
 let seq = 0;
 
 function bump() {
-  slotState.version += 1;
+  slotState.version = untrack(() => slotState.version) + 1;
 }
 
 function isBuiltinPlugin(pluginId: string): boolean {
