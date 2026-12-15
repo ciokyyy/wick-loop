@@ -10,6 +10,7 @@
   import Brand from './Brand.svelte';
   import Icon from './Icon.svelte';
   import { formatPluginContextPrefix, type ComposerContextChip } from '$lib/plugins/hostApi';
+  import { pluginStore } from '$lib/plugins/store.svelte';
   import { resolveIcon, type ActionSlotItem } from '$lib/plugins/types';
   let {
     sessionId = '',
@@ -97,7 +98,7 @@
 
   $effect(() => {
     const value = word;
-    if (value === null) {
+    if (value === null || !pluginStore.loaded || !pluginStore.isEnabled('plugin.skills')) {
       hits = [];
       known = [];
       listFailed = false;

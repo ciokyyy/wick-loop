@@ -647,6 +647,15 @@ impl Daemon {
                 "plugin.design",
                 self.app_state.clone(),
             )));
+        let craft = Router::new()
+            .nest_service(
+                "/craft",
+                tower_http::services::ServeDir::new(tools::craft::web_root()),
+            )
+            .layer(axum::middleware::from_fn(api::plugins::require_plugin(
+                "plugin.craft",
+                self.app_state.clone(),
+            )));
         let ext = Router::new()
             .route(
                 "/ext/{plugin_id}/{*rest}",
@@ -655,11 +664,8 @@ impl Daemon {
             .with_state(self.app_state.clone());
         api::build_router(self.app_state.clone())
             .merge(figcraft)
+            .merge(craft)
             .merge(ext)
-            .nest_service(
-                "/craft",
-                tower_http::services::ServeDir::new(tools::craft::web_root()),
-            )
             .merge(proxy::router(self.proxy_state.clone()))
             .fallback(static_asset)
     }

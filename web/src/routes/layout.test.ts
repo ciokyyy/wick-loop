@@ -198,3 +198,25 @@ it('gates SpecView and starts and stops build polling reactively', async () => {
   await waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
   expect(sessionBuild).toHaveBeenCalledTimes(1);
 });
+
+it('does not mount Skills when plugin.skills is disabled', async () => {
+  setPage('/skills', '/skills');
+  stubBoot([entry('plugin.skills', false)]);
+  const skills = vi.spyOn(api, 'listSkills').mockResolvedValue([] as never);
+
+  const view = render(Layout, { children: child });
+  await waitFor(() => expect(emptyState(view)?.getAttribute('title')).toBe('Skills are disabled'));
+  expect(skills).not.toHaveBeenCalled();
+});
+
+it('does not mount SkillDetail when plugin.skills is disabled', async () => {
+  setPage('/skills/[name]', '/p/p1/skills/web-ui', { project: 'p1', name: 'web-ui' });
+  stubBoot([entry('plugin.skills', false)], [session]);
+  const detail = vi.spyOn(api, 'skillDetail').mockResolvedValue({} as never);
+  const history = vi.spyOn(api, 'skillHistory').mockResolvedValue([] as never);
+
+  const view = render(Layout, { children: child });
+  await waitFor(() => expect(emptyState(view)?.getAttribute('title')).toBe('Skills are disabled'));
+  expect(detail).not.toHaveBeenCalled();
+  expect(history).not.toHaveBeenCalled();
+});

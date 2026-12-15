@@ -851,6 +851,9 @@ async fn checked_persona(
     let Some(name) = named else {
         return Err(bad("persona is required for the goldfish role"));
     };
+    if !state.plugins.is_enabled("plugin.personas").await {
+        return Err(bad("plugin.personas is disabled"));
+    }
     let Some(project) = state.projects.get(&parent.project_id).await else {
         return Err(bad("the parent Session's project was not found"));
     };

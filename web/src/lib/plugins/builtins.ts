@@ -33,7 +33,7 @@ const projectTabs: TabSlotItem[] = [
   { id: 'core.project.rules', pluginId: 'core', order: 20, tabId: 'rules', label: 'Rules' },
   { id: 'core.project.mcp', pluginId: 'core', order: 30, tabId: 'mcp', label: 'MCP tools' },
   { id: 'core.project.env', pluginId: 'core', order: 40, tabId: 'env', label: 'Env' },
-  { id: 'core.project.skills', pluginId: 'core', order: 50, tabId: 'skills', label: 'Skills' }
+  { id: 'core.project.skills', pluginId: 'plugin.skills', order: 50, tabId: 'skills', label: 'Skills' }
 ];
 
 for (const item of sidebar) registerSlotItem('sidebar.nav', item);

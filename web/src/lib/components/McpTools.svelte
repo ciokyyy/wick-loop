@@ -3,12 +3,14 @@
   import { Pencil, Plug, Plus, Trash2 } from '@lucide/svelte';
   import { api } from '$lib/api';
   import type { McpServer, Project } from '$lib/api/types';
+  import { pluginStore } from '$lib/plugins/store.svelte';
   import AddMcpServer from './AddMcpServer.svelte';
   import Button from './ui/button.svelte';
   import Switch from './ui/switch.svelte';
 
   let { project, onupdate }: { project: Project; onupdate: (project: Project) => void } = $props();
 
+  const craftReady = $derived(pluginStore.loaded && pluginStore.isEnabled('plugin.craft'));
   let servers = $state<McpServer[]>([]);
   let craftNames = $state<string[]>([]);
   let loading = $state(true);
@@ -23,7 +25,7 @@
     try {
       const [list, craft] = await Promise.all([
         api.listMcpServers(project.id),
-        api.listCraft().catch(() => [])
+        craftReady ? api.listCraft() : Promise.resolve([])
       ]);
       servers = list;
       craftNames = craft.map((app) => app.name);
@@ -63,8 +65,12 @@
     }
   }
 
+  $effect(() => {
+    void craftReady;
+    void reload();
+  });
+
   onMount(() => {
-    reload();
     const refresh = () => document.visibilityState === 'visible' && reload();
     document.addEventListener('visibilitychange', refresh);
     return () => document.removeEventListener('visibilitychange', refresh);

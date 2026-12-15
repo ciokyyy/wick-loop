@@ -135,12 +135,7 @@ async fn setup(path: &Path, disabled: &[&str]) -> AppState {
         .with_binaries(Arc::new(TestBinaries))
 }
 
-async fn call(
-    state: &AppState,
-    method: Method,
-    uri: &str,
-    body: Option<serde_json::Value>,
-) -> StatusCode {
+fn request(method: Method, uri: &str, body: Option<serde_json::Value>) -> Request<Body> {
     let mut builder = Request::builder().method(method).uri(uri);
     let body = match body {
         Some(value) => {
@@ -149,8 +144,34 @@ async fn call(
         }
         None => Body::empty(),
     };
+    builder.body(body).unwrap()
+}
+
+async fn call_text(
+    state: &AppState,
+    method: Method,
+    uri: &str,
+    body: Option<serde_json::Value>,
+) -> (StatusCode, String) {
+    let response = build_router(state.clone())
+        .oneshot(request(method, uri, body))
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (status, String::from_utf8_lossy(&bytes).into_owned())
+}
+
+async fn call(
+    state: &AppState,
+    method: Method,
+    uri: &str,
+    body: Option<serde_json::Value>,
+) -> StatusCode {
     build_router(state.clone())
-        .oneshot(builder.body(body).unwrap())
+        .oneshot(request(method, uri, body))
         .await
         .unwrap()
         .status()
@@ -278,4 +299,102 @@ async fn spec_plugin_gates_build_routes() {
         .await,
         StatusCode::NOT_FOUND
     );
+}
+
+#[tokio::test]
+async fn workspace_plugins_gate_routes() {
+    let dir = tempfile::tempdir().unwrap();
+    let enabled = setup(dir.path(), &[]).await;
+    for uri in ["/api/personas", "/api/skills", "/api/craft", "/api/prompts"] {
+        assert_eq!(
+            call(&enabled, Method::GET, uri, None).await,
+            StatusCode::OK,
+            "{uri}"
+        );
+    }
+
+    let personas_off = setup(dir.path(), &["plugin.personas"]).await;
+    assert_eq!(
+        call(&personas_off, Method::GET, "/api/personas", None).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&personas_off, Method::GET, "/api/skills", None).await,
+        StatusCode::OK
+    );
+
+    let skills_off = setup(dir.path(), &["plugin.skills"]).await;
+    for uri in [
+        "/api/skills",
+        "/api/skills/demo",
+        "/api/skills/demo/history",
+    ] {
+        assert_eq!(
+            call(&skills_off, Method::GET, uri, None).await,
+            StatusCode::NOT_FOUND,
+            "{uri}"
+        );
+    }
+    assert_eq!(
+        call(&skills_off, Method::GET, "/api/personas", None).await,
+        StatusCode::OK
+    );
+
+    let craft_off = setup(dir.path(), &["plugin.craft"]).await;
+    assert_eq!(
+        call(&craft_off, Method::GET, "/api/craft", None).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&craft_off, Method::GET, "/api/prompts", None).await,
+        StatusCode::OK
+    );
+
+    let prompts_off = setup(dir.path(), &["plugin.prompts"]).await;
+    assert_eq!(
+        call(&prompts_off, Method::GET, "/api/prompts", None).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&prompts_off, Method::GET, "/api/prompts/demo", None).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(
+            &prompts_off,
+            Method::PUT,
+            "/api/prompts/demo",
+            Some(json!({"text": "x"}))
+        )
+        .await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&prompts_off, Method::DELETE, "/api/prompts/demo", None).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&prompts_off, Method::GET, "/api/craft", None).await,
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn disabled_personas_plugin_rejects_goldfish_persona_spawn() {
+    let dir = tempfile::tempdir().unwrap();
+    let disabled = setup(dir.path(), &["plugin.personas"]).await;
+    let (status, body) = call_text(
+        &disabled,
+        Method::POST,
+        "/api/sessions/s/subagents",
+        Some(json!({
+            "action": "spawn",
+            "role": "goldfish",
+            "text": "check",
+            "persona": "reviewer"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, "plugin.personas is disabled");
 }

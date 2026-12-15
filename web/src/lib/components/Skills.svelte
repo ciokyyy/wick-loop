@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api } from '$lib/api';
   import type { SkillSummary } from '$lib/api/types';
+  import { pluginStore } from '$lib/plugins/store.svelte';
   import Icon from './Icon.svelte';
 
   let { projectId = null, onopen = () => {} }: {
@@ -26,6 +27,11 @@
   const shared = $derived(hits.filter((skill) => !skill.project));
 
   $effect(() => {
+    if (!pluginStore.isEnabled('plugin.skills')) {
+      skills = [];
+      error = '';
+      return;
+    }
     void (async () => {
       try {
         skills = await api.listSkills(projectId);

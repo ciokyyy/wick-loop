@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from '$lib/api';
+import type { PluginStatusDto } from '$lib/api/types';
+import { pluginStore } from '$lib/plugins/store.svelte';
 import McpTools from './McpTools.svelte';
 
 vi.mock('$lib/api', () => ({
@@ -17,13 +19,24 @@ vi.mock('$lib/api', () => ({
 }));
 
 const project = { id: 'p1', name: 'wick-loop', root: '/project', tools: [] };
+const pluginEntry = (id: string, enabled: boolean): PluginStatusDto => ({
+  id, kind: 'builtin', enabled, devMode: false, active: enabled,
+  state: enabled ? 'running' : 'disabled', generation: 0, error: null, manifest: null
+});
 
 beforeEach(() => {
+  pluginStore.loaded = true;
+  pluginStore.plugins = [pluginEntry('plugin.craft', true)];
   vi.mocked(api.listCraft).mockResolvedValue([]);
   vi.mocked(api.listMcpServers).mockResolvedValue([
     { name: 'box', kind: 'http', summary: 'Tailnet box', scope: 'global', gated: false, enabled: true, url: 'https://box.ts.net/mcp', args: [], headers: {}, can_login: true, logged_in: false },
     { name: 'shell', kind: 'stdio', summary: '', scope: 'project', gated: true, enabled: false, command: 'node', args: ['index.js'], headers: {}, can_login: false, logged_in: false }
   ]);
+});
+
+afterEach(() => {
+  pluginStore.loaded = false;
+  pluginStore.plugins = [];
 });
 
 it('lists each server with its kind, command or url and scope for the Project', async () => {
@@ -256,4 +269,25 @@ it('narrows the servers by text and by Enabled only', async () => {
   expect(screen.getByText('box')).toBeTruthy();
   expect(screen.queryByText('shell')).toBeNull();
   expect(screen.getByRole('button', { name: 'Enabled only' }).getAttribute('aria-pressed')).toBe('true');
+});
+
+it('does not fetch Craft apps until plugins finish loading', async () => {
+  pluginStore.loaded = false;
+  pluginStore.plugins = [];
+  vi.mocked(api.listCraft).mockClear();
+  render(McpTools, { project, onupdate: vi.fn() });
+  expect(await screen.findByText('box')).toBeTruthy();
+  expect(api.listCraft).not.toHaveBeenCalled();
+  pluginStore.plugins = [pluginEntry('plugin.craft', true)];
+  pluginStore.loaded = true;
+  await vi.waitFor(() => expect(api.listCraft).toHaveBeenCalledTimes(1));
+});
+
+it('skips listCraft when plugin.craft is disabled', async () => {
+  pluginStore.loaded = true;
+  pluginStore.plugins = [pluginEntry('plugin.craft', false)];
+  vi.mocked(api.listCraft).mockClear();
+  render(McpTools, { project, onupdate: vi.fn() });
+  expect(await screen.findByText('box')).toBeTruthy();
+  expect(api.listCraft).not.toHaveBeenCalled();
 });

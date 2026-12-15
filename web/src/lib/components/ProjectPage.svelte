@@ -5,6 +5,7 @@
   import { rise } from '$lib/motion';
   import McpTools from './McpTools.svelte';
   import CraftApps from './CraftApps.svelte';
+  import PluginGate from './PluginGate.svelte';
   import ProjectEnv from './ProjectEnv.svelte';
   import ProjectGeneral from './ProjectGeneral.svelte';
   import ProjectRules from './ProjectRules.svelte';
@@ -40,14 +41,20 @@
   {#if tab === 'sessions'}
     {@render children?.()}
   {:else if tab === 'skills'}
-    <Skills projectId={project.id} onopen={onskillopen} />
+    <PluginGate pluginId="plugin.skills" title="Skills are disabled" description="Enable plugin.skills in Plugins to view skills.">
+      <Skills projectId={project.id} onopen={onskillopen} />
+    </PluginGate>
   {:else if tab === 'general'}
     {#key project.id}<ProjectGeneral {project} {onupdate} {ondelete} {sessionCount} />{/key}
   {:else if tab === 'rules'}
     {#key project.id}<ProjectRules {project} />{/key}
   {:else if tab === 'mcp'}
     {#key project.id}
-      <div class="shrink-0 px-6 pt-6"><CraftApps {project} {onupdate} {onopendesign} /></div>
+      <div class="shrink-0 px-6 pt-6">
+        <PluginGate pluginId="plugin.craft" title="Craft apps are disabled" description="Enable plugin.craft in Plugins to configure Craft apps.">
+          <CraftApps {project} {onupdate} {onopendesign} />
+        </PluginGate>
+      </div>
       <McpTools {project} {onupdate} />
     {/key}
   {:else if tab === 'env'}

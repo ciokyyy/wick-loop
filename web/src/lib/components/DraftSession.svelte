@@ -2,6 +2,7 @@
   import type { Model } from '$lib/api/types';
   import { api } from '$lib/api';
   import { chosenWindow } from '$lib/contextMeter';
+  import { pluginStore } from '$lib/plugins/store.svelte';
   import { modelIconId } from '$lib/brands';
   import FolderClosed from '@lucide/svelte/icons/folder-closed';
   import Composer from './Composer.svelte';
@@ -25,7 +26,10 @@
   });
   $effect(() => {
     const id = project?.id;
-    if (!id) return;
+    if (!id || !pluginStore.loaded || !pluginStore.isEnabled('plugin.skills')) {
+      starters = [];
+      return;
+    }
     let live = true;
     void api.listSkills(id).then((list) => {
       if (!live) return;

@@ -1840,12 +1840,29 @@ pub fn build_router(state: AppState) -> Router {
                 crate::plugins::require_plugin("plugin.cache", state.clone()),
             )),
         )
-        .route("/api/personas", get(crate::personas::list_personas))
-        .route("/api/skills", get(crate::skills::list_skills))
-        .route("/api/skills/{name}", get(crate::skills::skill_detail))
+        .route(
+            "/api/personas",
+            get(crate::personas::list_personas).layer(axum::middleware::from_fn(
+                crate::plugins::require_plugin("plugin.personas", state.clone()),
+            )),
+        )
+        .route(
+            "/api/skills",
+            get(crate::skills::list_skills).layer(axum::middleware::from_fn(
+                crate::plugins::require_plugin("plugin.skills", state.clone()),
+            )),
+        )
+        .route(
+            "/api/skills/{name}",
+            get(crate::skills::skill_detail).layer(axum::middleware::from_fn(
+                crate::plugins::require_plugin("plugin.skills", state.clone()),
+            )),
+        )
         .route(
             "/api/skills/{name}/history",
-            get(crate::skills::skill_history),
+            get(crate::skills::skill_history).layer(axum::middleware::from_fn(
+                crate::plugins::require_plugin("plugin.skills", state.clone()),
+            )),
         )
         .route("/api/version", get(version))
         .route("/api/settings", get(get_settings).put(update_settings))
@@ -1853,11 +1870,29 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/tool-keys/{name}", axum::routing::put(set_tool_key))
         .route("/api/models", get(list_models))
         .route("/api/models/refresh", post(refresh_models))
-        .route("/api/craft", get(list_craft))
-        .route("/api/prompts", get(list_prompts))
+        .route(
+            "/api/craft",
+            get(list_craft).layer(axum::middleware::from_fn(crate::plugins::require_plugin(
+                "plugin.craft",
+                state.clone(),
+            ))),
+        )
+        .route(
+            "/api/prompts",
+            get(list_prompts).layer(axum::middleware::from_fn(crate::plugins::require_plugin(
+                "plugin.prompts",
+                state.clone(),
+            ))),
+        )
         .route(
             "/api/prompts/{id}",
-            get(get_prompt).put(update_prompt).delete(delete_prompt),
+            get(get_prompt)
+                .put(update_prompt)
+                .delete(delete_prompt)
+                .layer(axum::middleware::from_fn(crate::plugins::require_plugin(
+                    "plugin.prompts",
+                    state.clone(),
+                ))),
         )
         .route(
             "/api/status/system",

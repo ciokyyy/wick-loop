@@ -11,6 +11,10 @@
     'plugin.status': { title: 'Status', description: 'Daemon status, binaries and token health.' },
     'plugin.cache': { title: 'Prompt cache', description: 'Session prompt cache hit rate and cache page.' },
     'plugin.spec': { title: 'Spec', description: 'Spec build progress and Session links.' },
+    'plugin.skills': { title: 'Skills', description: 'Workspace skills browser and management.' },
+    'plugin.craft': { title: 'Craft apps', description: 'Craft app tools and configuration for Projects.' },
+    'plugin.prompts': { title: 'Prompt templates', description: 'Prompt template editor in Settings.' },
+    'plugin.personas': { title: 'Personas', description: 'Goldfish subagent personas.' },
     'harness.agy': { title: 'Antigravity', description: 'Google Antigravity harness provider.' },
     'harness.pi': { title: 'Pi', description: 'Pi coding agent harness provider.' },
     'harness.claude': { title: 'Claude Code', description: 'Claude Code harness provider.' }

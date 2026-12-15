@@ -1,6 +1,8 @@
 import { fireEvent, render, within } from '@testing-library/svelte';
-import { expect, it, vi } from 'vitest';
-import type { Model, Settings as SettingsData } from '$lib/api/types';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { api } from '$lib/api';
+import type { Model, PluginStatusDto, Settings as SettingsData } from '$lib/api/types';
+import { pluginStore } from '$lib/plugins/store.svelte';
 import Settings from './Settings.svelte';
 
 vi.mock('$lib/api', () => ({ api: { listToolKeys: async () => [], listPrompts: async () => [] } }));
@@ -31,6 +33,22 @@ const models: Model[] = [
   { id: 'fast', provider: 'agy', label: 'Fast', kind: 'chat', efforts: ['low'],
     image_input: false, context_window: 100000, source: 'agy', stale: false, updated_at: 0 }
 ];
+
+const pluginEntry = (id: string, enabled: boolean): PluginStatusDto => ({
+  id, kind: 'builtin', enabled, devMode: false, active: enabled,
+  state: enabled ? 'running' : 'disabled', generation: 0, error: null, manifest: null
+});
+
+beforeEach(() => {
+  pluginStore.loaded = true;
+  pluginStore.plugins = [pluginEntry('plugin.prompts', true)];
+});
+
+afterEach(() => {
+  pluginStore.loaded = false;
+  pluginStore.plugins = [];
+  vi.restoreAllMocks();
+});
 it('saves independent reviewer reasoning defaults without mutating saved settings', async () => {
   const onsave = vi.fn();
   const view = render(Settings, { settings: saved, models, onsave });
@@ -154,4 +172,13 @@ it('jumps to a section from the quiet jump row and only shows the save bar once 
   expect(view.getByText('1 unsaved change')).toBeTruthy();
   expect(view.getByRole('button', { name: 'Save' })).toBeTruthy();
   expect(presets.getByRole('button', { name: '80%' }).getAttribute('aria-pressed')).toBe('true');
+});
+
+it('hides Prompts and skips listPrompts when plugin.prompts is disabled', () => {
+  pluginStore.plugins = [pluginEntry('plugin.prompts', false)];
+  const listPrompts = vi.spyOn(api, 'listPrompts');
+  const view = render(Settings, { settings: saved, models, onsave: vi.fn() });
+  expect(view.queryByRole('button', { name: 'Prompts' })).toBeNull();
+  expect(document.getElementById('g-prompts')).toBeNull();
+  expect(listPrompts).not.toHaveBeenCalled();
 });

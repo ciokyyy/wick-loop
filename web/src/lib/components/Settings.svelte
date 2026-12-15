@@ -5,6 +5,7 @@
   import type { FallbackLadder, Model, ModelRung, Settings, ToolKey } from '$lib/api/types';
   import { rise } from '$lib/motion';
   import { disablePush, pushSubscribed, sendTestPush } from '$lib/notify';
+  import { pluginStore } from '$lib/plugins/store.svelte';
   import ModelPicker from './ModelPicker.svelte';
   import Prompts from './Prompts.svelte';
   import Button from './ui/button.svelte';
@@ -35,7 +36,8 @@
   const discard = () => {
     settings = { ...saved };
   };
-  const sections = [
+  const promptsEnabled = $derived(pluginStore.loaded && pluginStore.isEnabled('plugin.prompts'));
+  const sections = $derived([
     { id: 'g-new', label: 'New sessions' },
     { id: 'g-access', label: 'Access' },
     { id: 'g-titles', label: 'Titles' },
@@ -45,7 +47,7 @@
     { id: 'g-web', label: 'Search keys' },
     { id: 'g-prompts', label: 'Prompts' },
     { id: 'g-subagents', label: 'Sub-agents' },
-  ];
+  ].filter((section) => section.id !== 'g-prompts' || promptsEnabled));
   const jump = (id: string) => document.getElementById(id)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
 
   const levels = ['off', 'lite', 'full', 'ultra'];
@@ -363,7 +365,9 @@
         </div>
       </section>
 
-      <div id="g-prompts"><Prompts /></div>
+      {#if promptsEnabled}
+        <div id="g-prompts"><Prompts /></div>
+      {/if}
 
       <section class="flex flex-col gap-2" aria-labelledby="g-subagents">
         <h3 id="g-subagents" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Sub-agents</h3>

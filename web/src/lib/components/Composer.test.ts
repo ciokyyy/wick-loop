@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PluginStatusDto } from '$lib/api/types';
+import { pluginStore } from '$lib/plugins/store.svelte';
 import Composer from './Composer.svelte';
 import {
   addComposerContext,
@@ -14,7 +16,15 @@ function setup(extra = {}) {
 }
 const image = () => new File(['pixels'], 'screen.png', { type: 'image/png' });
 const doc = () => new File(['pages'], 'notes.pdf', { type: 'application/pdf' });
+const pluginEntry = (id: string, enabled: boolean): PluginStatusDto => ({
+  id, kind: 'builtin', enabled, devMode: false, active: enabled,
+  state: enabled ? 'running' : 'disabled', generation: 0, error: null, manifest: null
+});
 
+beforeEach(() => {
+  pluginStore.loaded = true;
+  pluginStore.plugins = [pluginEntry('plugin.skills', true)];
+});
 describe('Composer attachments', () => {
   it('sends an image-only prompt and clears its preview after success', async () => {
     const onsubmit = vi.fn();
@@ -391,4 +401,39 @@ describe('Composer plugin context', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Insert snippet' }));
     expect(run).toHaveBeenCalledTimes(1);
   });
+});
+
+it('skips the skill list fetch when plugin.skills is disabled', async () => {
+  pluginStore.loaded = true;
+  pluginStore.plugins = [{
+    id: 'plugin.skills', kind: 'builtin', enabled: false, devMode: false, active: false,
+    state: 'disabled', generation: 0, error: null, manifest: null
+  }];
+  const fetchMock = vi.fn().mockResolvedValue(skills(['ember-flow']));
+  vi.stubGlobal('fetch', fetchMock);
+  setup();
+  const box = screen.getByRole('textbox');
+  await fireEvent.input(box, { target: { value: '/ember' } });
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(screen.queryByRole('listbox')).toBeNull();
+});
+
+it('waits for plugins before fetching the skill list', async () => {
+  pluginStore.loaded = false;
+  pluginStore.plugins = [];
+  const fetchMock = vi.fn().mockResolvedValue(skills(['ember-flow']));
+  vi.stubGlobal('fetch', fetchMock);
+  setup();
+  const box = screen.getByRole('textbox');
+  await fireEvent.input(box, { target: { value: '/ember' } });
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(screen.queryByRole('listbox')).toBeNull();
+  expect(screen.queryByText('skill list unavailable')).toBeNull();
+});
+
+afterEach(() => {
+  pluginStore.loaded = false;
+  pluginStore.plugins = [];
 });

@@ -659,7 +659,8 @@
     spec: 'plugin.spec',
     cache: 'plugin.cache',
     status: 'plugin.status',
-    usage: 'plugin.usage'
+    usage: 'plugin.usage',
+    'tab-skills': 'plugin.skills'
   };
   const commandEnabled = (id: string) => !commandPlugin[id] || pluginStore.isEnabled(commandPlugin[id]);
   const paletteCommands = $derived<Command[]>([
@@ -908,11 +909,15 @@
       <SettingsShell scope="global" tab="providers" project={activeProject} />
       <Providers onmodels={(list) => (models = list)} />
     {:else if view === 'skills'}
-      <Skills projectId={activeProject?.id ?? null}
-        onopen={(name) => { if (activeProject) void goto(skillPath(activeProject.id, name)); }} />
+      <PluginGate pluginId="plugin.skills" title="Skills are disabled" description="Enable plugin.skills in Plugins to view skills.">
+        <Skills projectId={activeProject?.id ?? null}
+          onopen={(name) => { if (activeProject) void goto(skillPath(activeProject.id, name)); }} />
+      </PluginGate>
     {:else if view === 'skill' && activeProject}
-      <SkillDetail name={decodeURIComponent(page.params.name ?? '')} bind:path={skillPathText}
-        onback={() => openView('skills')} />
+      <PluginGate pluginId="plugin.skills" title="Skills are disabled" description="Enable plugin.skills in Plugins to view skills.">
+        <SkillDetail name={decodeURIComponent(page.params.name ?? '')} bind:path={skillPathText}
+          onback={() => openView('skills')} />
+      </PluginGate>
     {:else if view === 'usage'}
       <SettingsShell scope="global" tab="usage" project={activeProject} />
       <PluginGate pluginId="plugin.usage" title="Usage is disabled" description="Enable plugin.usage in Plugins to view usage.">

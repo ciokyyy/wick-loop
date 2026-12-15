@@ -1,9 +1,14 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '$lib/api';
+import { pluginStore } from '$lib/plugins/store.svelte';
 import Skills from './Skills.svelte';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  pluginStore.loaded = false;
+  pluginStore.plugins = [];
+  vi.restoreAllMocks();
+});
 
 it('groups by scope and opens the Skill the row names', async () => {
   vi.spyOn(api, 'listSkills').mockResolvedValue([
@@ -36,4 +41,18 @@ it('narrows the list by text and by origin pill', async () => {
   expect(screen.getByText('This project (0)')).toBeTruthy();
   expect(screen.queryByText('web-ui')).toBeNull();
   expect(screen.getByRole('button', { name: 'human' }).getAttribute('aria-pressed')).toBe('true');
+});
+
+it('skips the fetch and shows no error when plugin.skills is disabled', async () => {
+  pluginStore.loaded = true;
+  pluginStore.plugins = [{
+    id: 'plugin.skills', kind: 'builtin', enabled: false, devMode: false, active: false,
+    state: 'disabled', generation: 0, error: null, manifest: null
+  }];
+  const listSkills = vi.spyOn(api, 'listSkills');
+  render(Skills, { projectId: 'p', onopen: vi.fn() });
+  await Promise.resolve();
+  expect(listSkills).not.toHaveBeenCalled();
+  expect(screen.queryByText(/404|failed/i)).toBeNull();
+  expect(screen.getAllByText('No skills here.').length).toBeGreaterThan(0);
 });

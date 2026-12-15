@@ -137,12 +137,21 @@ it('rolls back a failed switch and surfaces operation errors', async () => {
   expect(await screen.findByText('remove failed')).toBeTruthy();
 });
 
-it('shows titles and descriptions for the view plugins', async () => {
+it('shows titles and descriptions for the built-in view and workspace plugins', async () => {
   const views = ['plugin.usage', 'plugin.status', 'plugin.cache', 'plugin.spec'].map((id) => ({ ...builtin, id }));
-  await mount([...views, external]);
+  const workspace = ['plugin.skills', 'plugin.craft', 'plugin.prompts', 'plugin.personas'].map((id) => ({ ...builtin, id }));
+  await mount([...views, ...workspace, external]);
   expect(screen.getByText('Usage')).toBeTruthy();
   expect(screen.getByText('Provider usage and cost dashboards.')).toBeTruthy();
   expect(screen.getByText('Status')).toBeTruthy();
   expect(screen.getByText('Prompt cache')).toBeTruthy();
   expect(screen.getByText('Spec')).toBeTruthy();
+  expect(screen.getByText('Skills')).toBeTruthy();
+  expect(screen.getByText('Workspace skills browser and management.')).toBeTruthy();
+  expect(screen.getByText('Craft apps')).toBeTruthy();
+  expect(screen.getByText('Craft app tools and configuration for Projects.')).toBeTruthy();
+  expect(screen.getByText('Prompt templates')).toBeTruthy();
+  expect(screen.getByText('Prompt template editor in Settings.')).toBeTruthy();
+  expect(screen.getByText('Personas')).toBeTruthy();
+  expect(screen.getByText('Goldfish subagent personas.')).toBeTruthy();
 });

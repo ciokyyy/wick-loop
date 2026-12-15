@@ -95,6 +95,22 @@ impl PluginManager {
                 plugin: Arc::new(ViewPlugin("plugin.spec")),
             },
             Builtin {
+                id: "plugin.skills",
+                plugin: Arc::new(ViewPlugin("plugin.skills")),
+            },
+            Builtin {
+                id: "plugin.craft",
+                plugin: Arc::new(ViewPlugin("plugin.craft")),
+            },
+            Builtin {
+                id: "plugin.prompts",
+                plugin: Arc::new(ViewPlugin("plugin.prompts")),
+            },
+            Builtin {
+                id: "plugin.personas",
+                plugin: Arc::new(ViewPlugin("plugin.personas")),
+            },
+            Builtin {
                 id: "harness.agy",
                 plugin: Arc::new(AgyHarnessPlugin::new(agy, Some(agy_account_home))),
             },

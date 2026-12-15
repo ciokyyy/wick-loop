@@ -28,6 +28,7 @@ beforeEach(() => {
     entry('plugin.design', { kind: 'builtin', enabled: true }),
     entry('plugin.usage', { kind: 'builtin', enabled: true }),
     entry('plugin.status', { kind: 'builtin', enabled: true }),
+    entry('plugin.skills', { kind: 'builtin', enabled: true }),
     entry('plugin.alpha', { kind: 'builtin', enabled: true }),
     entry('plugin.ext', { kind: 'external', enabled: true })
   ];
@@ -198,5 +199,13 @@ describe('slot registry', () => {
     expect(resolveSlot('sidebar.nav').some((item) => item.pluginId === 'demo-panel')).toBe(false);
     expect(resolveSlot('session.header.actions').some((item) => item.pluginId === 'demo-panel')).toBe(false);
     expect(resolveSlot('commandPalette.commands').some((item) => item.pluginId === 'demo-panel')).toBe(false);
+  });
+
+  it('hides the project Skills tab when plugin.skills is disabled', () => {
+    expect(ids('project.tabs')).toContain('core.project.skills');
+    pluginStore.plugins = pluginStore.plugins.map((plugin) =>
+      plugin.id === 'plugin.skills' ? { ...plugin, enabled: false } : plugin
+    );
+    expect(ids('project.tabs')).not.toContain('core.project.skills');
   });
 });
