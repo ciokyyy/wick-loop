@@ -17,9 +17,10 @@
   import Brand from './Brand.svelte';
 
   let { models = [], value = $bindable(''), label = 'Model', disabled = false,
-    searchable = true, onchange }: {
+    searchable = true, efforts = [], effort = '', oneffort, onchange }: {
     models?: Model[]; value?: string; label?: string; disabled?: boolean;
-    searchable?: boolean; onchange?: (id: string) => void;
+    searchable?: boolean; efforts?: string[]; effort?: string;
+    oneffort?: (value: string) => void; onchange?: (id: string) => void;
   } = $props();
   let search = $state('');
   let open = $state(false);
@@ -67,7 +68,7 @@
       align="start"
       sideOffset={6}
       collisionPadding={8}
-      class="ui-popup w-[min(370px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-white/[0.14] bg-[#131722]/98 p-0 text-fg-1 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl"
+      class="ui-popup w-[min(370px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-white/[0.14] bg-[#131722]/98 p-0 text-fg-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_30px_70px_-14px_rgba(0,0,0,0.95)] backdrop-blur-2xl"
     >
       <Command
         bind:value={highlight}
@@ -108,6 +109,21 @@
           {/each}
         </CommandList>
       </Command>
+      {#if efforts.length > 0}
+        <div class="flex items-center justify-between gap-2 border-t border-white/[0.08] bg-[#0E111A] px-3 py-2.5">
+          <span class="font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#7A819A]">Reasoning</span>
+          <div class="inline-flex rounded-lg bg-[#161A27] p-0.5 font-mono text-[10.5px]" role="group" aria-label="Reasoning effort">
+            {#each efforts as option (option)}
+              <button
+                type="button"
+                aria-pressed={effort === option}
+                class="rounded-md px-2 py-0.5 transition-colors {effort === option ? 'bg-[#FF7A3D]/20 font-semibold text-[#FFB37A]' : 'text-[#7A819A] hover:text-fg-1'}"
+                onclick={() => oneffort?.(option)}
+              >{option}</button>
+            {/each}
+          </div>
+        </div>
+      {/if}
     </PopoverContent>
   </Popover>
 </div>

@@ -29,10 +29,9 @@ it('keeps the greeting central and sends the selected model effort from the bott
   render(DraftSession, { sessionId: 'draft:test', model: 'claude/opus', models: [
     { id: 'claude/opus', label: 'Opus', provider: 'claude', source: 'claude', kind: 'chat', efforts: ['low', 'max'], image_input: true, context_window: 1000000, stale: false, updated_at: 0 }
   ], onsubmit });
-  expect(screen.getByRole('heading', { name: 'What are we working on today?' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'What are we building tonight?' })).toBeTruthy();
   await fireEvent.click(screen.getByRole('button', { name: 'Choose model and reasoning effort' }));
-  await fireEvent.click(screen.getByRole('button', { name: 'max' }));
-  await fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  await fireEvent.click(await screen.findByRole('button', { name: 'max' }));
   await fireEvent.input(screen.getByRole('textbox'), { target: { value: 'hello' } });
   await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
   expect(onsubmit).toHaveBeenCalledWith('hello', [], 'max');

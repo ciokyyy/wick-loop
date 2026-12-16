@@ -7,13 +7,14 @@ import {
 } from './motion';
 
 const root = document.documentElement.style;
-const tokens = ['--dur-micro', '--dur-instant', '--dur-base', '--dur-standard', '--dur-emphasis', '--ease-smooth', '--ease-out-expo'];
+const tokens = ['--dur-micro', '--dur-instant', '--dur-base', '--dur-standard', '--dur-emphasis', '--dur-enter', '--ease-smooth', '--ease-out-expo'];
 const setTokens = () => {
-  root.setProperty('--dur-micro', '90ms');
-  root.setProperty('--dur-base', '200ms');
-  root.setProperty('--dur-emphasis', '260ms');
-  root.setProperty('--ease-out-expo', 'cubic-bezier(0.16, 1, 0.3, 1)');
-  root.setProperty('--ease-smooth', 'cubic-bezier(0.16, 1, 0.3, 1)');
+  root.setProperty('--dur-micro', '120ms');
+  root.setProperty('--dur-base', '240ms');
+  root.setProperty('--dur-emphasis', '340ms');
+  root.setProperty('--dur-enter', '280ms');
+  root.setProperty('--ease-out-expo', 'cubic-bezier(0.22, 1, 0.36, 1)');
+  root.setProperty('--ease-smooth', 'cubic-bezier(0.22, 1, 0.36, 1)');
 };
 const reducedMotion = () =>
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('prefers-reduced-motion') }));
@@ -28,9 +29,9 @@ afterEach(() => {
 describe('motionParams', () => {
   it('maps every step to its Ember token and the easing to the curve', () => {
     setTokens();
-    expect(motionParams('instant').duration).toBe(90);
-    expect(motionParams('standard').duration).toBe(200);
-    expect(motionParams('emphasis').duration).toBe(260);
+    expect(motionParams('instant').duration).toBe(120);
+    expect(motionParams('standard').duration).toBe(240);
+    expect(motionParams('emphasis').duration).toBe(340);
     const { easing } = motionParams();
     expect([easing(0), easing(1)]).toEqual([0, 1]);
     expect(easing(0.5)).toBeGreaterThan(0.5);
@@ -52,7 +53,7 @@ describe('motionParams', () => {
 
   it('is zero under reduced motion, also when turned on after the first read', () => {
     setTokens();
-    expect(motionParams('standard').duration).toBe(200);
+    expect(motionParams('standard').duration).toBe(240);
     reducedMotion();
     expect(motionParams('standard').duration).toBe(0);
     expect(slide(null, rowEnter).duration).toBe(0);
@@ -67,11 +68,11 @@ describe('transitions', () => {
   it('slide travels on the emphasis step, on either axis', () => {
     setTokens();
     const t = slide(null);
-    expect(t.duration).toBe(260);
+    expect(t.duration).toBe(340);
     expect(css(t, 0)).toContain('translateY(8px)');
     expect(css(t, 1)).toContain('translateY(0px)');
     expect(css(slide(null, { axis: 'x', amount: 12 }), 0)).toContain('translateX(12px)');
-    expect(slide(null, rowEnter).duration).toBe(200);
+    expect(slide(null, rowEnter).duration).toBe(240);
   });
 
   it('rise, slideUp and slideDown differ in travel; skip ends them at once', () => {
@@ -83,21 +84,21 @@ describe('transitions', () => {
     expect(slideUp(null, { skip: true }).duration).toBe(0);
   });
 
-  it('fadeAt and collapse run on the standard step and stop under reduced motion', () => {
+  it('fadeAt and collapse run fluidly on their steps and stop under reduced motion', () => {
     setTokens();
-    expect(fadeAt(node()).duration).toBe(200);
+    expect(fadeAt(node()).duration).toBe(240);
     expect(css(fadeAt(node()), 0)).toBe('opacity: 0');
-    expect(collapse(node()).duration).toBe(200);
+    expect(collapse(node()).duration).toBe(280);
     reducedMotion();
     for (const t of [rise(null), slideUp(null), slideDown(null), fadeAt(node()), collapse(node())]) {
       expect(t.duration).toBe(0);
     }
   });
 
-  it('openuiReveal rises 8px with a 1px blur in 240ms and collapses under reduced motion', () => {
+  it('openuiReveal rises 8px with a 1px blur in 320ms and collapses under reduced motion', () => {
     setTokens();
     const t = openuiReveal(null);
-    expect(t.duration).toBe(240);
+    expect(t.duration).toBe(320);
     expect(css(t, 0)).toContain('opacity:0');
     expect(css(t, 0)).toContain('translateY(8.00px)');
     expect(css(t, 0)).toContain('blur(1.00px)');
@@ -143,7 +144,7 @@ describe('flip', () => {
   it('is the binding animate:flip calls, with the scale as parameters', () => {
     expect(flip).toBeTypeOf('function');
     setTokens();
-    expect(flipAnimation().duration).toBe(200);
+    expect(flipAnimation().duration).toBe(240);
     reducedMotion();
     expect(flipAnimation().duration).toBe(0);
   });
@@ -169,9 +170,9 @@ describe('unified motion helpers', () => {
   });
 
   it('exposes the Ember spring presets and snaps instantly under reduced motion', () => {
-    expect(SPRING_SNAPPY).toEqual({ stiffness: 0.24, damping: 0.82, precision: 0.005 });
-    expect(SPRING_GENTLE).toEqual({ stiffness: 0.12, damping: 0.78, precision: 0.005 });
-    expect(SPRING_TACTILE).toEqual({ stiffness: 0.28, damping: 0.72, precision: 0.005 });
+    expect(SPRING_SNAPPY).toEqual({ stiffness: 0.18, damping: 0.72, precision: 0.004 });
+    expect(SPRING_GENTLE).toEqual({ stiffness: 0.11, damping: 0.76, precision: 0.004 });
+    expect(SPRING_TACTILE).toEqual({ stiffness: 0.24, damping: 0.62, precision: 0.004 });
     expect(SPRING_REDUCED).toEqual({ stiffness: 1, damping: 1, precision: 0.001 });
     expect(springConfig()).toEqual(SPRING_SNAPPY);
     expect(springConfig('gentle')).toEqual(SPRING_GENTLE);
@@ -200,15 +201,15 @@ describe('unified motion helpers', () => {
     expect(reduced.current).toBe(7);
   });
 
-  it('popPanel and viewSwap use standard motion and opacity-only reduced cues', () => {
+  it('popPanel and viewSwap use fluid motion and opacity-only reduced cues', () => {
     setTokens();
     const panel = popPanel(null);
-    expect(panel.duration).toBe(200);
+    expect(panel.duration).toBe(240);
     expect(css(panel, 0)).toContain('translateY(-4.00px)');
     expect(css(panel, 0)).toContain('scale(0.970)');
     expect(popPanel(null, { skip: true }).duration).toBe(0);
     const swap = viewSwap(null);
-    expect(swap.duration).toBe(200);
+    expect(swap.duration).toBe(280);
     expect(css(swap, 0)).toContain('translateY(6.00px)');
     expect(css(swap, 0)).toContain('blur(1.20px)');
     reducedMotion();
@@ -223,7 +224,7 @@ describe('unified motion helpers', () => {
   it('sheetSlide travels from the chosen edge with expo easing', () => {
     setTokens();
     const bottom = sheetSlide(null);
-    expect(bottom.duration).toBe(260);
+    expect(bottom.duration).toBe(320);
     expect(css(bottom, 0)).toContain('translateY(100.00%)');
     expect(css(bottom, 0.5)).toContain('translateY(50.00%)');
     expect(css(bottom, 1)).toContain('none');

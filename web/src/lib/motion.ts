@@ -3,21 +3,22 @@ import { fade, slide as slideHeight, type TransitionConfig } from 'svelte/transi
 
 export { flip } from 'svelte/animate';
 
-type Step = 'instant' | 'standard' | 'emphasis';
+type Step = 'instant' | 'standard' | 'emphasis' | 'enter';
 type SlideOptions = { axis?: 'x' | 'y'; amount?: number; step?: Step; delay?: number; skip?: boolean };
 type SpringPreset = 'snappy' | 'gentle' | 'tactile';
 type SpringConfig = { stiffness: number; damping: number; precision: number };
 type TweenConfig = { duration?: number; delay?: number; easing?: (t: number) => number };
 
-export const SPRING_SNAPPY: SpringConfig = { stiffness: 0.24, damping: 0.82, precision: 0.005 };
-export const SPRING_GENTLE: SpringConfig = { stiffness: 0.12, damping: 0.78, precision: 0.005 };
-export const SPRING_TACTILE: SpringConfig = { stiffness: 0.28, damping: 0.72, precision: 0.005 };
+export const SPRING_SNAPPY: SpringConfig = { stiffness: 0.18, damping: 0.72, precision: 0.004 };
+export const SPRING_GENTLE: SpringConfig = { stiffness: 0.11, damping: 0.76, precision: 0.004 };
+export const SPRING_TACTILE: SpringConfig = { stiffness: 0.24, damping: 0.62, precision: 0.004 };
 export const SPRING_REDUCED: SpringConfig = { stiffness: 1, damping: 1, precision: 0.001 };
 
 const DURATION_TOKENS: Record<Step, readonly string[]> = {
   instant: ['--dur-micro', '--dur-instant'],
   standard: ['--dur-base', '--dur-standard'],
-  emphasis: ['--dur-emphasis']
+  emphasis: ['--dur-emphasis'],
+  enter: ['--dur-enter']
 };
 
 const bezier = (p1: number, p2: number, t: number) => {
@@ -52,7 +53,7 @@ const prefersReducedMotion = isReducedMotion;
 const token = (name: string) =>
   typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).getPropertyValue(name);
 
-const expoOut = () => cubicBezier(token('--ease-out-expo') || '0.16, 1, 0.3, 1');
+const expoOut = () => cubicBezier(token('--ease-out-expo') || '0.22, 1, 0.36, 1');
 
 function durationMs(value: string) {
   const n = Number.parseFloat(value);
@@ -101,7 +102,7 @@ export function fadeAt(node: Element, options?: { step?: Step; skip?: boolean })
 }
 
 export function collapse(node: Element, options?: { step?: Step }) {
-  return slideHeight(node, motionParams(options?.step ?? 'standard'));
+  return slideHeight(node, motionParams(options?.step ?? 'enter'));
 }
 
 export function intentSwap(_node: Element | null): TransitionConfig {
@@ -138,7 +139,7 @@ export function openuiReveal(
 ): TransitionConfig {
   if (options.skip || prefersReducedMotion()) return { duration: 0 };
   return {
-    duration: 240,
+    duration: 320,
     delay: options.delay ?? 0,
     easing: expoOut(),
     css: (t) =>
@@ -212,7 +213,7 @@ export function popPanel(_node: Element | null, options: OverlayOptions = {}): T
 export function viewSwap(_node: Element | null, options: OverlayOptions = {}): TransitionConfig {
   if (options.skip) return { duration: 0 };
   if (isReducedMotion()) return { duration: 0, css: (t) => `opacity: ${t};` };
-  const { duration, easing } = motionParams(options.step ?? 'standard');
+  const { duration, easing } = motionParams(options.step ?? 'enter');
   return {
     duration,
     easing,
@@ -227,7 +228,7 @@ export function sheetSlide(
 ): TransitionConfig {
   if (options.skip) return { duration: 0 };
   if (isReducedMotion()) return { duration: 0, css: (t) => `opacity: ${t};` };
-  const { duration } = motionParams(options.step ?? 'emphasis');
+  const duration = options.step ? motionParams(options.step).duration : 320;
   return {
     duration,
     easing: expoOut(),

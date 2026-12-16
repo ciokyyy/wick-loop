@@ -73,7 +73,7 @@
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import { applyEvent, applySnapshot, emptyFeedState, statusOf, type FeedState } from '$lib/feed';
   import { loadToTurnStart } from '$lib/history';
-  import { chosenWindow } from '$lib/contextMeter';
+  import { chosenWindow, contextPct } from '$lib/contextMeter';
   import { splitAttachments, toPromptFile, toPromptImage } from '$lib/images';
   import { modelIconId } from '$lib/brands';
   import { afterProjectDelete, afterSessionDeletePath, cachePath, chosenDraftModel, designPath, missingSessionPath, newPath, newSessionProjects, projectPath, projectSwitchPath, projectTabOf, projectTabRedirect, sessionPath, skillPath, specPath, viewOf, viewPath, type Page, type View } from '$lib/route';
@@ -253,6 +253,7 @@
   const currentModel = $derived(models.find((model) => model.id === current?.model) ?? null);
   const liveThinking = $derived(currentModel?.source !== 'agy' && currentModel?.source !== 'claude');
   const contextSize = $derived(chosenWindow(currentModel?.context_window, feed.usage?.window));
+  const contextPctValue = $derived(contextPct({ used: feed.usage?.used ?? 0, size: contextSize }));
 
 
   const fail = (cause: unknown) => (error = cause instanceof Error ? cause.message : String(cause));
@@ -836,7 +837,18 @@
             {:else if view === 'design' && activeProject}
               {activeProject.name}<span class="max-sm:hidden"> · {activeProject.root}</span>
             {:else if view === 'session' && projectOf}
-              {projectOf.name}<span class="max-sm:hidden"> · {projectOf.root}</span>
+              <span class="hidden sm:inline">{projectOf.name} · {projectOf.root}</span>
+              <button
+                type="button"
+                class="inline-flex min-w-0 items-center gap-1.5 font-mono text-[10px] font-medium tracking-[0.02em] text-[#FFB37A] sm:hidden"
+                aria-label="Open context details"
+                title="Context usage"
+                onpointerdown={(event) => event.stopPropagation()}
+                onclick={(event) => { event.stopPropagation(); detailsTab = 'context'; detailsOpen = true; }}
+              >
+                <span class="size-1.5 shrink-0 rounded-full bg-[#FF7A3D] shadow-[0_0_8px_rgba(255,122,61,0.8)]" aria-hidden="true"></span>
+                <span class="truncate">{projectOf.name} · {contextPctValue}% ctx</span>
+              </button>
             {/if}
           </div>
         </SessionMenu>
@@ -1051,6 +1063,8 @@
             contextUsed={feed.usage?.used ?? null}
             {contextSize}
             model={currentModel?.label ?? current.model}
+            modelId={current.model}
+            {models}
             effort={current.thoughtLevel ?? ''}
             providerIcon={currentModel ? modelIconId(currentModel) : ''}
             imageInput={currentModel?.image_input ?? false}
@@ -1060,6 +1074,7 @@
             onRestoreContextChips={restoreComposerContext}
             onClearContextChips={clearComposerContext}
             ondetails={(tab) => { detailsTab = tab; detailsOpen = true; }}
+            onselectmodel={applyModel}
             onsubmit={sendPrompt}
             oncancel={cancel}
           />

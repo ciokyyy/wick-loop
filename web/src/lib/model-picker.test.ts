@@ -114,3 +114,17 @@ it('keeps long model lists compact, searchable, and gives each option a provider
   expect(rendered.length).toBe(1);
   expect(rendered[0].querySelector('svg')).toBeTruthy();
 });
+
+it('exposes a reasoning effort footer when efforts are supplied', async () => {
+  const oneffort = vi.fn();
+  const view = render(ModelPicker, {
+    models,
+    value: 'gemini-2.5-pro',
+    efforts: ['low', 'max'],
+    effort: 'low',
+    oneffort
+  });
+  await fireEvent.click(view.getByRole('button', { name: 'Show model options' }));
+  await fireEvent.click(view.getByRole('button', { name: 'max' }));
+  expect(oneffort).toHaveBeenCalledWith('max');
+});

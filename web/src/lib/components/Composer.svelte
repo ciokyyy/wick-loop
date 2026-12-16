@@ -14,6 +14,12 @@
   import { formatPluginContextPrefix, type ComposerContextChip } from '$lib/plugins/hostApi';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import { resolveIcon, type ActionSlotItem } from '$lib/plugins/types';
+  import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/svelte/popover';
+  import { Command, CommandEmpty, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList } from '@ui-sdk/svelte/command';
+  import Check from '@lucide/svelte/icons/check';
+  import { modelGroups, windowLabel } from '$lib/models';
+  import { modelIconId } from '$lib/brands';
+  import type { Model, ModelCost } from '$lib/api/types';
   let {
     sessionId = '',
     working = false,
@@ -32,7 +38,11 @@
     onClearContextChips,
     ondetails,
     onsubmit,
-    oncancel
+    oncancel,
+    modelId = '',
+    models = [],
+    onselectmodel,
+    seed = $bindable<string | null>(null)
   }: {
     sessionId?: string;
     working?: boolean;
@@ -52,6 +62,10 @@
     ondetails?: (tab: 'model' | 'context') => void;
     onsubmit: (text: string, files: File[]) => Promise<void> | void;
     oncancel: () => Promise<void> | void;
+    modelId?: string;
+    models?: Model[];
+    onselectmodel?: (input: { model: string; thoughtLevel: string }) => Promise<void> | void;
+    seed?: string | null;
   } = $props();
 
   let text = $state(readDraft());
@@ -89,6 +103,65 @@
   const transcribeEnabled = $derived(pluginStore.loaded && pluginStore.isEnabled('plugin.transcribe'));
 
   const action = $derived(resolveComposerAction(working));
+  let modelPickerOpen = $state(false);
+  let modelSearch = $state('');
+  let modelHighlight = $state<string | null>(null);
+  let pickerListWrap = $state<HTMLDivElement | null>(null);
+  const pickerGroups = $derived(modelGroups(models, modelSearch));
+  const pickerActive = $derived(models.find((entry) => entry.id === modelId) ?? models.find((entry) => entry.label === model) ?? null);
+  const activeEfforts = $derived(pickerActive?.efforts ?? []);
+  const modelPillClass = 'ui-press inline-flex h-10 min-w-0 max-w-[175px] flex-1 items-center gap-1.5 rounded-full border border-white/[0.09] bg-[#191E2D] py-1 pr-2.5 pl-2 text-[12px] text-fg-2 transition-colors hover:bg-[#1F2435] hover:text-fg-1 sm:h-8 sm:max-w-none sm:flex-none';
+
+  $effect(() => {
+    if (seed === null) return;
+    text = seed;
+    seed = null;
+    void tick().then(() => textarea?.focus());
+  });
+
+  $effect(() => {
+    if (!modelPickerOpen) return;
+    const key = `${modelId}:${modelSearch}:${pickerGroups.length}`;
+    void key;
+    const timer = setTimeout(() => {
+      const wrap = pickerListWrap;
+      const list = wrap?.querySelector<HTMLElement>('[data-testid="composer-model-list"]');
+      const active = wrap?.querySelector<HTMLElement>('[data-active="true"]');
+      if (!list || !active) return;
+      const listRect = list.getBoundingClientRect();
+      const activeRect = active.getBoundingClientRect();
+      if (activeRect.top >= listRect.top && activeRect.bottom <= listRect.bottom) return;
+      list.scrollTop += activeRect.top - listRect.top - (listRect.height - activeRect.height) / 2;
+    }, 280);
+    return () => clearTimeout(timer);
+  });
+
+  const priceLabel = (cost: ModelCost | null | undefined) =>
+    cost ? `$${cost.inputPerM}/$${cost.outputPerM} per M` : '';
+
+  async function runModelUpdate(input: { model: string; thoughtLevel: string }) {
+    try {
+      errors = [];
+      await onselectmodel?.(input);
+    } catch (cause) {
+      errors = [cause instanceof Error ? cause.message : String(cause)];
+    }
+  }
+
+  function choosePickerModel(nextId: string) {
+    const next = models.find((entry) => entry.id === nextId);
+    modelPickerOpen = false;
+    modelSearch = '';
+    modelHighlight = null;
+    if (!next || next.id === pickerActive?.id) return;
+    const level = next.efforts.includes(effort) ? effort : (next.efforts[0] ?? '');
+    void runModelUpdate({ model: next.id, thoughtLevel: level });
+  }
+
+  function chooseEffort(option: string) {
+    if (!pickerActive) return;
+    void runModelUpdate({ model: pickerActive.id, thoughtLevel: option });
+  }
   let cursor = $state(0);
   let hits = $state<{ name: string; description: string }[]>([]);
   let known = $state<string[]>([]);
@@ -365,6 +438,12 @@
   }
 </script>
 
+{#snippet modelPillContent()}
+  {#if providerIcon}<span class="shrink-0"><Brand id={providerIcon} size={16} /></span>{:else}<Sparkles class="size-3.5 shrink-0 text-[#FF7A3D]" />{/if}
+  <span class="min-w-0 truncate">{model || 'Model'}</span>
+  {#if effort}<span class="hidden shrink-0 rounded-full bg-[#242A3E] px-1.5 py-px font-mono text-[9.5px] font-medium tracking-[0.04em] text-[#FFB37A] uppercase min-[410px]:inline">{effort}</span>{/if}
+{/snippet}
+
 <div class="mx-auto w-full max-w-[820px] px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
   <div class="relative w-full">
     {#if menuOpen}
@@ -459,7 +538,7 @@
       </div>
     {/if}
     <div
-      class={cn('composer-card relative rounded-2xl border border-white/[0.13] bg-[#121520]/95 p-2.5 shadow-[0_18px_45px_-22px_rgba(0,0,0,0.8)] backdrop-blur-xl transition-[border-color,box-shadow] focus-within:border-[#FF7A3D]/45', dragging && 'border-brand')}
+      class={cn('composer-card relative rounded-2xl border border-white/[0.13] bg-[#121520]/95 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_20px_50px_-24px_rgba(0,0,0,0.9)] backdrop-blur-xl transition-[border-color,box-shadow] focus-within:border-[#FF7A3D]/45', dragging && 'border-brand')}
       role="group"
       ondragover={(event) => {
         event.preventDefault();
@@ -469,7 +548,7 @@
       {ondrop}
     >
       {#if working}
-        <div data-testid="composer-beam" aria-hidden="true" class="composer-beam working pointer-events-none absolute inset-x-0 top-0 h-[1.5px]"></div>
+        <div data-testid="composer-beam" aria-hidden="true" class="composer-beam working pointer-events-none absolute -inset-px rounded-[inherit]"></div>
       {/if}
       {#if voice !== 'idle'}
         <div class="flex min-w-0 items-center gap-2 px-2 pb-1 pt-2 text-[12px]" role="status" aria-live="polite">
@@ -527,84 +606,163 @@
           {working ? 'Steer the agent…' : 'Message the agent…'}
         </span>
       </div>
-      <div class="flex min-w-0 flex-nowrap items-center gap-1 border-t border-white/[0.06] px-1 pt-2 max-sm:flex-wrap max-sm:gap-1 max-sm:px-0 sm:gap-1.5">
-        <button type="button" class="ui-press inline-flex h-8 min-w-0 items-center gap-1.5 rounded-full border border-white/[0.06] bg-[#191E2D] py-1 pr-2 pl-2 text-[12px] text-fg-2 transition-colors hover:bg-[#1F2435] hover:text-fg-1 max-sm:min-h-11" aria-label="Choose model and reasoning effort" title="Model and reasoning effort" onclick={() => ondetails?.('model')}>
-          {#if providerIcon}<span class="shrink-0"><Brand id={providerIcon} size={16} /></span>{:else}<Sparkles class="size-3.5 shrink-0 text-[#FF7A3D]" />{/if}
-          <span class="min-w-0 truncate">{model || 'Model'}</span>
-          {#if effort}<span class="shrink-0 rounded-full bg-[#242A3E] px-1.5 py-px font-mono text-[9.5px] font-medium tracking-[0.04em] text-[#FFB37A] uppercase">{effort}</span>{/if}
-        </button>
-        {#if contextUsed !== null}
-          <button type="button" class="ui-press inline-flex h-11 min-w-0 shrink-0 items-center justify-center rounded-full bg-[#151926] transition-colors hover:bg-[#1F2435] sm:h-8" aria-label="Open context details" onclick={() => ondetails?.('context')}>
-            <ContextRing used={contextUsed} size={contextSize} />
-          </button>
-        {/if}
-        {#each composerActions as action (action.id)}
-          {@const ActionIcon = resolveIcon(action.icon)}
-          <button
-            type="button"
-            class={cn('icon-btn', action.active?.() && 'bg-surface-2 text-fg-1')}
-            aria-label={action.label}
-            title={action.label}
-            onclick={action.run}
-          ><ActionIcon size={16} /></button>
-        {/each}
-        <span class="hidden flex-1 sm:block"></span>
-        <input
-          bind:this={picker}
-          type="file"
-          multiple
-          hidden
-          onchange={(event) => {
-            addFiles(Array.from(event.currentTarget.files ?? []));
-            event.currentTarget.value = '';
-          }}
-        />
-        {#if transcribeEnabled}
-          <Tooltip
-            label={recording ? 'Stop recording' : 'Record voice note'}
-            shortcut={recording ? 'Esc' : '⌘M'}
-            side="top"
-            class={cn('icon-btn h-8 w-8 max-sm:size-11', recording && 'text-status-failed')}
-            disabled={disabled || busy}
-            onclick={() => void toggleVoice()}
-          >
-            {#if voice === 'transcribing'}<span class="h-4 w-4 animate-spin rounded-full border-2 border-fg-3 border-t-transparent"></span>{:else}<Icon name="mic" size={16} />{/if}
-          </Tooltip>
-        {/if}
-        <Tooltip
-          label="Attach file"
-          shortcut="⌘U"
-          side="top"
-          class="icon-btn h-8 w-8 max-sm:size-11"
-          disabled={disabled}
-          onclick={() => picker?.click()}
-        >
-          <Icon name="paperclip" size={16} />
-        </Tooltip>
-        {#if working}
-          <div class="flex" transition:fadeAt>
-            <Tooltip
-              label="Stop"
-              shortcut="Esc"
-              side="top"
-              class="icon-btn h-8 w-8 max-sm:size-11 pop-in text-status-failed"
-              disabled={busy}
-              onclick={() => void oncancel()}
+      <div class="flex min-w-0 flex-nowrap items-center justify-between gap-1.5 border-t border-white/[0.06] px-1 pt-2 max-sm:gap-1 max-sm:px-0">
+        <div class="flex min-w-0 flex-1 items-center gap-1 sm:flex-none sm:gap-1.5">
+          {#if models.length > 0}
+            <Popover bind:open={modelPickerOpen} onOpenChange={(next) => { if (!next) { modelSearch = ''; modelHighlight = null; } }}>
+              <PopoverTrigger class={modelPillClass} aria-label="Choose model and reasoning effort" title="Model and reasoning effort">
+                {@render modelPillContent()}
+              </PopoverTrigger>
+              <PopoverContent
+                side="top"
+                align="start"
+                sideOffset={6}
+                collisionPadding={8}
+                class="ui-popup w-[min(370px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-white/[0.14] bg-[#131722]/98 p-0 text-fg-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_30px_70px_-14px_rgba(0,0,0,0.95)] backdrop-blur-2xl"
+              >
+                <Command bind:value={modelHighlight} bind:query={modelSearch} autoHighlight onAction={(id) => choosePickerModel(id)}>
+                  <CommandInput
+                    aria-label="Search models"
+                    placeholder="Filter models across providers…"
+                    class="h-11 w-full border-0 border-b border-white/[0.07] bg-transparent px-3 text-[13px] text-fg-1 outline-none placeholder:text-fg-4"
+                  />
+                  <CommandEmpty>
+                    <p class="px-3 py-4 text-[13px] text-fg-3">No matching models.</p>
+                  </CommandEmpty>
+                  <div bind:this={pickerListWrap}>
+                    <CommandList data-testid="composer-model-list" class="max-h-[min(45dvh,320px)] overflow-y-auto p-1.5">
+                    {#each pickerGroups as [heading, items] (heading)}
+                      <CommandGroup>
+                        <CommandGroupLabel class="px-2 pt-1.5 pb-1 font-mono text-[9.5px] font-semibold tracking-[0.08em] text-[#69708A] uppercase">{heading}</CommandGroupLabel>
+                        {#each items as entry (entry.id)}
+                          <CommandItem
+                            data-active={pickerActive?.id === entry.id ? 'true' : undefined}
+                            value={entry.id}
+                            label={entry.label}
+                            keywords={[entry.id, entry.provider, windowLabel(entry)]}
+                            class="flex max-sm:min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-transparent px-2.5 py-2 text-[13px] text-fg-1 outline-none data-highlighted:border-[#FF7A3D]/30 data-highlighted:bg-[#1B2030] {pickerActive?.id === entry.id ? 'border-[#FF7A3D]/30 bg-[#1B2030]' : ''}"
+                          >
+                            <Brand id={modelIconId(entry)} size={16} />
+                            <span class="min-w-0 flex-1">
+                              <span class="block truncate font-display text-[12.5px] font-medium">{entry.label} · {windowLabel(entry)}{entry.stale ? ' · stale' : ''}</span>
+                              {#if priceLabel(entry.cost)}<span class="mt-0.5 inline-flex rounded-md border border-white/[0.06] bg-white/[0.04] px-1.5 py-px font-mono text-[9.5px] text-fg-4">{priceLabel(entry.cost)}</span>{/if}
+                            </span>
+                            {#if pickerActive?.id === entry.id}<Check class="size-3.5 shrink-0 text-[#FFB37A]" />{/if}
+                          </CommandItem>
+                        {/each}
+                      </CommandGroup>
+                    {/each}
+                    </CommandList>
+                  </div>
+                </Command>
+                {#if activeEfforts.length > 0}
+                  <div class="flex items-center justify-between gap-2 border-t border-white/[0.08] bg-[#0E111A] px-3 py-2.5">
+                    <span class="font-mono text-[10.5px] tracking-[0.06em] text-[#7A819A] uppercase">Reasoning</span>
+                    <div class="inline-flex rounded-lg bg-[#161A27] p-0.5 font-mono text-[10.5px]" role="group" aria-label="Reasoning effort">
+                      {#each activeEfforts as option (option)}
+                        <button
+                          type="button"
+                          aria-pressed={effort === option}
+                          class="rounded-md px-2 py-0.5 transition-colors {effort === option ? 'bg-[#FF7A3D]/20 font-semibold text-[#FFB37A]' : 'text-[#7A819A] hover:text-fg-1'}"
+                          onclick={() => chooseEffort(option)}
+                        >{option}</button>
+                      {/each}
+                    </div>
+                  </div>
+                {/if}
+              </PopoverContent>
+            </Popover>
+          {:else}
+            <button
+              type="button"
+              class={modelPillClass}
+              aria-label="Choose model and reasoning effort"
+              title="Model and reasoning effort"
+              onclick={() => ondetails?.('model')}
             >
-              <Icon name="square" size={14} />
+              {@render modelPillContent()}
+            </button>
+          {/if}
+          {#if contextUsed !== null}
+            <button
+              type="button"
+              class="ui-press hidden h-8 min-w-0 shrink-0 items-center justify-center rounded-full bg-[#151926] transition-colors hover:bg-[#1F2435] sm:inline-flex"
+              aria-label="Open context details"
+              onclick={() => ondetails?.('context')}
+            >
+              <ContextRing used={contextUsed} size={contextSize} />
+            </button>
+          {/if}
+          {#each composerActions as action (action.id)}
+            {@const ActionIcon = resolveIcon(action.icon)}
+            <button
+              type="button"
+              class={cn('icon-btn h-10 w-10 max-sm:min-h-10 max-sm:min-w-10 sm:h-8 sm:w-8', action.active?.() && 'bg-surface-2 text-fg-1')}
+              aria-label={action.label}
+              title={action.label}
+              onclick={action.run}
+            ><ActionIcon size={16} /></button>
+          {/each}
+        </div>
+        <div class="flex shrink-0 items-center gap-1">
+          <input
+            bind:this={picker}
+            type="file"
+            multiple
+            hidden
+            onchange={(event) => {
+              addFiles(Array.from(event.currentTarget.files ?? []));
+              event.currentTarget.value = '';
+            }}
+          />
+          {#if transcribeEnabled}
+            <Tooltip
+              label={recording ? 'Stop recording' : 'Record voice note'}
+              shortcut={recording ? 'Esc' : '⌘M'}
+              side="top"
+              class={cn('icon-btn h-10 w-10 max-sm:min-h-10 max-sm:min-w-10 sm:h-8 sm:w-8', recording && 'text-status-failed')}
+              disabled={disabled || busy}
+              onclick={() => void toggleVoice()}
+            >
+              {#if voice === 'transcribing'}<span class="h-4 w-4 animate-spin rounded-full border-2 border-fg-3 border-t-transparent"></span>{:else}<Icon name="mic" size={16} />{/if}
             </Tooltip>
-          </div>
-        {/if}
-        <Tooltip
-          label={action === 'steer' ? 'Steer' : 'Send'}
-          shortcut="↵"
-          side="top"
-          class={cn('ui-press grid h-8 w-8 max-sm:size-11 max-sm:ml-auto place-items-center rounded-full bg-[#FF7A3D] text-[#090A0F] transition-colors group hover:bg-[#FF8F58]', MOTION_CLASS.press, 'active:scale-90 disabled:scale-90 disabled:opacity-40 aria-disabled:scale-90 aria-disabled:opacity-40 max-sm:disabled:scale-100 max-sm:aria-disabled:scale-100')}
-          disabled={!canSend}
-          onclick={() => void submit()}
-        >
-          <span class="inline-block transition-transform group-active:-translate-y-0.5 motion-reduce:transition-none"><Icon name="arrow-up" size={16} /></span>
-        </Tooltip>
+          {/if}
+          <Tooltip
+            label="Attach file"
+            shortcut="⌘U"
+            side="top"
+            class="icon-btn h-10 w-10 max-sm:min-h-10 max-sm:min-w-10 sm:h-8 sm:w-8"
+            disabled={disabled}
+            onclick={() => picker?.click()}
+          >
+            <Icon name="paperclip" size={16} />
+          </Tooltip>
+          {#if working}
+            <div class="flex" transition:fadeAt>
+              <Tooltip
+                label="Stop"
+                shortcut="Esc"
+                side="top"
+                class="ui-press inline-flex h-10 w-10 items-center justify-center rounded-full border border-status-failed/30 bg-status-failed/15 text-status-failed transition-colors hover:bg-status-failed/25 pop-in sm:h-8 sm:w-8"
+                disabled={busy}
+                onclick={() => void oncancel()}
+              >
+                <Icon name="square" size={14} />
+              </Tooltip>
+            </div>
+          {/if}
+          <Tooltip
+            label={action === 'steer' ? 'Steer' : 'Send'}
+            shortcut="↵"
+            side="top"
+            class={cn('ui-press inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#FF7A3D] px-0 font-display text-[12.5px] font-semibold text-[#090A0F] shadow-[0_8px_22px_-6px_rgba(255,122,61,0.8)] transition-colors group hover:bg-[#FF8F58] sm:h-8 sm:w-auto sm:px-3.5', MOTION_CLASS.press, 'active:scale-90 disabled:scale-90 disabled:opacity-40 aria-disabled:scale-90 aria-disabled:opacity-40 max-sm:disabled:scale-100 max-sm:aria-disabled:scale-100')}
+            disabled={!canSend}
+            onclick={() => void submit()}
+          >
+            <span class="hidden sm:inline">{action === 'steer' ? 'Steer' : 'Send'}</span>
+            <span class="inline-block transition-transform group-active:-translate-y-0.5 motion-reduce:transition-none"><Icon name="arrow-up" size={16} /></span>
+          </Tooltip>
+        </div>
       </div>
     </div>
   </div>

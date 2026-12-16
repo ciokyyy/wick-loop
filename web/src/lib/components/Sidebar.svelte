@@ -111,7 +111,7 @@
 <!-- Wide screens only: phones reach the same Sessions through the Project screen. -->
 <aside
   class={cn(
-    'hidden shrink-0 flex-col overflow-hidden border-r border-white/[0.07] bg-[#0B0D14] transition-[width] duration-[260ms] ease-[cubic-bezier(0.83,0,0.17,1)] lg:flex',
+    'hidden shrink-0 flex-col overflow-hidden border-r border-white/[0.07] bg-[#0B0D14] transition-[width] duration-[300ms] ease-[var(--ease-fluid)] lg:flex',
     collapsed ? 'w-[62px]' : 'w-[276px]'
   )}
   aria-label="Sessions sidebar"

@@ -307,6 +307,22 @@ describe('Composer identity', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'ui-polish' }));
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('/ui-polish ');
   });
+
+  it('applies a model or effort choice immediately from the anchored picker', async () => {
+    const onselectmodel = vi.fn();
+    const models = [
+      { id: 'a', provider: 'claude', label: 'Alpha', kind: 'chat', efforts: ['low'], image_input: true, context_window: 200000, source: 'claude', stale: false, updated_at: 0, cost: { inputPerM: 3, outputPerM: 15, cacheReadPerM: 0.3, cacheWritePerM: 3.75 } },
+      { id: 'b', provider: 'agy', label: 'Beta', kind: 'chat', efforts: ['max'], image_input: true, context_window: 1000000, source: 'agy', stale: false, updated_at: 0 }
+    ];
+    setup({ modelId: 'a', model: 'Alpha', effort: 'low', models, onselectmodel });
+    await fireEvent.click(screen.getByRole('button', { name: 'Choose model and reasoning effort' }));
+    expect(screen.getByRole('combobox', { name: 'Search models' })).toBeTruthy();
+    expect(screen.getByText('$3/$15 per M')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'low' }));
+    expect(onselectmodel).toHaveBeenCalledWith({ model: 'a', thoughtLevel: 'low' });
+    await fireEvent.click(screen.getByRole('option', { name: /Beta/ }));
+    expect(onselectmodel).toHaveBeenCalledWith({ model: 'b', thoughtLevel: 'max' });
+  });
 });
 
 describe('Composer plugin context', () => {
