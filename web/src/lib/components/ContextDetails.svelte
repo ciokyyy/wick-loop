@@ -5,6 +5,13 @@
   import { formatTokens } from '$lib/contextMeter';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import { Meter, MeterIndicator, MeterTrack } from '@ui-sdk/svelte/meter';
+  import {
+    ScrollArea,
+    ScrollAreaContent,
+    ScrollAreaScrollbar,
+    ScrollAreaThumb,
+    ScrollAreaViewport
+  } from '@ui-sdk/svelte/scroll-area';
   import { toast } from '@ui-sdk/svelte/toast';
   import Archive from '@lucide/svelte/icons/archive';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
@@ -118,7 +125,7 @@
 </script>
 
 <div class="flex flex-col gap-3.5">
-  <div class="flex items-center justify-between gap-3 rounded-2xl border border-white/8 bg-[#11141D] p-3">
+  <div class="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#11141D] p-3">
     <div class="min-w-0">
       <p class="font-mono text-[10px] tracking-[0.12em] text-fg-4 uppercase">Reported input</p>
       {#if used === null}
@@ -135,7 +142,7 @@
           <svg viewBox="0 0 32 32" class="size-8 -rotate-90" aria-hidden="true">
             <circle cx="16" cy="16" r={R} fill="none" stroke="var(--track)" stroke-width="3" />
             {#if hit !== null}
-              <circle cx="16" cy="16" r={R} fill="none" stroke="var(--brand)" stroke-width="3" stroke-linecap="round"
+              <circle cx="16" cy="16" r={R} fill="none" stroke="#FF7A3D" stroke-width="3" stroke-linecap="round"
                 stroke-dasharray={C} stroke-dashoffset={C * (1 - hit / 100)} />
             {/if}
           </svg>
@@ -154,13 +161,13 @@
 
   {#if cacheEnabled && (rows.length > 0 || costPriced)}
     <div class="grid grid-cols-2 gap-2" aria-label="Session cost">
-      <div class="rounded-xl border border-white/8 bg-[#11141D] px-3 py-2">
+      <div class="rounded-2xl border border-white/[0.08] bg-[#11141D] px-3 py-2">
         <p class="font-mono text-[10px] tracking-[0.08em] text-fg-4 uppercase">Cost</p>
         <p class="mt-0.5 text-[15px] font-semibold tabular-nums text-fg-1" data-testid="session-cost">
           {costPriced ? usd(totalCost) : '—'}
         </p>
       </div>
-      <div class="rounded-xl border border-white/8 bg-[#11141D] px-3 py-2">
+      <div class="rounded-2xl border border-white/[0.08] bg-[#11141D] px-3 py-2">
         <p class="font-mono text-[10px] tracking-[0.08em] text-fg-4 uppercase">Cache saved</p>
         <p class="mt-0.5 text-[15px] font-semibold tabular-nums text-status-done" data-testid="session-saved">
           {costPriced ? usd(totalSavedUsd) : '—'}
@@ -170,7 +177,7 @@
   {/if}
 
   {#if sessionId}
-    <div class="rounded-2xl border border-white/8 bg-[#11141D] p-3">
+    <div class="rounded-2xl border border-white/[0.08] bg-[#11141D] p-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <p class="flex items-center gap-1.5 font-mono text-[10px] tracking-[0.12em] text-fg-4 uppercase">
           <Archive class="size-3.5" /> Compressed blocks
@@ -180,7 +187,7 @@
         </p>
         <button
           type="button"
-          class="ui-press inline-flex items-center gap-1.5 rounded-lg border border-brand/30 bg-brand/10 px-2.5 py-1 text-[11px] font-medium text-brand transition-colors hover:bg-brand/15 disabled:opacity-50"
+          class="ui-press inline-flex items-center gap-1.5 rounded-full border border-[#FF7A3D]/30 bg-[#FF7A3D]/15 px-2.5 py-1 text-[11px] font-medium text-[#FFB37A] transition-colors hover:bg-[#FF7A3D]/20 disabled:opacity-50"
           disabled={folding}
           onclick={() => void foldNow()}
         >{folding ? 'Folding…' : 'Fold now'}</button>
@@ -189,24 +196,40 @@
         <p class="mt-2 text-[12px] text-fg-4">No compressed blocks yet.</p>
       {:else}
         <p class="mt-1 text-[11px] text-fg-4">{count(totalSaved)} tokens saved by compression.</p>
-        <ul class="mt-2 flex flex-col gap-1.5">
-          {#each blocks as block (block.blockId)}
-            <li class="flex items-center gap-2 rounded-xl border border-white/8 bg-[#0D0F16] px-2.5 py-2">
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-[12px] text-fg-2">{block.topic || block.summary || block.blockId}</p>
-                <p class="font-mono text-[10px] text-fg-4">
-                  {block.blockId} · {block.turnCount} turns · {count(block.origTokens)} → {count(block.summaryTokens)}
-                </p>
-              </div>
-              <button
-                type="button"
-                class="ui-press inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-[#161A27] px-2 py-1 text-[11px] text-fg-2 hover:text-fg-1 disabled:opacity-50"
-                disabled={blocksBusy || block.restored}
-                onclick={() => void restore(block)}
-              ><RotateCcw class="size-3" />{block.restored ? 'Restored' : 'Restore'}</button>
-            </li>
-          {/each}
-        </ul>
+        <ScrollArea type="auto" class="relative mt-2 overflow-hidden">
+          <ScrollAreaViewport
+            role="region"
+            aria-label="Compressed blocks"
+            class="max-h-[220px] w-full overflow-x-hidden overflow-y-auto overscroll-contain pr-1"
+          >
+            <ScrollAreaContent class="min-w-full">
+              <ul class="flex flex-col gap-1.5">
+                {#each blocks as block (block.blockId)}
+                  <li class="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#0D0F16] px-2.5 py-2">
+                    <div class="min-w-0 flex-1">
+                      <p class="truncate text-[12px] text-fg-2">{block.topic || block.summary || block.blockId}</p>
+                      <p class="font-mono text-[10px] text-fg-4">
+                        {block.blockId} · {block.turnCount} turns · {count(block.origTokens)} → {count(block.summaryTokens)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      class="ui-press inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#161A27] px-2 py-1 text-[11px] text-fg-2 hover:text-fg-1 disabled:opacity-50"
+                      disabled={blocksBusy || block.restored}
+                      onclick={() => void restore(block)}
+                    ><RotateCcw class="size-3" />{block.restored ? 'Restored' : 'Restore'}</button>
+                  </li>
+                {/each}
+              </ul>
+            </ScrollAreaContent>
+          </ScrollAreaViewport>
+          <ScrollAreaScrollbar
+            orientation="vertical"
+            class="pointer-events-auto absolute top-1 right-1 bottom-1 z-10 flex w-1.5 touch-none select-none rounded-full bg-white/[0.03] transition-opacity duration-200"
+          >
+            <ScrollAreaThumb class="relative flex-1 rounded-full bg-white/[0.16] transition-colors hover:bg-white/[0.28]" />
+          </ScrollAreaScrollbar>
+        </ScrollArea>
       {/if}
       {#if foldNote}
         <p class="mt-2 rounded-lg border border-status-needs/30 bg-status-needs/8 px-2.5 py-1.5 text-[11.5px] text-status-needs" role="status">{foldNote}</p>
@@ -215,7 +238,7 @@
   {/if}
 
   {#if breakdown}
-    <div class="rounded-2xl border border-white/8 bg-[#11141D] p-3">
+    <div class="rounded-2xl border border-white/[0.08] bg-[#11141D] p-3">
       <div>
         <h3 class="text-[13px] font-semibold">What is in context</h3>
         <p class="mt-1 text-[12px] text-fg-3">Estimated from the latest outgoing proxy request, after compression. Not an exact allocation of the provider total.</p>

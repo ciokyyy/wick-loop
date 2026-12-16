@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { contextPct, formatTokens, meterTone } from '$lib/contextMeter';
+  import { contextPct, formatTokens } from '$lib/contextMeter';
   import { createSpring } from '$lib/motion';
 
   let { used = null, size = 0 }: { used?: number | null; size?: number } = $props();
 
-  const R = 8;
+  const R = 7.5;
   const C = 2 * Math.PI * R;
   const pct = $derived(contextPct({ used: used ?? 0, size }));
   const percent = $derived(pct === 0 && used !== null && used > 0 ? '<1%' : `${pct}%`);
@@ -20,21 +20,21 @@
 </script>
 
 <span
-  class="inline-flex items-center gap-1.5 px-2.5 h-9 sm:h-8 shrink-0 whitespace-nowrap rounded-full text-[12px] font-medium tabular-nums {meterTone(pct)}"
+  class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium text-[#B8BDD0] whitespace-nowrap tabular-nums sm:h-8"
   title={label}
   aria-label={label}
   role="img"
   data-testid="context-ring"
 >
-  <svg viewBox="0 0 20 20" class="h-[18px] w-[18px] -rotate-90 overflow-visible" aria-hidden="true">
-    <circle cx="10" cy="10" r={R} fill="none" stroke="currentColor" stroke-opacity="0.18" stroke-width="2.4" />
+  <svg viewBox="0 0 20 20" class="h-4 w-4 -rotate-90 overflow-visible" aria-hidden="true">
+    <circle cx="10" cy="10" r={R} fill="none" stroke="#262C40" stroke-width="2.4" />
     {#if size > 0 && used !== null}
       <circle
         cx="10"
         cy="10"
         r={R}
         fill="none"
-        stroke="currentColor"
+        stroke="#FF7A3D"
         stroke-width="2.4"
         stroke-linecap="round"
         stroke-dasharray={C}

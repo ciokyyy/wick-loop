@@ -2,12 +2,18 @@
   import { api } from '$lib/api';
   import type { SessionFileEntry, SessionFiles } from '$lib/api/types';
   import { slide } from '$lib/motion';
+  import {
+    ScrollArea,
+    ScrollAreaContent,
+    ScrollAreaScrollbar,
+    ScrollAreaThumb,
+    ScrollAreaViewport
+  } from '@ui-sdk/svelte/scroll-area';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import FileText from '@lucide/svelte/icons/file-text';
   import FilePlus from '@lucide/svelte/icons/file-plus';
   import FileMinus from '@lucide/svelte/icons/file-minus';
   import GitBranch from '@lucide/svelte/icons/git-branch';
-
 
   let { sessionId, status = '' }: { sessionId: string; status?: string } = $props();
   let source = $state<'session' | 'working_tree'>('session');
@@ -65,7 +71,6 @@
     if (kind === 'R') return { label: 'R', cls: 'bg-status-warn/15 text-status-warn border-status-warn/30' };
     return { label: kind || 'M', cls: 'bg-status-warn/15 text-status-warn border-status-warn/30' };
   };
-  const basename = (path: string) => path.split('/').pop() ?? path;
   const lines = (diff: string) => String(diff ?? '').split('\n');
   const lineClass = (line: string) => {
     if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff --git')) return 'text-fg-3';
@@ -84,13 +89,13 @@
 
 <div class="flex min-w-0 flex-col gap-3 p-3" data-testid="session-files-panel">
   <div class="flex flex-wrap items-center justify-between gap-2">
-    <div class="inline-flex rounded-xl border border-white/8 bg-[#0B0E16]/80 p-0.5" role="group" aria-label="File source">
+    <div class="inline-flex rounded-xl bg-[#131620] p-1" role="group" aria-label="File source">
       {#each sources as item (item.value)}
         <button
           type="button"
-          class="ui-press rounded-[10px] px-3 py-1.5 text-[12px] font-medium transition-colors {source === item.value
-            ? 'bg-[#1F2435] text-fg-1 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]'
-            : 'text-fg-3 hover:text-fg-1'}"
+          class="ui-press rounded-lg px-3 py-1.5 text-[12px] font-medium transition-colors {source === item.value
+            ? 'bg-[#1B2030] text-[#FFB37A] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+            : 'text-[#7A819A] hover:text-fg-2'}"
           aria-pressed={source === item.value}
           onclick={() => (source = item.value)}
         >
@@ -99,7 +104,7 @@
       {/each}
     </div>
     {#if data}
-      <span class="font-mono text-[10.5px] tracking-wide text-fg-4 uppercase">
+      <span class="font-mono text-[10.5px] tracking-wide text-[#7A819A] uppercase">
         {data.files.length} file{data.files.length === 1 ? '' : 's'}
       </span>
     {/if}
@@ -108,7 +113,7 @@
   {#if loading && !data}
     <div class="flex flex-col gap-2" aria-label="Loading files">
       {#each [0, 1, 2] as row (row)}
-        <div class="skeleton-shimmer h-11 rounded-xl border border-white/8 bg-[#11141D]"></div>
+        <div class="skeleton-shimmer h-11 rounded-2xl border border-white/[0.08] bg-[#11141D]"></div>
       {/each}
     </div>
   {:else if error}
@@ -116,13 +121,13 @@
       {error}
     </p>
   {:else if data && !data.isGitRepo && source === 'working_tree'}
-    <div class="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-white/10 px-4 py-8 text-center">
+    <div class="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-white/[0.1] bg-[#11141D]/60 px-4 py-8 text-center">
       <GitBranch class="size-5 text-fg-4" />
       <p class="text-[13px] font-medium text-fg-2">Not a git repository</p>
       <p class="text-[11.5px] text-fg-4">Working tree changes need a git repository in this Project root.</p>
     </div>
   {:else if data && data.files.length === 0}
-    <div class="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-white/10 px-4 py-8 text-center">
+    <div class="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-white/[0.1] bg-[#11141D]/60 px-4 py-8 text-center">
       <FileText class="size-5 text-fg-4" />
       <p class="text-[13px] font-medium text-fg-2">
         {source === 'session' ? 'No files edited in this session yet' : 'Working tree is clean'}
@@ -132,48 +137,83 @@
       </p>
     </div>
   {:else if data}
-    <ul class="flex flex-col gap-2">
-      {#each data.files as entry (entry.path)}
-        {@const tone = badge(entry.status)}
-        {@const EntryIcon = fileIcon(entry)}
-        {@const open = expanded.has(entry.path)}
-        <li class="overflow-hidden rounded-xl border border-white/8 bg-[#11141D]">
-          <button
-            type="button"
-            class="ui-press flex w-full items-center gap-2.5 px-3 py-2.5 text-left hover:bg-[#161A27]"
-            aria-expanded={open}
-            onclick={() => toggle(entry.path)}
-          >
-            <ChevronRight class="size-3.5 shrink-0 text-fg-4 transition-transform duration-150 {open ? 'rotate-90' : ''}" />
-            <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-fg-1" title={entry.path}>
-              {entry.path}
-            </span>
-            <span class="shrink-0 font-mono text-[11px] text-status-done tabular-nums">+{entry.added}</span>
-            <span class="shrink-0 font-mono text-[11px] text-status-failed tabular-nums">-{entry.removed}</span>
-            <span class="shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold {tone.cls}">{tone.label}</span>
-          </button>
-          {#if open}
-            <div class="border-t border-white/8 bg-[#0B0E16]" transition:slide>
-              {#if entry.diff}
-                <div class="max-h-[360px] overflow-auto px-3 py-2 font-mono text-[11px] leading-[18px]">
-                  {#each lines(entry.diff) as line, i (i)}
-                    <div class="whitespace-pre {lineClass(line)}">{line || ' '}</div>
-                  {/each}
-                </div>
-                {#if entry.truncated}
-                  <p class="border-t border-white/8 px-3 py-1.5 text-[11px] text-status-warn">
-                    Diff truncated for this view.
-                  </p>
+    <ScrollArea type="auto" class="relative overflow-hidden">
+      <ScrollAreaViewport
+        role="region"
+        aria-label="Modified files"
+        class="max-h-[220px] w-full overflow-x-hidden overflow-y-auto overscroll-contain pr-1"
+      >
+        <ScrollAreaContent class="min-w-full">
+          <ul class="flex flex-col gap-2">
+            {#each data.files as entry (entry.path)}
+              {@const tone = badge(entry.status)}
+              {@const EntryIcon = fileIcon(entry)}
+              {@const open = expanded.has(entry.path)}
+              <li
+                class="overflow-hidden rounded-2xl border bg-[#11141D] transition-colors {open
+                  ? 'border-[#FF7A3D]/30'
+                  : 'border-white/[0.08] hover:border-white/[0.14]'}"
+              >
+                <button
+                  type="button"
+                  class="ui-press flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-[#181D2B]"
+                  aria-expanded={open}
+                  onclick={() => toggle(entry.path)}
+                >
+                  <ChevronRight class="size-3.5 shrink-0 text-[#7A819A] transition-transform duration-150 {open ? 'rotate-90' : ''}" />
+                  <EntryIcon class="size-3.5 shrink-0 text-[#7A819A]" />
+                  <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-[#F3F4F8]" title={entry.path}>
+                    {entry.path}
+                  </span>
+                  <span class="shrink-0 font-mono text-[11px] text-[#5CE0A4] tabular-nums">+{entry.added}</span>
+                  <span class="shrink-0 font-mono text-[11px] text-[#FCA5A5] tabular-nums">-{entry.removed}</span>
+                  <span class="shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold {tone.cls}">{tone.label}</span>
+                </button>
+                {#if open}
+                  <div class="border-t border-white/[0.07] bg-[#0B0D14]" transition:slide>
+                    {#if entry.diff}
+                      <ScrollArea type="auto" class="relative overflow-hidden">
+                        <ScrollAreaViewport
+                          role="region"
+                          aria-label={`Diff for ${entry.path}`}
+                          class="max-h-[340px] w-full overflow-x-auto overflow-y-auto overscroll-contain"
+                        >
+                          <ScrollAreaContent class="min-w-full px-3 py-2 font-mono text-[11px] leading-[18px]">
+                            {#each lines(entry.diff) as line, i (i)}
+                              <div class="whitespace-pre {lineClass(line)}">{line || ' '}</div>
+                            {/each}
+                          </ScrollAreaContent>
+                        </ScrollAreaViewport>
+                        <ScrollAreaScrollbar
+                          orientation="vertical"
+                          class="pointer-events-auto absolute top-1 right-1 bottom-1 z-10 flex w-1.5 touch-none select-none rounded-full bg-white/[0.03] transition-opacity duration-200"
+                        >
+                          <ScrollAreaThumb class="relative flex-1 rounded-full bg-white/[0.16] transition-colors hover:bg-white/[0.28]" />
+                        </ScrollAreaScrollbar>
+                      </ScrollArea>
+                      {#if entry.truncated}
+                        <p class="border-t border-white/[0.07] px-3 py-1.5 text-[11px] text-status-warn">
+                          Diff truncated for this view.
+                        </p>
+                      {/if}
+                    {:else}
+                      <p class="px-3 py-2 text-[12px] text-fg-4">No diff recorded for this file.</p>
+                    {/if}
+                  </div>
                 {/if}
-              {:else}
-                <p class="px-3 py-2 text-[12px] text-fg-4">No diff recorded for this file.</p>
-              {/if}
-            </div>
-          {/if}
-        </li>
-      {/each}
-    </ul>
+              </li>
+            {/each}
+          </ul>
+        </ScrollAreaContent>
+      </ScrollAreaViewport>
+      <ScrollAreaScrollbar
+        orientation="vertical"
+        class="pointer-events-auto absolute top-1 right-1 bottom-1 z-10 flex w-1.5 touch-none select-none rounded-full bg-white/[0.03] transition-opacity duration-200"
+      >
+        <ScrollAreaThumb class="relative flex-1 rounded-full bg-white/[0.16] transition-colors hover:bg-white/[0.28]" />
+      </ScrollAreaScrollbar>
+    </ScrollArea>
   {:else}
-    <p class="rounded-xl border border-dashed border-white/10 p-4 text-[12px] text-fg-3">No files edited in this session yet</p>
+    <p class="rounded-2xl border border-dashed border-white/[0.1] bg-[#11141D]/60 p-4 text-[12px] text-fg-3">No files edited in this session yet</p>
   {/if}
 </div>

@@ -11,7 +11,7 @@
   import SessionFilesPanel from './SessionFilesPanel.svelte';
   import SpecView from './SpecView.svelte';
   import CacheView from './CacheView.svelte';
-  import { sheetSlide } from '$lib/motion';
+  import { sheetSlide, viewSwap } from '$lib/motion';
 
   let {
     open = $bindable(false),
@@ -213,7 +213,7 @@
 
 {#snippet panelContent()}
   {#if activeTab}
-    <header class="flex h-11 shrink-0 items-center gap-1.5 border-b border-white/8 bg-[#0D0F16] px-2 backdrop-blur-md">
+    <header class="flex h-12 shrink-0 items-center gap-1.5 border-b border-white/[0.07] bg-[#0B0D14] px-2.5">
       {#if !coreMode && panels.length > 1}
         <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-fg-1">{activeTitle}</span>
         <Select
@@ -224,13 +224,13 @@
           onchange={choosePanel}
         />
       {:else if coreMode}
-        <div role="tablist" aria-label="Right inspector" class="flex min-w-0 flex-1 items-center gap-0.5 rounded-xl border border-white/8 bg-[#11141D] p-0.5">
+        <div role="tablist" aria-label="Right inspector" class="flex min-w-0 flex-1 items-center gap-1 rounded-xl bg-[#131620] p-1">
           {#each tabs as tab (tab.id)}
             <button
               type="button"
               role="tab"
               aria-selected={activeTitle === tab.title}
-              class="ui-press min-w-0 flex-1 truncate rounded-lg px-2 py-1 max-sm:min-h-11 font-display text-[11px] font-semibold transition-colors {activeTitle === tab.title ? 'bg-[#1F2435] text-fg-1' : 'text-fg-4 hover:text-fg-2'}"
+              class="ui-press min-w-0 flex-1 truncate rounded-lg px-2 py-1.5 max-sm:min-h-11 font-display text-[11px] font-semibold transition-colors {activeTitle === tab.title ? 'bg-[#1B2030] text-[#FFB37A] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]' : 'text-[#7A819A] hover:text-fg-2'}"
               onclick={() => (activeId = tab.id)}
             >{tab.title}</button>
           {/each}
@@ -240,38 +240,40 @@
       {/if}
       <button
         type="button"
-        class="ui-press inline-flex size-7 max-sm:size-11 shrink-0 items-center justify-center rounded-lg text-fg-4 transition-colors hover:bg-[#161A27] hover:text-fg-1"
+        class="ui-press inline-flex size-7 max-sm:size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-[#FFB37A]"
         title="Reload panel"
         aria-label="Reload panel"
         onclick={() => onreload?.(activePluginId)}
       ><span class="text-[13px] leading-none">↻</span></button>
       <button
         type="button"
-        class="ui-press inline-flex size-7 max-sm:size-11 shrink-0 items-center justify-center rounded-lg text-fg-4 transition-colors hover:bg-[#161A27] hover:text-fg-1"
+        class="ui-press inline-flex size-7 max-sm:size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-fg-1"
         title="Close panel"
         aria-label="Close panel"
         onclick={closePanel}
       ><span class="text-[15px] leading-none">×</span></button>
     </header>
-    <div class="min-h-0 flex-1 overflow-auto">
-      {#if coreMode && activeTab.id.startsWith('core.')}
-        {@render coreTabBody(activeTab.id)}
-      {:else if activeExternal?.externalPluginId && activeExternal.entry}
-        <PluginMount
-          pluginId={activeExternal.externalPluginId}
-          entry={activeExternal.entry}
-          css={activeExternal.css ?? null}
-          {generation}
-          hostApiOptions={apiOptions}
-          onReload={() => onreload?.(activePluginId)}
-        />
-      {:else if activeExternal?.component}
-        {@const PanelComponent = activeExternal.component}
-        <PanelComponent />
-      {:else}
-        <div class="grid h-full place-items-center p-4 text-[12px] text-fg-3">No panel content.</div>
-      {/if}
-    </div>
+    {#key activeTab.id}
+      <div class="min-h-0 flex-1 overflow-auto" in:viewSwap|global>
+        {#if coreMode && activeTab.id.startsWith('core.')}
+          {@render coreTabBody(activeTab.id)}
+        {:else if activeExternal?.externalPluginId && activeExternal.entry}
+          <PluginMount
+            pluginId={activeExternal.externalPluginId}
+            entry={activeExternal.entry}
+            css={activeExternal.css ?? null}
+            {generation}
+            hostApiOptions={apiOptions}
+            onReload={() => onreload?.(activePluginId)}
+          />
+        {:else if activeExternal?.component}
+          {@const PanelComponent = activeExternal.component}
+          <PanelComponent />
+        {:else}
+          <div class="grid h-full place-items-center p-4 text-[12px] text-fg-3">No panel content.</div>
+        {/if}
+      </div>
+    {/key}
   {/if}
 {/snippet}
 
@@ -302,7 +304,7 @@
         maxSize="60%"
         data-testid="right-panel"
         aria-label={activeTitle}
-        class="flex min-h-0 shrink-0 flex-col border-l border-white/8 bg-[#0D0F16] backdrop-blur-md"
+        class="flex min-h-0 shrink-0 flex-col border-l border-white/[0.08] bg-[#0B0D14]"
       >
         {@render panelContent()}
       </ResizablePanel>
@@ -317,7 +319,7 @@
     ></button>
     <aside
       data-testid="right-panel"
-      class="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-white/8 bg-[#0D0F16] shadow-2xl backdrop-blur-xl safe-pt safe-pb safe-pr"
+      class="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-white/[0.08] bg-[#0B0D14] shadow-2xl backdrop-blur-xl safe-pt safe-pb safe-pr"
       in:sheetSlide|global={{ side: 'right' }}
       style="width:{Math.min(width, viewportWidth)}px"
       aria-label={activeTitle}

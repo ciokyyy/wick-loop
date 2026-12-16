@@ -16,13 +16,13 @@
 </script>
 
 <a
-  class="flex h-6 items-center gap-2 pr-2 pl-5 text-[10px] leading-none"
+  class="flex h-6 items-center gap-2 rounded-md pr-2 pl-5 text-[10px] leading-none transition-colors hover:bg-white/[0.03]"
   data-testid="build-line"
   data-dimmed={dimmed ? 'true' : 'false'}
   aria-label={`Spec ${build.spec}: ${build.done} of ${build.total} done`}
   {href}
 >
-  <Progress value={percent} aria-hidden="true" class="block h-[3px] w-[120px] shrink-0 overflow-hidden rounded-full bg-track">
+  <Progress value={percent} aria-hidden="true" class="block h-[3px] w-[120px] shrink-0 overflow-hidden rounded-full bg-[#262C40]">
     <ProgressTrack class="h-full w-full overflow-hidden rounded-full">
       <ProgressIndicator
         class={cn('block h-full rounded-full transition-[width] duration-500 ease-[var(--ease-out-expo)]', !dimmed && build.building ? 'bg-status-working' : 'bg-fg-4')}

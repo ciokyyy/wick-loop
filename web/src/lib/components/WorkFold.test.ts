@@ -1,4 +1,4 @@
-import { render } from '@testing-library/svelte';
+import { fireEvent, render } from '@testing-library/svelte';
 import { expect, it } from 'vitest';
 import type { ToolRun } from '$lib/toolRuns';
 import WorkFold from './WorkFold.svelte';
@@ -7,12 +7,16 @@ const run = (name: string, input: object, extra: Partial<ToolRun> = {}): ToolRun
   name, input: JSON.stringify(input), output: '', status: 'running', elapsedMs: 0, ...extra
 });
 
-it('wraps a long live line instead of cutting it, whatever the tool', () => {
+it('keeps the long live command in the active tool row and the footer compact', () => {
   const command = 'cargo test --workspace -- --nocapture '.repeat(8);
   const view = render(WorkFold, { runs: [run('bash', { command })], live: true, open: false, ontoggle: () => {} });
   const line = view.getByTestId('live-line');
-  expect(line.textContent).toContain('cargo test');
-  expect(line.querySelector('.truncate')).toBeNull();
+  const feed = view.getByTestId('tool-feed');
+  expect(feed.textContent).toContain('cargo test');
+  expect(line.textContent).toContain('Working');
+  expect(line.textContent).not.toContain('cargo test');
+  expect(line.querySelector('.truncate')).toBeTruthy();
+  expect(line.querySelector('.live-shimmer')).toBeNull();
 });
 
 it('keeps the header on screen while the opened rows scroll past', () => {
@@ -31,14 +35,27 @@ it('rings the live core dot with a radar pulse', () => {
   expect(line.querySelector('.radar-ring')).toBeTruthy();
 });
 
-it('does not repeat the running step inside its own open list', () => {
+it('keeps earlier rows above the live trigger and renders the running call clickable', async () => {
   const runs = [
     run('read', { path: 'src/a.ts' }, { status: 'completed', elapsedMs: 40 }),
-    run('bash', { command: 'cargo test --workspace' }, { output: 'running' })
+    run('bash', { command: 'cargo test --workspace' }, { output: 'running output' })
   ];
   const view = render(WorkFold, { runs, live: true, open: true, ontoggle: () => {} });
-  expect(view.getByTestId('live-line').textContent).toContain('cargo test');
-  expect(view.getByTestId('tool-feed').textContent).not.toContain('cargo test');
+  const line = view.getByTestId('live-line');
+  expect(line.textContent).toContain('Working');
+  expect(line.textContent).not.toContain('cargo test');
+  const feeds = view.getAllByTestId('tool-feed');
+  expect(feeds).toHaveLength(2);
+  const active = feeds.at(-1)!;
+  expect(active.textContent).toContain('cargo test');
+  expect(active.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const earlier = feeds[0]!;
+  expect(earlier.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const toggle = active.querySelector('button')!;
+  await fireEvent.click(toggle);
+  const box = active.querySelector('.expanded-box');
+  expect(box).toBeTruthy();
+  expect(box!.textContent ?? '').toContain('running output');
 });
 
 it('renders a single duration summary without a duplicate tools line', () => {

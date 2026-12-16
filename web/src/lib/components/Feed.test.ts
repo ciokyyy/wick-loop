@@ -33,11 +33,11 @@ describe('Feed motion', () => {
     await view.rerender({ feed: state([msg('a'), msg('b'), msg('c'), msg('d')]) });
     expect(animate).not.toHaveBeenCalled();
   });
-  it('centers the rows in one 820px measure with a fade behind the dock', () => {
+  it('centers the rows in one 820px measure without a gradient scrim', () => {
     const view = render(Feed, { feed: state([msg('a')]) });
     const measure = view.container.querySelector('.max-w-\\[820px\\]');
     expect(measure?.className).toContain('mx-auto');
-    expect(view.container.querySelector('[data-testid=feed-scrim]')).toBeTruthy();
+    expect(view.container.querySelector('[data-testid=feed-scrim]')).toBeNull();
   });
 });
 
@@ -232,7 +232,7 @@ describe('jump to latest', () => {
     const view = render(Feed, { feed: state([msg('a'), msg('b')]) });
     const scroller = view.getByTestId('feed-scroller');
     expect(view.queryByRole('button', { name: /Jump to latest/i })).toBeNull();
-    expect(scroller.className).toContain('pb-4');
+    expect(scroller.className).toContain('pb-6');
 
     Object.defineProperty(scroller, 'scrollHeight', { value: 1000, configurable: true });
     Object.defineProperty(scroller, 'clientHeight', { value: 400, configurable: true });
@@ -245,7 +245,7 @@ describe('jump to latest', () => {
     expect(jump.parentElement?.className).toContain('absolute');
 
     await fireEvent.click(jump);
-    expect(scroller.className).toContain('pb-4');
+    expect(scroller.className).toContain('pb-6');
     await waitFor(() => expect(view.queryByRole('button', { name: /Jump to latest/i })).toBeNull());
   });
 });
@@ -263,13 +263,14 @@ describe('tool work fold', () => {
   const script = (id: string, code: string, extra: Partial<FeedItem> = {}) =>
     ({ id, kind: 'tool', tool: 'execute', input: JSON.stringify({ code }), output: 'ok', finished: true, status: 'completed', elapsedMs: 2000, ...extra }) as FeedItem;
 
-  it('shows one live line while a call runs, not the call rows', () => {
+  it('shows the live line and a clickable active call row while a call runs', () => {
     const view = render(Feed, {
       feed: state([script('a', '# Reading the test'), script('b', '# Fixing the hint', { finished: false, status: 'running', elapsedMs: 0 })])
     });
     const line = view.getByTestId('live-line');
-    expect(line.textContent).toContain('Fixing the hint');
-    expect(view.queryByTestId('tool-feed')).toBeNull();
+    expect(line.textContent).toContain('Working');
+    const feedEl = view.getAllByTestId('tool-feed').at(-1)!;
+    expect(feedEl.textContent).toContain('Fixing the hint');
   });
 
   it('shows every execute comment line on the live line', () => {
@@ -277,8 +278,10 @@ describe('tool work fold', () => {
       feed: state([script('a', '# Reading the test\n# Then fixing the hint', { finished: false, status: 'running', elapsedMs: 0 })])
     });
     const line = view.getByTestId('live-line');
-    expect(line.textContent).toContain('Reading the test');
-    expect(line.textContent).toContain('Then fixing the hint');
+    expect(line.textContent).toContain('Working');
+    const feedEl = view.getAllByTestId('tool-feed').at(-1)!;
+    expect(feedEl.textContent).toContain('Reading the test');
+    expect(feedEl.textContent).toContain('Then fixing the hint');
   });
 
   it('folds a finished block into one hairline that opens the rows', async () => {
@@ -295,7 +298,8 @@ describe('tool work fold', () => {
   it('keeps the live line between two calls while the session works', () => {
     const feed = { items: [script('a', '# Reading the test')], status: 'working' } as unknown as FeedState;
     const view = render(Feed, { feed });
-    expect(view.getByTestId('live-line').textContent).toContain('Reading the test');
+    expect(view.getByTestId('live-line').textContent).toContain('Working');
+    expect(view.getAllByTestId('tool-feed').at(-1)!.textContent).toContain('Reading the test');
     expect(view.queryByTestId('work-fold')).toBeNull();
   });
 });

@@ -15,9 +15,9 @@
 </script>
 
 <div
-  class="my-2 flex min-w-0 items-center gap-2.5 rounded-xl border px-3 py-2 text-[13px] {retry === 'retrying'
-    ? 'border-status-warn/30 bg-status-warn/8 text-fg-2'
-    : 'border-border bg-surface-1 text-fg-3'}"
+  class="my-2 flex min-w-0 items-center gap-2.5 rounded-xl border px-3 py-2 text-[13px] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] {retry === 'retrying'
+    ? 'border-status-warn/30 bg-[#11141D] text-fg-2'
+    : 'border-white/[0.08] bg-[#11141D] text-fg-3'}"
   data-testid="retry-row"
   data-state={retry}
   role="status"
