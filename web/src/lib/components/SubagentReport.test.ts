@@ -122,3 +122,24 @@ describe('SubagentReport', () => {
     expect(firstRow.textContent).toContain('Delivered');
     expect(container.querySelectorAll('.text-fg-4')).toHaveLength(0);
   });
+
+  it('renders the Ember structured card surface with session footer and AA-safe tones', () => {
+    const { container } = render(SubagentReport, {
+      projectId: 'p',
+      route: 'idle',
+      report: {
+        sessionId: 'ses_ember',
+        role: 'worker',
+        ticketPath: '',
+        status: 'done',
+        summary: 'Structured summary',
+        report: '**Done**'
+      }
+    });
+    const section = container.querySelector('section')!;
+    expect(section.className).toContain('rounded-2xl');
+    expect(section.className).toContain('border-status-done/25');
+    expect(section.textContent).toContain('ses_ember');
+    expect(container.querySelectorAll('.text-fg-4')).toHaveLength(0);
+    expect(container.querySelector('.font-mono')).toBeNull();
+  });

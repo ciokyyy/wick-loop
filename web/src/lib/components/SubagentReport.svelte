@@ -3,6 +3,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import type { SubagentReport, SteerRoute } from '$lib/api/types';
   import { renderMarkdown } from '$lib/markdown';
+  import { arrive, openuiReveal } from '$lib/motion';
   import { sessionPath } from '$lib/route';
 
   let {
@@ -32,11 +33,17 @@
 <section
   aria-label={failed ? 'Sub-agent error' : 'Sub-agent report'}
   data-grouped={grouped ? 'true' : undefined}
-  class="{grouped ? 'my-0.5' : 'my-1.5'} min-w-0 rounded-xl border bg-[#0F121B] px-3 py-2 text-[13px] {failed
+  in:arrive
+  class="{grouped ? 'my-0.5' : 'my-1.5'} min-w-0 rounded-2xl border bg-[#11171D] px-4 py-3 text-[13px] shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] {failed
     ? 'border-status-failed/60'
-    : 'border-white/[0.08]'}"
+    : 'border-status-done/25'}"
 >
   <div class="flex min-w-0 items-center gap-2">
+    <span
+      class="size-2 shrink-0 rounded-full {failed ? 'bg-status-failed' : 'bg-status-done'}"
+      aria-hidden="true"
+    ></span>
+    <span class="shrink-0 text-[12px] font-medium text-fg-2">Subagent ·</span>
     <a
       class="min-w-0 truncate font-medium text-[#FF9461] underline decoration-white/20 underline-offset-2 hover:decoration-[#FF9461]"
       href={sessionPath(projectId, report.sessionId)}
@@ -44,27 +51,30 @@
       {roleLabel}
     </a>
     <span class="chip shrink-0 status-pill" data-status={report.status}>{report.status}</span>
-    <span class="ml-auto shrink-0 text-[12px] text-fg-3">{route === 'pending' ? 'Queued' : 'Delivered'}</span>
+    <span class="ml-auto shrink-0 text-[11px] text-fg-3">{route === 'pending' ? 'Queued' : 'Delivered'}</span>
   </div>
-  <div class="mt-0.5 flex min-w-0 items-center gap-2 text-[12px] text-fg-3">
+  <div class="mt-1.5 flex min-w-0 items-center gap-2 text-[11px] text-fg-3">
     <span class="shrink-0 {failed ? 'font-medium text-failed-fg' : ''}">{failed ? 'Sub-agent error' : 'Sub-agent report'}</span>
     {#if report.ticketPath}
-      <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-fg-3" title={report.ticketPath}>{report.ticketPath}</span>
+      <span class="min-w-0 flex-1 truncate font-mono text-[11px] text-fg-3" title={report.ticketPath}>{report.ticketPath}</span>
     {/if}
   </div>
   {#if report.summary}
-    <p class="mt-1 break-words text-fg-2 {reportOpen ? '' : 'line-clamp-2'}">{report.summary}</p>
+    <p class="mt-2 break-words text-[12.5px] leading-relaxed text-fg-2 {reportOpen ? '' : 'line-clamp-2'}">{report.summary}</p>
   {/if}
   {#if report.report}
-    <Collapsible bind:open={reportOpen} class="mt-1">
-      <CollapsibleTrigger
-        class="group flex items-center gap-1 text-[12px] text-fg-3 select-none hover:text-fg-2"
-      >
-        Full report
-        <ChevronDown class="size-3.5 transition-transform duration-150 group-data-[open]:rotate-180" />
-      </CollapsibleTrigger>
+    <Collapsible bind:open={reportOpen} class="mt-2.5 border-t border-white/[0.06] pt-2">
+      <div class="flex min-w-0 items-center justify-between gap-2">
+        <span class="min-w-0 flex-1 truncate text-[11px] text-fg-3">{report.sessionId}</span>
+        <CollapsibleTrigger
+          class="group flex shrink-0 items-center gap-1 text-[11px] text-fg-3 select-none hover:text-fg-2 ui-focus-ring rounded-full"
+        >
+          Full report
+          <ChevronDown class="size-3.5 transition-transform duration-150 group-data-[open]:rotate-180" />
+        </CollapsibleTrigger>
+      </div>
       <CollapsiblePanel>
-        <div class="md mt-1.5 min-w-0">{@html renderMarkdown(report.report)}</div>
+        <div class="md mt-2 min-w-0 rounded-xl border border-border/70 bg-surface-1/90 p-3" in:openuiReveal>{@html renderMarkdown(report.report)}</div>
       </CollapsiblePanel>
     </Collapsible>
   {/if}

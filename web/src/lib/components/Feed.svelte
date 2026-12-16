@@ -4,7 +4,7 @@
   import { Spring } from 'svelte/motion';
   import { createVirtualizer } from '@tanstack/svelte-virtual';
   import type { FeedItem, FeedState } from '$lib/feed';
-  import { sessionFileBase } from '$lib/api';
+  import { api, sessionFileBase } from '$lib/api';
   import { fileEmbeds } from '$lib/fileEmbeds';
   import { renderMarkdown } from '$lib/markdown';
   import {
@@ -27,6 +27,8 @@
   import SubagentReport from './SubagentReport.svelte';
   import RetryRow from './RetryRow.svelte';
   import Copy from '@lucide/svelte/icons/copy';
+  import OpenUIBlock from '$lib/openui/OpenUIBlock.svelte';
+  import { splitOpenUIBlocks } from '$lib/openui/parser';
 
   let {
     feed,
@@ -36,7 +38,8 @@
     loadingMore = false,
     liveThinking = true,
     findJump = null,
-    onloadmore = null
+    onloadmore = null,
+    onaction = null
   }: {
     feed: FeedState;
     projectId?: string;
@@ -46,6 +49,7 @@
     liveThinking?: boolean;
     findJump?: { id: string; n: number } | null;
     onloadmore?: (() => Promise<void>) | null;
+    onaction?: ((prompt: string) => void | Promise<void>) | null;
   } = $props();
   let scroller: HTMLDivElement;
   let stick = $state(true);
@@ -69,6 +73,33 @@
     setTimeout(() => {
       if (button.isConnected) button.classList.remove('copied');
     }, 1600);
+  }
+
+  async function handleAction(prompt: string) {
+    if (onaction) {
+      try {
+        await onaction(prompt);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Action failed');
+      }
+      return;
+    }
+    if (sessionId) {
+      try {
+        if (feed.status === 'working') await api.steer(sessionId, prompt, []);
+        else await api.prompt(sessionId, prompt, []);
+        toast.success('Sent');
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Could not send action');
+      }
+      return;
+    }
+    try {
+      await navigator.clipboard?.writeText(prompt);
+      toast.success('Copied prompt');
+    } catch {
+      toast.error('Could not copy prompt');
+    }
   }
 
   function copyCode(event: MouseEvent) {
@@ -335,12 +366,21 @@
   {#if item.kind === 'user'}
     {@render userBubble(item)}
   {:else if item.kind === 'assistant'}
-    {@const html = renderMarkdown(item.text ?? '', sessionId ? sessionFileBase(sessionId) : '')}
+    {@const parts = splitOpenUIBlocks(item.text ?? '')}
+    {@const markdownBase = sessionId ? sessionFileBase(sessionId) : ''}
     <div class="group/msg my-1.5 min-w-0 w-full" in:arrive|global={{ skip: !arrived.has(item.id), delay: staggerDelay([...arrived].indexOf(item.id)) }}>
-      <div class="md min-w-0 w-full text-[15px]" use:fileEmbeds={html}>
-        {@html html}
-        {#if item.live}<span class="stream-beam" aria-hidden="true"></span>{/if}
-      </div>
+      {#each parts as part, partIndex (partIndex)}
+        {#if part.kind === 'openui'}
+          <OpenUIBlock source={part.source} closed={part.closed || !item.live} onaction={handleAction} />
+        {:else}
+          {@const html = renderMarkdown(part.text, markdownBase)}
+          <div class="md min-w-0 w-full text-[15px]" use:fileEmbeds={html}>
+            {@html html}
+            {#if item.live && partIndex === parts.length - 1}<span class="stream-beam" aria-hidden="true"></span>{/if}
+          </div>
+        {/if}
+      {/each}
+      {#if item.live && parts.at(-1)?.kind === 'openui'}<span class="stream-beam" aria-hidden="true"></span>{/if}
       <div
         class="mt-1 flex items-center gap-1 text-[11px] text-fg-4 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100 max-sm:justify-end max-sm:opacity-100"
       >

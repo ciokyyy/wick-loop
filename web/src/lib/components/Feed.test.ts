@@ -343,3 +343,52 @@ describe('delivered steer alignment', () => {
     expect(bubble.closest('.group\\/steer')?.className).toContain('max-w-[85%]');
   });
 });
+
+describe('OpenUI blocks in assistant turns', () => {
+  it('renders prose and a closed openui block from one assistant message', () => {
+    const text = 'Here is the status:\n\n```openui\nroot = MetricGrid([{label: "Saved", value: "42%"}, {label: "Cost", value: "$0.12", delta: "-8%"}])\n```';
+    const view = render(Feed, { feed: state([{ id: 'a', kind: 'assistant', text } as FeedItem]) });
+    expect(view.getByText('Here is the status:')).toBeTruthy();
+    expect(view.getByTestId('openui-block')).toBeTruthy();
+    expect(view.getByText('Saved')).toBeTruthy();
+    expect(view.getByText('42%')).toBeTruthy();
+    expect(view.getByText('-8%')).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Copy message' })).toBeTruthy();
+  });
+
+  it('progressively renders a live streaming openui fence', () => {
+    const text = 'Checking metrics...\n\n```openui\nroot = MetricGrid([{label: "Saved", value: "42%"}])';
+    const feed = { items: [{ id: 'live', kind: 'assistant', text, live: true }], status: 'working' } as unknown as FeedState;
+    const view = render(Feed, { feed });
+    expect(view.getByTestId('openui-block')).toBeTruthy();
+    expect(view.getByText('Saved')).toBeTruthy();
+    expect(view.getByText('42%')).toBeTruthy();
+    expect(view.getByText('streaming')).toBeTruthy();
+  });
+
+  it('shows a streaming shimmer for an unparseable in-progress openui fence', () => {
+    const text = 'Starting...\n\n```openui\nroot = ';
+    const feed = { items: [{ id: 'live', kind: 'assistant', text, live: true }], status: 'working' } as unknown as FeedState;
+    const view = render(Feed, { feed });
+    expect(view.getByTestId('openui-block')).toBeTruthy();
+    expect(view.getByTestId('openui-streaming')).toBeTruthy();
+  });
+
+  it('wires ActionBar clicks to onaction', async () => {
+    const onaction = vi.fn();
+    const text = '```openui\nroot = ActionBar([{label: "Run tests", prompt: "Run the full test suite"}])\n```';
+    const view = render(Feed, { feed: state([{ id: 'a', kind: 'assistant', text } as FeedItem]), onaction });
+    await fireEvent.click(view.getByRole('button', { name: 'Run tests' }));
+    expect(onaction).toHaveBeenCalledWith('Run the full test suite');
+  });
+
+  it('copies the action prompt when no session or onaction is available', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const text = '```openui\nroot = ActionBar([{label: "Copy me", prompt: "Use this prompt"}])\n```';
+    const view = render(Feed, { feed: state([{ id: 'a', kind: 'assistant', text } as FeedItem]) });
+    await fireEvent.click(view.getByRole('button', { name: 'Copy me' }));
+    expect(writeText).toHaveBeenCalledWith('Use this prompt');
+  });
+});
+
