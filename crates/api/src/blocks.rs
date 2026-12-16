@@ -1,5 +1,3 @@
-//! Compressed block inspection, manual restore, and manual fold endpoints.
-
 use std::path::Path as FsPath;
 use std::sync::atomic::{AtomicU64, Ordering};
 

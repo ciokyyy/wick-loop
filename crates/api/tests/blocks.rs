@@ -102,14 +102,12 @@ async fn list_blocks_returns_sorted_tokens_restored_and_saved_total() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body, json!({"blocks": [], "totalSavedTokens": 0}));
 
-    // Two 40- and 20-char turns are 15 tokens, the 8-char summary is 2: saved 13.
     write_block(
         &state,
         "b1.json",
         block_json("b1", Some("Earlier work"), 8, &[40, 20], 4, false),
     )
     .await;
-    // One 16-char turn is 4 tokens, the 4-char summary is 1: saved 3.
     write_block(&state, "b2.json", block_json("b2", None, 4, &[16], 8, true)).await;
     write_block(
         &state,

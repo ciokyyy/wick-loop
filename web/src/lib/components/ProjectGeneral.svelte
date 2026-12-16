@@ -49,7 +49,6 @@
     try {
       if (typeof api.listModels === 'function') models = await api.listModels();
     } catch {
-      // The picker still shows the saved model id when the catalog is unavailable.
     }
   });
 

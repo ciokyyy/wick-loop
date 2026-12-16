@@ -3682,7 +3682,6 @@
       },
       "ModelCostDto": {
         "type": "object",
-        "description": "Model price table in USD per million tokens.",
         "required": [
           "inputPerM",
           "outputPerM",
@@ -5428,8 +5427,7 @@
               "number",
               "null"
             ],
-            "format": "double",
-            "description": "USD cost of this request when the model has pricing; omitted otherwise."
+            "format": "double"
           },
           "fold": {
             "type": "boolean",
@@ -5463,8 +5461,7 @@
               "number",
               "null"
             ],
-            "format": "double",
-            "description": "USD saved by cache reads versus fresh input when the model has pricing; omitted otherwise."
+            "format": "double"
           },
           "seq": {
             "type": "integer",

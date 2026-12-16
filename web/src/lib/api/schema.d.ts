@@ -1305,7 +1305,6 @@ export interface components {
             name: string;
             parent: string;
         };
-        /** @description Model price table in USD per million tokens. */
         ModelCostDto: {
             /** Format: double */
             cacheReadPerM: number;
@@ -1794,10 +1793,7 @@ export interface components {
             cacheCreationTokens: number;
             /** Format: int64 */
             cachedTokens: number;
-            /**
-             * Format: double
-             * @description USD cost of this request when the model has pricing; omitted otherwise.
-             */
+            /** Format: double */
             costUsd?: number | null;
             /**
              * @description A `compress` landed after the previous request and before this one, so the conversation
@@ -1815,10 +1811,7 @@ export interface components {
             inputTokens: number;
             /** Format: int64 */
             outputTokens: number;
-            /**
-             * Format: double
-             * @description USD saved by cache reads versus fresh input when the model has pricing; omitted otherwise.
-             */
+            /** Format: double */
             savedUsd?: number | null;
             /** Format: int64 */
             seq: number;

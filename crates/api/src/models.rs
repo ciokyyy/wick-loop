@@ -11,7 +11,6 @@ use utoipa::ToSchema;
 
 const REFRESH_INTERVAL: Duration = Duration::from_secs(600);
 
-/// Model price table in USD per million tokens.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelCostDto {
@@ -22,7 +21,6 @@ pub struct ModelCostDto {
 }
 
 impl ModelCostDto {
-    /// `(cost_usd, saved_usd)` for one call, or `None` when the model has no usable price.
     pub fn cost_and_savings(
         &self,
         fresh: u64,
@@ -136,7 +134,6 @@ impl ModelCatalogue {
             .map(|entry| entry.context_window)
             .filter(|window| *window > 0)
     }
-    /// The price table for a model id; `None` when unknown or unpriced.
     pub async fn cost(&self, model: &str) -> Option<ModelCostDto> {
         self.merge()
             .await

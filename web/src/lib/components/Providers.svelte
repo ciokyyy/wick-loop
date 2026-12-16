@@ -334,7 +334,6 @@
       try {
         if (typeof api.listModels === 'function') models = await api.listModels();
       } catch {
-        // Model pricing is optional; provider auth stays usable without it.
       }
     })();
     return () => {

@@ -32,10 +32,8 @@ pub struct UsageRecord {
     /// A `compress` landed after the previous request and before this one, so the conversation
     /// head changed and the provider's cached prompt restarted: the low hit is this request's cause.
     pub fold: bool,
-    /// USD cost of this request when the model has pricing; omitted otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost_usd: Option<f64>,
-    /// USD saved by cache reads versus fresh input when the model has pricing; omitted otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saved_usd: Option<f64>,
 }

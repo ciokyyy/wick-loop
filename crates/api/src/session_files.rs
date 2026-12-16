@@ -1,5 +1,3 @@
-//! Session-touched files and working-tree diffs for the Session files view.
-
 use std::collections::HashMap;
 use std::path::{Component, Path as FsPath, PathBuf};
 use std::process::Stdio;
@@ -522,7 +520,6 @@ async fn untracked_file_diff(root: &FsPath, path: &str) -> (u32, String) {
     let Ok(metadata) = tokio::fs::metadata(&full).await else {
         return (0, String::new());
     };
-    // Shortcut: huge untracked files are not buffered, upgrade if the diff view needs them.
     if metadata.len() > MAX_UNTRACKED_BYTES {
         return (0, String::new());
     }
