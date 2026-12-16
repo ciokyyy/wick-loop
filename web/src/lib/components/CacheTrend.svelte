@@ -32,7 +32,7 @@
   <desc id="cache-trend-desc">{desc}</desc>
   <text x={M.left - 8} y={M.top - 4} text-anchor="end" class="fill-fg-3 text-[10px]">Hit %</text>
   {#each ticks as tick (tick)}
-    <line x1={M.left} x2={W - M.right} y1={y(tick)} y2={y(tick)} class="stroke-border" stroke-width="1" />
+    <line x1={M.left} x2={W - M.right} y1={y(tick)} y2={y(tick)} class="stroke-white/[0.08]" stroke-width="1" />
     <text x={M.left - 6} y={y(tick)} dy="0.32em" text-anchor="end" class="fill-fg-3 text-[10px] tabular-nums">{tick}</text>
   {/each}
   <line x1={M.left} x2={M.left} y1={M.top} y2={M.top + plotH} class="stroke-fg-4" stroke-width="1" />
@@ -44,10 +44,10 @@
   {/if}
   <text x={M.left + plotW / 2} y={H - 3} text-anchor="middle" class="fill-fg-3 text-[10px]">Request, oldest to newest</text>
   {#if coords.length > 1}
-    <path d={line} fill="none" class="stroke-status-working" stroke-width="2" stroke-linejoin="round" />
+    <path d={line} fill="none" class="stroke-[#3ECF8E]" stroke-width="2" stroke-linejoin="round" />
   {/if}
   {#each coords as c (c.point.seq)}
-    <circle cx={c.x} cy={c.y} r="2.5" class="fill-status-working">
+      <circle cx={c.x} cy={c.y} r="2.5" class="fill-[#3ECF8E]">
       <title>#{c.point.seq}: {percentLabel(c.point.percent)}</title>
     </circle>
   {/each}

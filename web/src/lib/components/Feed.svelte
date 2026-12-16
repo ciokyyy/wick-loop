@@ -439,20 +439,22 @@
   {#if item.report}
     <SubagentReport report={item.report} route={item.route} {projectId} {grouped} />
   {:else}
-  <div class="group/steer my-1.5 max-w-[85%] self-end text-right" in:slideUp|global={{ skip: !arrived.has(item.id) }}>
-    <div class="inline-block rounded-2xl border border-border-strong/50 bg-surface-2/90 px-4 py-2 text-left whitespace-pre-wrap shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] backdrop-blur-sm [overflow-wrap:anywhere]">
-      {item.text}
-      {#if item.imagesCount}
-        <div class="mt-1 text-[11px] text-fg-3">
-          {item.imagesCount} image{item.imagesCount === 1 ? '' : 's'}
-        </div>
-      {/if}
-    </div>
-    <div class="mt-1 flex items-center justify-end gap-1.5 text-[11px] text-fg-3">
-      <span>Steer</span>
-      <span class={item.route === 'pending' ? 'chip shrink-0 text-status-needs' : 'chip shrink-0 text-status-done'}>
-        {routeLabel(item.route)}
-      </span>
+  <div class="flex w-full justify-end">
+    <div class="group/steer my-1.5 max-w-[85%] text-right" in:slideUp|global={{ skip: !arrived.has(item.id) }}>
+      <div class="inline-block rounded-2xl border border-brand/25 bg-[#1B2030] px-4 py-2 text-left whitespace-pre-wrap shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] backdrop-blur-sm [overflow-wrap:anywhere]">
+        {item.text}
+        {#if item.imagesCount}
+          <div class="mt-1 text-[11px] text-fg-3">
+            {item.imagesCount} image{item.imagesCount === 1 ? '' : 's'}
+          </div>
+        {/if}
+      </div>
+      <div class="mt-1 flex items-center justify-end gap-1.5 text-[11px] text-fg-3">
+        <span>Steer</span>
+        <span class={item.route === 'pending' ? 'chip shrink-0 text-status-needs' : 'chip shrink-0 text-status-done'}>
+          {routeLabel(item.route)}
+        </span>
+      </div>
     </div>
   </div>
   {/if}

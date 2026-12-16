@@ -1,5 +1,5 @@
 
-export type View = 'session' | 'new' | 'settings' | 'providers' | 'usage' | 'status' | 'plugins' | 'plugin' | 'skills' | 'skill' | 'cache' | 'design' | 'spec' | 'project';
+export type View = 'session' | 'new' | 'settings' | 'providers' | 'usage' | 'status' | 'plugins' | 'plugin' | 'prompts' | 'skills' | 'skill' | 'cache' | 'design' | 'spec' | 'project';
 
 export type ProjectTab = 'sessions' | 'general' | 'rules' | 'mcp' | 'env' | 'skills';
 
@@ -41,6 +41,7 @@ export function viewOf(routeId: string | null | undefined): View {
   if (routeId?.endsWith('/project/[tab]')) return 'project';
   if (routeId?.endsWith('/spec')) return 'spec';
   if (routeId?.endsWith('/settings')) return 'settings';
+  if (routeId?.endsWith('/prompts')) return 'prompts';
   if (routeId?.endsWith('/providers')) return 'providers';
   if (routeId?.endsWith('/usage')) return 'usage';
   if (routeId?.endsWith('/status')) return 'status';

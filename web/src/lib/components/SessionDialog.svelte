@@ -56,7 +56,7 @@
 
 {#snippet modelItem(item: Model)}
   <button type="button" aria-pressed={picked === item.id} disabled={disabled || busy}
-    class="row flex w-full items-center gap-2 px-2 py-2 text-left {picked === item.id ? 'sel' : ''}"
+    class="row flex w-full items-center gap-2 rounded-lg border px-2 py-2 text-left {picked === item.id ? 'sel border-[#FF7A3D]/30 bg-[#1B2030]' : 'border-transparent'}"
     onclick={() => (picked = item.id)}>
     <Brand id={modelIconId(item)} size={16} />
     <span class="min-w-0 flex-1 truncate text-[13px] text-fg-1">{item.label}</span>
@@ -75,7 +75,7 @@
     {:else}
       {#each groups as [heading, items] (heading)}
         <section class="flex flex-col">
-          <p class="px-3 pt-2 pb-1 text-[11px] font-medium text-fg-3">{heading}</p>
+          <p class="px-3 pt-2 pb-1 font-mono text-[10px] font-medium tracking-[0.08em] text-[#69708A] uppercase">{heading}</p>
           {#each items as item (item.id)}
             {@render modelItem(item)}
           {/each}
@@ -86,7 +86,7 @@
 {/snippet}
 
 {#snippet modelFooter()}
-  <div class="flex flex-col gap-2 border-t border-border px-3 py-3">
+  <div class="flex flex-col gap-2 border-t border-white/[0.07] bg-[#0E111A] px-3 py-3">
     {#if efforts.length}
       <div class="flex flex-col gap-1.5">
         <span class="text-[12px] text-fg-3">Reasoning effort</span>
@@ -103,7 +103,7 @@
     {#if disabled}<p class="text-[12px] text-fg-3">Model settings can be changed when this Session is idle.</p>{/if}
     {#if error}<p role="alert" class="text-[12px] text-status-failed">{error}</p>{/if}
   </div>
-  <div class="flex justify-end gap-2 border-t border-border px-3 py-2">
+  <div class="flex justify-end gap-2 border-t border-white/[0.07] bg-[#0E111A] px-3 py-2">
     <Button onclick={() => (open = false)}>Cancel</Button>
     <Button variant="primary" disabled={disabled || busy} onclick={() => void apply()}>Apply</Button>
   </div>
@@ -125,7 +125,7 @@
 <Dialog bind:open>
   <DialogBackdrop class="ui-backdrop fixed inset-0 z-40 bg-black/60" />
   <DialogContent
-    class="ui-popup session-dialog fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-[min(92vw,560px)] flex-col overflow-hidden rounded-2xl border border-border-strong bg-surface-1/95 shadow-popover backdrop-blur-2xl max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:m-0 max-sm:h-auto max-sm:max-h-[85dvh] max-sm:w-full max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+    class="ui-popup session-dialog fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-[min(92vw,560px)] flex-col overflow-hidden rounded-3xl border border-white/[0.14] bg-[#131722] shadow-popover backdrop-blur-2xl max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:m-0 max-sm:h-auto max-sm:max-h-[85dvh] max-sm:w-full max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))]"
   >
     <div class="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border-strong sm:hidden" aria-hidden="true"></div>
     <div class="flex items-center justify-between gap-1 px-3 pt-2 pb-2 sm:pt-3">

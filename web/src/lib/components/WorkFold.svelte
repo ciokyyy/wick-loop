@@ -30,7 +30,7 @@
     return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
   });
   const rowClass =
-    'group/row flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-2 text-left select-none hover:bg-surface-2 focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[28px]';
+    'group/row flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-2 text-left select-none hover:bg-[#161A27] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[28px]';
   const dotTone = $derived(line.failed ? 'bg-status-failed' : 'running-dot bg-status-working');
   const liveTone = $derived(line.failed ? 'text-status-failed' : 'text-status-working');
 </script>
@@ -42,7 +42,7 @@
   }}
 >
   <CollapsibleTrigger
-    class="{rowClass} {open ? 'sticky top-0 z-10 bg-background' : ''}"
+    class="{rowClass} {open ? 'sticky top-0 z-10 bg-[#090A0F]' : ''}"
     data-testid={live ? 'live-line' : 'work-fold'}
   >
     {#if live}
@@ -73,7 +73,7 @@
     {/if}
   </CollapsibleTrigger>
   <CollapsiblePanel>
-    <div class="wave relative min-w-0 border-l border-border pl-1.5">
+    <div class="wave relative min-w-0 border-l border-white/[0.08] pl-1.5">
       <ToolFeed {runs} {liveThinking} omitRun={activeRun} />
     </div>
   </CollapsiblePanel>

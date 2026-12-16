@@ -56,14 +56,14 @@
 
 <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4">
 <div class="mx-auto flex max-w-[760px] flex-col gap-4">
-<h2 class="text-[17px] font-semibold tracking-[-0.01em]">{detail ? `Spec ${detail.spec}` : 'Spec'}</h2>
+<h2 class="font-display text-[17px] font-semibold tracking-[-0.01em]">{detail ? `Spec ${detail.spec}` : 'Spec'}</h2>
 {#if failure}
   <div class="rounded-xl border border-status-failed/40 bg-status-failed/10 p-4 text-[13px] text-failed-fg shadow-card" role="alert">{failure}</div>
 {/if}
 {#if banner}
-  <p class="rounded-xl border border-border/80 bg-surface-1/80 p-4 text-[13px] text-fg-2 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]" role="status">{banner}</p>
+  <p class="rounded-2xl border border-white/[0.08] bg-[#0F121B] p-4 text-[13px] text-fg-2 shadow-card" role="status">{banner}</p>
 {:else if missing}
-  <p class="rounded-xl border border-dashed border-border bg-surface-1/40 p-4 text-[13px] text-fg-3" role="status">
+  <p class="rounded-2xl border border-dashed border-white/[0.12] bg-[#0F121B]/50 p-4 text-[13px] text-fg-3" role="status">
     No build linked
   </p>
 {:else if detail === null && !failure}
@@ -73,7 +73,7 @@
 {/if}
 {#if detail}
   {#if detail.tickets.length > 0}
-    <div class="overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
+    <div class="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0F121B] shadow-card">
       <Table.Root class="text-[13px]">
         <Table.Header>
           <Table.Row class="border-border/70 bg-surface-0/60 text-[12px] text-fg-3">
@@ -100,7 +100,7 @@
     <section class="flex flex-col gap-2">
       <h3 class="text-[13px] font-semibold">Parked questions</h3>
       {#each parked as ticket (ticket.number)}
-        <p class="rounded-xl border border-status-needs/35 bg-surface-1/80 p-4 text-[13px] text-fg-2 shadow-card">
+        <p class="rounded-2xl border border-status-needs/35 bg-[#0F121B] p-4 text-[13px] text-fg-2 shadow-card">
           <span class="font-mono text-status-needs">{ticket.number}</span>
           {ticket.parked}
         </p>

@@ -326,3 +326,20 @@ describe('message actions', () => {
     expect(writeText).toHaveBeenCalledWith('wick status\n');
   });
 });
+
+describe('delivered steer alignment', () => {
+  it('aligns a delivered steer bubble on the right inside a flex-end wrapper', () => {
+    const view = render(Feed, {
+      feed: state([
+        { id: 'u1', kind: 'user', text: 'first prompt' } as FeedItem,
+        { id: 'st1', kind: 'steer', route: 'delivered', text: 'steer this way' } as unknown as FeedItem
+      ])
+    });
+    const bubble = view.getByText('steer this way');
+    const wrapper = bubble.closest('.justify-end');
+    expect(wrapper).toBeTruthy();
+    expect(wrapper?.className).toContain('flex');
+    expect(wrapper?.className).toContain('w-full');
+    expect(bubble.closest('.group\\/steer')?.className).toContain('max-w-[85%]');
+  });
+});

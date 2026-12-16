@@ -135,8 +135,7 @@
 <Dialog open={open} onOpenChange={(next) => { if (!next) onclose(); }}>
   <DialogBackdrop class="ui-backdrop fixed inset-0 z-40 bg-black/55 backdrop-blur-[3px]" />
   <DialogContent
-    class="ui-popup fixed inset-x-0 top-[16vh] z-[60] mx-auto flex max-h-[64vh] w-[min(92vw,580px)] max-w-[580px] flex-col overflow-hidden rounded-2xl border border-border-strong bg-surface-1/95 p-0 text-fg-1 shadow-popover backdrop-blur-2xl"
-    style="box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), var(--shadow-popover);"
+    class="ui-popup fixed inset-x-0 top-[16vh] z-[60] mx-auto flex max-h-[64vh] w-[min(92vw,580px)] max-w-[580px] flex-col overflow-hidden rounded-2xl border border-white/[0.14] bg-[#131722]/95 p-0 text-fg-1 shadow-popover backdrop-blur-2xl"
   >
     <DialogTitle class="sr-only">Command palette</DialogTitle>
     <CommandRoot
@@ -152,14 +151,14 @@
         }
       }}
     >
-      <div class="flex shrink-0 items-center gap-2.5 border-b border-border px-4">
-        <Search class="size-[17px] shrink-0 text-fg-3" />
+      <div class="flex h-12 shrink-0 items-center gap-2.5 border-b border-white/[0.07] px-4">
+        <Search class="size-4 shrink-0 text-[#FF7A3D]" />
         <CommandInput
           aria-label="Search Sessions and commands"
           placeholder="Search Sessions, views, actions…"
-          class="h-13 w-full min-w-0 flex-1 border-0 bg-transparent px-0 text-[14px] text-fg-1 placeholder:text-fg-4 focus:outline-none"
+          class="h-12 w-full min-w-0 flex-1 border-0 bg-transparent px-0 text-[14px] text-fg-1 placeholder:text-[#69708A] focus:outline-none"
         />
-        <kbd class="shrink-0 rounded-md border border-border-strong bg-surface-2/80 px-1.5 py-0.5 font-mono text-[10px] leading-none text-fg-3">ESC</kbd>
+        <kbd class="shrink-0 rounded-md border border-white/[0.12] bg-[#1B2030] px-1.5 py-0.5 font-mono text-[10px] leading-none text-[#8D94AD]">ESC</kbd>
       </div>
       <CommandList class="min-h-0 max-h-none flex-1 overflow-y-auto p-1.5">
         {#if rows.length === 0}
@@ -167,17 +166,17 @@
         {/if}
         {#each groups as group (group.name)}
           <CommandGroup class="pb-1">
-            <CommandGroupLabel class="px-3 pt-2.5 pb-1.5 text-[10.5px] font-semibold tracking-[0.09em] text-fg-4 uppercase">{group.name}</CommandGroupLabel>
+            <CommandGroupLabel class="px-3 pt-2.5 pb-1 font-mono text-[10px] font-medium tracking-[0.09em] text-[#69708A] uppercase">{group.name}</CommandGroupLabel>
             {#each group.rows as row (row.key)}
               {@const Icon = row.icon}
               <CommandItem
                 value={row.key}
                 label={row.label}
                 keywords={row.keywords}
-                class="palette-row group relative flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] text-fg-2 transition-colors before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-fg-1 before:opacity-0 data-[highlighted]:bg-surface-3 data-[highlighted]:text-fg-1 data-[highlighted]:before:opacity-100"
+                class="palette-row group relative flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 text-left text-[13px] text-[#C6CCE0] transition-colors before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-full before:bg-[#FF7A3D] before:opacity-0 data-[highlighted]:bg-[#1F2537] data-[highlighted]:text-fg-1 data-[highlighted]:before:opacity-100"
               >
                 {#if Icon}
-                  <CommandItemIcon class="grid size-6 shrink-0 place-items-center rounded-md border border-border bg-surface-2/70 text-fg-3">
+                  <CommandItemIcon class="grid size-6 shrink-0 place-items-center rounded-md border border-white/[0.08] bg-[#161A27] text-[#8D94AD]">
                     <Icon class="size-3.5" />
                   </CommandItemIcon>
                 {/if}
@@ -195,12 +194,12 @@
           </CommandGroup>
         {/each}
       </CommandList>
-      <div class="flex shrink-0 items-center justify-center gap-3 border-t border-border px-3 py-2 text-[11px] text-fg-4">
-        <span><kbd class="font-mono text-fg-3">↑↓</kbd> Navigate</span>
-        <span class="text-border-strong">·</span>
-        <span><kbd class="font-mono text-fg-3">↵</kbd> Open</span>
-        <span class="text-border-strong">·</span>
-        <span><kbd class="font-mono text-fg-3">Esc</kbd> Close</span>
+      <div class="flex shrink-0 items-center justify-center gap-3 border-t border-white/[0.07] bg-[#0E111A] px-3 py-2 text-[11px] text-[#69708A]">
+        <span><kbd class="font-mono text-[#8D94AD]">↑↓</kbd> Navigate</span>
+        <span class="text-white/20">·</span>
+        <span><kbd class="font-mono text-[#8D94AD]">↵</kbd> Open</span>
+        <span class="text-white/20">·</span>
+        <span><kbd class="font-mono text-[#8D94AD]">Esc</kbd> Close</span>
       </div>
     </CommandRoot>
   </DialogContent>

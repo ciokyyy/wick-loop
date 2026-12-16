@@ -13,7 +13,7 @@
   import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/svelte/popover';
   import { modelIconId } from '$lib/brands';
   import { modelGroups, windowLabel } from '$lib/models';
-  import type { Model } from '$lib/api/types';
+  import type { Model, ModelCost } from '$lib/api/types';
   import Brand from './Brand.svelte';
 
   let { models = [], value = $bindable(''), label = 'Model', disabled = false,
@@ -26,6 +26,9 @@
   let highlight = $state<string | null>(null);
   const selected = $derived(models.find((model) => model.id === value));
   const groups = $derived(modelGroups(models, search));
+
+  const priceLabel = (cost: ModelCost | null | undefined) =>
+    cost ? `$${cost.inputPerM}/$${cost.outputPerM} per M` : '';
 
   function choose(id: string) {
     if (id === value) {
@@ -44,7 +47,7 @@
   <span>{label}</span>
   <Popover bind:open onOpenChange={(next) => { if (!next) { search = ''; highlight = null; } }}>
     <PopoverTrigger
-      class="field ui-focus-ring flex w-full items-center justify-between gap-2 text-left"
+      class="ui-press flex h-9 w-full items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#131620] px-2.5 text-left transition-colors hover:border-white/[0.14] hover:bg-[#181C28]"
       aria-label={`Show ${label.toLowerCase()} options`}
       {disabled}
     >
@@ -52,7 +55,7 @@
         {#if selected}
           <Brand id={modelIconId(selected)} size={16} />
           <span class="min-w-0 flex-1 truncate text-[13px] text-fg-1">{selected.label}</span>
-          <span class="shrink-0 text-[11px] tabular-nums text-fg-4">{windowLabel(selected)}</span>
+          <span class="shrink-0 font-mono text-[11px] tabular-nums text-fg-4">{windowLabel(selected)}</span>
         {:else}
           <span class="min-w-0 flex-1 truncate text-[13px] text-fg-3">{value || 'Select a model…'}</span>
         {/if}
@@ -60,11 +63,11 @@
       </span>
     </PopoverTrigger>
     <PopoverContent
-      side="bottom"
+      side="top"
       align="start"
       sideOffset={6}
       collisionPadding={8}
-      class="ui-popup w-[min(360px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border-strong bg-surface-2/95 p-0 shadow-popover backdrop-blur-md"
+      class="ui-popup w-[min(370px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-white/[0.14] bg-[#131722]/98 p-0 text-fg-1 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl"
     >
       <Command
         bind:value={highlight}
@@ -76,26 +79,29 @@
           <CommandInput
             aria-label={label}
             placeholder="Search models…"
-            class="w-full border-0 border-b border-border bg-transparent px-3 py-2.5 text-[13px] text-fg-1 outline-none placeholder:text-fg-4"
+            class="h-11 w-full border-0 border-b border-white/[0.07] bg-transparent px-3 text-[13px] text-fg-1 outline-none placeholder:text-fg-4"
           />
         {/if}
         <CommandEmpty>
           <p class="px-3 py-4 text-[13px] text-fg-3">No matching models.</p>
         </CommandEmpty>
-        <CommandList data-testid="model-viewport" class="max-h-[min(45dvh,360px)] overflow-y-auto p-1">
+        <CommandList data-testid="model-viewport" class="max-h-[min(45dvh,360px)] overflow-y-auto p-1.5">
           {#each groups as [heading, items] (heading)}
             <CommandGroup>
-              <CommandGroupLabel class="px-2 pb-1 pt-1.5 text-[11px] font-semibold text-fg-3">{heading}</CommandGroupLabel>
+              <CommandGroupLabel class="px-2 pb-1 pt-1.5 font-mono text-[10px] font-semibold tracking-[0.08em] text-[#69708A] uppercase">{heading}</CommandGroupLabel>
               {#each items as model (model.id)}
                 <CommandItem
                   value={model.id}
                   label={model.label}
                   keywords={[model.id, model.provider, windowLabel(model)]}
-                  class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] text-fg-1 outline-none data-highlighted:bg-surface-3"
+                  class="flex cursor-pointer items-center gap-2 rounded-xl border border-transparent px-2 py-2 text-[13px] text-fg-1 outline-none data-highlighted:border-[#FF7A3D]/30 data-highlighted:bg-[#1B2030] {value === model.id ? 'border-[#FF7A3D]/30 bg-[#1B2030]' : ''}"
                 >
                   <Brand id={modelIconId(model)} size={16} />
-                  <span class="min-w-0 flex-1 truncate">{model.label} · {windowLabel(model)}{model.stale ? ' · stale' : ''}</span>
-                  {#if value === model.id}<Check class="size-3.5 shrink-0 text-brand" />{/if}
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate">{model.label} · {windowLabel(model)}{model.stale ? ' · stale' : ''}</span>
+                    {#if priceLabel(model.cost)}<span class="block font-mono text-[10px] text-[#7A819A]">{priceLabel(model.cost)}</span>{/if}
+                  </span>
+                  {#if value === model.id}<Check class="size-3.5 shrink-0 text-[#FFB37A]" />{/if}
                 </CommandItem>
               {/each}
             </CommandGroup>

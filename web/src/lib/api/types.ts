@@ -33,7 +33,13 @@ export type BinariesStatus = S['BinariesStatusDto'];
 export type PluginStatusDto = S['PluginStatusDto'];
 export type PluginUpdateRequest = S['PluginUpdateRequest'];
 export type PluginLogsDto = S['PluginLogsDto'];
-
+export type ModelCost = S['ModelCostDto'];
+export type SessionFiles = S['SessionFilesDto'];
+export type SessionFileEntry = S['SessionFileEntryDto'];
+export type SessionBlocks = S['SessionBlocksDto'];
+export type CompressedBlock = S['CompressedBlockDto'];
+export type RestoreBlockResponse = S['RestoreBlockResponseDto'];
+export type FoldResponse = S['FoldResponseDto'];
 /** `BuildDetail.state` is a Rust `String`; the union keeps `SpecView.svelte`'s banner record exhaustive. */
 type BuildState = 'live' | 'ended' | 'superseded' | 'unreadable' | 'complete' | 'quiet';
 export type BuildDetail = Omit<S['BuildDetail'], 'state'> & { state: BuildState };

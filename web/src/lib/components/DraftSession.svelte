@@ -39,18 +39,19 @@
   });
 </script>
 
-<div class="flex flex-1 items-center justify-center px-4 pb-4 pt-8 sm:pt-12">
-  <div class="flex w-full max-w-[820px] flex-col items-center gap-4 text-center sm:gap-5">
+<div class="relative flex flex-1 items-center justify-center overflow-hidden px-4 pb-4 pt-8 sm:pt-12">
+  <div class="pointer-events-none absolute top-1/2 left-1/2 h-[320px] w-[620px] max-w-[95vw] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,122,61,0.16),transparent_68%)] blur-2xl" aria-hidden="true"></div>
+  <div class="relative flex w-full max-w-[780px] flex-col items-center gap-4 text-center sm:gap-5">
     {#if project}
-      <span class="inline-flex min-w-0 max-w-full items-center gap-2 rounded-full border border-border-strong/70 bg-surface-1/90 px-3 py-1.5 text-[12px] text-fg-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_1px_2px_rgb(0_0_0/0.25)] backdrop-blur-md">
-        <FolderClosed class="size-3.5 shrink-0 text-fg-4" />
+      <span class="inline-flex min-w-0 max-w-full items-center gap-2 rounded-full border border-white/[0.12] bg-[#131620]/90 px-3 py-1.5 text-[12px] text-fg-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_1px_2px_rgb(0_0_0/0.25)] backdrop-blur-md">
+        <FolderClosed class="size-3.5 shrink-0 text-[#FFB37A]" />
         <span class="truncate font-medium">{project.name}</span>
-        <span class="hidden h-3 w-px bg-border-strong/70 sm:block"></span>
-        <span class="hidden max-w-[300px] truncate font-mono text-[11px] text-fg-4 sm:inline">{project.root}</span>
+        <span class="hidden h-3 w-px bg-white/[0.14] sm:block"></span>
+        <span class="hidden max-w-[300px] truncate font-mono text-[11px] text-[#7A819A] sm:inline">{project.root}</span>
       </span>
     {/if}
     <div class="flex flex-col items-center gap-2">
-      <h1 class="text-[26px] leading-tight font-semibold tracking-[-0.02em] text-fg-1 sm:text-[32px]">What are we working on today?</h1>
+      <h1 class="font-display text-[32px] leading-[1.05] font-bold tracking-[-0.03em] text-fg-1 sm:text-[44px]">What are we working on <span class="text-[#FF9461] italic">today?</span></h1>
       <p class="max-w-md text-[13px] leading-relaxed text-fg-3">Describe the outcome. The Session starts in this Project's folder.</p>
     </div>
   </div>

@@ -9,6 +9,7 @@
   import ContextRing from './ContextRing.svelte';
   import Brand from './Brand.svelte';
   import Icon from './Icon.svelte';
+  import Sparkles from '@lucide/svelte/icons/sparkles';
   import Tooltip from './ui/tooltip.svelte';
   import { formatPluginContextPrefix, type ComposerContextChip } from '$lib/plugins/hostApi';
   import { pluginStore } from '$lib/plugins/store.svelte';
@@ -370,13 +371,13 @@
       <ul
         role="listbox"
         aria-label="Skills"
-        class="absolute bottom-full left-0 right-0 z-30 mb-2 max-h-56 overflow-y-auto rounded-xl border border-border bg-surface-2 p-1 text-[13px] shadow-popover"
+        class="absolute bottom-full left-0 right-0 z-30 mb-2 max-h-56 overflow-y-auto rounded-2xl border border-white/[0.14] bg-[#131722]/98 p-1.5 text-[13px] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl"
       >
         {#each hits as hit, index (hit.name)}
           <li role="option" aria-selected={index === menuIndex}>
             <button
               type="button"
-              class={cn('flex w-full min-w-0 items-baseline gap-2 rounded-lg px-2 py-1 text-left', index === menuIndex && 'bg-surface-3')}
+              class={cn('flex w-full min-w-0 items-baseline gap-2 rounded-xl px-2.5 py-1.5 text-left', index === menuIndex && 'bg-[#1F2537]')}
               onclick={() => void pick(hit.name)}
             >
               <span class="shrink-0 font-medium">/{hit.name}</span>
@@ -458,7 +459,7 @@
       </div>
     {/if}
     <div
-      class={cn('composer-card relative rounded-2xl border border-border-strong/75 bg-surface-1/90 p-2 shadow-card backdrop-blur-xl transition-[border-color,box-shadow] focus-within:border-fg-3/50', dragging && 'border-brand')}
+      class={cn('composer-card relative rounded-2xl border border-white/[0.13] bg-[#121520]/95 p-2.5 shadow-[0_18px_45px_-22px_rgba(0,0,0,0.8)] backdrop-blur-xl transition-[border-color,box-shadow] focus-within:border-[#FF7A3D]/45', dragging && 'border-brand')}
       role="group"
       ondragover={(event) => {
         event.preventDefault();
@@ -468,7 +469,7 @@
       {ondrop}
     >
       {#if working}
-        <div data-testid="composer-beam" aria-hidden="true" class="composer-beam working pointer-events-none absolute inset-x-0 top-0 h-px"></div>
+        <div data-testid="composer-beam" aria-hidden="true" class="composer-beam working pointer-events-none absolute inset-x-0 top-0 h-[1.5px]"></div>
       {/if}
       {#if voice !== 'idle'}
         <div class="flex min-w-0 items-center gap-2 px-2 pb-1 pt-2 text-[12px]" role="status" aria-live="polite">
@@ -511,7 +512,7 @@
           bind:this={textarea}
           bind:value={text}
           rows="2"
-          class="w-full resize-none bg-transparent px-2 py-1 text-base outline-none max-sm:placeholder:text-transparent sm:text-[15px]"
+          class="min-h-[54px] w-full resize-none bg-transparent px-2 py-1 text-base outline-none max-sm:placeholder:text-transparent sm:text-[15px]"
           placeholder={working
             ? 'Steer the agent. It reaches the model with the next tool result.'
             : 'Message the agent. Enter sends, Shift+Enter adds a line.'}
@@ -526,14 +527,14 @@
           {working ? 'Steer the agent…' : 'Message the agent…'}
         </span>
       </div>
-      <div class="flex min-w-0 flex-nowrap items-center gap-1 px-1 pt-1 max-sm:gap-0.5 max-sm:px-0 sm:gap-1.5">
-        <button type="button" class="press inline-flex min-w-0 items-center gap-1.5 rounded-full py-1 pl-1 pr-1.5 text-[12px] text-fg-3 hover:bg-surface-3 hover:text-fg-1" aria-label="Choose model and reasoning effort" title="Model and reasoning effort" onclick={() => ondetails?.('model')}>
-          {#if providerIcon}<span class="shrink-0"><Brand id={providerIcon} size={16} /></span>{/if}
+      <div class="flex min-w-0 flex-nowrap items-center gap-1 border-t border-white/[0.06] px-1 pt-2 max-sm:gap-0.5 max-sm:px-0 sm:gap-1.5">
+        <button type="button" class="ui-press inline-flex h-8 min-w-0 items-center gap-1.5 rounded-full border border-white/[0.06] bg-[#191E2D] py-1 pr-2 pl-2 text-[12px] text-fg-2 transition-colors hover:bg-[#1F2435] hover:text-fg-1" aria-label="Choose model and reasoning effort" title="Model and reasoning effort" onclick={() => ondetails?.('model')}>
+          {#if providerIcon}<span class="shrink-0"><Brand id={providerIcon} size={16} /></span>{:else}<Sparkles class="size-3.5 shrink-0 text-[#FF7A3D]" />{/if}
           <span class="min-w-0 truncate">{model || 'Model'}</span>
-          {#if effort}<span class="shrink-0 rounded-full bg-surface-3 px-1.5 py-px text-[10px] font-medium tracking-[0.04em] text-fg-4 uppercase">{effort}</span>{/if}
+          {#if effort}<span class="shrink-0 rounded-full bg-[#242A3E] px-1.5 py-px font-mono text-[9.5px] font-medium tracking-[0.04em] text-[#FFB37A] uppercase">{effort}</span>{/if}
         </button>
         {#if contextUsed !== null}
-          <button type="button" class="press inline-flex min-w-0 items-center gap-1 rounded-full hover:bg-surface-3" aria-label="Open context details" onclick={() => ondetails?.('context')}>
+          <button type="button" class="ui-press inline-flex h-8 min-w-0 items-center gap-1 rounded-full bg-[#151926] px-1.5 transition-colors hover:bg-[#1F2435]" aria-label="Open context details" onclick={() => ondetails?.('context')}>
             <ContextRing used={contextUsed} size={contextSize} />
           </button>
         {/if}
@@ -598,7 +599,7 @@
           label={action === 'steer' ? 'Steer' : 'Send'}
           shortcut="↵"
           side="top"
-          class={cn('icon-btn h-8 w-8 group bg-brand text-on-accent hover:bg-brand-strong', MOTION_CLASS.press, 'active:scale-90 disabled:scale-90 disabled:opacity-40 aria-disabled:scale-90 aria-disabled:opacity-40')}
+          class={cn('ui-press grid h-8 w-8 place-items-center rounded-full bg-[#FF7A3D] text-[#090A0F] transition-colors group hover:bg-[#FF8F58]', MOTION_CLASS.press, 'active:scale-90 disabled:scale-90 disabled:opacity-40 aria-disabled:scale-90 aria-disabled:opacity-40')}
           disabled={!canSend}
           onclick={() => void submit()}
         >

@@ -1,10 +1,13 @@
 <script lang="ts">
   import { api } from '$lib/api';
-  import type { ContextBreakdown, UsageRecord } from '$lib/api/types';
+  import type { CompressedBlock, ContextBreakdown, UsageRecord } from '$lib/api/types';
   import { percentLabel, sessionHit } from '$lib/cache';
   import { formatTokens } from '$lib/contextMeter';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import { Meter, MeterIndicator, MeterTrack } from '@ui-sdk/svelte/meter';
+  import { toast } from '@ui-sdk/svelte/toast';
+  import Archive from '@lucide/svelte/icons/archive';
+  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import Button from './ui/button.svelte';
 
   let { used = null, size = 0, breakdown = null, oncache, sessionId = '' }: {
@@ -29,6 +32,12 @@
 
   const HISTORY = 200;
   let rows = $state<UsageRecord[]>([]);
+  let blocks = $state<CompressedBlock[]>([]);
+  let totalSaved = $state(0);
+  let blocksBusy = $state(false);
+  let folding = $state(false);
+  let foldNote = $state('');
+  let blockSeq = 0;
   const cacheEnabled = $derived(pluginStore.loaded && pluginStore.isEnabled('plugin.cache'));
   $effect(() => {
     const enabled = cacheEnabled;
@@ -40,15 +49,78 @@
       .catch(() => {});
     return () => { live = false; };
   });
+
+  async function loadBlocks(id = sessionId) {
+    if (!id) return;
+    const ticket = ++blockSeq;
+    try {
+      const loaded = await api.sessionBlocks(id);
+      if (ticket !== blockSeq) return;
+      blocks = loaded.blocks ?? [];
+      totalSaved = loaded.totalSavedTokens ?? 0;
+    } catch {
+      if (ticket === blockSeq) { blocks = []; totalSaved = 0; }
+    }
+  }
+  $effect(() => {
+    const id = sessionId;
+    if (!id) { blocks = []; totalSaved = 0; foldNote = ''; return; }
+    let live = true;
+    api.sessionBlocks(id)
+      .then((loaded) => {
+        if (!live) return;
+        blocks = loaded.blocks ?? [];
+        totalSaved = loaded.totalSavedTokens ?? 0;
+      })
+      .catch(() => { if (live) { blocks = []; totalSaved = 0; } });
+    return () => { live = false; };
+  });
+
+  async function restore(block: CompressedBlock) {
+    if (!sessionId || blocksBusy) return;
+    blocksBusy = true;
+    try {
+      const result = await api.restoreBlock(sessionId, block.blockId);
+      toast.success(result.alreadyRestored ? 'Block was already restored' : 'Block restored');
+      await loadBlocks();
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      blocksBusy = false;
+    }
+  }
+
+  async function foldNow() {
+    if (!sessionId || folding) return;
+    folding = true;
+    foldNote = '';
+    try {
+      const result = await api.foldSession(sessionId);
+      toast.success(result.message || 'Fold queued');
+      await loadBlocks();
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : String(cause);
+      foldNote = message.includes('409')
+        ? 'Nothing to fold yet: compression is disabled or there are too few turns.'
+        : message;
+    } finally {
+      folding = false;
+    }
+  }
+
+  const costPriced = $derived(rows.some((row) => row.costUsd != null || row.savedUsd != null));
+  const totalCost = $derived(rows.reduce((sum, row) => sum + (row.costUsd ?? 0), 0));
+  const totalSavedUsd = $derived(rows.reduce((sum, row) => sum + (row.savedUsd ?? 0), 0));
+  const usd = (value: number) => `$${value < 0.01 && value > 0 ? value.toFixed(4) : value.toFixed(2)}`;
   const hit = $derived(sessionHit(rows));
   const R = 14.5;
   const C = 2 * Math.PI * R;
 </script>
 
-<div class="flex flex-col gap-4">
-  <div class="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-0 p-3">
+<div class="flex flex-col gap-3.5">
+  <div class="flex items-center justify-between gap-3 rounded-2xl border border-white/8 bg-[#11141D] p-3">
     <div class="min-w-0">
-      <p class="text-[11px] font-medium text-fg-3">Reported input</p>
+      <p class="font-mono text-[10px] tracking-[0.12em] text-fg-4 uppercase">Reported input</p>
       {#if used === null}
         <p class="mt-1 text-[17px] text-fg-2">Not reported yet</p>
       {:else}
@@ -79,8 +151,71 @@
     </div>
     {/if}
   </div>
+
+  {#if cacheEnabled && (rows.length > 0 || costPriced)}
+    <div class="grid grid-cols-2 gap-2" aria-label="Session cost">
+      <div class="rounded-xl border border-white/8 bg-[#11141D] px-3 py-2">
+        <p class="font-mono text-[10px] tracking-[0.08em] text-fg-4 uppercase">Cost</p>
+        <p class="mt-0.5 text-[15px] font-semibold tabular-nums text-fg-1" data-testid="session-cost">
+          {costPriced ? usd(totalCost) : '—'}
+        </p>
+      </div>
+      <div class="rounded-xl border border-white/8 bg-[#11141D] px-3 py-2">
+        <p class="font-mono text-[10px] tracking-[0.08em] text-fg-4 uppercase">Cache saved</p>
+        <p class="mt-0.5 text-[15px] font-semibold tabular-nums text-status-done" data-testid="session-saved">
+          {costPriced ? usd(totalSavedUsd) : '—'}
+        </p>
+      </div>
+    </div>
+  {/if}
+
+  {#if sessionId}
+    <div class="rounded-2xl border border-white/8 bg-[#11141D] p-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="flex items-center gap-1.5 font-mono text-[10px] tracking-[0.12em] text-fg-4 uppercase">
+          <Archive class="size-3.5" /> Compressed blocks
+          {#if blocks.length > 0}
+            <span class="rounded-full border border-white/10 bg-white/5 px-1.5 py-0.5 font-mono text-[10px] normal-case text-fg-3">{blocks.length}</span>
+          {/if}
+        </p>
+        <button
+          type="button"
+          class="ui-press inline-flex items-center gap-1.5 rounded-lg border border-brand/30 bg-brand/10 px-2.5 py-1 text-[11px] font-medium text-brand transition-colors hover:bg-brand/15 disabled:opacity-50"
+          disabled={folding}
+          onclick={() => void foldNow()}
+        >{folding ? 'Folding…' : 'Fold now'}</button>
+      </div>
+      {#if blocks.length === 0}
+        <p class="mt-2 text-[12px] text-fg-4">No compressed blocks yet.</p>
+      {:else}
+        <p class="mt-1 text-[11px] text-fg-4">{count(totalSaved)} tokens saved by compression.</p>
+        <ul class="mt-2 flex flex-col gap-1.5">
+          {#each blocks as block (block.blockId)}
+            <li class="flex items-center gap-2 rounded-xl border border-white/8 bg-[#0D0F16] px-2.5 py-2">
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-[12px] text-fg-2">{block.topic || block.summary || block.blockId}</p>
+                <p class="font-mono text-[10px] text-fg-4">
+                  {block.blockId} · {block.turnCount} turns · {count(block.origTokens)} → {count(block.summaryTokens)}
+                </p>
+              </div>
+              <button
+                type="button"
+                class="ui-press inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-[#161A27] px-2 py-1 text-[11px] text-fg-2 hover:text-fg-1 disabled:opacity-50"
+                disabled={blocksBusy || block.restored}
+                onclick={() => void restore(block)}
+              ><RotateCcw class="size-3" />{block.restored ? 'Restored' : 'Restore'}</button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if foldNote}
+        <p class="mt-2 rounded-lg border border-status-needs/30 bg-status-needs/8 px-2.5 py-1.5 text-[11.5px] text-status-needs" role="status">{foldNote}</p>
+      {/if}
+    </div>
+  {/if}
+
   {#if breakdown}
-    <div class="rounded-xl border border-border/80 bg-surface-0/60 p-3">
+    <div class="rounded-2xl border border-white/8 bg-[#11141D] p-3">
       <div>
         <h3 class="text-[13px] font-semibold">What is in context</h3>
         <p class="mt-1 text-[12px] text-fg-3">Estimated from the latest outgoing proxy request, after compression. Not an exact allocation of the provider total.</p>
@@ -119,8 +254,9 @@
       <p class="mt-2 text-[11px] text-fg-3">Text estimates use UTF-8 bytes ÷ 4. Provider tokenizers, message framing and hidden overhead differ. Compression counts retained summaries, not the original folded text.</p>
     </div>
   {:else if used !== null}
-    <p class="rounded-xl border border-dashed border-border p-4 text-[13px] text-fg-3">Not available for this harness: the proxy never sees its requests, so there is no request body to break down.</p>
+    <p class="rounded-2xl border border-dashed border-white/10 p-4 text-[13px] text-fg-3">Not available for this harness: the proxy never sees its requests, so there is no request body to break down.</p>
   {:else}
-    <p class="rounded-xl border border-dashed border-border p-4 text-[13px] text-fg-3">Send a prompt to inspect the next request’s context breakdown.</p>
+    <p class="rounded-2xl border border-dashed border-white/10 p-4 text-[13px] text-fg-3">Send a prompt to inspect the next request’s context breakdown.</p>
   {/if}
 </div>
+

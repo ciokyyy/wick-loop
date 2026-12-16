@@ -1,12 +1,16 @@
 import { base, call, requestJson, sessionFileBase } from './client';
 import type {
   BuildDetail,
+  FoldResponse,
   McpServerRequest,
   PluginUpdateRequest,
   PromptFile,
   PromptImage,
   ProjectTool,
+  RestoreBlockResponse,
+  SessionBlocks,
   SessionEvent,
+  SessionFiles,
   Settings
 } from './types';
 
@@ -18,8 +22,16 @@ export const api = {
     call('post', '/api/projects', { json: { name, root } }),
   cloneProject: (repo: string, location: string) =>
     call('post', '/api/projects/clone', { json: { repo, location } }),
-  updateProject: (id: string, patch: { name?: string; root?: string; tools?: ProjectTool[] }) =>
-    call('patch', '/api/projects/{id}', { path: { id }, json: patch }),
+  updateProject: (
+    id: string,
+    patch: {
+      name?: string;
+      root?: string;
+      tools?: ProjectTool[];
+      defaultModel?: string | null;
+      defaultReasoningEffort?: string | null;
+    }
+  ) => call('patch', '/api/projects/{id}', { path: { id }, json: patch }),
   deleteProject: (id: string) => call('delete', '/api/projects/{id}', { path: { id } }),
   getProjectDesign: (projectId: string) =>
     call('get', '/api/projects/{id}/design', { path: { id: projectId } }),
@@ -58,6 +70,16 @@ export const api = {
   updateSession: (id: string, patch: { title?: string; model?: string; thoughtLevel?: string }) =>
     call('patch', '/api/sessions/{id}', { path: { id }, json: patch }),
   deleteSession: (id: string) => call('delete', '/api/sessions/{id}', { path: { id } }),
+  sessionFiles: (id: string, source = 'session') =>
+    call('get', '/api/sessions/{id}/files', { path: { id }, query: { source } }) as Promise<SessionFiles>,
+  sessionBlocks: (id: string) =>
+    call('get', '/api/sessions/{id}/blocks', { path: { id } }) as Promise<SessionBlocks>,
+  restoreBlock: (id: string, blockId: string) =>
+    call('post', '/api/sessions/{id}/blocks/{block_id}/restore', {
+      path: { id, block_id: blockId }
+    }) as Promise<RestoreBlockResponse>,
+  foldSession: (id: string) =>
+    call('post', '/api/sessions/{id}/fold', { path: { id } }) as Promise<FoldResponse>,
   builds: () => call('get', '/api/builds', {}),
   sessionBuild: (id: string) =>
     call('get', '/api/sessions/{id}/build', { path: { id } }) as Promise<BuildDetail>,

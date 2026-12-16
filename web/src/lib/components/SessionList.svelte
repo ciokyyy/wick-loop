@@ -228,7 +228,7 @@
   let trashEl: HTMLElement | undefined = $state();
   let pending = $state<Session | null>(null);
   let overTrash = $state(false);
-  const menuItem = 'flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] text-fg-2 outline-none select-none data-[highlighted]:bg-surface-3 data-[highlighted]:text-fg-1';
+  const menuItem = 'flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-[13px] text-fg-2 outline-none select-none data-[highlighted]:bg-[#1F2435] data-[highlighted]:text-fg-1';
 
   const COLLAPSED_KEY = 'wick-loop:collapsed-families';
   const readCollapsed = (): Set<string> => {
@@ -326,9 +326,9 @@
 <nav class={cn('flex w-full flex-col gap-1.5', compact ? 'px-2 py-2' : 'mx-auto max-w-[720px] px-3.5 py-3 sm:px-6 sm:py-6')} aria-label="Sessions">
   <div class={cn('sticky top-0 z-10 pt-1 pb-2', compact ? '-mx-2 bg-sidebar px-2' : '-mx-3.5 bg-background px-3.5 sm:-mx-6 sm:px-6')}>
     <div class="relative">
-      <svg viewBox="0 0 24 24" class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 fill-none stroke-current stroke-2 text-fg-4" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+      <svg viewBox="0 0 24 24" class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 fill-none stroke-current stroke-2 text-[#69708A]" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
       <input
-        class={cn('ui-focus-ring w-full rounded-lg border border-border bg-surface-1 pl-8 text-[13px] text-fg-1 placeholder:text-fg-4 focus:border-border-strong', compact ? 'h-8 pr-12' : 'h-9 rounded-xl pr-2')}
+        class={cn('ui-focus-ring w-full rounded-full border border-white/[0.08] bg-[#0F121B] pl-8 text-[13px] text-fg-1 placeholder:text-[#69708A] focus:border-[#FF7A3D]/45', compact ? 'h-8 pr-12' : 'h-9 pr-3')}
         placeholder="Search sessions"
         aria-label="Search sessions"
         bind:value={query}
@@ -349,9 +349,9 @@
       onValueChange={(value) => {
         if (value) filter = value as TimeFilter;
       }}
-      class={cn('mt-2 flex w-full items-center gap-0.5 border-border/70 bg-surface-1/60 p-0.5', compact ? 'h-7' : 'h-8')}
+      class={cn('mt-2 flex w-full items-center gap-0.5 rounded-full border border-white/[0.08] bg-[#0F121B]/80 p-0.5', compact ? 'h-7' : 'h-8')}
     >
-      <SegmentedControlIndicator class="rounded-md border border-border-strong/70 bg-surface-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,width,top,height] duration-200 ease-[var(--ease-smooth)]" />
+      <SegmentedControlIndicator class="rounded-full border border-white/[0.14] bg-[#1F2435] shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,width,top,height] duration-200 ease-[var(--ease-smooth)]" />
       {#each FILTERS as pill (pill.key)}
         <SegmentedControlItem
           value={pill.key}
@@ -415,7 +415,7 @@
       side="bottom"
       align="end"
       sideOffset={4}
-      class="ui-popup z-50 flex min-w-44 flex-col rounded-xl border border-border-strong bg-surface-2/95 p-1 text-fg-1 shadow-popover backdrop-blur-md"
+      class="ui-popup z-50 flex min-w-44 flex-col rounded-2xl border border-white/[0.14] bg-[#131722]/98 p-1 text-fg-1 shadow-popover backdrop-blur-md"
     >
       <MenuItem value="rename" label="Rename" class={menuItem} onSelect={() => startRename(session)}>
         <MenuItemIcon><Pencil class="size-3.5" /></MenuItemIcon>
@@ -547,7 +547,7 @@
 
 {#snippet sessionBand(band: (typeof bands)[number])}
   {#if band.label}
-    <div data-testid="section-header" class="pt-4 pb-1 text-[11px] font-medium tracking-[0.08em] text-fg-4 uppercase">{band.label}</div>
+    <div data-testid="section-header" class="pt-4 pb-1 font-mono text-[10px] font-medium tracking-[0.09em] text-[#69708A] uppercase">{band.label}</div>
   {/if}
   {#each band.groups as group (group.project.id)}
     <div

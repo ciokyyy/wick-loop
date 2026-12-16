@@ -74,7 +74,7 @@
         Folders on the machine that runs the daemon, inside the allowed roots.
       </AlertDialog.Description>
     </AlertDialog.Header>
-    <div class="flex items-center gap-2 rounded-xl border border-border bg-surface-1/60 px-3 py-2">
+    <div class="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#0F121B] px-3 py-2">
       <FolderIcon class="size-4 shrink-0 text-fg-3" />
       <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-fg-2">{path ?? 'Allowed roots'}</span>
       <span class="flex items-center gap-2 text-[12px] text-fg-3">
@@ -89,7 +89,7 @@
         />
       </span>
     </div>
-    <div class="max-h-[45vh] min-h-24 overflow-auto rounded-xl border border-border bg-surface-1/40 p-1">
+    <div class="max-h-[45vh] min-h-24 overflow-auto rounded-xl border border-white/[0.08] bg-[#0F121B]/60 p-1">
       {#if path}
         <button
           class="ui-press row flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] text-fg-2"
@@ -126,8 +126,8 @@
       <p class="text-[12px] text-status-failed">{error}</p>
     {/if}
     <div class="flex gap-2">
-      <input class="field" placeholder="New folder" aria-label="New folder name" bind:value={newName} />
-      <button class="btn ui-press shrink-0" type="button" disabled={!path || !newName.trim()} onclick={create}>Create</button>
+      <input class="field border-[#FF7A3D]/45 bg-[#0B0E16]" placeholder="New folder" aria-label="New folder name" bind:value={newName} />
+      <button class="btn ui-press shrink-0 border-white/[0.10] bg-[#1B2030]" type="button" disabled={!path || !newName.trim()} onclick={create}>Create</button>
     </div>
     <AlertDialog.Footer>
       <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>

@@ -32,13 +32,13 @@
 <section
   aria-label={failed ? 'Sub-agent error' : 'Sub-agent report'}
   data-grouped={grouped ? 'true' : undefined}
-  class="{grouped ? 'my-0.5' : 'my-1.5'} min-w-0 rounded-xl border bg-surface-1 px-3 py-2 text-[13px] {failed
-    ? 'border-status-failed'
-    : 'border-border'}"
+  class="{grouped ? 'my-0.5' : 'my-1.5'} min-w-0 rounded-xl border bg-[#0F121B] px-3 py-2 text-[13px] {failed
+    ? 'border-status-failed/60'
+    : 'border-white/[0.08]'}"
 >
   <div class="flex min-w-0 items-center gap-2">
     <a
-      class="min-w-0 truncate font-medium text-brand underline decoration-fg-3 underline-offset-2 hover:decoration-brand"
+      class="min-w-0 truncate font-medium text-[#FF9461] underline decoration-white/20 underline-offset-2 hover:decoration-[#FF9461]"
       href={sessionPath(projectId, report.sessionId)}
     >
       {roleLabel}

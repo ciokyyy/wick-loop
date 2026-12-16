@@ -64,7 +64,7 @@
 <div
   class="min-w-0 {embedded
     ? ''
-    : 'tool-body overflow-hidden rounded-xl border border-border bg-surface-0/95 shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]'}"
+    : 'tool-body overflow-hidden rounded-xl border border-white/[0.08] bg-[#0B0E16] shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]'}"
 >
   {#if !embedded}
     <div class="tool-body-bar" data-testid="tool-body-bar">

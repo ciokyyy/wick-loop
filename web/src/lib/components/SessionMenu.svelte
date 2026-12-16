@@ -30,7 +30,7 @@
   let open = $state(false);
 
   const row =
-    'flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] text-fg-2 transition-colors data-[highlighted]:bg-surface-1 data-[highlighted]:text-fg-1';
+    'flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] text-fg-2 transition-colors data-[highlighted]:bg-[#1F2435] data-[highlighted]:text-fg-1';
 
   const link = $derived(
     session && project
@@ -82,7 +82,7 @@
   <MenuContent
     side="bottom"
     align="start"
-    class="ui-popup w-56 rounded-xl border border-border-strong bg-surface-2/95 p-1.5 shadow-popover backdrop-blur-md"
+    class="ui-popup w-56 rounded-2xl border border-white/[0.14] bg-[#131722]/98 p-1.5 shadow-popover backdrop-blur-md"
   >
     <MenuItem
       value="copy-link"

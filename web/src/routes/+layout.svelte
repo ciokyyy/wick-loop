@@ -35,6 +35,7 @@
   import Settings from '$lib/components/Settings.svelte';
   import Status from '$lib/components/Status.svelte';
   import Plugins from '$lib/components/Plugins.svelte';
+  import Prompts from '$lib/components/Prompts.svelte';
   import { handlePluginsChanged, pluginStore, refreshPlugins, reloadPlugin } from '$lib/plugins/store.svelte';
   import PluginMount from '$lib/components/PluginMount.svelte';
   import PluginGate from '$lib/components/PluginGate.svelte';
@@ -174,8 +175,14 @@
   const composerActions = $derived(pluginsReady ? resolveSlot('session.composer.actions') : []);
   const headerActions = $derived(pluginsReady ? resolveSlot('session.header.actions') : []);
   const contextChips = $derived(composerContextChips());
+  const autoCollapse = $derived(
+    view === 'settings' || view === 'providers' || view === 'usage' || view === 'status' ||
+      view === 'plugins' || view === 'prompts' || view === 'plugin' ||
+      (view === 'project' && projectTab !== 'sessions')
+  );
+  const sidebarCollapsed = $derived(autoCollapse || !sidebarOpen);
   function toggleRightPanel() {
-    if (!rightPanelOpen && !activeRightPanelId && rightPanels.length > 0) activeRightPanelId = rightPanels[0].id;
+    if (!rightPanelOpen && !activeRightPanelId) activeRightPanelId = rightPanels[0]?.id ?? 'core.context';
     rightPanelOpen = !rightPanelOpen;
   }
   $effect(() => {
@@ -229,7 +236,12 @@
     return pollBuilds(api.builds, (next) => (builds = next));
   });
   $effect(() => {
-    if (rightPanelOpen && activeRightPanelId && !rightPanels.some((panel) => panel.id === activeRightPanelId)) {
+    if (
+      rightPanelOpen &&
+      activeRightPanelId &&
+      !activeRightPanelId.startsWith('core.') &&
+      !rightPanels.some((panel) => panel.id === activeRightPanelId)
+    ) {
       rightPanelOpen = false;
       activeRightPanelId = null;
     }
@@ -653,8 +665,8 @@
     : view === 'plugins' ? 'Plugins'
     : view === 'skill' ? decodeURIComponent(page.params.name ?? 'Skills')
     : view === 'skills' ? 'Skills'
-    : view === 'project' ? activeProject?.name ?? 'Project'
     : view === 'usage' ? 'Usage'
+    : view === 'prompts' ? 'Prompts'
     : view === 'plugin' ? pluginPage.heading
     : view === 'design' ? 'Design Canvas · FigCraft'
     : (current?.title ?? 'Wick')
@@ -751,8 +763,9 @@
 {/snippet}
 
 <div class="flex h-full">
-  {#if view !== 'design' && sidebarOpen}
+  {#if view !== 'design'}
     <Sidebar
+      collapsed={sidebarCollapsed}
       ready={pluginsReady}
       {projects}
       projectId={activeProject?.id ?? null}
@@ -783,22 +796,14 @@
     />
   {/if}
   <main class="flex min-w-0 flex-1 flex-col">
-    <header class="flex h-12 shrink-0 items-center gap-2.5 border-b border-border/80 bg-background/80 px-3.5 backdrop-blur-xl">
-      {#if !sidebarOpen}
-        <Tooltip
-          label="Show sidebar"
-          shortcut="⌘B"
-          class="hidden size-9 shrink-0 place-items-center rounded-lg text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg-1 lg:grid"
-          onclick={toggleSidebar}
-        >
-          <PanelLeft class="size-4" />
-        </Tooltip>
-      {/if}
+    <header class="flex h-[54px] shrink-0 items-center gap-2.5 border-b border-white/[0.07] bg-[#090A0F]/90 px-3.5 backdrop-blur-xl">
       {#if view === 'project' && activeProject}
         <ProjectBar
           {projects}
+          {sessions}
+          {statuses}
           projectId={scope}
-          {sidebarOpen}
+          sidebarOpen={!sidebarCollapsed}
           onselectproject={selectProject}
           onnew={startSession}
           onnewproject={() => {
@@ -817,76 +822,84 @@
         {#if activeProject}
           <a class="grid size-9 shrink-0 place-items-center rounded-lg text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg-1 lg:hidden" href={projectPath(activeProject.id, 'sessions')} aria-label="Back to Sessions" title="Sessions"><ChevronLeft size={16} /></a>
         {/if}
-      <SessionMenu session={current} project={projectOf} baseUrl={settings.base_url}>
-        <h1 class="truncate text-[13.5px] font-semibold tracking-[-0.01em] text-fg-1">
-          {heading}
-        </h1>
-        <div class="truncate text-[11.5px] text-fg-3">
-          {#if view === 'new'}
-            {scopeProject?.name ?? ''}<span class="max-sm:hidden"> · {scopeProject?.root ?? ''}</span>
-          {:else if view === 'skill'}
-            {skillPathText}
-          {:else if view === 'project'}
-            / Project settings
-          {:else if view === 'design' && activeProject}
-            {activeProject.name}<span class="max-sm:hidden"> · {activeProject.root}</span>
-          {:else if view === 'session' && projectOf}
-            {projectOf.name}<span class="max-sm:hidden"> · {projectOf.root}</span>
-          {/if}
-        </div>
-      </SessionMenu>
+        <SessionMenu session={current} project={projectOf} baseUrl={settings.base_url}>
+          <h1 class="truncate font-display text-[14.5px] font-semibold tracking-[-0.01em] text-fg-1">
+            {heading}
+          </h1>
+          <div class="truncate text-[11.5px] text-fg-3">
+            {#if view === 'new'}
+              {scopeProject?.name ?? ''}<span class="max-sm:hidden"> · {scopeProject?.root ?? ''}</span>
+            {:else if view === 'skill'}
+              {skillPathText}
+            {:else if view === 'project'}
+              / Project settings
+            {:else if view === 'design' && activeProject}
+              {activeProject.name}<span class="max-sm:hidden"> · {activeProject.root}</span>
+            {:else if view === 'session' && projectOf}
+              {projectOf.name}<span class="max-sm:hidden"> · {projectOf.root}</span>
+            {/if}
+          </div>
+        </SessionMenu>
+      {/if}
 
-      <div class="flex shrink-0 items-center gap-1.5">
+      <div class="ml-auto flex shrink-0 items-center gap-1.5">
+        {#if view === 'session'}
+          <div class="hidden sm:block">
+            <QuotaLine provider={quotaProvider(currentModel)} {working} />
+          </div>
+        {/if}
         <Tooltip
           label="Command palette"
           shortcut="⌘K"
-          class="ui-press hidden h-8 shrink-0 items-center gap-2 rounded-lg border border-border/70 bg-surface-1/60 px-2.5 text-[12px] text-fg-3 transition-colors hover:border-border-strong hover:bg-surface-2 hover:text-fg-1 md:flex"
+          class="ui-press hidden h-8 shrink-0 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#131620] px-2.5 text-[12px] text-fg-3 transition-colors hover:border-white/[0.14] hover:bg-[#181C28] hover:text-fg-1 md:flex"
           onclick={() => (paletteOpen = true)}
         >
           <Search class="size-3.5" />
           <span>Search</span>
-          <kbd class="rounded border border-border-strong/70 bg-surface-2/80 px-1.5 py-0.5 font-mono text-[10px] leading-none text-fg-3">⌘K</kbd>
+          <kbd class="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] leading-none text-fg-3">⌘K</kbd>
         </Tooltip>
         {#if view === 'session'}
-          {#each headerActions as action (action.id)}
-            {@const HeaderIcon = resolveIcon(action.icon)}
-            {@const actionActive = action.active?.() ?? false}
+          <div class="flex items-center gap-0.5 rounded-xl border border-white/[0.06] bg-[#131620] p-0.5">
+            {#each headerActions as action (action.id)}
+              {@const HeaderIcon = resolveIcon(action.icon)}
+              {@const actionActive = action.active?.() ?? false}
+              <Tooltip
+                label={action.label}
+                pressed={actionActive}
+                class="grid size-8 shrink-0 place-items-center rounded-lg transition-colors {actionActive
+                  ? 'bg-[#1E2334] text-[#FFB37A]'
+                  : 'text-fg-4 hover:bg-[#1E2334] hover:text-fg-1'}"
+                onclick={action.run}
+              >
+                <HeaderIcon class="size-4" />
+              </Tooltip>
+            {/each}
+            {#if current}
+              <Tooltip
+                label="Toggle session panel"
+                pressed={rightPanelOpen}
+                class="grid size-8 shrink-0 place-items-center rounded-lg transition-colors {rightPanelOpen
+                  ? 'bg-[#1E2334] text-[#FFB37A]'
+                  : 'text-fg-4 hover:bg-[#1E2334] hover:text-fg-1'}"
+                onclick={toggleRightPanel}
+              >
+                <PanelRight class="size-4" />
+              </Tooltip>
+            {/if}
+          </div>
+          {#if current}
             <Tooltip
-              label={action.label}
-              pressed={actionActive}
-              class="grid size-9 shrink-0 place-items-center rounded-lg transition-colors {actionActive
-                ? 'bg-surface-2 text-fg-1'
-                : 'text-fg-2 hover:bg-surface-2 hover:text-fg-1'}"
-              onclick={action.run}
+              label="Find in session"
+              shortcut="⌘F"
+              pressed={findOpen}
+              class="ui-press grid size-8 shrink-0 place-items-center rounded-xl border border-white/[0.06] bg-[#131620] transition-colors {findOpen
+                ? 'text-[#FFB37A]'
+                : 'text-fg-4 hover:bg-[#1E2334] hover:text-fg-1'}"
+              onclick={() => (findOpen = !findOpen)}
             >
-              <HeaderIcon class="size-4" />
-            </Tooltip>
-          {/each}
-          {#if current && rightPanels.length > 0}
-            <Tooltip
-              label="Toggle session panel"
-              pressed={rightPanelOpen}
-              class="grid size-9 shrink-0 place-items-center rounded-lg transition-colors {rightPanelOpen
-                ? 'bg-surface-2 text-fg-1'
-                : 'text-fg-2 hover:bg-surface-2 hover:text-fg-1'}"
-              onclick={toggleRightPanel}
-            >
-              <PanelRight class="size-4" />
+              <Search class="size-4" />
             </Tooltip>
           {/if}
-        {/if}
-        {#if view === 'session' && current}
-          <Tooltip
-            label="Find in session"
-            shortcut="⌘F"
-            pressed={findOpen}
-            class="grid size-9 shrink-0 place-items-center rounded-lg transition-colors {findOpen
-              ? 'bg-surface-2 text-fg-1'
-              : 'text-fg-2 hover:bg-surface-2 hover:text-fg-1'}"
-            onclick={() => (findOpen = !findOpen)}
-          >
-            <Search class="size-4" />
-          </Tooltip>
         {/if}
         {#if activeProject}
           <div class="lg:hidden">
@@ -903,11 +916,8 @@
           </div>
         {/if}
       </div>
-      {/if}
-
     </header>
     {#if view === 'session'}
-      <QuotaLine provider={quotaProvider(currentModel)} {working} />
       {#if current && findOpen}
         <SessionFind items={feed.items} onselect={jumpTo} onclose={() => (findOpen = false)} />
       {/if}
@@ -958,6 +968,9 @@
     {:else if view === 'plugins'}
       <SettingsShell scope="global" tab="plugins" project={activeProject} />
       <Plugins />
+    {:else if view === 'prompts'}
+      <SettingsShell scope="global" tab="prompts" project={activeProject} />
+      <Prompts />
     {:else if view === 'plugin'}
       {@render pluginView()}
     {:else if view === 'design' && activeProject}
@@ -1017,6 +1030,12 @@
         panels={rightPanels}
         sessionId={current.id}
         projectId={current.projectId}
+        status={statuses[current.id] ?? 'idle'}
+        {working}
+        used={feed.usage?.used ?? null}
+        {contextSize}
+        breakdown={feed.usage?.breakdown ?? null}
+        oncache={openCache}
         onreload={(id) => { void reloadPlugin(id).catch((cause) => fail(cause)); }}
         onaddcontext={addComposerContext}
         onremovecontext={removeComposerContext}

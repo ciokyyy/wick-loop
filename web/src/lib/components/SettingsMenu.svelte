@@ -44,7 +44,7 @@
     open();
   }
 
-  const labelClass = 'px-2.5 pt-1 pb-1 text-[10px] font-medium tracking-wide text-fg-4 uppercase';
+  const labelClass = 'px-2.5 pt-1 pb-1 font-mono text-[9.5px] font-medium tracking-[0.08em] text-[#69708A] uppercase';
 </script>
 
 <svelte:window onkeydown={(event) => { if (event.key === 'Escape') moreOpen = false; }} />
@@ -53,7 +53,7 @@
     aria-label="Settings"
     class={cn(
       'ui-focus-ring ui-press size-9 shrink-0 border-0 bg-transparent p-0 shadow-none',
-      moreOpen ? 'bg-surface-2 text-fg-1' : 'text-fg-2 hover:bg-surface-2 hover:text-fg-1'
+      moreOpen ? 'bg-[#1E2334] text-fg-1' : 'text-fg-4 hover:bg-[#161A27] hover:text-fg-1'
     )}
   >
     <SettingsIcon class="size-4" />
@@ -63,7 +63,7 @@
     align="end"
     sideOffset={8}
     aria-label="Settings navigation"
-    class="ui-popup z-50 flex w-52 flex-col rounded-xl border border-border-strong bg-surface-2/95 p-1.5 text-fg-1 shadow-popover backdrop-blur-md"
+    class="ui-popup z-50 flex w-56 flex-col rounded-2xl border border-white/[0.14] bg-[#131722]/98 p-1.5 text-fg-1 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.85)] backdrop-blur-xl"
   >
     {#if onproject}
       <MenuGroup>
@@ -83,7 +83,7 @@
       {/if}
     </MenuGroup>
     {#if onpalette}
-      <MenuSeparator class="my-1 h-px bg-border" />
+      <MenuSeparator class="my-1 h-px bg-white/[0.07]" />
       <MenuGroup>
         <MenuGroupLabel class={labelClass}>Commands</MenuGroupLabel>
         {@render item('Commands', Search, onpalette, 'commands')}
@@ -97,7 +97,7 @@
     value={key}
     label={label}
     class={cn(
-      'flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] text-fg-2 transition-colors data-[highlighted]:bg-surface-2 data-[highlighted]:text-fg-1',
+      'flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[12px] text-fg-2 transition-colors data-[highlighted]:bg-[#1E2334] data-[highlighted]:text-fg-1',
       active === key && 'bg-surface-1 text-fg-1'
     )}
     onSelect={() => go(run)}

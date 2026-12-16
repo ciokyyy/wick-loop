@@ -135,11 +135,10 @@
 <Dialog bind:open>
   <DialogBackdrop class="ui-backdrop fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px]" />
   <DialogContent
-    class="ui-popup inset-auto left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[min(92vw,460px)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-2xl border border-border-strong bg-surface-2/95 p-5 backdrop-blur-2xl"
-    style="box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), var(--shadow-popover)"
+    class="ui-popup inset-auto left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[min(92vw,460px)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-3xl border border-white/[0.12] bg-[#131722] p-6 shadow-popover"
   >
     <div class="flex flex-col gap-1">
-      <DialogTitle class="text-[1.0625rem] font-semibold tracking-[-0.01em] text-fg-1">
+      <DialogTitle class="font-display text-[20px] font-bold tracking-[-0.02em] text-fg-1">
         {newProject ? 'Add project' : 'New session'}
       </DialogTitle>
       <DialogDescription class="text-[12px] text-fg-3">
@@ -150,8 +149,8 @@
     <form class="flex flex-col gap-4" onsubmit={submit}>
       {#if newProject}
         <div class="flex border-b border-border" role="tablist" aria-label="Add project">
-          <button class="flex-1 -mb-px border-b-2 border-transparent pt-1 pb-2 text-center text-[13px] text-fg-3 aria-selected:border-fg-1 aria-selected:font-semibold aria-selected:text-fg-1" type="button" role="tab" aria-selected={mode === 'new'} aria-controls="add-project-new" id="add-project-new-tab" onclick={() => (mode = 'new')}>Open folder</button>
-          <button class="flex-1 -mb-px border-b-2 border-transparent pt-1 pb-2 text-center text-[13px] text-fg-3 aria-selected:border-fg-1 aria-selected:font-semibold aria-selected:text-fg-1" type="button" role="tab" aria-selected={mode === 'clone'} aria-controls="add-project-clone" id="add-project-clone-tab" onclick={() => (mode = 'clone')}>Clone from GitHub</button>
+          <button class="flex-1 -mb-px border-b-2 border-transparent pt-1 pb-2 text-center text-[13px] text-fg-3 aria-selected:border-[#FF7A3D] aria-selected:font-semibold aria-selected:text-fg-1" type="button" role="tab" aria-selected={mode === 'new'} aria-controls="add-project-new" id="add-project-new-tab" onclick={() => (mode = 'new')}>Open folder</button>
+          <button class="flex-1 -mb-px border-b-2 border-transparent pt-1 pb-2 text-center text-[13px] text-fg-3 aria-selected:border-[#FF7A3D] aria-selected:font-semibold aria-selected:text-fg-1" type="button" role="tab" aria-selected={mode === 'clone'} aria-controls="add-project-clone" id="add-project-clone-tab" onclick={() => (mode = 'clone')}>Clone from GitHub</button>
         </div>
       {/if}
 
@@ -168,14 +167,14 @@
         {#if newProject && mode === 'clone'}
           <Field class="flex flex-col gap-1.5">
             <FieldLabel class="text-[13px] text-fg-3">Repository URL</FieldLabel>
-            <FieldControl class="field font-mono" value={repo} oninput={(event) => (repo = event.currentTarget.value)} placeholder="https://github.com/you/name" />
+            <FieldControl class="field border-[#FF7A3D]/45 bg-[#0B0E16] font-mono" value={repo} oninput={(event) => (repo = event.currentTarget.value)} placeholder="https://github.com/you/name" />
             <FieldDescription class="text-[12px] text-fg-4">Private repos use your local git credentials.</FieldDescription>
           </Field>
           <Field class="flex flex-col gap-1.5">
             <div class="flex items-end gap-2">
               <div class="flex min-w-0 flex-1 flex-col gap-1.5">
                 <FieldLabel class="text-[13px] text-fg-3">Clone into</FieldLabel>
-                <FieldControl class="field font-mono" value={location} oninput={(event) => (location = event.currentTarget.value)} placeholder="~/projects" />
+                <FieldControl class="field border-[#FF7A3D]/45 bg-[#0B0E16] font-mono" value={location} oninput={(event) => (location = event.currentTarget.value)} placeholder="~/projects" />
               </div>
               <Button class="shrink-0" onclick={() => (pickLocation = true)}>Browse…</Button>
             </div>
@@ -192,7 +191,7 @@
             <div class="flex items-end gap-2">
               <div class="flex min-w-0 flex-1 flex-col gap-1.5">
                 <FieldLabel class="text-[13px] text-fg-3">{newProject ? 'Folder' : 'Or add a Project by path'}</FieldLabel>
-                <FieldControl class="field font-mono" value={root} oninput={(event) => (root = event.currentTarget.value)} placeholder="/home/you/Projects/name" />
+                <FieldControl class="field border-[#FF7A3D]/45 bg-[#0B0E16] font-mono" value={root} oninput={(event) => (root = event.currentTarget.value)} placeholder="/home/you/Projects/name" />
               </div>
               {#if newProject}
                 <Button class="shrink-0" onclick={() => (pickRoot = true)}>Browse…</Button>
