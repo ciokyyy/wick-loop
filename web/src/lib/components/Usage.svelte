@@ -16,10 +16,10 @@
 
   const badge = (provider: ProviderView) =>
     !provider.signedIn
-      ? { dot: 'bg-fg-4', text: 'Off' }
+      ? { dot: 'bg-fg-4', text: 'Off', pill: 'border-border-strong/60 bg-surface-2/70 text-fg-3' }
       : values[provider.id]?.error
-        ? { dot: 'bg-status-needs', text: 'Needs attention' }
-        : { dot: 'bg-status-done', text: 'Ready' };
+        ? { dot: 'bg-status-needs', text: 'Needs attention', pill: 'border-status-needs/35 bg-status-needs/10 text-status-needs' }
+        : { dot: 'bg-status-done', text: 'Ready', pill: 'border-status-done/30 bg-status-done/10 text-status-done' };
 
   function ago(at: number) {
     const minutes = Math.floor((Date.now() - at) / 60000);
@@ -51,13 +51,16 @@
 </script>
 
 
-<section class="h-full overflow-y-auto p-4" in:rise|global>
-  <div class="mx-auto flex max-w-[720px] flex-col gap-3">
-    <div class="flex h-9 items-center justify-between gap-3">
-      <span class="text-[12px] text-fg-3">
+<section
+  class="h-full overflow-y-auto p-4 [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)] md:p-6"
+  in:rise|global
+>
+  <div class="mx-auto flex max-w-[920px] flex-col gap-3">
+    <div class="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-border bg-surface-1/85 px-3 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]">
+      <span class="text-[12px] text-fg-3 tabular-nums">
         {refreshed ? `Refreshed ${ago(refreshed)} · cached 60 s` : 'Reading usage · cached 60 s'}
       </span>
-      <button class="btn ui-press shrink-0" disabled={loading} onclick={() => void refresh(true)}>
+      <button class="btn btn-outline ui-press shrink-0" disabled={loading} onclick={() => void refresh(true)}>
         {loading ? 'Refreshing…' : 'Refresh'}
       </button>
     </div>
@@ -69,7 +72,7 @@
     {#each providers as provider (provider.id)}
       {@const usage = values[provider.id]}
       {@const flag = badge(provider)}
-      <div class="rounded-xl border border-border/80 bg-surface-1/80 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
+      <div class="rounded-xl border border-border bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
         <div class="flex min-h-10 items-center justify-between gap-3 px-3.5 py-1.5">
           <div class="flex min-w-0 items-center gap-2">
             <Brand id={provider.id} size={20} />
@@ -78,7 +81,7 @@
               {subscription(provider.id) ? 'Subscription' : 'API key'}
             </span>
           </div>
-          <span class="flex shrink-0 items-center gap-1.5 text-[11px] text-fg-3">
+          <span class="flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium {flag.pill}">
             <span class="size-1.5 rounded-full {flag.dot}"></span>
             {flag.text}
           </span>
@@ -88,12 +91,12 @@
           {#if !provider.signedIn}
             <p class="py-2 text-[12px] text-fg-3">
               Not connected.
-              <a class="font-medium text-fg-1 underline decoration-border-strong underline-offset-2 hover:decoration-fg-1" href="/providers">Connect it on Providers</a>
+              <a class="font-medium text-[var(--accent-global)] underline decoration-[var(--accent-global)]/40 underline-offset-2 hover:decoration-[var(--accent-global)]" href="/providers">Connect it on Providers</a>
               to read usage.
             </p>
           {:else if usage?.error}
             <p class="py-2 text-[12px] text-fg-3" role="status">{usage.error}</p>
-            <a class="mb-1 inline-block py-1 text-[12px] font-medium text-fg-1 underline decoration-border-strong underline-offset-2 hover:decoration-fg-1" href="/providers">Open Providers</a>
+            <a class="mb-1 inline-block py-1 text-[12px] font-medium text-[var(--accent-global)] underline decoration-[var(--accent-global)]/40 underline-offset-2 hover:decoration-[var(--accent-global)]" href="/providers">Open Providers</a>
           {:else if usage}
             {#each usage.windows as window}
               <UsageWindow {window} />

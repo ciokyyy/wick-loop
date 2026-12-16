@@ -12,7 +12,9 @@
   let selected = $state<string | null>(null);
   let text = $state('');
   let error = $state('');
+  let { standalone = false }: { standalone?: boolean } = $props();
   let saving = $state(false);
+  const selectedPrompt = $derived(prompts.find((prompt) => prompt.id === selected) ?? null);
 
   onMount(() => void load());
 
@@ -66,16 +68,22 @@
   }
 </script>
 
-<section class="flex flex-col gap-3">
+<section
+  class="flex flex-col gap-3 [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)] {standalone ? 'mx-auto w-full max-w-[920px] px-4 py-6 md:px-6' : ''}"
+>
   <div class="flex flex-col gap-1">
-    <h3 class="text-[1.0625rem] font-semibold">Prompts</h3>
+    {#if standalone}
+      <h2 class="font-display text-[1.35rem] font-semibold tracking-[-0.02em] text-fg-1">Prompts</h2>
+    {:else}
+      <h3 class="text-[1.0625rem] font-semibold">Prompts</h3>
+    {/if}
     <p class="text-[13px] text-fg-3">
       Edits apply to new Sessions only. A running Session keeps the text it pinned.
     </p>
   </div>
   {#if error}<p class="break-words text-[13px] text-status-failed" role="alert">{error}</p>{/if}
   <div class="grid min-w-0 gap-3 sm:grid-cols-[220px_1fr]">
-    <Collapsible defaultOpen class="min-w-0 self-start rounded-2xl border border-border bg-surface-1/80 p-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
+    <Collapsible defaultOpen class="min-w-0 self-start rounded-xl border border-border bg-surface-1/85 p-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
       <CollapsibleTrigger class="group flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] font-medium text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1">
         <span>Prompt templates</span>
         <span class="flex items-center gap-2">
@@ -87,13 +95,15 @@
         <div class="flex min-h-0 flex-col gap-1 pt-1">
           {#each prompts as prompt (prompt.id)}
             <button
-              class="flex min-w-0 items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left font-mono text-[12px] text-fg-3 transition-colors duration-[var(--dur-instant)] hover:bg-surface-2 hover:text-fg-1"
+              class="flex min-w-0 items-center justify-between gap-2 rounded-lg px-2 py-2 text-left font-mono text-[12px] text-fg-3 transition-colors duration-[var(--dur-instant)] hover:bg-surface-2 hover:text-fg-1 sm:py-1.5"
               class:bg-surface-2={selected === prompt.id}
               class:text-fg-1={selected === prompt.id}
               onclick={() => void edit(prompt.id)}
             >
               <span class="min-w-0 truncate">{prompt.id}</span>
-              {#if prompt.differs}<span class="chip shrink-0">edited</span>{/if}
+              {#if prompt.differs}
+                <span class="chip shrink-0 border-[var(--accent-global)]/35 bg-[var(--accent-global-soft)] text-[#9cc8fb]">edited</span>
+              {/if}
             </button>
           {/each}
           {#if prompts.length === 0}
@@ -102,10 +112,15 @@
         </div>
       </CollapsiblePanel>
     </Collapsible>
-    <div class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-surface-1/80 p-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
+    <div class="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface-1/85 p-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
       {#if selected}
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="min-w-0 break-all font-mono text-[12px] text-fg-2">{selected}</span>
+          <span class="flex min-w-0 items-center gap-2">
+            <span class="min-w-0 break-all font-mono text-[12px] text-fg-2">{selected}</span>
+            {#if selectedPrompt?.differs}
+              <span class="chip shrink-0 border-[var(--accent-global)]/35 bg-[var(--accent-global-soft)] text-[#9cc8fb]">edited</span>
+            {/if}
+          </span>
           <div class="flex shrink-0 gap-2">
             <button type="button" class="btn btn-ghost ui-press" disabled={saving} onclick={() => void reset()}>Reset</button>
             <button type="button" class="btn btn-pri ui-press" disabled={saving} onclick={() => void save()}>Save</button>

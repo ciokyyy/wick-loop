@@ -87,7 +87,7 @@
 </script>
 
 {#if error}
-  <div class="plugin-recovery flex min-h-[220px] w-full items-center justify-center p-4" in:popPanel>
+  <div class="plugin-recovery flex min-h-[220px] w-full items-center justify-center p-4 [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)]" in:popPanel>
     <wick-empty-state title="Plugin failed to load" description={error}>
       <div class="mt-1 flex w-full max-w-[460px] flex-col items-center gap-3">
         <pre class="max-h-40 w-full overflow-auto whitespace-pre-wrap break-words rounded-lg border border-code-border bg-code-bg px-3 py-2 text-left font-mono text-[11px] leading-relaxed text-status-failed">{error}</pre>
@@ -96,7 +96,7 @@
     </wick-empty-state>
   </div>
 {:else}
-  <div class="relative min-h-[120px]">
+  <div class="relative min-h-[120px] [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)]">
     <div class="plugin-host" bind:this={host}></div>
     {#if !ready}
       <div class="pointer-events-none absolute inset-0 flex flex-col gap-2 rounded-xl p-2" aria-hidden="true" in:rise={{ amount: 4 }}>

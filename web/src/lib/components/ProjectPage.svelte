@@ -30,7 +30,7 @@
   {/if}
   {#key tab}
     <div class="flex min-h-0 flex-1 flex-col overflow-y-auto" in:viewSwap={{ step: 'standard' }}>
-      <div class="mx-auto flex min-h-0 w-full min-w-0 max-w-[720px] flex-1 flex-col pb-4" in:rise={{ amount: 5, delay: 20 }}>
+      <div class="mx-auto flex min-h-0 w-full min-w-0 max-w-[920px] flex-1 flex-col pb-4" in:rise={{ amount: 5, delay: 20 }}>
         {@render tabPanel()}
       </div>
     </div>
@@ -41,7 +41,7 @@
   {#if tab === 'sessions'}
     {@render children?.()}
   {:else if tab === 'skills'}
-    <PluginGate pluginId="plugin.skills" title="Skills are disabled" description="Enable plugin.skills in Plugins to view skills.">
+    <PluginGate scope="local" pluginId="plugin.skills" title="Skills are disabled" description="Enable plugin.skills in Plugins to view skills.">
       <Skills projectId={project.id} onopen={onskillopen} />
     </PluginGate>
   {:else if tab === 'general'}
@@ -51,7 +51,7 @@
   {:else if tab === 'mcp'}
     {#key project.id}
       <div class="shrink-0 px-4 pt-4 sm:px-6 sm:pt-6">
-        <PluginGate pluginId="plugin.craft" title="Craft apps are disabled" description="Enable plugin.craft in Plugins to configure Craft apps.">
+        <PluginGate scope="local" pluginId="plugin.craft" title="Craft apps are disabled" description="Enable plugin.craft in Plugins to configure Craft apps.">
           <CraftApps {project} {onupdate} {onopendesign} />
         </PluginGate>
       </div>

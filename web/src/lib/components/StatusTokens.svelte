@@ -67,6 +67,41 @@
   const maxRowTokens = $derived(
     groupedRows.reduce((max, row) => (row.totalTokens > max ? row.totalTokens : max), 0)
   );
+  const groupCosts = $derived.by(() => {
+    const map = new Map<string, { cost: number; saved: number; hasCost: boolean; hasSaved: boolean }>();
+    for (const row of filteredRows) {
+      const key =
+        groupMode === 'model-harness'
+          ? `${row.model}::${row.harness}`
+          : groupMode === 'model'
+            ? row.model
+            : groupMode === 'harness'
+              ? row.harness
+              : row.projectId;
+      const entry = map.get(key) ?? { cost: 0, saved: 0, hasCost: false, hasSaved: false };
+      if (typeof row.costUsd === 'number' && Number.isFinite(row.costUsd)) {
+        entry.cost += row.costUsd;
+        entry.hasCost = true;
+      }
+      if (typeof row.savedUsd === 'number' && Number.isFinite(row.savedUsd)) {
+        entry.saved += row.savedUsd;
+        entry.hasSaved = true;
+      }
+      map.set(key, entry);
+    }
+    return map;
+  });
+  const filteredCost = $derived.by(() => {
+    let sum = 0;
+    let has = false;
+    for (const row of filteredRows) {
+      if (typeof row.costUsd === 'number' && Number.isFinite(row.costUsd)) {
+        sum += row.costUsd;
+        has = true;
+      }
+    }
+    return { sum, has };
+  });
 
   const hasActiveFilters = $derived(
     filters.search.trim() !== '' ||
@@ -124,7 +159,15 @@
     { id: 'outputTokens', accessorFn: (r) => r.outputTokens, header: 'Output' },
     { id: 'cachedTokens', accessorFn: (r) => r.cachedTokens, header: 'Cached' },
     { id: 'avgLatencyMs', accessorFn: (r) => r.avgLatencyMs, header: 'Time / call' },
-    { id: 'totalTokens', accessorFn: (r) => r.totalTokens, header: 'Total' }
+    { id: 'totalTokens', accessorFn: (r) => r.totalTokens, header: 'Total' },
+    {
+      id: 'costUsd',
+      accessorFn: (r) => {
+        const entry = groupCosts.get(r.id);
+        return entry?.hasCost ? entry.cost : Number.NEGATIVE_INFINITY;
+      },
+      header: 'Cost'
+    }
   ];
 
   const table = createTable({
@@ -156,6 +199,17 @@
   function resetFilters() {
     filters = { ...DEFAULT_TOKEN_FILTERS };
     resetPage();
+  }
+
+  function formatUsd(value: number | null | undefined): string {
+    return typeof value === 'number' && Number.isFinite(value) ? `$${value.toFixed(2)}` : '—';
+  }
+
+  function rowCost(id: string, field: 'cost' | 'saved'): string {
+    const entry = groupCosts.get(id);
+    if (!entry) return '—';
+    if (field === 'cost') return entry.hasCost ? formatUsd(entry.cost) : '—';
+    return entry.hasSaved ? formatUsd(entry.saved) : '—';
   }
 
   function harnessDot(harness: string): string {
@@ -260,7 +314,7 @@
     </div>
   </div>
 
-  <div class="grid grid-cols-2 gap-2 md:gap-2.5 lg:grid-cols-4">
+  <div class="grid grid-cols-2 gap-2 md:gap-2.5 lg:grid-cols-3 xl:grid-cols-5">
     <div class="rounded-xl border border-border/80 bg-surface-1/80 p-2.5 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] md:p-3.5">
       <div class="text-[11px] font-medium text-fg-3">Total tokens</div>
       <div class="mt-1 text-[16px] font-semibold tracking-tight text-fg-1 tabular-nums md:text-[18px]">
@@ -305,6 +359,16 @@
         {:else}
           No activity yet
         {/if}
+      </div>
+    </div>
+
+    <div class="rounded-xl border border-border/80 bg-surface-1/80 p-2.5 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] md:p-3.5">
+      <div class="text-[11px] font-medium text-fg-3">Cost</div>
+      <div class="mt-1 text-[16px] font-semibold tracking-tight text-fg-1 tabular-nums md:text-[18px]">
+        {formatUsd(data.summary.costUsd)}
+      </div>
+      <div class="mt-0.5 text-[11px] text-fg-3 tabular-nums">
+        saved {formatUsd(data.summary.savedUsd)}
       </div>
     </div>
   </div>
@@ -551,6 +615,20 @@
               <div class="text-[10px] text-fg-3 tabular-nums">{item.calls} calls</div>
             </div>
           </div>
+          <div class="grid grid-cols-2 gap-2 border-t border-border/70 px-3 py-2">
+            <div>
+              <div class="text-[10px] text-fg-3">Cost</div>
+              <div class="text-[13px] font-medium text-fg-1 tabular-nums">
+                {rowCost(item.id, 'cost')}
+              </div>
+            </div>
+            <div>
+              <div class="text-[10px] text-fg-3">Saved</div>
+              <div class="text-[13px] font-medium text-status-done tabular-nums">
+                {rowCost(item.id, 'saved')}
+              </div>
+            </div>
+          </div>
           {#if expanded === item.id}
             <div class="grid grid-cols-2 gap-2 border-t border-border/70 bg-surface-0/70 px-3 py-2">
               <div>
@@ -618,7 +696,7 @@
               {#each headerGroup.headers as header, idx (header.id)}
                 {@const sorted = header.column.getIsSorted()}
                 {@const alignRight = idx >= 2}
-                <th class="whitespace-nowrap px-3 py-2 {idx === 0 ? 'sticky left-0 z-10 border-r border-border bg-surface-0 pl-3.5 lg:static lg:border-r-0' : ''} {idx === 7 ? 'pr-3.5' : ''} {alignRight ? 'text-right' : ''}">
+                <th class="whitespace-nowrap px-3 py-2 {idx === 0 ? 'sticky left-0 z-10 border-r border-border bg-surface-0 pl-3.5 lg:static lg:border-r-0' : ''} {idx === 8 ? 'pr-3.5' : ''} {alignRight ? 'text-right' : ''}">
                   <button
                     type="button"
                     class="inline-flex items-center gap-1 hover:text-fg-1 {alignRight ? 'justify-end' : ''}"
@@ -644,7 +722,7 @@
         <tbody class="divide-y divide-border/70 text-[12px]">
           {#if visibleRows.length === 0}
             <tr>
-              <td colspan="8" class="px-4 py-8 text-center text-[13px] text-fg-3">
+              <td colspan="9" class="px-4 py-8 text-center text-[13px] text-fg-3">
                 {emptyLabel}
               </td>
             </tr>
@@ -691,7 +769,7 @@
                   <div class="text-fg-1">{formatLatency(item.avgLatencyMs)}</div>
                   <div class="text-[10px] text-fg-3">p95 {formatLatency(item.p95LatencyMs)}</div>
                 </td>
-                <td class="whitespace-nowrap py-2 pl-3 pr-3.5 text-right tabular-nums">
+                <td class="whitespace-nowrap py-2 pl-3 pr-3 text-right tabular-nums">
                   <div class="font-medium text-fg-1">{formatCompactTokens(item.totalTokens)}</div>
                   <div class="ml-auto mt-1 h-1 w-16 overflow-hidden rounded-full bg-surface-3">
                     <div
@@ -699,6 +777,10 @@
                       style:width="{Math.max(4, Math.min(100, sharePct))}%"
                     ></div>
                   </div>
+                </td>
+                <td class="whitespace-nowrap py-2 pl-3 pr-3.5 text-right tabular-nums">
+                  <div class="font-medium text-fg-1">{rowCost(item.id, 'cost')}</div>
+                  <div class="text-[10px] text-fg-3">saved {rowCost(item.id, 'saved')}</div>
                 </td>
               </tr>
             {/each}
@@ -720,6 +802,7 @@
               </td>
               <td class="whitespace-nowrap px-3 py-2 text-right">{formatLatency(totals.avgLatencyMs)}</td>
               <td class="py-2 pl-3 pr-3.5 text-right">{formatCompactTokens(totals.totalTokens)}</td>
+              <td class="whitespace-nowrap py-2 pl-3 pr-3.5 text-right">{filteredCost.has ? formatUsd(filteredCost.sum) : '—'}</td>
             </tr>
           </tfoot>
         {/if}

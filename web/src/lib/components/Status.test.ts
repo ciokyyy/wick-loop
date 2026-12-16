@@ -226,7 +226,7 @@ it('reports a failed binaries check without hiding the system view', async () =>
   expect(await screen.findByText(/devbox · linux\/x86_64 · v0\.0\.99/)).toBeTruthy();
 });
 
-it('switches to Tokens tab, filters with chips, groups, steps month, and omits dollar signs', async () => {
+it('switches to Tokens tab, filters with chips, groups, steps month, and shows unpriced cost as a dash', async () => {
   const createUrl = vi.fn(() => 'blob:test');
   const revokeUrl = vi.fn();
   Object.defineProperty(URL, 'createObjectURL', { value: createUrl, writable: true });
@@ -240,7 +240,8 @@ it('switches to Tokens tab, filters with chips, groups, steps month, and omits d
   expect(await screen.findByText('What uses the most tokens')).toBeTruthy();
   expect(screen.getAllByText('claude-sonnet-4-5').length).toBeGreaterThanOrEqual(2);
   expect(screen.getAllByText('gemini-3.8-flash').length).toBeGreaterThanOrEqual(2);
-  expect(document.body.textContent).not.toContain('$');
+  expect(screen.getAllByText('Cost').length).toBeGreaterThan(0);
+  expect(screen.queryByText('$0.00')).toBeNull();
 
   const table = screen.getByRole('table');
   const search = screen.getByLabelText('Filter telemetry');

@@ -103,7 +103,7 @@
 <Dialog bind:open>
   <DialogBackdrop class="ui-backdrop fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px]" />
   <DialogContent
-    class="ui-popup session-dialog fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-[min(92vw,460px)] flex-col gap-4 overflow-y-auto rounded-2xl border border-border-strong bg-surface-2/95 p-5 backdrop-blur-2xl max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:m-0 max-sm:h-auto max-sm:max-h-[85dvh] max-sm:w-full max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:pb-6"
+    class="ui-popup ui-drawer-bottom session-dialog fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-[min(92vw,460px)] flex-col gap-4 overflow-y-auto rounded-2xl border border-border-strong bg-surface-2/95 p-5 backdrop-blur-2xl max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:m-0 max-sm:h-auto max-sm:max-h-[85dvh] max-sm:w-full max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:pb-6"
     style="box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), var(--shadow-popover)"
   >
     <div class="mx-auto -mt-1 mb-1 h-1 w-9 rounded-full bg-border-strong sm:hidden" aria-hidden="true"></div>
@@ -148,10 +148,10 @@
     {/if}
     <fieldset class="grid gap-2 rounded-xl border border-border/80 bg-surface-1/70 p-3">
       <legend class="px-1 text-[13px] text-fg-3">Available to</legend>
-      <label class="flex items-center gap-2 text-[13px] text-fg-1">
+      <label class="flex min-h-11 items-center gap-2 text-[13px] text-fg-1">
         <input type="radio" bind:group={gated} value={true} /> This project only
       </label>
-      <label class="flex items-center gap-2 text-[13px] text-fg-1">
+      <label class="flex min-h-11 items-center gap-2 text-[13px] text-fg-1">
         <input type="radio" bind:group={gated} value={false} /> All projects (writes to mcp.json)
       </label>
     </fieldset>

@@ -62,15 +62,15 @@ it('offers a way back to Sessions and a Project/Global scope switch', () => {
   render(ProjectPage, { project, tab: 'general' });
   expect(screen.getByLabelText('Back to Sessions').getAttribute('href')).toBe('/p/p/project/sessions');
   const scope = screen.getByRole('group', { name: 'Settings scope' });
-  expect(scope.querySelector('a[aria-current="page"]')?.textContent?.trim()).toBe('Project · Pi');
+  expect(scope.querySelector('a[aria-current="page"]')?.textContent?.trim()).toBe('Local · Pi');
   expect(scope.querySelectorAll('a')[1]?.getAttribute('href')).toBe('/settings');
 });
 
-it('keeps every tab a 36px-wide, 40px-tall target and fades the strip at its right edge', () => {
+it('keeps every tab a 36px-wide, 44px-tall target and fades the strip at its right edge', () => {
   render(ProjectPage, { project, tab: 'general' });
   const env = screen.getByRole('tab', { name: 'Env' });
   expect(env.className).toContain('min-w-9');
-  expect(env.className).toContain('min-h-10');
+  expect(env.className).toContain('min-h-11');
   expect(env.className).toContain('justify-center');
   const strip = screen.getByRole('tablist');
   expect(strip.className).toContain('overflow-x-auto');

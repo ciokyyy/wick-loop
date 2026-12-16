@@ -103,9 +103,9 @@
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col overflow-auto p-4 sm:p-6">
-  <section class="grid w-full max-w-2xl min-w-0 gap-3">
+  <section class="grid w-full max-w-[920px] min-w-0 gap-3">
     <div class="flex flex-wrap items-center gap-2">
-      <h2 class="text-[14px] font-semibold text-fg-1">Environment</h2>
+      <h2 class="text-[14px] font-semibold text-fg-1">Project Environment Variables</h2>
       <span class="flex-1"></span>
       <Button variant="primary" onclick={add}>
         <Plus class="size-3.5" />
@@ -117,7 +117,7 @@
       cannot be read back.
     </p>
     {#if names.length}
-      <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card">
+      <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card">
         {#each names as variable (variable)}
           <li class="flex min-w-0 flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center">
             <div class="flex min-w-0 flex-1 items-center gap-2">
@@ -136,7 +136,7 @@
                 set
               </span>
               <button
-                class="ui-press grid size-7 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
+                class="ui-press touch-target grid size-8 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1 sm:size-7"
                 type="button"
                 aria-label={`Copy name ${variable}`}
                 onclick={() => copy(variable)}
@@ -144,7 +144,7 @@
                 <Copy class="size-3.5" />
               </button>
               <button
-                class="ui-press grid size-7 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
+                class="ui-press touch-target grid size-8 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1 sm:size-7"
                 type="button"
                 aria-label={`Edit ${variable}`}
                 onclick={() => edit(variable)}
@@ -152,7 +152,7 @@
                 <Pencil class="size-3.5" />
               </button>
               <button
-                class="ui-press grid size-7 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-status-failed"
+                class="ui-press touch-target grid size-8 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-status-failed sm:size-7"
                 type="button"
                 aria-label={`Remove ${variable}`}
                 disabled={busy !== ''}

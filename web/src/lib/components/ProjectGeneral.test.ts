@@ -1,9 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { expect, it, vi } from 'vitest';
 import { api } from '$lib/api';
+import { call } from '$lib/api/client';
 import ProjectGeneral from './ProjectGeneral.svelte';
 
-vi.mock('$lib/api', () => ({ api: { updateProject: vi.fn() } }));
+vi.mock('$lib/api', () => ({ api: { updateProject: vi.fn(), listModels: vi.fn(async () => []) } }));
+vi.mock('$lib/api/client', () => ({ call: vi.fn() }));
 
 const project = { id: 'p', name: 'Pi', root: '/p', tools: [] };
 
@@ -54,4 +56,28 @@ it('keeps the dialog open with the server error when the delete is refused', asy
   await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
   expect(await screen.findByText('409 Stop its running Sessions first')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy();
+});
+
+it('shows the inherited model default and a disabled Reset to Global button', () => {
+  render(ProjectGeneral, { project, onupdate: vi.fn() });
+  expect(screen.getByText('Inherits Global default')).toBeTruthy();
+  expect(screen.getByLabelText('Show project model options')).toBeTruthy();
+  expect(screen.getByLabelText('Reasoning effort')).toBeTruthy();
+  const reset = screen.getByRole('button', { name: 'Reset to Global' }) as HTMLButtonElement;
+  expect(reset.disabled).toBe(true);
+});
+
+it('resets a Local model override to Global with empty PATCH fields', async () => {
+  const overridden = { ...project, defaultModel: 'openai/gpt-5', defaultReasoningEffort: 'high' };
+  vi.mocked(call).mockResolvedValue({ ...overridden, defaultModel: '', defaultReasoningEffort: '' } as never);
+  const onupdate = vi.fn();
+  render(ProjectGeneral, { project: overridden, onupdate });
+  expect(screen.getByText('Overrides Global')).toBeTruthy();
+  await fireEvent.click(screen.getByRole('button', { name: 'Reset to Global' }));
+  expect(call).toHaveBeenCalledWith('patch', '/api/projects/{id}', {
+    path: { id: 'p' },
+    json: { defaultModel: '', defaultReasoningEffort: '' }
+  });
+  expect(onupdate).toHaveBeenCalledWith(expect.objectContaining({ defaultModel: '', defaultReasoningEffort: '' }));
+  expect(await screen.findByText('Inherits Global default')).toBeTruthy();
 });

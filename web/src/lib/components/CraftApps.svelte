@@ -21,7 +21,7 @@
   import { toast } from '@ui-sdk/svelte/toast';
   import { api } from '$lib/api';
   import type { CraftApp, Project } from '../api/types';
-  import { rise, staggerDelay } from '$lib/motion';
+  import { rise } from '$lib/motion';
   import Switch from './ui/switch.svelte';
 
   let { project, onupdate, onopendesign }: {
@@ -117,13 +117,10 @@
       >
     </div>
   {/if}
-  <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card">
-    {#each listed as app, index (app.name)}
+  <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card" in:rise={{ amount: 5 }}>
+    {#each listed as app (app.name)}
       {@const Mark = mark(app.name)}
-      <li
-        class="flex w-full min-w-0 items-center gap-2 px-3 py-2 transition-colors hover:bg-surface-2/50"
-        in:rise={{ delay: staggerDelay(index) }}
-      >
+      <li class="flex w-full min-w-0 items-center gap-2 px-3 py-2.5 transition-colors hover:bg-surface-2/50">
         <span class="grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-fg-2">
           <Mark class="size-4" />
         </span>

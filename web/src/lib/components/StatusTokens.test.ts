@@ -20,7 +20,9 @@ const TOKENS: TokenStatus = {
     p95LatencyMs: 6200,
     topSinkName: 'bash',
     topSinkTokens: 640_000,
-    topSinkSharePercent: 42.7
+    topSinkSharePercent: 42.7,
+    costUsd: 18.5,
+    savedUsd: 7.25
   },
   rows: [
     {
@@ -40,7 +42,9 @@ const TOKENS: TokenStatus = {
       cacheHitPercent: 84.2,
       totalLatencyMs: 250_000,
       avgLatencyMs: 2500,
-      p95LatencyMs: 6200
+      p95LatencyMs: 6200,
+      costUsd: 12.34,
+      savedUsd: 5
     },
     {
       id: 'r2',
@@ -113,4 +117,18 @@ it('hides the wide ledger table on phones', () => {
   const { container } = renderTokens();
   const table = container.querySelector('table');
   expect(table?.closest('[data-testid="token-table"]')?.className).toContain('hidden');
+});
+it('shows real USD cost and saved KPIs plus a cost column and unpriced dash', () => {
+  const { container } = renderTokens();
+  const cards = screen.getByTestId('token-cards');
+  expect(cards.textContent).toContain('Cost');
+  expect(cards.textContent).toContain('$12.34');
+  expect(cards.textContent).toContain('Saved');
+  expect(cards.textContent).toContain('$5.00');
+  expect(container.textContent).toContain('$18.50');
+  expect(container.textContent).toContain('saved $7.25');
+  const table = screen.getByTestId('token-table');
+  expect(table.textContent).toContain('Cost');
+  expect(table.textContent).toContain('$12.34');
+  expect(table.textContent).toContain('—');
 });

@@ -84,3 +84,44 @@ it('describes a saved key account without the bare tier', async () => {
   expect(await screen.findByText('API key · Configured')).toBeTruthy();
   expect(screen.queryByText('Tier Key')).toBeNull();
 });
+it('shows per-million pricing for models that report a cost', async () => {
+  vi.spyOn(api, 'listProviders').mockResolvedValue([]);
+  vi.spyOn(api, 'listModels').mockResolvedValue([
+    {
+      id: 'anthropic/claude-sonnet',
+      label: 'Claude Sonnet',
+      provider: 'openrouter',
+      kind: 'chat',
+      source: 'remote',
+      context_window: 200000,
+      efforts: [],
+      image_input: false,
+      stale: false,
+      updated_at: 1,
+      cost: { inputPerM: 3, outputPerM: 15, cacheReadPerM: 0.3, cacheWritePerM: 3.75 }
+    }
+  ]);
+  render(Providers, { onmodels: () => {} });
+  expect(await screen.findByText('$3.00 in / $15.00 out per 1M')).toBeTruthy();
+  expect(screen.getByText('anthropic/claude-sonnet')).toBeTruthy();
+});
+it('omits the pricing badge when a model has no cost', async () => {
+  vi.spyOn(api, 'listProviders').mockResolvedValue([]);
+  vi.spyOn(api, 'listModels').mockResolvedValue([
+    {
+      id: 'local/free',
+      label: 'Free',
+      provider: 'local',
+      kind: 'chat',
+      source: 'local',
+      context_window: 0,
+      efforts: [],
+      image_input: false,
+      stale: false,
+      updated_at: 1
+    }
+  ]);
+  render(Providers, { onmodels: () => {} });
+  expect(await screen.findByText('local/free')).toBeTruthy();
+  expect(screen.queryByText(/per 1M/)).toBeNull();
+});

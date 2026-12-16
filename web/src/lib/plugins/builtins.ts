@@ -23,6 +23,7 @@ const settingsTabs: TabSlotItem[] = [
   { id: 'core.settings.providers', pluginId: 'core', order: 20, tabId: 'providers', label: 'Providers', href: '/providers' },
   { id: 'core.settings.usage', pluginId: 'plugin.usage', order: 30, tabId: 'usage', label: 'Usage', href: '/usage' },
   { id: 'core.settings.status', pluginId: 'plugin.status', order: 40, tabId: 'status', label: 'Status', href: '/status' },
+  { id: 'core.settings.prompts', pluginId: 'core', order: 45, tabId: 'prompts', label: 'Prompts', href: '/prompts' },
   { id: 'core.settings.plugins', pluginId: 'core', order: 50, tabId: 'plugins', label: 'Plugins', href: '/plugins' }
 ];
 

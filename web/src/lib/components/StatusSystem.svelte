@@ -54,16 +54,16 @@
   ] : []);
 
   const segmentColor: Record<string, string> = {
-    accent: '#88BCFF',
-    needs: '#E2B623',
-    done: '#90CA90',
-    muted: '#9E9E9E'
+    accent: '#60A5FA',
+    needs: '#F59E0B',
+    done: '#3ECF8E',
+    muted: '#8D94AD'
   };
 
   function stateBadgeClass(state: string): string {
     const s = state.toLowerCase();
-    if (s === 'working' || s === 'live') return 'bg-[#1A2738] text-[#88BCFF] border-[#29405E]';
-    if (s === 'running' || s === 'healthy') return 'bg-[#1D2E1D] text-[#90CA90] border-[#2E4A2E]';
+    if (s === 'working' || s === 'live') return 'bg-status-working/10 text-status-working border-status-working/30';
+    if (s === 'running' || s === 'healthy') return 'bg-status-done/10 text-status-done border-status-done/30';
     return 'bg-surface-3 text-fg-3 border-border';
   }
   const binaryLabels: Record<ExternalBinaryState, string> = {
@@ -74,9 +74,9 @@
   };
 
   function binaryBadgeClass(state: ExternalBinaryState): string {
-    if (state === 'upToDate') return 'bg-[#1D2E1D] text-[#90CA90] border-[#2E4A2E]';
-    if (state === 'outdated') return 'bg-[#2B2618] text-[#E2B623] border-[#4A3F1E]';
-    if (state === 'error') return 'bg-[#2E1D1D] text-[#E29A9A] border-[#4A2E2E]';
+    if (state === 'upToDate') return 'bg-status-done/10 text-status-done border-status-done/30';
+    if (state === 'outdated') return 'bg-status-needs/10 text-status-needs border-status-needs/30';
+    if (state === 'error') return 'bg-status-failed/10 text-status-failed border-status-failed/30';
     return 'bg-surface-3 text-fg-3 border-border';
   }
 </script>
@@ -93,14 +93,14 @@
           <div class="flex items-center gap-3.5 rounded-xl border border-border/80 bg-surface-1/80 p-3.5 shadow-card">
             <span class="live-shimmer h-14 w-14 shrink-0 rounded-full bg-surface-2"></span>
             <div class="flex min-w-0 flex-1 flex-col gap-2">
-              <span class="h-3 w-14 animate-pulse rounded bg-surface-3"></span>
-              <span class="h-4 w-28 animate-pulse rounded bg-surface-3"></span>
-              <span class="h-3 w-32 animate-pulse rounded bg-surface-3"></span>
+              <span class="live-shimmer h-3 w-14 rounded bg-surface-3"></span>
+              <span class="live-shimmer h-4 w-28 rounded bg-surface-3"></span>
+              <span class="live-shimmer h-3 w-32 rounded bg-surface-3"></span>
             </div>
           </div>
         {/each}
       </div>
-      <div class="h-40 animate-pulse rounded-xl border border-border/80 bg-surface-1/80 shadow-card"></div>
+      <div class="skeleton-shimmer h-40 rounded-xl border border-border/80 bg-surface-1/85 shadow-card"></div>
       <span class="sr-only">Loading system status…</span>
     </div>
   {/if}
@@ -113,12 +113,12 @@
       <button
         type="button"
         class="ui-press inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors {live
-          ? 'border-[#2E4A2E] bg-[#1D2E1D] text-[#90CA90]'
+          ? 'border-status-done/30 bg-status-done/10 text-status-done'
           : 'border-border bg-surface-2 text-fg-3 hover:text-fg-1'}"
         aria-pressed={live}
         onclick={ontogglelive}
       >
-        <span class="h-1.5 w-1.5 rounded-full {live ? 'bg-[#90CA90]' : 'bg-fg-3'}"></span>
+        <span class="h-1.5 w-1.5 rounded-full {live ? 'bg-status-done' : 'bg-fg-3'}"></span>
         {live ? 'Live · 5s' : 'Paused'}
       </button>
       <button
@@ -263,7 +263,7 @@
         </span>
       {:else}
         <span class="flex items-center gap-1.5 text-[12px] text-fg-3">
-          <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-status-working"></span>
+          <span class="h-1.5 w-1.5 rounded-full bg-status-working"></span>
           Measuring…
         </span>
       {/if}
@@ -275,7 +275,7 @@
           <div
             class="h-full"
             style:width="{Math.max(1.5, seg.percent)}%"
-            style:background={segmentColor[seg.tone] ?? '#9E9E9E'}
+            style:background={segmentColor[seg.tone] ?? '#8D94AD'}
             title="{seg.label}: {formatBytes(seg.bytes)} ({seg.percent.toFixed(1)}%)"
           ></div>
         {/if}
@@ -286,7 +286,7 @@
         <div class="flex items-center gap-2 text-[11px]">
           <span
             class="h-2 w-2 shrink-0 rounded-full"
-            style:background={segmentColor[seg.tone] ?? '#9E9E9E'}
+            style:background={segmentColor[seg.tone] ?? '#8D94AD'}
           ></span>
           <span class="truncate text-fg-3">{seg.label}</span>
           <span class="ml-auto shrink-0 whitespace-nowrap font-medium text-fg-2 tabular-nums"
@@ -295,7 +295,7 @@
       {/each}
     </div>
     {:else}
-    <div class="h-2 w-full animate-pulse rounded-full bg-surface-3"></div>
+    <div class="skeleton-shimmer h-2 w-full rounded-full bg-surface-3"></div>
     <p class="text-[11px] text-fg-3">
       Sizes appear once the first data root scan finishes — the page stays responsive while it runs.
     </p>

@@ -64,7 +64,7 @@
 
   <div class="sticky top-0 z-10 -mx-4 -mt-4 flex items-center gap-2 border-b border-border/80 bg-surface-0/85 px-4 py-2 backdrop-blur-xl">
     <button
-      class="ui-press grid size-8 shrink-0 place-items-center rounded-lg border border-border bg-surface-1/70 text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg-1"
+      class="ui-press touch-target grid size-8 shrink-0 place-items-center rounded-lg border border-border bg-surface-1/70 text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg-1"
       aria-label="All skills"
       onclick={onback}
     >

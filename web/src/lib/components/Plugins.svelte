@@ -7,7 +7,7 @@
   import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/svelte/segmented-control';
   import { toast } from '@ui-sdk/svelte/toast';
   import type { PluginStatusDto } from '$lib/api/types';
-  import { rise, staggerDelay } from '$lib/motion';
+  import { rise } from '$lib/motion';
   import { addExternal, fetchLogs, pluginStore, refreshPlugins, reloadPlugin, removeExternal, setDevMode, togglePlugin } from '$lib/plugins/store.svelte';
   import Switch from '$lib/components/ui/switch.svelte';
   import Button from '$lib/components/ui/button.svelte';
@@ -213,8 +213,11 @@
   </div>
 {/snippet}
 
-<section class="h-full overflow-y-auto">
-  <div class="mx-auto flex w-full max-w-[720px] flex-col gap-6 px-4 py-6 sm:px-6">
+<section
+  class="h-full overflow-y-auto [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)]"
+  in:rise|global
+>
+  <div class="mx-auto flex w-full max-w-[920px] flex-col gap-6 px-4 py-6 sm:px-6">
     {#if opError}
       <p class="rounded-xl border border-status-failed/40 bg-surface-1/90 px-3 py-2 text-sm text-status-failed" role="alert">{opError}</p>
     {/if}
@@ -223,7 +226,7 @@
     {/if}
 
     {#if pluginStore.loaded}
-      <div class="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface-1/80 p-3 shadow-card sm:flex-row sm:items-center">
+      <div class="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface-1/85 p-3 shadow-card sm:flex-row sm:items-center">
         <Input
           value={search}
           onValueChange={(value) => (search = value)}
@@ -240,7 +243,7 @@
             }}
             class="flex h-8 items-center gap-0.5 border border-border/70 bg-surface-0/70 p-0.5 sm:flex-none"
           >
-            <SegmentedControlIndicator class="rounded-md border border-border-strong/70 bg-surface-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,width,top,height] duration-200 ease-[var(--ease-out-expo)]" />
+            <SegmentedControlIndicator class="rounded-md border border-[var(--accent-global)]/40 bg-[var(--accent-global-soft)] shadow-[0_0_12px_rgb(96_165_250/0.18)] transition-[left,width,top,height] duration-[var(--dur-base)] ease-[var(--ease-in-out-quint)]" />
             {#each KIND_FILTERS as filter (filter.key)}
               <SegmentedControlItem
                 value={filter.key}
@@ -258,7 +261,7 @@
             }}
             class="flex h-8 items-center gap-0.5 border border-border/70 bg-surface-0/70 p-0.5 sm:flex-none"
           >
-            <SegmentedControlIndicator class="rounded-md border border-border-strong/70 bg-surface-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,width,top,height] duration-200 ease-[var(--ease-out-expo)]" />
+            <SegmentedControlIndicator class="rounded-md border border-[var(--accent-global)]/40 bg-[var(--accent-global-soft)] shadow-[0_0_12px_rgb(96_165_250/0.18)] transition-[left,width,top,height] duration-[var(--dur-base)] ease-[var(--ease-in-out-quint)]" />
             {#each STATUS_FILTERS as filter (filter.key)}
               <SegmentedControlItem
                 value={filter.key}
@@ -277,10 +280,9 @@
         <h2 class="text-sm font-semibold text-fg-1">Built-in Plugins</h2>
         <span class="chip text-fg-3">{filteredBuiltins.length}</span>
       </div>
-      {#each filteredBuiltins as plugin, index (plugin.id)}
+      {#each filteredBuiltins as plugin (plugin.id)}
         <article
-          in:rise={{ delay: staggerDelay(index) }}
-          class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-surface-1/80 p-4 shadow-card transition-colors hover:border-border-strong"
+          class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-surface-1/85 p-4 shadow-card transition-colors duration-[var(--dur-fast)] hover:border-border-strong"
         >
           {@render pluginHeader(plugin)}
         </article>
@@ -297,10 +299,9 @@
         <h2 class="text-sm font-semibold text-fg-1">External Plugins</h2>
         <span class="chip text-fg-3">{filteredExternals.length}</span>
       </div>
-      {#each filteredExternals as plugin, index (plugin.id)}
+      {#each filteredExternals as plugin (plugin.id)}
         <article
-          in:rise={{ delay: staggerDelay(index) }}
-          class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-surface-1/80 p-4 shadow-card transition-colors hover:border-border-strong"
+          class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-surface-1/85 p-4 shadow-card transition-colors duration-[var(--dur-fast)] hover:border-border-strong"
         >
           {@render pluginHeader(plugin)}
           <div class="flex flex-wrap items-center gap-2">
@@ -358,7 +359,7 @@
         <p class="rounded-2xl border border-dashed border-border bg-surface-1/60 px-4 py-5 text-sm text-fg-3">No external plugins match these filters.</p>
       {/if}
 
-      <form class="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-border bg-surface-1/80 p-4 shadow-card" onsubmit={submitExternal}>
+      <form class="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-border bg-surface-1/85 p-4 shadow-card" onsubmit={submitExternal}>
         <Field class="flex min-w-0 flex-col gap-2">
           <FieldLabel class="text-sm font-medium text-fg-1" for="external-plugin-path">External plugin path</FieldLabel>
           <div class="flex min-w-0 flex-col gap-2 sm:flex-row">

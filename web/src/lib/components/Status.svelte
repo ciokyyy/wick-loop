@@ -91,27 +91,27 @@
   onValueChange={(next) => {
     if (next === 'system' || next === 'tokens') switchTab(next);
   }}
-  class="h-full"
+  class="h-full [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)]"
 >
   <section class="h-full overflow-y-auto p-4 md:p-6" in:rise|global>
     <div class="mx-auto flex max-w-[1040px] flex-col gap-3">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
         <TabsList
           aria-label="Status sections"
-          class="relative inline-flex rounded-xl border border-border/80 bg-surface-1/80 p-1 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]"
+          class="relative inline-flex rounded-xl border border-border bg-surface-1/85 p-1 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]"
         >
           <TabsIndicator
-            class="pointer-events-none absolute top-[var(--active-tab-top)] left-[var(--active-tab-left)] h-[var(--active-tab-height)] w-[var(--active-tab-width)] rounded-lg border border-border-strong/70 bg-surface-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,top,width,height] duration-300 ease-[var(--ease-out-expo)]"
+            class="pointer-events-none absolute top-[var(--active-tab-top)] left-[var(--active-tab-left)] h-[var(--active-tab-height)] w-[var(--active-tab-width)] rounded-lg border border-[var(--accent-global)]/45 bg-[var(--accent-global-soft)] shadow-[0_0_16px_rgb(96_165_250/0.22)] transition-[left,top,width,height] duration-[var(--dur-enter)] ease-[var(--ease-in-out-quint)]"
           />
           <TabsTab
             value="system"
-            class="ui-press relative z-10 rounded-lg px-3.5 py-1.5 text-[12px] font-medium text-fg-3 transition-colors hover:text-fg-1 aria-selected:text-fg-1"
+            class="ui-press relative z-10 min-h-11 rounded-lg px-3.5 py-1.5 text-[12px] font-medium text-fg-3 transition-colors hover:text-fg-1 aria-selected:text-fg-1 sm:min-h-8"
           >
             System
           </TabsTab>
           <TabsTab
             value="tokens"
-            class="ui-press relative z-10 rounded-lg px-3.5 py-1.5 text-[12px] font-medium text-fg-3 transition-colors hover:text-fg-1 aria-selected:text-fg-1"
+            class="ui-press relative z-10 min-h-11 rounded-lg px-3.5 py-1.5 text-[12px] font-medium text-fg-3 transition-colors hover:text-fg-1 aria-selected:text-fg-1 sm:min-h-8"
           >
             Tokens
           </TabsTab>
@@ -184,23 +184,23 @@
             </div>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {#each [0, 1, 2, 3] as card (card)}
-                <div class="rounded-xl border border-border/80 bg-surface-1/80 p-3 shadow-card">
+                <div class="rounded-xl border border-border bg-surface-1/85 p-3 shadow-card">
                   <div class="live-shimmer h-3 w-24 rounded bg-surface-2"></div>
-                  <div class="mt-3 h-6 w-20 animate-pulse rounded bg-surface-3"></div>
-                  <div class="mt-2 h-3 w-16 animate-pulse rounded bg-surface-3"></div>
+                  <div class="skeleton-shimmer mt-3 h-6 w-20 rounded bg-surface-3"></div>
+                  <div class="skeleton-shimmer mt-2 h-3 w-16 rounded bg-surface-3"></div>
                 </div>
               {/each}
             </div>
-            <div class="rounded-xl border border-border/80 bg-surface-1/80 p-3 shadow-card">
-              <div class="h-8 animate-pulse rounded-lg bg-surface-3"></div>
+            <div class="rounded-xl border border-border bg-surface-1/85 p-3 shadow-card">
+              <div class="skeleton-shimmer h-8 rounded-lg bg-surface-3"></div>
             </div>
-            <div class="overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card">
-              <div class="h-8 animate-pulse border-b border-border bg-surface-3"></div>
+            <div class="overflow-hidden rounded-xl border border-border bg-surface-1/85 shadow-card">
+              <div class="skeleton-shimmer h-8 border-b border-border bg-surface-3"></div>
               {#each [0, 1, 2, 3, 4] as row (row)}
                 <div class="flex items-center gap-3 border-b border-border px-3 py-2 last:border-b-0">
-                  <div class="h-3 w-40 animate-pulse rounded bg-surface-3"></div>
-                  <div class="ml-auto h-3 w-16 animate-pulse rounded bg-surface-3"></div>
-                  <div class="h-3 w-12 animate-pulse rounded bg-surface-3"></div>
+                  <div class="live-shimmer h-3 w-40 rounded bg-surface-3"></div>
+                  <div class="live-shimmer ml-auto h-3 w-16 rounded bg-surface-3"></div>
+                  <div class="live-shimmer h-3 w-12 rounded bg-surface-3"></div>
                 </div>
               {/each}
             </div>

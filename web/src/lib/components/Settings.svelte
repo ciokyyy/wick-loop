@@ -185,7 +185,7 @@
   }
 </script>
 
-<div class="relative flex min-h-0 flex-1 flex-col" in:rise|global>
+<div class="relative flex min-h-0 flex-1 flex-col [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)]" in:rise|global>
   <div class="flex shrink-0 flex-wrap gap-1.5 border-b border-border bg-surface-0/40 px-3 py-2" role="group" aria-label="Jump to a settings section">
     {#each sections as section (section.id)}
       <button type="button" class="shrink-0 rounded-lg border border-transparent px-2 py-1 text-[12px] text-fg-3 transition-colors duration-[var(--dur-instant)] hover:border-border hover:bg-surface-1 hover:text-fg-1"
@@ -193,10 +193,10 @@
     {/each}
   </div>
   <div class="flex-1 overflow-y-auto px-4 pt-4 pb-24">
-    <div class="mx-auto flex max-w-[720px] flex-col gap-3">
+    <div class="mx-auto flex max-w-[920px] flex-col gap-3">
       <section class="flex flex-col gap-2" aria-labelledby="g-new">
         <h3 id="g-new" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">New sessions</h3>
-        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/80 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
+        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/85 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
           <div class="px-3.5 py-2">
             <ModelPicker label="Default model" {models} value={settings.default_model}
               onchange={(default_model) => change({ default_model })} />
@@ -220,7 +220,7 @@
 
       <section class="flex flex-col gap-2" aria-labelledby="g-access">
         <h3 id="g-access" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Remote access</h3>
-        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/80 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
+        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/85 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
           <div class="px-3.5 py-3">
             <Field class="flex flex-col gap-1.5">
               <FieldLabel class="text-[13px] font-normal text-fg-2">Base URL</FieldLabel>
@@ -236,7 +236,7 @@
 
       <section class="flex flex-col gap-2" aria-labelledby="g-titles">
         <h3 id="g-titles" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Session titles</h3>
-        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/80 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
+        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/85 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
           <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
             <div>
               <div class="text-[13px] text-fg-2">Generate titles automatically</div>
@@ -254,7 +254,7 @@
       {#if pushEnabled}
         <section class="flex flex-col gap-2" aria-labelledby="g-notifications">
           <h3 id="g-notifications" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Notifications</h3>
-          <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/80 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
+          <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/85 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
             <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
               <div>
                 <div class="text-[13px] text-fg-2">Alerts for this browser</div>
@@ -280,7 +280,7 @@
 
       <section class="flex flex-col gap-2" aria-labelledby="g-context">
         <h3 id="g-context" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Context</h3>
-        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/80 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
+        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/85 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
           <div class="px-3.5 py-3">
             <Slider label="Pressure band" min={1} max={100} step={1} format={percent}
               hint="Share of the context window where the model gets a nudge to compress, every turn."
@@ -320,7 +320,7 @@
 
       <section class="flex flex-col gap-2" aria-labelledby="g-tools">
         <h3 id="g-tools" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Tools and proxy</h3>
-        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/80 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
+        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/85 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
           <div class="flex min-h-14 items-center justify-between gap-4 px-3.5 py-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
             <div>
               <div class="text-[13px] text-fg-2">Billion context</div>
@@ -361,7 +361,7 @@
 
       <section class="flex flex-col gap-2" aria-labelledby="g-web">
         <h3 id="g-web" class="scroll-mt-2 px-1 text-[14px] font-semibold text-fg-1">Web search and fetching</h3>
-        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/80 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
+        <div class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-1/85 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
           <p class="px-3.5 py-2 text-[12px] text-fg-3">
             API keys for search and page reading. Saved to the tool keys file; the tools read it on their
             next call. An empty value removes a key.
@@ -473,7 +473,7 @@
         {/snippet}
         <div class="grid gap-3 sm:grid-cols-2">
           {#each subagents as agent (agent.key)}
-            <div class="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface-1/80 p-3.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
+            <div class="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface-1/85 p-3.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
               <div>
                 <h4 class="text-[13px] font-semibold text-fg-1">{agent.name}</h4>
                 <p class="text-[12px] text-fg-3">{agent.description}</p>
@@ -487,7 +487,7 @@
         <p class="px-1 text-[12px] text-fg-3">Presets selected by tier (smol, mid, top) when spawning or steering workers and scouts.</p>
         <div class="grid gap-3 sm:grid-cols-2">
           {#each tiers as tier (tier.key)}
-            <div class="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface-1/80 p-3.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
+            <div class="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface-1/85 p-3.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
               <div>
                 <h4 class="text-[13px] font-semibold text-fg-1">{tier.name}</h4>
                 <p class="text-[12px] text-fg-3">{tier.description}</p>
@@ -502,7 +502,7 @@
         <p class="px-1 text-[12px] text-fg-3">Ladders for goldfish reviewers. Use a model family different from your main model, so reviewers do not share its blind spots. Wick cannot enforce this. An empty ladder uses the matching subagent ladder.</p>
         <div class="grid gap-3 sm:grid-cols-2">
           {#each tiers as tier (tier.key)}
-            <div class="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface-1/80 p-3.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
+            <div class="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface-1/85 p-3.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
               <div>
                 <h4 class="text-[13px] font-semibold text-fg-1">Goldfish {tier.name.toLowerCase()}</h4>
                 <p class="text-[12px] text-fg-3">{tier.description}</p>

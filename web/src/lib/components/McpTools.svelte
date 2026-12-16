@@ -8,7 +8,7 @@
   import { toast } from '@ui-sdk/svelte/toast';
   import { api } from '$lib/api';
   import type { McpServer, Project } from '$lib/api/types';
-  import { rise, staggerDelay } from '$lib/motion';
+  import { rise } from '$lib/motion';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import AddMcpServer from './AddMcpServer.svelte';
   import Button from './ui/button.svelte';
@@ -168,7 +168,7 @@
 </script>
 
 <div class="flex shrink-0 flex-col px-4 pt-4 pb-6 sm:px-6 sm:pt-6">
-  <section class="grid w-full max-w-2xl min-w-0 gap-3">
+  <section class="grid w-full max-w-[920px] min-w-0 gap-3">
     <div class="flex flex-wrap items-center gap-2">
       <h2 class="text-[14px] font-semibold text-fg-1">MCP servers</h2>
       <span class="flex-1"></span>
@@ -194,12 +194,9 @@
     {#if loading}
       <p class="text-[12px] text-fg-3">Loading…</p>
     {:else if shown.length}
-      <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card">
-        {#each listed as server, index (`${server.name}:${revision}`)}
-          <li
-            class="flex w-full min-w-0 items-center gap-2 px-3 py-2 transition-colors hover:bg-surface-2/50"
-            in:rise={{ delay: staggerDelay(index) }}
-          >
+      <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card" in:rise={{ amount: 5 }}>
+        {#each listed as server (`${server.name}:${revision}`)}
+          <li class="flex w-full min-w-0 items-center gap-2 px-3 py-2.5 transition-colors hover:bg-surface-2/50">
             <span
               class="relative grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-fg-2"
             >

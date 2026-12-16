@@ -17,6 +17,7 @@
   import type { LoginView, Model, ProviderView } from '$lib/api/types';
 
   let { onmodels = () => {} }: { onmodels?: (models: Model[]) => void } = $props();
+  let models = $state<Model[]>([]);
 
   let providers = $state<ProviderView[]>([]);
   let login = $state<LoginView | null>(null);
@@ -78,7 +79,7 @@
           if (codex.state !== 'running') {
             stopCodexWatch();
             await refresh();
-            if (codex.state === 'succeeded') onmodels(await api.refreshModels());
+            if (codex.state === 'succeeded') setModels(await api.refreshModels());
           }
         } catch (cause) {
           error = String(cause);
@@ -103,7 +104,7 @@
           if (claude.state !== 'running') {
             stopClaudeWatch();
             await refresh();
-            if (claude.state === 'succeeded') onmodels(await api.refreshModels());
+            if (claude.state === 'succeeded') setModels(await api.refreshModels());
           }
         } catch (cause) {
           error = String(cause);
@@ -251,6 +252,16 @@
   );
 
   const flowOf = (id: string) => (id === 'agy' ? login : id === 'openai-codex' ? codex : id === 'claude' ? claude : null);
+  function setModels(list: Model[]) {
+    models = list;
+    onmodels(list);
+  }
+  function priceLabel(model: Model): string {
+    const cost = model.cost;
+    if (!cost) return '';
+    const fmt = (value: number) => `$${value.toFixed(2)}`;
+    return `${fmt(cost.inputPerM)} in / ${fmt(cost.outputPerM)} out per 1M`;
+  }
   const cliStatus = (text = '') =>
     text
       .split(/[\r\n]+/)
@@ -281,7 +292,7 @@
       pickedKey = '';
       picked = null;
       await refresh();
-      onmodels(await api.refreshModels());
+      setModels(await api.refreshModels());
       toast.success('API key saved');
     } catch (cause) {
       error = String(cause);
@@ -295,7 +306,7 @@
     refreshing = true;
     error = '';
     try {
-      onmodels(await api.refreshModels());
+      setModels(await api.refreshModels());
       toast.success('Models refreshed');
     } catch (cause) {
       error = String(cause);
@@ -319,6 +330,13 @@
 
   onMount(() => {
     void refresh();
+    void (async () => {
+      try {
+        if (typeof api.listModels === 'function') models = await api.listModels();
+      } catch {
+        // Model pricing is optional; provider auth stays usable without it.
+      }
+    })();
     return () => {
       stopWatch();
       stopCodexWatch();
@@ -332,8 +350,8 @@
   });
 </script>
 
-<section class="h-full overflow-y-auto p-4" in:rise|global>
-  <div class="mx-auto flex max-w-[720px] flex-col gap-3">
+<section class="h-full overflow-y-auto p-4 [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)] md:p-6" in:rise|global>
+  <div class="mx-auto flex max-w-[920px] flex-col gap-3">
     <div class="flex h-9 items-center justify-between gap-3">
       <span class="text-[12px] text-fg-3 tabular-nums">
         {connected.length} connected · {addable.length} available
@@ -351,9 +369,30 @@
       </p>
     {/if}
 
+    {#if models.length > 0}
+      <div class="flex flex-col gap-2">
+        <h2 class="px-1 text-[14px] font-semibold text-fg-1">Models</h2>
+        <div class="grid gap-2 rounded-xl border border-border bg-surface-1/85 p-2 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:grid-cols-2">
+          {#each models as model (model.id)}
+            <div class="flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-lg border border-border/70 bg-surface-0/45 px-2.5 py-1.5">
+              <div class="min-w-0">
+                <div class="truncate font-mono text-[12px] text-fg-1">{model.id}</div>
+                <div class="truncate text-[11px] text-fg-3">{model.provider} · {model.label}</div>
+              </div>
+              {#if model.cost}
+                <span class="chip shrink-0 border-[var(--accent-global)]/30 bg-[var(--accent-global-soft)] font-mono text-[10px] text-[#9cc8fb]" title="USD per 1M tokens">
+                  {priceLabel(model)}
+                </span>
+              {/if}
+            </div>
+          {/each}
+        </div>
+      </div>
+    {/if}
+
     <div class="flex flex-col gap-2">
       <h2 class="px-1 text-[14px] font-semibold text-fg-1">Connected</h2>
-      <div class="divide-y divide-border/70 rounded-xl border border-border/80 bg-surface-1/80 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
+      <div class="divide-y divide-border/70 rounded-xl border border-border bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
         {#each connected as provider (provider.id)}
           {@const flow = flowOf(provider.id)}
           <div class="px-3.5 py-2.5" in:rise>
@@ -433,7 +472,7 @@
 
     <div class="flex flex-col gap-2">
       <h2 class="px-1 text-[14px] font-semibold text-fg-1">Available</h2>
-      <div class="rounded-xl border border-border/80 bg-surface-1/80 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
+      <div class="rounded-xl border border-border bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
         {#if addable.length > 0}
           <div class="border-b border-border/70 px-3.5 py-2.5">
             <Input

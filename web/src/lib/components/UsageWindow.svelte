@@ -28,7 +28,7 @@
     class="mt-1 block"
   >
     <MeterTrack class="h-1 overflow-hidden rounded-full bg-surface-3">
-      <MeterIndicator class="h-full rounded-full transition-[width] duration-500 ease-[var(--ease-out-expo)] {tone(window.usedPercent)}" />
+      <MeterIndicator class="h-full rounded-full transition-[width] duration-[var(--dur-emphasis)] ease-[var(--ease-out-expo)] {tone(window.usedPercent)}" />
     </MeterTrack>
   </Meter>
   <div class="mt-1 text-[10px] text-fg-4">

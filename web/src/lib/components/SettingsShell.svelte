@@ -27,21 +27,23 @@
   });
   const activeTabClass = (item: string) =>
     cn(
-      'flex min-h-10 min-w-9 items-center justify-center py-3 text-[13px] whitespace-nowrap text-fg-3 transition-colors duration-[var(--dur-instant)] hover:text-fg-1',
+      'flex min-h-11 min-w-9 items-center justify-center py-3 text-[13px] whitespace-nowrap text-fg-3 transition-colors duration-[var(--dur-instant)] hover:text-fg-1',
       tab === item && 'font-semibold text-fg-1'
     );
-  const scopeClass = (active: boolean) =>
+  const scopeClass = (active: boolean, tint: 'local' | 'global') =>
     cn(
-      'inline-flex max-w-[180px] items-center truncate rounded-[10px] px-2.5 py-1.5 text-[12px] font-medium transition-[background-color,color,box-shadow] duration-[var(--dur-standard)] sm:max-w-none',
-      active
-        ? 'bg-surface-3 text-fg-1 shadow-[inset_0_1px_0_rgb(255_255_255/0.1),0_1px_2px_rgb(0_0_0/0.35)]'
-        : 'text-fg-3 hover:text-fg-1',
+      'inline-flex min-h-11 max-w-[180px] items-center gap-1.5 truncate rounded-[10px] px-2.5 py-1.5 text-[12px] font-medium transition-[background-color,color,box-shadow] duration-[var(--dur-base)] ease-[var(--ease-out-expo)] sm:min-h-9 sm:max-w-none',
+      active && tint === 'local' &&
+        'bg-[var(--accent-local-soft)] text-fg-1 ring-1 ring-[var(--accent-local)] shadow-[0_0_16px_rgb(255_122_61/0.28)]',
+      active && tint === 'global' &&
+        'bg-[var(--accent-global-soft)] text-fg-1 ring-1 ring-[var(--accent-global)] shadow-[0_0_16px_rgb(96_165_250/0.28)]',
+      !active && 'text-fg-3 hover:text-fg-1',
       MOTION_CLASS.press
     );
 </script>
 
 <div class="shrink-0 border-b border-border/80 bg-surface-0/60">
-  <div class="mx-auto flex w-full max-w-[720px] items-center gap-2 px-4 pt-3 sm:px-6">
+  <div class="mx-auto flex w-full max-w-[920px] flex-wrap items-center gap-2 px-4 pt-3 sm:px-6">
     {#if back}
       <a
         class={cn(
@@ -54,26 +56,26 @@
       ><ChevronLeft class="size-4" /></a>
     {/if}
     <div
-      class="inline-flex shrink-0 items-center gap-0.5 rounded-xl border border-border/80 bg-surface-0/80 p-0.5 shadow-[inset_0_1px_2px_rgb(0_0_0/0.35),inset_0_1px_0_rgb(255_255_255/0.04)]"
+      class="inline-flex max-w-full shrink-0 items-center gap-0.5 rounded-xl border border-border/80 bg-surface-0/80 p-0.5 shadow-[inset_0_1px_2px_rgb(0_0_0/0.35),inset_0_1px_0_rgb(255_255_255/0.04)]"
       role="group"
       aria-label="Settings scope"
     >
       {#if project}
         <a
-          class={scopeClass(scope === 'project')}
+          class={scopeClass(scope === 'project', 'local')}
           href={projectPath(project.id, 'general')}
           aria-current={scope === 'project' ? 'page' : undefined}
-        >Project · {project.name}</a>
+        ><span class="size-1.5 shrink-0 rounded-full bg-[var(--accent-local)]" aria-hidden="true"></span><span class="truncate">Local · {project.name}</span></a>
       {/if}
       <a
-        class={scopeClass(scope === 'global')}
+        class={scopeClass(scope === 'global', 'global')}
         href="/settings"
         aria-current={scope === 'global' ? 'page' : undefined}
-      >Global</a>
+      ><span class="size-1.5 shrink-0 rounded-full bg-[var(--accent-global)]" aria-hidden="true"></span>Global host</a>
     </div>
   </div>
   <div
-    class="relative mx-auto flex w-full max-w-[720px] gap-4 overflow-x-auto px-4 pt-1 [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_20px),transparent)] sm:gap-10 sm:px-6 sm:[mask-image:none]"
+    class="relative mx-auto flex w-full max-w-[920px] gap-4 overflow-x-auto px-4 pt-1 [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_20px),transparent)] sm:gap-10 sm:px-6 sm:[mask-image:none]"
     role="tablist"
     aria-label={scope === 'project' ? 'Project settings' : 'Global settings'}
   >
@@ -90,7 +92,12 @@
       </a>
     {/each}
     <span
-      class="tab-bar pointer-events-none absolute bottom-0 left-0 h-0.5 bg-fg-1 shadow-[0_0_10px_rgb(255_255_255/0.25)]"
+      class={cn(
+        'tab-bar pointer-events-none absolute bottom-0 left-0 h-0.5',
+        scope === 'project'
+          ? 'bg-[var(--accent-local)] shadow-[0_0_12px_rgb(255_122_61/0.45)]'
+          : 'bg-[var(--accent-global)] shadow-[0_0_12px_rgb(96_165_250/0.45)]'
+      )}
       style:transform={`translateX(${bar.x}px)`}
       style:width={`${bar.width}px`}
       aria-hidden="true"
@@ -101,7 +108,12 @@
 <style>
   .tab-bar {
     transition:
-      transform var(--dur-emphasis) var(--ease-out-expo),
-      width var(--dur-emphasis) var(--ease-out-expo);
+      transform var(--dur-enter) var(--ease-in-out-quint),
+      width var(--dur-enter) var(--ease-in-out-quint);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tab-bar {
+      transition: none;
+    }
   }
 </style>
