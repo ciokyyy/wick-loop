@@ -59,6 +59,8 @@ pub const NUDGE_PRESSURE: &str = "nudge.pressure";
 pub const NUDGE_EMERGENCY: &str = "nudge.emergency";
 pub const NUDGE_TIER2: &str = "nudge.tier2";
 pub const NUDGE_TIER3: &str = "nudge.tier3";
+pub const NUDGE_MODEL_DEEPSEEK: &str = "nudge.model.deepseek";
+pub const NUDGE_MODEL_PREFIX: &str = "nudge.model.";
 pub const MODEL_DEEPSEEK: &str = "model.deepseek";
 pub const MODEL_PREFIX: &str = "model.";
 
@@ -100,6 +102,7 @@ pub const PROMPT_IDS: &[&str] = &[
     NUDGE_EMERGENCY,
     NUDGE_TIER2,
     NUDGE_TIER3,
+    NUDGE_MODEL_DEEPSEEK,
     MODEL_DEEPSEEK,
 ];
 
@@ -168,6 +171,7 @@ pub fn default_text(id: &str) -> &'static str {
         NUDGE_EMERGENCY => defaults::NUDGE_EMERGENCY,
         NUDGE_TIER2 => defaults::NUDGE_TIER2,
         NUDGE_TIER3 => defaults::NUDGE_TIER3,
+        NUDGE_MODEL_DEEPSEEK => defaults::NUDGE_MODEL_DEEPSEEK,
         MODEL_DEEPSEEK => defaults::MODEL_DEEPSEEK,
         _ => "",
     }
@@ -264,6 +268,7 @@ struct Inner {
     texts: HashMap<String, String>,
     overrides: HashMap<String, String>,
     model_overlays: Vec<(String, String)>,
+    nudge_overlays: Vec<(String, String)>,
     errors: Vec<PromptError>,
 }
 
@@ -293,12 +298,16 @@ impl PromptStore {
     /// Re-read every override. A broken override keeps the last good text and
     /// returns its error; a missing or empty one restores the embedded default.
     pub fn reload(&self) -> Vec<PromptError> {
-        let (current, current_overlays) = {
+        let (current, current_overlays, current_nudge_overlays) = {
             let guard = self
                 .inner
                 .read()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            (guard.texts.clone(), guard.model_overlays.clone())
+            (
+                guard.texts.clone(),
+                guard.model_overlays.clone(),
+                guard.nudge_overlays.clone(),
+            )
         };
         let mut texts = HashMap::new();
         let mut overrides = HashMap::new();
@@ -329,7 +338,12 @@ impl PromptStore {
                 }
             }
         }
-        let model_overlays = load_custom_model_overlays(&self.dir, &current_overlays, &mut errors);
+        let (model_overlays, nudge_overlays) = load_custom_model_overlays(
+            &self.dir,
+            &current_overlays,
+            &current_nudge_overlays,
+            &mut errors,
+        );
 
         let mut inner = self
             .inner
@@ -339,6 +353,7 @@ impl PromptStore {
             texts,
             overrides,
             model_overlays,
+            nudge_overlays,
             errors: errors.clone(),
         };
         errors
@@ -383,6 +398,14 @@ impl PromptStore {
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .model_overlays
+            .clone()
+    }
+
+    pub fn custom_nudge_overlays(&self) -> Vec<(String, String)> {
+        self.inner
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .nudge_overlays
             .clone()
     }
 
@@ -489,27 +512,35 @@ fn read_override(path: &Path, id: &str) -> Result<Option<String>, PromptError> {
     }
 }
 
+type Overlays = Vec<(String, String)>;
+
 fn load_custom_model_overlays(
     dir: &Path,
     previous: &[(String, String)],
+    previous_nudge: &[(String, String)],
     errors: &mut Vec<PromptError>,
-) -> Vec<(String, String)> {
+) -> (Overlays, Overlays) {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return (Vec::new(), Vec::new()),
         Err(err) => {
             errors.push(PromptError::Io {
                 id: MODEL_PREFIX.to_string(),
                 message: err.to_string(),
             });
-            return previous.to_vec();
+            return (previous.to_vec(), previous_nudge.to_vec());
         }
     };
     let prev: HashMap<&str, &str> = previous
         .iter()
         .map(|(k, v)| (k.as_str(), v.as_str()))
         .collect();
+    let prev_nudge: HashMap<&str, &str> = previous_nudge
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
     let mut overlays = Vec::new();
+    let mut nudge_overlays = Vec::new();
     for entry in entries.flatten() {
         let path = entry.path();
         if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("md") {
@@ -518,7 +549,14 @@ fn load_custom_model_overlays(
         let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
             continue;
         };
-        let Some(selector) = stem.strip_prefix(MODEL_PREFIX).filter(|s| !s.is_empty()) else {
+        let (selector, target, previous_map) = if let Some(selector) = stem
+            .strip_prefix(NUDGE_MODEL_PREFIX)
+            .filter(|s| !s.is_empty())
+        {
+            (selector, &mut nudge_overlays, &prev_nudge)
+        } else if let Some(selector) = stem.strip_prefix(MODEL_PREFIX).filter(|s| !s.is_empty()) {
+            (selector, &mut overlays, &prev)
+        } else {
             continue;
         };
         if PROMPT_IDS.contains(&stem) {
@@ -527,24 +565,25 @@ fn load_custom_model_overlays(
         match read_override(&path, stem) {
             Ok(None) => {}
             Ok(Some(raw)) => match validate(stem, &raw) {
-                Ok(()) => overlays.push((selector.to_string(), raw)),
+                Ok(()) => target.push((selector.to_string(), raw)),
                 Err(err) => {
                     errors.push(err);
-                    if let Some(good) = prev.get(selector) {
-                        overlays.push((selector.to_string(), (*good).to_string()));
+                    if let Some(good) = previous_map.get(selector) {
+                        target.push((selector.to_string(), (*good).to_string()));
                     }
                 }
             },
             Err(err) => {
                 errors.push(err);
-                if let Some(good) = prev.get(selector) {
-                    overlays.push((selector.to_string(), (*good).to_string()));
+                if let Some(good) = previous_map.get(selector) {
+                    target.push((selector.to_string(), (*good).to_string()));
                 }
             }
         }
     }
     overlays.sort_by(|a, b| a.0.cmp(&b.0));
-    overlays
+    nudge_overlays.sort_by(|a, b| a.0.cmp(&b.0));
+    (overlays, nudge_overlays)
 }
 
 fn validate(id: &str, text: &str) -> Result<(), PromptError> {
@@ -664,12 +703,25 @@ fn keep_skill_line(line: &str, level: &str) -> bool {
     true
 }
 
+fn longest_overlay<'a>(overlays: &'a [(String, String)], model: &str) -> Option<&'a str> {
+    if model.is_empty() {
+        return None;
+    }
+    let needle = model.to_ascii_lowercase();
+    overlays
+        .iter()
+        .filter(|(sel, text)| !text.trim().is_empty() && needle.contains(&sel.to_ascii_lowercase()))
+        .max_by(|(a, _), (b, _)| a.len().cmp(&b.len()).then_with(|| b.cmp(a)))
+        .map(|(_, text)| text.as_str())
+}
+
 /// One Session's pinned prompt texts and their content hashes.
 #[derive(Debug, Clone, Default)]
 pub struct PinnedPrompts {
     texts: HashMap<String, String>,
     hashes: HashMap<String, String>,
     model_overlays: Vec<(String, String)>,
+    nudge_overlays: Vec<(String, String)>,
 }
 
 impl PinnedPrompts {
@@ -686,7 +738,13 @@ impl PinnedPrompts {
                 }
                 _ => store.render(id, vars)?,
             };
-            if let Some(selector) = id.strip_prefix(MODEL_PREFIX).filter(|s| !s.is_empty()) {
+            if let Some(selector) = id
+                .strip_prefix(NUDGE_MODEL_PREFIX)
+                .filter(|s| !s.is_empty())
+            {
+                pins.nudge_overlays
+                    .push((selector.to_string(), text.clone()));
+            } else if let Some(selector) = id.strip_prefix(MODEL_PREFIX).filter(|s| !s.is_empty()) {
                 pins.model_overlays
                     .push((selector.to_string(), text.clone()));
             }
@@ -698,21 +756,20 @@ impl PinnedPrompts {
             let rendered = substitute(&id, &raw, vars)?;
             pins.model_overlays.push((selector, rendered));
         }
+        for (selector, raw) in store.custom_nudge_overlays() {
+            let id = format!("{NUDGE_MODEL_PREFIX}{selector}");
+            let rendered = substitute(&id, &raw, vars)?;
+            pins.nudge_overlays.push((selector, rendered));
+        }
         Ok(pins)
     }
 
     pub fn model_overlay(&self, model: &str) -> Option<&str> {
-        if model.is_empty() {
-            return None;
-        }
-        let needle = model.to_ascii_lowercase();
-        self.model_overlays
-            .iter()
-            .filter(|(sel, text)| {
-                !text.trim().is_empty() && needle.contains(&sel.to_ascii_lowercase())
-            })
-            .max_by(|(a, _), (b, _)| a.len().cmp(&b.len()).then_with(|| b.cmp(a)))
-            .map(|(_, text)| text.as_str())
+        longest_overlay(&self.model_overlays, model)
+    }
+
+    pub fn nudge_overlay(&self, model: &str) -> Option<&str> {
+        longest_overlay(&self.nudge_overlays, model)
     }
 
     pub fn text(&self, id: &str) -> Option<&str> {

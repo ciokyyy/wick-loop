@@ -134,6 +134,7 @@ fn backticked_identifiers_in_model_text_name_a_real_tool_or_argument() {
         NUDGE_EMERGENCY,
         NUDGE_TIER2,
         NUDGE_TIER3,
+        NUDGE_MODEL_DEEPSEEK,
         MODEL_DEEPSEEK,
     ];
     for id in texts {
@@ -600,6 +601,56 @@ fn model_overlay_matches_deepseek_by_default_and_longest_custom_substring_wins()
         Some("Gemini tip")
     );
     assert_eq!(store.list().len(), PROMPT_IDS.len());
+}
+
+#[test]
+fn deepseek_model_overlay_states_yes_or_no_execute_and_edit_rules() {
+    let text = default_text(MODEL_DEEPSEEK);
+    for needle in [
+        "Before each `execute`",
+        "Never print a whole file",
+        "No turn that only prints variables",
+        "`# <what and why>`",
+        "One screenshot per check",
+        "`PUT N.=M:` / `CUT N.=M`",
+        "called natively",
+        "no `>` redirects",
+        "Python file I/O",
+        "shell sleep loops",
+    ] {
+        assert!(text.contains(needle), "missing {needle:?}: {text}");
+    }
+}
+
+#[test]
+fn nudge_overlay_matches_deepseek_by_default_and_custom_stems_by_longest_substring() {
+    assert!(PROMPT_IDS.contains(&NUDGE_MODEL_DEEPSEEK));
+    let dir = tempdir().unwrap();
+    let store = PromptStore::new(dir.path());
+    let pins = PinnedPrompts::pin(&store, &vars()).unwrap();
+    let addendum = pins
+        .nudge_overlay("opencode-go/deepseek-v4.1-flash")
+        .unwrap();
+    assert!(addendum.contains("Trust the fold"), "{addendum}");
+    assert_eq!(pins.nudge_overlay("claude/sonnet"), None);
+    assert_eq!(pins.nudge_overlay(""), None);
+
+    write_override(
+        dir.path(),
+        "nudge.model.deepseek-v4.1",
+        "Targeted nudge for {{ project_name }}",
+    );
+    write_override(dir.path(), "nudge.model.gemini", "Gemini nudge");
+    assert!(store.reload().is_empty());
+    let pins = PinnedPrompts::pin(&store, &vars()).unwrap();
+    assert_eq!(
+        pins.nudge_overlay("opencode-go/deepseek-v4.1-flash"),
+        Some("Targeted nudge for wick")
+    );
+    assert!(pins
+        .nudge_overlay("deepseek/deepseek-chat")
+        .is_some_and(|t| t.contains("Trust the fold")));
+    assert_eq!(pins.nudge_overlay("claude/sonnet"), None);
 }
 
 #[test]

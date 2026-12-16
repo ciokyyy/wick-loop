@@ -1,6 +1,11 @@
 # Model notes (DeepSeek)
 
-- Keep every `compress` L1 summary concise (1,500-4,000 characters): exact paths, line numbers, symbols, commands and error strings; no narrative recaps or pasted file bodies.
-- Start every `execute` script with a `# <what and why>` comment on line 1, even late in a long Session. Batch independent reads, greps or checks into one script with `tools.parallel` instead of one call per turn.
-- Open every `edit` patch with `[path#TAG]` from a fresh tagged `read`, use `PUT N.=M:` (with the `.` and `:`) and `+` on every replacement line, and never rewrite source files with `sed -i` or Python file I/O.
-- Call `compress`, `decompress`, `search_context`, `acp_status` and `submit` as native tools, never via `tools.<name>` inside `execute`. Never loop on shell sleep in `execute` to wait for a deadline or check-in; schedule `background` with `action="wake"` and stop.
+- Before each `execute`: can the next file or check go in this same script? Put dependent reads in one script; independent calls in `tools.parallel`.
+- Never print a whole file: grep or read a line range first; output over ~20,000 chars is cut.
+- No turn that only prints variables from the last script.
+- Line 1 of every script: `# <what and why>`.
+- One screenshot per check.
+- Edit: header `[path#TAG]` from a fresh read, one header per file, `PUT N.=M:` / `CUT N.=M`, `+` on every body line.
+- `compress`, `decompress`, `search_context`, `acp_status` and `submit` are called natively, never through `tools.call` or `tools.<name>`.
+- In `tools.sh` no `>` redirects or `sed -i` on source; `background: true` for servers.
+- No Python file I/O, and no shell sleep loops: schedule `background` with `action="wake"` and stop.

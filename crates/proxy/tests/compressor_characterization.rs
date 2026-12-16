@@ -442,7 +442,7 @@ fn compress_returns_the_one_line_report_for_a_single_range() {
         .unwrap();
     assert_eq!(
         report,
-        "Compressed turns 1–4 into block b1. Originals kept in the session spill dir."
+        "Compressed turns 1–4 into block b1 (summary: 15 chars). Originals kept in the session spill dir."
     );
 }
 
@@ -845,7 +845,7 @@ fn an_empty_batch_a_blank_summary_and_a_range_out_of_bounds_are_refused() {
         compressor
             .compress_batch(&mut contents, vec![fold(5, 5)], &CompressPolicy::default())
             .unwrap_err(),
-        "invalid range 5..5 for 12 turns"
+        "invalid range 5..5 for 12 turns. Fold these runs instead, one range each: start 1, end 9."
     );
     assert_eq!(
         compressor
@@ -855,7 +855,7 @@ fn an_empty_batch_a_blank_summary_and_a_range_out_of_bounds_are_refused() {
                 &CompressPolicy::default()
             )
             .unwrap_err(),
-        "invalid range 10..13 for 12 turns"
+        "invalid range 10..13 for 12 turns. Fold these runs instead, one range each: start 10, end 12."
     );
     assert_eq!(contents, conversation());
 }

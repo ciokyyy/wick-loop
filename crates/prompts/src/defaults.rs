@@ -31,6 +31,7 @@ pub const NUDGE_EMERGENCY: &str = concat!(
 );
 pub const NUDGE_TIER2: &str = include_str!("../prompts/nudge.tier2.md");
 pub const NUDGE_TIER3: &str = include_str!("../prompts/nudge.tier3.md");
+pub const NUDGE_MODEL_DEEPSEEK: &str = include_str!("../prompts/nudge.model.deepseek.md");
 pub const TOOL_EXECUTE: &str = include_str!("../prompts/tool.execute.md");
 pub const TOOL_SKILL_SEARCH: &str = include_str!("../prompts/tool.skill_search.md");
 pub const ACP_STATUS_REPORT: &str = include_str!("../prompts/acp_status.report.md");

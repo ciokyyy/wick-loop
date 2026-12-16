@@ -176,6 +176,17 @@ impl History {
             last_input_tokens,
         } = step;
         let request = crate::server::request_body_mut(request);
+        let effective_model: Cow<'_, str> = if !model.is_empty() {
+            Cow::Borrowed(model)
+        } else {
+            Cow::Owned(
+                request
+                    .get("model")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+            )
+        };
 
         if let Some(goldfish) = goldfish {
             // A goldfish gets its persona and an exact tool allowlist, never the Session prompts and
@@ -204,17 +215,6 @@ impl History {
             if settings.proxy_compression && settings.inject_tool {
                 inject_tools_for_wire(wire, request, pins);
             }
-            let effective_model: Cow<'_, str> = if !model.is_empty() {
-                Cow::Borrowed(model)
-            } else {
-                Cow::Owned(
-                    request
-                        .get("model")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_string(),
-                )
-            };
             inject_prompts_for_model(
                 wire,
                 request,
@@ -267,7 +267,14 @@ impl History {
         let mut outgoing = Cow::Borrowed(history.as_slice());
         let (nudge, gate) =
             if settings.proxy_compression && settings.inject_nudge && goldfish.is_none() {
-                self.nudge(&mut outgoing, window, settings, pins, last_input_tokens)?
+                self.nudge(
+                    &mut outgoing,
+                    window,
+                    settings,
+                    pins,
+                    effective_model.as_ref(),
+                    last_input_tokens,
+                )?
             } else {
                 (None, None)
             };
@@ -396,11 +403,13 @@ impl History {
             return;
         };
         let chars = summary.chars().count();
-        // Worded as the proxy's act: a model that reads a bare placeholder as its own slip decompresses the block.
         if let Some(id) = self.compressor.block_of_summary(summary) {
-            range["summary"] = Value::String(format!(
-                "[wick proxy moved your {chars}-char summary to block {id} above; it is stored, nothing to repair]"
-            ));
+            if chars > 100 {
+                let head: String = summary.chars().take(100).collect();
+                range["summary"] = Value::String(format!(
+                    "{head} … [{chars} chars total, stored in block {id}]"
+                ));
+            }
         }
     }
     pub(crate) fn status(&self) -> CompressorStatus {
@@ -475,6 +484,7 @@ impl History {
         window: usize,
         settings: &Settings,
         pins: &PinnedPrompts,
+        model: &str,
         last_input_tokens: u64,
     ) -> Result<(Option<NudgeReport>, Option<NudgeState>), ProxyError> {
         if !has_tool_result(contents) {
@@ -529,6 +539,15 @@ impl History {
         };
         let raw = pins.text(id).unwrap_or_default();
         let mut text = render_text(id, raw, &vars)?;
+        if matches!(
+            fired.kind,
+            NudgeKind::First | NudgeKind::Pressure | NudgeKind::Tier2
+        ) {
+            if let Some(addendum) = pins.nudge_overlay(model) {
+                text.push_str("\n\n");
+                text.push_str(addendum);
+            }
+        }
         if let Some(notice) = self.misses.notice() {
             text.push_str("\n\n");
             text.push_str(&notice);
@@ -727,6 +746,38 @@ mod tests {
         let mut gate = NudgeState::default();
         gate.observe_with(200_000, 1_000_000, 200_000, 0, &NudgeConfig::default());
         gate
+    }
+
+    fn addendum_settings() -> Settings {
+        Settings {
+            max_context_limit: 75,
+            emergency_threshold_percent: 95,
+            preserve_recent_messages: 1,
+            ..Default::default()
+        }
+    }
+
+    fn nudge_text(
+        history: &mut History,
+        pins: &PinnedPrompts,
+        model: &str,
+        settings: &Settings,
+        window: usize,
+        tokens: u64,
+    ) -> (&'static str, String) {
+        let turns = heavy_conversation();
+        let mut contents = Cow::Borrowed(turns.as_slice());
+        let (report, _) = history
+            .nudge(&mut contents, window, settings, pins, model, tokens)
+            .unwrap();
+        let report = report.expect("nudge fires");
+        let text = contents.last().unwrap()["parts"]
+            .as_array()
+            .and_then(|parts| parts.last())
+            .and_then(|part| part["text"].as_str())
+            .unwrap()
+            .to_string();
+        (report.kind, text)
     }
 
     fn heavy_conversation() -> Vec<Value> {
@@ -986,7 +1037,7 @@ mod tests {
             ..Default::default()
         };
         let (report, _) = history
-            .nudge(&mut contents, 1_000_000, &settings, &pins, 200_000)
+            .nudge(&mut contents, 1_000_000, &settings, &pins, "", 200_000)
             .unwrap();
         assert!(
             report.is_some(),
@@ -1037,7 +1088,7 @@ mod tests {
         ];
         let mut outgoing = Cow::Borrowed(contents.as_slice());
         let (nudge, gate) = history
-            .nudge(&mut outgoing, 100_000, &settings, &pins, 80_000)
+            .nudge(&mut outgoing, 100_000, &settings, &pins, "", 80_000)
             .unwrap();
         let report = nudge.expect("the tail after the steer carries the nudge");
         assert_eq!(
@@ -1221,18 +1272,52 @@ mod tests {
         let ranges =
             json!({"ranges": [{"start": 0, "end": 2, "summary": "long summary", "topic": "t"}]});
         let hidden = history.hide_stored_summaries(&ranges);
-        assert_eq!(
-            hidden["ranges"][0]["summary"],
-            "[wick proxy moved your 12-char summary to block b1 above; it is stored, nothing to repair]"
-        );
+        assert_eq!(hidden["ranges"][0]["summary"], "long summary");
         assert_eq!(hidden["ranges"][0]["topic"], "t");
         let single = json!({"start": 0, "end": 2, "summary": "long summary"});
         assert_eq!(
             history.hide_stored_summaries(&single)["summary"],
-            "[wick proxy moved your 12-char summary to block b1 above; it is stored, nothing to repair]"
+            "long summary"
         );
         let unknown = json!({"start": 0, "end": 2, "summary": "never stored"});
         assert_eq!(history.hide_stored_summaries(&unknown), unknown);
+    }
+
+    #[test]
+    fn a_long_summary_keeps_its_head_and_names_the_block_that_stores_it() {
+        use crate::compressor::{CompressCall, CompressPolicy};
+        let (_dir, mut history) = history();
+        let mut contents: Vec<Value> = (0..4)
+            .map(|index| json!({"role": "model", "parts": [{"text": format!("turn {index}")}]}))
+            .collect();
+        let summary = "x".repeat(1000);
+        history
+            .fold(
+                &mut contents,
+                vec![CompressCall {
+                    start: 0,
+                    end: 2,
+                    summary: summary.clone(),
+                    topic: Some("t".into()),
+                }],
+                &CompressPolicy::default(),
+            )
+            .unwrap();
+        let expected = format!(
+            "{} … [1000 chars total, stored in block b1]",
+            "x".repeat(100)
+        );
+        let ranges = json!({"ranges": [{"start": 0, "end": 2, "summary": summary, "topic": "t"}]});
+        assert_eq!(
+            history.hide_stored_summaries(&ranges)["ranges"][0]["summary"],
+            expected
+        );
+        assert_eq!(
+            history.hide_stored_summaries(&ranges)["ranges"][0]["summary"],
+            expected
+        );
+        let single = json!({"start": 0, "end": 2, "summary": summary});
+        assert_eq!(history.hide_stored_summaries(&single)["summary"], expected);
     }
 
     #[test]
@@ -1264,5 +1349,94 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("Model notes (DeepSeek)"));
+    }
+
+    #[test]
+    fn nudge_addendum_rides_deepseek_first_pressure_and_tier2_nudges() {
+        let pins = pins();
+        let deepseek = "opencode-go/deepseek-v4.1-flash";
+        let base = addendum_settings();
+
+        let (_dir, mut h) = history();
+        let (kind, text) = nudge_text(&mut h, &pins, deepseek, &base, 1_000_000, 200_000);
+        assert_eq!(kind, "first");
+        assert!(text.contains("Trust the fold"), "{text}");
+
+        let (_dir, mut h) = history();
+        let (kind, text) = nudge_text(&mut h, &pins, deepseek, &base, 1_000_000, 800_000);
+        assert_eq!(kind, "pressure");
+        assert!(text.contains("Trust the fold"), "{text}");
+
+        let (_dir, mut h) = history();
+        h.commit_gate(fired_gate()).unwrap();
+        let settings = Settings {
+            tier2_trigger: 0,
+            ..base.clone()
+        };
+        let (kind, text) = nudge_text(&mut h, &pins, deepseek, &settings, 1_000_000, 200_000);
+        assert_eq!(kind, "tier2");
+        assert!(text.contains("Trust the fold"), "{text}");
+    }
+
+    #[test]
+    fn nudge_addendum_skips_claude_emergency_and_tier3_nudges() {
+        let pins = pins();
+        let base = addendum_settings();
+
+        let (_dir, mut h) = history();
+        let (kind, text) = nudge_text(&mut h, &pins, "claude/sonnet", &base, 1_000_000, 200_000);
+        assert_eq!(kind, "first");
+        assert!(!text.contains("Trust the fold"), "{text}");
+
+        let (_dir, mut h) = history();
+        let (kind, text) = nudge_text(
+            &mut h,
+            &pins,
+            "opencode-go/deepseek-v4.1-flash",
+            &base,
+            1_000_000,
+            960_000,
+        );
+        assert_eq!(kind, "emergency");
+        assert!(!text.contains("Trust the fold"), "{text}");
+
+        let (_dir, mut h) = history();
+        h.commit_gate(fired_gate()).unwrap();
+        let settings = Settings {
+            tier2_trigger: 1,
+            tier3_trigger: 0,
+            ..base.clone()
+        };
+        let (kind, text) = nudge_text(
+            &mut h,
+            &pins,
+            "opencode-go/deepseek-v4.1-flash",
+            &settings,
+            1_000_000,
+            200_000,
+        );
+        assert_eq!(kind, "tier3");
+        assert!(!text.contains("Trust the fold"), "{text}");
+    }
+
+    #[test]
+    fn nudge_addendum_comes_before_a_miss_notice() {
+        let (_dir, mut history) = history();
+        let pins = pins();
+        let miss = || vec![("b1".to_string(), "turn 1 differs".to_string())];
+        history.misses.observe(miss());
+        history.misses.observe(miss());
+        let (kind, text) = nudge_text(
+            &mut history,
+            &pins,
+            "opencode-go/deepseek-v4.1-flash",
+            &addendum_settings(),
+            1_000_000,
+            200_000,
+        );
+        assert_eq!(kind, "first");
+        let addendum = text.find("Trust the fold").expect("addendum present");
+        let notice = text.find("Block b1 did not apply").expect("notice present");
+        assert!(addendum < notice, "{text}");
     }
 }

@@ -344,6 +344,8 @@ fn reject_unprefixed_body_lines(text: &str, regexes: &OpRegexes) -> ToolResult<(
         }
         if parse_op(line.trim(), regexes).is_ok() {
             pending_op = true;
+        } else if is_delete_op(line.trim()) {
+            pending_op = false;
         } else if pending_op {
             bad.push(index + 1);
         }
@@ -379,12 +381,12 @@ fn missing_header_error(text: &str) -> ToolError {
 fn op_regexes() -> ToolResult<OpRegexes> {
     let compile = |pattern: &str| Regex::new(pattern).map_err(|e| ToolError::msg(e.to_string()));
     Ok(OpRegexes {
-        put_range: compile(r"^PUT\s+(\d+)\.=(\d+):$")?,
+        put_range: compile(r"^PUT\s*(\d+)\.=(\d+)(?:\.?:)?$")?,
         put_before: compile(r"^PUT\s+<(\d+):$")?,
         put_after: compile(r"^PUT\s+>(\d+):$")?,
         put_tail: compile(r"^PUT\s+>\$:$")?,
-        cut_range: compile(r"^CUT\s+(\d+)\.=(\d+)$")?,
-        cut_single: compile(r"^CUT\s+(\d+)$")?,
+        cut_range: compile(r"^CUT\s+(\d+)\.=(\d+):?$")?,
+        cut_single: compile(r"^CUT\s+(\d+):?$")?,
     })
 }
 
@@ -452,9 +454,18 @@ fn parse_op(line: &str, regexes: &OpRegexes) -> ToolResult<Op> {
     if let Some(c) = regexes.cut_single.captures(line) {
         return Ok(op(OpKind::Delete, &c[1], &c[1]));
     }
+    if is_delete_op(line) {
+        return Err(ToolError::msg(
+            "DELETE is not an edit operation; use CUT N or CUT N.=M to delete lines",
+        ));
+    }
     Err(ToolError::msg(format!(
-        "unexpected line {line:?}; use PUT N.=M:, PUT <N:, PUT >N:, PUT >$: or CUT N"
+        "unexpected line {line:?}; use PUT N.=M:, PUT <N:, PUT >N:, PUT >$:, CUT N or CUT N.=M"
     )))
+}
+
+fn is_delete_op(line: &str) -> bool {
+    line == "DELETE" || line.starts_with("DELETE ") || line.starts_with("DELETE\t")
 }
 
 fn op(kind: OpKind, start: &str, end: &str) -> Op {
@@ -1221,5 +1232,100 @@ mod tests {
             message.contains("Example:\nPUT 10.=12:\n+replacement line"),
             "{message}"
         );
+    }
+
+    fn plan(text: &str) -> String {
+        format!("{:?}", parse_ops(text, &op_regexes().unwrap()).unwrap())
+    }
+
+    #[test]
+    fn cut_range_accepts_canonical_and_a_trailing_colon() {
+        let canonical = plan("CUT 2.=4\n");
+        assert_eq!(canonical, plan("CUT 2.=4:\n"));
+        let ops = parse_ops("CUT 2.=4:\n", &op_regexes().unwrap()).unwrap();
+        assert_eq!(ops[0].kind, OpKind::Delete);
+        assert_eq!((ops[0].start, ops[0].end), (2, 4));
+    }
+
+    #[test]
+    fn cut_single_accepts_a_trailing_colon() {
+        assert_eq!(plan("CUT 3\n"), plan("CUT 3:\n"));
+        let ops = parse_ops("CUT 3:\n", &op_regexes().unwrap()).unwrap();
+        assert_eq!(ops[0].kind, OpKind::Delete);
+        assert_eq!((ops[0].start, ops[0].end), (3, 3));
+    }
+
+    #[test]
+    fn put_range_accepts_missing_trailing_colon() {
+        assert_eq!(plan("PUT 2.=4:\n+new\n"), plan("PUT 2.=4\n+new\n"));
+    }
+
+    #[test]
+    fn put_range_accepts_a_dot_before_the_colon() {
+        assert_eq!(plan("PUT 2.=4:\n+new\n"), plan("PUT 2.=4.:\n+new\n"));
+    }
+
+    #[test]
+    fn put_range_accepts_no_space_after_put() {
+        assert_eq!(plan("PUT 2.=4:\n+new\n"), plan("PUT2.=4:\n+new\n"));
+    }
+
+    #[test]
+    fn put_with_a_single_line_range_is_still_refused() {
+        let error = parse_ops("PUT 8:\n+new\n", &op_regexes().unwrap()).unwrap_err();
+        let message = error.to_string();
+        assert!(message.contains("unexpected line"), "{message}");
+        for form in ["PUT N.=M:", "CUT N.=M"] {
+            assert!(message.contains(form), "{form} missing from {message}");
+        }
+    }
+
+    #[test]
+    fn put_without_a_range_is_still_refused() {
+        let error = parse_ops("PUT 72\n+new\n", &op_regexes().unwrap()).unwrap_err();
+        assert!(error.to_string().contains("unexpected line"), "{error}");
+    }
+
+    #[test]
+    fn body_lines_without_a_plus_prefix_are_still_refused() {
+        let regexes = op_regexes().unwrap();
+        let error =
+            reject_unprefixed_body_lines("[a.txt#ABCD]\nPUT 1.=1:\nnew\n", &regexes).unwrap_err();
+        assert!(
+            error.to_string().contains("missing the '+' prefix"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_guessed_tag_is_still_refused() {
+        let error = match parse_patches("[a.txt#TAG]\nPUT 1.=1:\n+new\n") {
+            Ok(_) => panic!("a guessed tag must be refused"),
+            Err(error) => error,
+        };
+        assert!(error.to_string().contains("four hex digits"), "{error}");
+    }
+
+    #[test]
+    fn delete_op_is_still_refused_with_a_hint_to_use_cut() {
+        let dir = tempfile::tempdir().unwrap();
+        let toolbox = toolbox(dir.path());
+        let project = dir.path().join("project");
+        fs::write(project.join("a.txt"), "one\ntwo\nthree\n").unwrap();
+        let tag = tag_of(&toolbox, "a.txt");
+
+        for input in [
+            format!("[a.txt#{tag}]\nDELETE 2\n"),
+            format!("[a.txt#{tag}]\nPUT 1.=1:\n+ONE\nDELETE 2.=3\n"),
+        ] {
+            let error = run(&toolbox, &json!({ "input": input })).unwrap_err();
+            let message = error.to_string();
+            assert!(message.contains("CUT"), "{message}");
+            assert_eq!(
+                fs::read_to_string(project.join("a.txt")).unwrap(),
+                "one\ntwo\nthree\n",
+                "DELETE must not write"
+            );
+        }
     }
 }

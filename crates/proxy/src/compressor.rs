@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 const SNIPPET_TOTAL: usize = 200;
 const SNIPPET_AHEAD: usize = 80;
 const BLOCKS_DIR: &str = "blocks";
+const SUMMARY_CAP_CHARS: usize = 4_000;
 
 /// One folded range: the summary survives, the original turns live in `spill/`.
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -30,6 +31,8 @@ struct Block {
     start: usize,
     #[serde(default)]
     restored: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    superseded_by: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -269,13 +272,46 @@ impl NativeCompressor {
         std::fs::create_dir_all(&dir).map_err(|err| format!("spill dir: {err}"))?;
         let bytes = serde_json::to_vec(block).map_err(|err| err.to_string())?;
         let temporary = dir.join(format!("{}.tmp", block.id));
-        std::fs::write(&temporary, bytes).map_err(|err| format!("spill write: {err}"))?;
+        if let Err(err) = std::fs::write(&temporary, bytes) {
+            let _ = std::fs::remove_file(&temporary);
+            return Err(format!("spill write: {err}"));
+        }
         let path = dir.join(format!("{}.json", block.id));
         if let Err(err) = std::fs::rename(&temporary, &path) {
             let _ = std::fs::remove_file(&temporary);
             return Err(format!("spill rename: {err}"));
         }
         Ok(path)
+    }
+
+    fn spill_transaction(&self, blocks: &[&Block]) -> Result<(), String> {
+        let dir = self.spill_dir.join(BLOCKS_DIR);
+        let dir_existed = dir.exists();
+        let mut written: Vec<(PathBuf, Option<Vec<u8>>)> = Vec::new();
+        for block in blocks {
+            let path = dir.join(format!("{}.json", block.id));
+            let backup = std::fs::read(&path).ok();
+            match self.spill_originals(block) {
+                Ok(path) => written.push((path, backup)),
+                Err(error) => {
+                    for (path, backup) in written.into_iter().rev() {
+                        match backup {
+                            Some(bytes) => {
+                                let _ = std::fs::write(&path, bytes);
+                            }
+                            None => {
+                                let _ = std::fs::remove_file(&path);
+                            }
+                        }
+                    }
+                    if !dir_existed {
+                        let _ = std::fs::remove_dir(&dir);
+                    }
+                    return Err(error);
+                }
+            }
+        }
+        Ok(())
     }
 
     fn summary_turn(text: String) -> Value {
@@ -288,9 +324,20 @@ impl NativeCompressor {
         working: &mut Vec<Value>,
         call: &CompressCall,
         id: &str,
-    ) -> (String, Block) {
+    ) -> (String, Block, Vec<usize>) {
         let folded: Vec<usize> = (call.start..call.end)
             .filter(|&index| !is_carved(working, index))
+            .collect();
+        let superseded: Vec<usize> = self
+            .blocks
+            .iter()
+            .enumerate()
+            .filter(|(_, block)| {
+                working[call.start..call.end]
+                    .iter()
+                    .any(|turn| turnkeys::same_turn(turn, &block.summary_turn))
+            })
+            .map(|(index, _)| index)
             .collect();
         let originals: Vec<Value> = folded.iter().map(|&index| working[index].clone()).collect();
         let summary_turn = Self::summary_turn(marker::summary(
@@ -301,11 +348,15 @@ impl NativeCompressor {
             &call.summary,
         ));
         fold_matched(working, &folded, summary_turn.clone(), &[], &[]);
-        let line = format!(
-            "Compressed turns {}–{} into block {id}. Originals kept in the session spill dir.",
+        let chars = call.summary.chars().count();
+        let mut line = format!(
+            "Compressed turns {}–{} into block {id} (summary: {chars} chars). Originals kept in the session spill dir.",
             call.start,
             call.end.saturating_sub(1)
         );
+        if chars > SUMMARY_CAP_CHARS {
+            line.push_str(" Over the 4,000-char cap: keep the next one shorter.");
+        }
         let block = Block {
             id: id.to_string(),
             topic: call.topic.clone(),
@@ -314,17 +365,32 @@ impl NativeCompressor {
             summary_turn,
             start: call.start,
             restored: false,
+            superseded_by: None,
         };
-        (line, block)
+        (line, block, superseded)
     }
 
     /// A store from before block summaries were refused; replay must still handle it.
     #[cfg(test)]
     pub(crate) fn fold_over_summary(&mut self, contents: &mut Vec<Value>, call: CompressCall) {
         let id = format!("b{}", self.next_id);
-        let (_, block) = self.stage_fold(contents, &call, &id);
-        self.spill_originals(&block).unwrap();
+        let (_, block, superseded) = self.stage_fold(contents, &call, &id);
+        let updated_children: Vec<(usize, Block)> = superseded
+            .into_iter()
+            .map(|index| {
+                let mut child = self.blocks[index].clone();
+                child.superseded_by = Some(id.clone());
+                (index, child)
+            })
+            .collect();
+        let writes: Vec<&Block> = std::iter::once(&block)
+            .chain(updated_children.iter().map(|(_, child)| child))
+            .collect();
+        self.spill_transaction(&writes).unwrap();
         self.next_id += 1;
+        for (index, child) in updated_children {
+            self.blocks[index] = child;
+        }
         self.blocks.push(block);
     }
 
@@ -388,12 +454,23 @@ impl Compressor for NativeCompressor {
             }
         };
         for (index, call) in calls.iter().enumerate() {
-            validate_shape(call, contents).map_err(|error| numbered(index, error))?;
+            validate_shape(call).map_err(|error| numbered(index, error))?;
         }
         let runs = foldable_runs(
             contents,
             compressible_end(contents, policy.preserve_recent_messages),
         );
+        for (index, call) in calls.iter().enumerate() {
+            if call.start >= call.end || call.end > contents.len() {
+                let refusal = Refusal::Hinted(format!(
+                    "invalid range {}..{} for {} turns",
+                    call.start,
+                    call.end,
+                    contents.len()
+                ));
+                return Err(numbered(index, refusal.text(call, &runs)));
+            }
+        }
         let mut kept: Vec<CompressCall> = Vec::with_capacity(calls.len());
         let mut withdrawn = Vec::new();
         for (index, call) in calls.into_iter().enumerate() {
@@ -450,27 +527,33 @@ impl Compressor for NativeCompressor {
         let mut working = contents.clone();
         let mut lines = vec![String::new(); count];
         let mut staged = Vec::with_capacity(count);
+        let mut superseded = Vec::new();
         for (index, call) in folded.into_iter().enumerate().rev() {
             let id = format!("b{}", first_id + index);
-            let (line, block) = self.stage_fold(&mut working, &call, &id);
+            let (line, block, children) = self.stage_fold(&mut working, &call, &id);
             lines[index] = line;
             staged.push(block);
+            superseded.extend(children.into_iter().map(|child| (child, id.clone())));
         }
-        let mut written = Vec::with_capacity(count);
-        for block in &staged {
-            match self.spill_originals(block) {
-                Ok(path) => written.push(path),
-                Err(error) => {
-                    for path in written {
-                        let _ = std::fs::remove_file(path);
-                    }
-                    return Err(error);
-                }
-            }
-        }
+        let updated_children: Vec<(usize, Block)> = superseded
+            .into_iter()
+            .map(|(index, parent)| {
+                let mut child = self.blocks[index].clone();
+                child.superseded_by = Some(parent);
+                (index, child)
+            })
+            .collect();
+        let writes: Vec<&Block> = staged
+            .iter()
+            .chain(updated_children.iter().map(|(_, child)| child))
+            .collect();
+        self.spill_transaction(&writes)?;
         *contents = working;
         self.next_id = first_id + count;
         self.blocks.extend(staged.into_iter().rev());
+        for (index, child) in updated_children {
+            self.blocks[index] = child;
+        }
         lines.extend(warnings);
         Ok(lines.join("\n"))
     }
@@ -513,11 +596,28 @@ impl Compressor for NativeCompressor {
         }
         let mut restored = block.clone();
         restored.restored = true;
-        self.spill_originals(&restored)?;
+        let children: Vec<(usize, Block)> = self
+            .blocks
+            .iter()
+            .enumerate()
+            .filter(|(_, child)| child.superseded_by.as_deref() == Some(block.id.as_str()))
+            .map(|(child_index, child)| {
+                let mut child = child.clone();
+                child.superseded_by = None;
+                (child_index, child)
+            })
+            .collect();
+        let writes: Vec<&Block> = std::iter::once(&restored)
+            .chain(children.iter().map(|(_, child)| child))
+            .collect();
+        self.spill_transaction(&writes)?;
         if let Some(position) = position {
             contents.splice(position..position + 1, block.originals.clone());
         }
         self.blocks[index] = restored;
+        for (child_index, child) in children {
+            self.blocks[child_index] = child;
+        }
         Ok(format!(
             "Restored {} turns from block {}",
             block.originals.len(),
@@ -601,7 +701,11 @@ impl Compressor for NativeCompressor {
     fn status(&self) -> CompressorStatus {
         CompressorStatus {
             blocks: self.blocks.len(),
-            active_blocks: self.blocks.iter().filter(|block| !block.restored).count(),
+            active_blocks: self
+                .blocks
+                .iter()
+                .filter(|block| !block.restored && block.superseded_by.is_none())
+                .count(),
             restored_blocks: self.blocks.iter().filter(|block| block.restored).count(),
             spilled_turns: self
                 .blocks
@@ -1021,14 +1125,7 @@ pub fn is_summary_turn(turn: &Value) -> bool {
         .is_some_and(marker::is_summary)
 }
 
-fn validate_shape(call: &CompressCall, contents: &[Value]) -> Result<(), String> {
-    let turns = contents.len();
-    if call.start >= call.end || call.end > turns {
-        return Err(format!(
-            "invalid range {}..{} for {turns} turns",
-            call.start, call.end
-        ));
-    }
+fn validate_shape(call: &CompressCall) -> Result<(), String> {
     let summary = call.summary.trim();
     if summary.is_empty() {
         return Err("summary must not be empty".into());
@@ -1041,6 +1138,7 @@ fn validate_shape(call: &CompressCall, contents: &[Value]) -> Result<(), String>
     ]
     .iter()
     .any(|placeholder| summary.starts_with(placeholder))
+        || summary.contains("chars total, stored in block")
     {
         return Err("summary is a placeholder left by an earlier fold: write the real self-contained summary of the folded turns, with the facts that must survive".into());
     }
@@ -1145,7 +1243,7 @@ fn validate_foldable(
         )));
     }
     if let Some(id) = split_pair(call, contents) {
-        return Err(Refusal::Plain(format!(
+        return Err(Refusal::Hinted(format!(
             "range {}..{} splits tool call {id} from its result; move an edge so both stay on one side",
             call.start, call.end
         )));
@@ -1679,7 +1777,8 @@ mod tests {
                 .compress_batch(&mut turns, vec![call], &CompressPolicy::default())
                 .unwrap_err();
             assert!(
-                error.contains("splits tool call c1"),
+                error.contains("splits tool call c1")
+                    && error.contains("Fold these runs instead, one range each: start 1, end 5."),
                 "{start}..{end}: {error}"
             );
             assert_eq!(turns, contents);
@@ -3048,5 +3147,143 @@ mod tests {
         let dir = tempdir().unwrap();
         NativeCompressor::archive_blocks(dir.path()).unwrap();
         assert!(!dir.path().join("blocks-reset-1").exists());
+    }
+    #[test]
+    fn compress_reports_summary_chars_and_flags_summaries_over_the_cap() {
+        let dir = tempdir().unwrap();
+        let mut compressor = NativeCompressor::new(dir.path()).unwrap();
+        let mut contents = turns();
+        let report = compressor
+            .compress_batch(
+                &mut contents,
+                vec![CompressCall {
+                    summary: "x".repeat(5_000),
+                    ..call()
+                }],
+                &CompressPolicy::default(),
+            )
+            .unwrap();
+        assert!(
+            report.contains(
+                "(summary: 5000 chars). Originals kept in the session spill dir. Over the 4,000-char cap: keep the next one shorter."
+            ),
+            "{report}"
+        );
+        let mut contents = turns();
+        let report = compressor
+            .compress_batch(
+                &mut contents,
+                vec![CompressCall {
+                    summary: "é".repeat(2_000),
+                    ..call()
+                }],
+                &CompressPolicy::default(),
+            )
+            .unwrap();
+        assert!(
+            report.contains("(summary: 2000 chars). Originals kept in the session spill dir."),
+            "{report}"
+        );
+        assert!(!report.contains("Over the 4,000-char cap"), "{report}");
+    }
+
+    #[test]
+    fn a_summary_head_with_the_stored_suffix_is_refused_as_a_placeholder() {
+        let dir = tempdir().unwrap();
+        let mut compressor = NativeCompressor::new(dir.path()).unwrap();
+        let mut contents = turns();
+        let error = compressor
+            .compress_batch(
+                &mut contents,
+                vec![CompressCall {
+                    summary: "real head … [120 chars total, stored in block b2]".into(),
+                    ..call()
+                }],
+                &CompressPolicy::default(),
+            )
+            .unwrap_err();
+        assert!(error.starts_with("summary is a placeholder"), "{error}");
+        assert_eq!(contents, turns());
+    }
+
+    #[test]
+    fn an_out_of_bounds_range_refusal_carries_the_foldable_runs_hint() {
+        let dir = tempdir().unwrap();
+        let mut compressor = NativeCompressor::new(dir.path()).unwrap();
+        let mut contents = turns();
+        let error = compressor
+            .compress_batch(
+                &mut contents,
+                vec![CompressCall {
+                    start: 2,
+                    end: 5,
+                    ..call()
+                }],
+                &CompressPolicy::default(),
+            )
+            .unwrap_err();
+        assert!(
+            error.starts_with("invalid range 2..5 for 4 turns."),
+            "{error}"
+        );
+        assert!(
+            error.contains("Fold these runs instead, one range each: start 1, end 3."),
+            "{error}"
+        );
+        assert_eq!(contents, turns());
+    }
+
+    #[test]
+    fn folding_block_summaries_supersedes_them_and_decompressing_restores_them() {
+        let dir = tempdir().unwrap();
+        let mut compressor = NativeCompressor::new(dir.path()).unwrap();
+        let mut contents: Vec<Value> = (0..12)
+            .map(|index| json!({"role": "model", "parts": [{"text": format!("turn {index}")}]}))
+            .collect();
+        let fold = |start, end, summary: &str| CompressCall {
+            start,
+            end,
+            summary: summary.into(),
+            topic: None,
+        };
+        compressor
+            .compress_batch(
+                &mut contents,
+                vec![fold(1, 3, "one"), fold(3, 5, "two"), fold(5, 7, "three")],
+                &CompressPolicy::default(),
+            )
+            .unwrap();
+        assert_eq!(compressor.status().blocks, 3);
+        assert_eq!(compressor.status().active_blocks, 3);
+        assert_eq!(contents.len(), 9);
+        assert!(contents[1..4].iter().all(is_summary_turn));
+        compressor.set_distill(true);
+        compressor
+            .compress_batch(
+                &mut contents,
+                vec![fold(1, 4, "parent")],
+                &CompressPolicy::default(),
+            )
+            .unwrap();
+        assert_eq!(compressor.status().blocks, 4);
+        assert_eq!(compressor.status().active_blocks, 1);
+        assert_eq!(contents.len(), 7);
+        let mut reloaded = NativeCompressor::new(dir.path()).unwrap();
+        assert_eq!(reloaded.status().blocks, 4);
+        assert_eq!(reloaded.status().active_blocks, 1);
+        reloaded
+            .decompress(
+                &mut contents,
+                DecompressCall {
+                    block_id: "b4".into(),
+                    to_file: None,
+                },
+            )
+            .unwrap();
+        assert_eq!(reloaded.status().blocks, 4);
+        assert_eq!(reloaded.status().active_blocks, 3);
+        assert_eq!(contents.len(), 9);
+        let again = NativeCompressor::new(dir.path()).unwrap();
+        assert_eq!(again.status().active_blocks, 3);
     }
 }

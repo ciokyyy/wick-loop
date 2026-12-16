@@ -1618,7 +1618,7 @@ fn refuse_cache_costly_folds(contents: &[Value], calls: &[CompressCall]) -> Resu
         .sum();
     if after > 20_000 && freed * 4 < after {
         return Err(format!(
-            "fold frees about {freed} tokens but rewrites {after}: the provider cache restarts at turn {first}. Fold a bigger or later range (the nudge lists them), or do not fold yet"
+            "fold frees about {freed} tokens but rewrites {after}: the provider cache restarts at turn {first}. Fold a bigger or later range (the nudge lists them)"
         ));
     }
     Ok(())
@@ -1634,9 +1634,12 @@ fn parse_compress_calls(args: &Value) -> Result<Vec<CompressCall>, String> {
     let calls = match args.get("ranges") {
         None => vec![parse_compress_range(args)?],
         Some(ranges) => {
-            let ranges = ranges
-                .as_array()
-                .ok_or_else(|| "ranges must be an array".to_string())?;
+            let ranges = match ranges {
+                Value::Array(ranges) => ranges.clone(),
+                Value::String(text) => serde_json::from_str::<Vec<Value>>(text)
+                    .map_err(|_| "ranges must be an array".to_string())?,
+                _ => return Err("ranges must be an array".into()),
+            };
             if ranges.is_empty() {
                 return Err("ranges must not be empty".into());
             }

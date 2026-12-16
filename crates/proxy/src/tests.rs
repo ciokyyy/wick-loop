@@ -679,7 +679,7 @@ async fn swallows_compress_and_resplices_the_turn_byte_exact() {
         "functionCall": {
             "id": "call_1",
             "name": "compress",
-            "args": { "start": 0, "end": 2, "summary": "[wick proxy moved your 6-char summary to block b1 above; it is stored, nothing to repair]", "topic": "early" }
+            "args": { "start": 0, "end": 2, "summary": "folded", "topic": "early" }
         },
         "thoughtSignature": "SIG-1"
     });
@@ -2242,7 +2242,7 @@ fn thinking_compress_blocks_are_kept(
             "type": "tool_use",
             "id": compress_id,
             "name": "compress",
-            "input": {"start": 0, "end": 1, "summary": "[wick proxy moved your 12-char summary to block b1 above; it is stored, nothing to repair]"}
+            "input": {"start": 0, "end": 1, "summary": "folded intro"}
         }),
         "{assistant}"
     );
@@ -2954,7 +2954,7 @@ fn a_small_early_fold_in_a_big_history_is_refused() {
         topic: None,
     };
     let error = refuse_cache_costly_folds(&contents, &[call(0, 2)]).unwrap_err();
-    assert!(error.contains("cache restarts"), "{error}");
+    assert!(!error.contains("do not fold yet"), "{error}");
     assert!(refuse_cache_costly_folds(&contents, &[call(0, 3)]).is_ok());
 }
 
@@ -2973,6 +2973,22 @@ fn compress_args_name_the_range_that_is_malformed() {
     assert!(parse_compress_calls(&json!({"ranges": []})).is_err());
     assert!(parse_compress_calls(&json!({"ranges": "nope"})).is_err());
     assert!(parse_compress_calls(&json!({})).is_err());
+}
+
+#[test]
+fn compress_args_accept_ranges_as_a_json_string() {
+    let calls = parse_compress_calls(&json!({
+        "ranges": "[{\"start\":1,\"end\":3,\"summary\":\"real summary\"}]"
+    }))
+    .unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!((calls[0].start, calls[0].end), (1, 3));
+    assert_eq!(calls[0].summary, "real summary");
+    for bad in ["not json", "{}"] {
+        let error = parse_compress_calls(&json!({"ranges": bad})).unwrap_err();
+        assert!(error.contains("ranges must be an array"), "{bad}: {error}");
+    }
+    assert!(parse_compress_calls(&json!({"ranges": "[]"})).is_err());
 }
 
 #[test]
