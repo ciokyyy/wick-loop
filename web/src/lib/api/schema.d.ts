@@ -730,6 +730,38 @@ export interface paths {
         patch: operations["update_session"];
         trace?: never;
     };
+    "/api/sessions/{id}/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_blocks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{id}/blocks/{block_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restore_block"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions/{id}/build": {
         parameters: {
             query?: never;
@@ -756,6 +788,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["cancel_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_session_files"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{id}/fold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["fold_session"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1064,6 +1128,20 @@ export interface components {
         CompleteLoginRequest: {
             address: string;
         };
+        CompressedBlockDto: {
+            blockId: string;
+            /** Format: int64 */
+            origTokens: number;
+            restored: boolean;
+            /** Format: int64 */
+            savedTokens: number;
+            start: number;
+            summary: string;
+            /** Format: int64 */
+            summaryTokens: number;
+            topic?: string | null;
+            turnCount: number;
+        };
         CpuStatsDto: {
             cores: number;
             /** Format: double */
@@ -1139,6 +1217,11 @@ export interface components {
             version: string;
         };
         FallbackLadder: components["schemas"]["ModelRung"][];
+        FoldResponseDto: {
+            message: string;
+            ok: boolean;
+            status: string;
+        };
         FolderDto: {
             isGit: boolean;
             isProject: boolean;
@@ -1222,8 +1305,20 @@ export interface components {
             name: string;
             parent: string;
         };
+        /** @description Model price table in USD per million tokens. */
+        ModelCostDto: {
+            /** Format: double */
+            cacheReadPerM: number;
+            /** Format: double */
+            cacheWritePerM: number;
+            /** Format: double */
+            inputPerM: number;
+            /** Format: double */
+            outputPerM: number;
+        };
         ModelEntry: {
             context_window: number;
+            cost?: components["schemas"]["ModelCostDto"] | null;
             efforts: string[];
             id: string;
             image_input: boolean;
@@ -1283,6 +1378,8 @@ export interface components {
             projectId: string;
         };
         ProjectDto: {
+            defaultModel?: string | null;
+            defaultReasoningEffort?: string | null;
             id: string;
             name: string;
             root: string;
@@ -1345,6 +1442,11 @@ export interface components {
         PushVisibleRequest: {
             sessionId: string;
         };
+        RestoreBlockResponseDto: {
+            alreadyRestored: boolean;
+            blockId: string;
+            ok: boolean;
+        };
         RulesDto: {
             text: string;
         };
@@ -1352,6 +1454,11 @@ export interface components {
             activeSessions: number;
             archivedSessions: number;
             workingSessions: number;
+        };
+        SessionBlocksDto: {
+            blocks: components["schemas"]["CompressedBlockDto"][];
+            /** Format: int64 */
+            totalSavedTokens: number;
         };
         SessionDto: {
             /** Format: int64 */
@@ -1365,6 +1472,21 @@ export interface components {
             title: string;
             /** Format: int64 */
             updatedAt: number;
+        };
+        SessionFileEntryDto: {
+            /** Format: int32 */
+            added: number;
+            diff: string;
+            path: string;
+            /** Format: int32 */
+            removed: number;
+            status: string;
+            truncated: boolean;
+        };
+        SessionFilesDto: {
+            files: components["schemas"]["SessionFileEntryDto"][];
+            isGitRepo: boolean;
+            source: string;
         };
         SetKeyRequest: {
             key: string;
@@ -1576,12 +1698,16 @@ export interface components {
             cacheHitPercent: number;
             /** Format: int64 */
             cachedTokens: number;
+            /** Format: double */
+            costUsd?: number | null;
             /** Format: int64 */
             inputTokens: number;
             /** Format: int64 */
             outputTokens: number;
             /** Format: int64 */
             p95LatencyMs: number;
+            /** Format: double */
+            savedUsd?: number | null;
             topSinkName: string;
             /** Format: double */
             topSinkSharePercent: number;
@@ -1603,6 +1729,8 @@ export interface components {
             cachedTokens: number;
             /** Format: int64 */
             calls: number;
+            /** Format: double */
+            costUsd?: number | null;
             harness: string;
             harnessLabel: string;
             id: string;
@@ -1616,6 +1744,8 @@ export interface components {
             projectId: string;
             projectName: string;
             provider: string;
+            /** Format: double */
+            savedUsd?: number | null;
             /** Format: int64 */
             totalLatencyMs: number;
             /** Format: int64 */
@@ -1634,6 +1764,8 @@ export interface components {
             text: string;
         };
         UpdateProjectRequest: {
+            defaultModel?: string | null;
+            defaultReasoningEffort?: string | null;
             name?: string | null;
             root?: string | null;
             tools?: components["schemas"]["ProjectToolDto"][] | null;
@@ -1663,6 +1795,11 @@ export interface components {
             /** Format: int64 */
             cachedTokens: number;
             /**
+             * Format: double
+             * @description USD cost of this request when the model has pricing; omitted otherwise.
+             */
+            costUsd?: number | null;
+            /**
              * @description A `compress` landed after the previous request and before this one, so the conversation
              *     head changed and the provider's cached prompt restarted: the low hit is this request's cause.
              */
@@ -1678,6 +1815,11 @@ export interface components {
             inputTokens: number;
             /** Format: int64 */
             outputTokens: number;
+            /**
+             * Format: double
+             * @description USD saved by cache reads versus fresh input when the model has pricing; omitted otherwise.
+             */
+            savedUsd?: number | null;
             /** Format: int64 */
             seq: number;
         };
@@ -3726,6 +3868,68 @@ export interface operations {
             };
         };
     };
+    list_blocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description compressed blocks stored for the session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionBlocksDto"];
+                };
+            };
+            /** @description session not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    restore_block: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                id: string;
+                /** @description Compressed block id */
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description block restored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreBlockResponseDto"];
+                };
+            };
+            /** @description session or block not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     detail: {
         parameters: {
             query?: never;
@@ -3821,6 +4025,83 @@ export interface operations {
             };
             /** @description Session not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_session_files: {
+        parameters: {
+            query?: {
+                /** @description session (default) or working_tree */
+                source?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Session id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description files touched by the session or in its working tree */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionFilesDto"];
+                };
+            };
+            /** @description unknown source */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description session not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    fold_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description fold queued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoldResponseDto"];
+                };
+            };
+            /** @description session not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description compression disabled or too few turns */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
