@@ -35,7 +35,7 @@
   });
   const failed = $derived(line.failed || fold.failed);
   const rowClass =
-    'group/row flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left select-none transition-colors hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]';
+    'group/row flex min-h-[44px] w-full items-center gap-2.5 overflow-hidden rounded-xl px-2 py-1.5 text-left select-none transition-colors hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]';
   const cardClass = $derived(
     `w-full rounded-2xl border bg-[#11141D] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-colors duration-200 ${
       live && !line.failed
@@ -191,7 +191,7 @@
             : 'text-[#FFB37A]'}"
         >{elapsed}</span>
         <ChevronUp
-          class="h-3.5 w-3.5 shrink-0 text-[#7A819A] transition-transform duration-250 ease-[var(--ease-fluid)] {open
+          class="h-3.5 w-3.5 shrink-0 text-fg-4 transition-transform duration-250 ease-[var(--ease-fluid)] {open
             ? 'rotate-180'
             : ''}"
           aria-hidden="true"
@@ -206,20 +206,22 @@
         <span
           class="inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.04em] {preview.tone}"
         >{preview.label}</span>
-        {#if line.intent && line.intent !== fold.text}
+        <span class="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
+          {#if line.intent && line.intent !== fold.text}
+            <span
+              class="w-full min-w-0 truncate font-display text-[13px] font-semibold sm:w-auto sm:flex-1 {failed
+                ? 'text-[#FCA5A5]'
+                : 'text-fg-1'}">{line.intent}</span
+            >
+          {/if}
           <span
-            class="min-w-0 flex-1 truncate font-display text-[13px] font-semibold {failed
+            class="max-w-full shrink-0 truncate rounded-md bg-[#181C28] px-2 py-0.5 font-mono text-[10.5px] tabular-nums sm:text-[11px] {failed
               ? 'text-[#FCA5A5]'
-              : 'text-fg-1'}">{line.intent}</span
+              : 'text-fg-3'}">{fold.text}</span
           >
-        {/if}
-        <span
-          class="shrink-0 rounded-md bg-[#181C28] px-2 py-0.5 font-mono text-[11px] tabular-nums {failed
-            ? 'text-[#FCA5A5]'
-            : 'text-fg-3'}">{fold.text}</span
-        >
+        </span>
         <ChevronUp
-          class="h-3.5 w-3.5 shrink-0 text-[#7A819A] transition-transform duration-250 ease-[var(--ease-fluid)] {open
+          class="h-3.5 w-3.5 shrink-0 text-fg-4 transition-transform duration-250 ease-[var(--ease-fluid)] {open
             ? 'rotate-180'
             : ''}"
           aria-hidden="true"
