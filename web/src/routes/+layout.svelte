@@ -762,7 +762,7 @@
   {/if}
 {/snippet}
 
-<div class="flex h-full">
+<div class="flex h-[100dvh] min-h-[100dvh]">
   {#if view !== 'design'}
     <Sidebar
       collapsed={sidebarCollapsed}
@@ -795,8 +795,8 @@
       onsearch={() => (paletteOpen = true)}
     />
   {/if}
-  <main class="flex min-w-0 flex-1 flex-col">
-    <header class="flex h-[54px] shrink-0 items-center gap-2.5 border-b border-white/[0.07] bg-[#090A0F]/90 px-3.5 backdrop-blur-xl">
+  <main class="flex min-w-0 flex-1 flex-col safe-pl safe-pr">
+    <header class="flex min-h-[54px] shrink-0 items-center gap-2.5 border-b border-white/[0.07] bg-[#090A0F]/90 px-3.5 safe-pt backdrop-blur-xl">
       {#if view === 'project' && activeProject}
         <ProjectBar
           {projects}
@@ -820,7 +820,7 @@
         />
       {:else}
         {#if activeProject}
-          <a class="grid size-9 shrink-0 place-items-center rounded-lg text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg-1 lg:hidden" href={projectPath(activeProject.id, 'sessions')} aria-label="Back to Sessions" title="Sessions"><ChevronLeft size={16} /></a>
+          <a class="grid size-9 max-sm:size-11 shrink-0 place-items-center rounded-lg text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg-1 lg:hidden" href={projectPath(activeProject.id, 'sessions')} aria-label="Back to Sessions" title="Sessions"><ChevronLeft size={16} /></a>
         {/if}
         <SessionMenu session={current} project={projectOf} baseUrl={settings.base_url}>
           <h1 class="truncate font-display text-[14.5px] font-semibold tracking-[-0.01em] text-fg-1">
@@ -866,7 +866,7 @@
               <Tooltip
                 label={action.label}
                 pressed={actionActive}
-                class="grid size-8 shrink-0 place-items-center rounded-lg transition-colors {actionActive
+                class="grid size-8 max-sm:size-11 shrink-0 place-items-center rounded-lg transition-colors {actionActive
                   ? 'bg-[#1E2334] text-[#FFB37A]'
                   : 'text-fg-4 hover:bg-[#1E2334] hover:text-fg-1'}"
                 onclick={action.run}
@@ -878,7 +878,7 @@
               <Tooltip
                 label="Toggle session panel"
                 pressed={rightPanelOpen}
-                class="grid size-8 shrink-0 place-items-center rounded-lg transition-colors {rightPanelOpen
+                class="grid size-8 max-sm:size-11 shrink-0 place-items-center rounded-lg transition-colors {rightPanelOpen
                   ? 'bg-[#1E2334] text-[#FFB37A]'
                   : 'text-fg-4 hover:bg-[#1E2334] hover:text-fg-1'}"
                 onclick={toggleRightPanel}
@@ -892,8 +892,8 @@
               label="Find in session"
               shortcut="⌘F"
               pressed={findOpen}
-              class="ui-press grid size-8 shrink-0 place-items-center rounded-xl border border-white/[0.06] bg-[#131620] transition-colors {findOpen
-                ? 'text-[#FFB37A]'
+              class="ui-press grid size-8 max-sm:size-11 shrink-0 place-items-center rounded-lg transition-colors {findOpen
+                ? 'bg-[#1E2334] text-[#FFB37A]'
                 : 'text-fg-4 hover:bg-[#1E2334] hover:text-fg-1'}"
               onclick={() => (findOpen = !findOpen)}
             >
@@ -901,11 +901,11 @@
             </Tooltip>
           {/if}
         {/if}
-        {#if activeProject}
+        {#if activeProject && view !== 'project'}
           <div class="lg:hidden">
             <SettingsMenu
               projectName={activeProject.name}
-              active={view === 'project' ? (projectTab === 'sessions' ? '' : 'project') : view}
+              active={view}
               onproject={() => void goto(projectPath(activeProject.id, 'general'))}
               onsettings={() => openView('settings')}
               onstatus={() => openView('status')}

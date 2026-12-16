@@ -104,6 +104,8 @@
   const nav: NavItem[] = $derived(items.filter((item) => item.key !== 'core.sidebar.project' && item.key !== 'core.sidebar.settings'));
   const twins: NavItem[] = $derived(items.filter((item) => item.key === 'core.sidebar.project' || item.key === 'core.sidebar.settings'));
   const current = $derived(projects.find((project) => project.id === projectId));
+  const GLOBAL_ROUTES = new Set(['settings', 'providers', 'usage', 'status', 'plugins', 'prompts']);
+  const activeTone = $derived(GLOBAL_ROUTES.has(active) ? 'global' : 'local');
 </script>
 
 <!-- Wide screens only: phones reach the same Sessions through the Project screen. -->
@@ -165,13 +167,22 @@
     current={active === item.activeKey}
     class={cn(
       'ui-press relative grid size-9 place-items-center rounded-xl transition-colors',
-      active === item.activeKey ? 'bg-[#1E2334] text-[#FFB37A]' : 'text-fg-4 hover:bg-[#161A27] hover:text-fg-1'
+      active === item.activeKey
+        ? activeTone === 'global'
+          ? 'bg-accent-global/12 text-accent-global'
+          : 'bg-brand/12 text-brand'
+        : 'text-fg-4 hover:bg-[#161A27] hover:text-fg-1'
     )}
     onclick={item.open}
   >
     <Icon class="size-[17px]" />
     {#if active === item.activeKey}
-      <span class="absolute -left-2 h-5 w-[3px] rounded-r-full bg-[#FF7A3D] shadow-[0_0_12px_rgba(255,122,61,0.8)]" aria-hidden="true"></span>
+      <span
+        class="absolute -left-2 h-5 w-[3px] rounded-r-full {activeTone === 'global'
+          ? 'bg-accent-global shadow-[0_0_12px_rgba(96,165,250,0.8)]'
+          : 'bg-brand shadow-[0_0_12px_rgba(255,122,61,0.8)]'}"
+        aria-hidden="true"
+      ></span>
     {/if}
   </Tooltip>
 {/snippet}
@@ -183,13 +194,17 @@
     current={active === item.activeKey}
     class={cn(
       'ui-press relative grid size-8 place-items-center rounded-lg transition-colors',
-      active === item.activeKey ? 'bg-[#1E2334] text-[#FFB37A]' : 'text-fg-4 hover:bg-[#161A27] hover:text-fg-1'
+      active === item.activeKey
+        ? activeTone === 'global'
+          ? 'bg-accent-global/12 text-accent-global'
+          : 'bg-brand/12 text-brand'
+        : 'text-fg-4 hover:bg-[#161A27] hover:text-fg-1'
     )}
     onclick={item.open}
   >
     <Icon class="size-4" />
     {#if active === item.activeKey}
-      <span class="absolute bottom-0.5 left-1/2 h-0.5 w-3 -translate-x-1/2 rounded-full bg-[#FF7A3D]" aria-hidden="true"></span>
+      <span class="absolute bottom-0.5 left-1/2 h-0.5 w-3 -translate-x-1/2 rounded-full {activeTone === 'global' ? 'bg-accent-global' : 'bg-brand'}" aria-hidden="true"></span>
     {/if}
   </Tooltip>
 {/snippet}

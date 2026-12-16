@@ -47,7 +47,7 @@
   <span>{label}</span>
   <Popover bind:open onOpenChange={(next) => { if (!next) { search = ''; highlight = null; } }}>
     <PopoverTrigger
-      class="ui-press flex h-9 w-full items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#131620] px-2.5 text-left transition-colors hover:border-white/[0.14] hover:bg-[#181C28]"
+      class="ui-press flex h-9 max-sm:min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#131620] px-2.5 text-left transition-colors hover:border-white/[0.14] hover:bg-[#181C28]"
       aria-label={`Show ${label.toLowerCase()} options`}
       {disabled}
     >
@@ -88,18 +88,18 @@
         <CommandList data-testid="model-viewport" class="max-h-[min(45dvh,360px)] overflow-y-auto p-1.5">
           {#each groups as [heading, items] (heading)}
             <CommandGroup>
-              <CommandGroupLabel class="px-2 pb-1 pt-1.5 font-mono text-[10px] font-semibold tracking-[0.08em] text-[#69708A] uppercase">{heading}</CommandGroupLabel>
+              <CommandGroupLabel class="px-2 pb-1 pt-1.5 font-mono text-[10px] font-semibold tracking-[0.08em] text-fg-4 uppercase">{heading}</CommandGroupLabel>
               {#each items as model (model.id)}
                 <CommandItem
                   value={model.id}
                   label={model.label}
                   keywords={[model.id, model.provider, windowLabel(model)]}
-                  class="flex cursor-pointer items-center gap-2 rounded-xl border border-transparent px-2 py-2 text-[13px] text-fg-1 outline-none data-highlighted:border-[#FF7A3D]/30 data-highlighted:bg-[#1B2030] {value === model.id ? 'border-[#FF7A3D]/30 bg-[#1B2030]' : ''}"
+                  class="flex max-sm:min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-transparent px-2 py-2 text-[13px] text-fg-1 outline-none data-highlighted:border-[#FF7A3D]/30 data-highlighted:bg-[#1B2030] {value === model.id ? 'border-[#FF7A3D]/30 bg-[#1B2030]' : ''}"
                 >
                   <Brand id={modelIconId(model)} size={16} />
                   <span class="min-w-0 flex-1">
                     <span class="block truncate">{model.label} · {windowLabel(model)}{model.stale ? ' · stale' : ''}</span>
-                    {#if priceLabel(model.cost)}<span class="block font-mono text-[10px] text-[#7A819A]">{priceLabel(model.cost)}</span>{/if}
+                    {#if priceLabel(model.cost)}<span class="block font-mono text-[10px] text-fg-4">{priceLabel(model.cost)}</span>{/if}
                   </span>
                   {#if value === model.id}<Check class="size-3.5 shrink-0 text-[#FFB37A]" />{/if}
                 </CommandItem>

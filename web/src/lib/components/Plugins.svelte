@@ -241,13 +241,13 @@
             onValueChange={(value) => {
               if (value) kindFilter = value;
             }}
-            class="flex h-8 items-center gap-0.5 border border-border/70 bg-surface-0/70 p-0.5 sm:flex-none"
+            class="flex h-8 max-sm:h-auto max-sm:min-h-11 items-center gap-0.5 border border-border/70 bg-surface-0/70 p-0.5 sm:flex-none"
           >
             <SegmentedControlIndicator class="rounded-md border border-[var(--accent-global)]/40 bg-[var(--accent-global-soft)] shadow-[0_0_12px_rgb(96_165_250/0.18)] transition-[left,width,top,height] duration-[var(--dur-base)] ease-[var(--ease-in-out-quint)]" />
             {#each KIND_FILTERS as filter (filter.key)}
               <SegmentedControlItem
                 value={filter.key}
-                class="flex h-full items-center justify-center whitespace-nowrap rounded-md px-2.5 text-[11px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2"
+                class="flex h-full items-center justify-center whitespace-nowrap rounded-md px-2.5 text-[11px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2 max-sm:min-h-11 max-sm:min-w-11"
               >
                 {filter.label}
               </SegmentedControlItem>
@@ -259,13 +259,13 @@
             onValueChange={(value) => {
               if (value) statusFilter = value;
             }}
-            class="flex h-8 items-center gap-0.5 border border-border/70 bg-surface-0/70 p-0.5 sm:flex-none"
+            class="flex h-8 max-sm:h-auto max-sm:min-h-11 items-center gap-0.5 border border-border/70 bg-surface-0/70 p-0.5 sm:flex-none"
           >
             <SegmentedControlIndicator class="rounded-md border border-[var(--accent-global)]/40 bg-[var(--accent-global-soft)] shadow-[0_0_12px_rgb(96_165_250/0.18)] transition-[left,width,top,height] duration-[var(--dur-base)] ease-[var(--ease-in-out-quint)]" />
             {#each STATUS_FILTERS as filter (filter.key)}
               <SegmentedControlItem
                 value={filter.key}
-                class="flex h-full items-center justify-center whitespace-nowrap rounded-md px-2.5 text-[11px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2"
+                class="flex h-full items-center justify-center whitespace-nowrap rounded-md px-2.5 text-[11px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2 max-sm:min-h-11 max-sm:min-w-11"
               >
                 {filter.label}
               </SegmentedControlItem>

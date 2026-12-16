@@ -112,7 +112,7 @@
     <div class="flex items-center gap-2">
       <button
         type="button"
-        class="ui-press inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors {live
+        class="ui-press inline-flex h-8 max-sm:min-h-11 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors {live
           ? 'border-status-done/30 bg-status-done/10 text-status-done'
           : 'border-border bg-surface-2 text-fg-3 hover:text-fg-1'}"
         aria-pressed={live}

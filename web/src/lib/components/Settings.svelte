@@ -188,7 +188,7 @@
 <div class="relative flex min-h-0 flex-1 flex-col [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)]" in:rise|global>
   <div class="flex shrink-0 flex-wrap gap-1.5 border-b border-border bg-surface-0/40 px-3 py-2" role="group" aria-label="Jump to a settings section">
     {#each sections as section (section.id)}
-      <button type="button" class="shrink-0 rounded-lg border border-transparent px-2 py-1 text-[12px] text-fg-3 transition-colors duration-[var(--dur-instant)] hover:border-border hover:bg-surface-1 hover:text-fg-1"
+      <button type="button" class="inline-flex shrink-0 items-center rounded-lg border border-transparent px-2 py-1 max-sm:min-h-11 text-[12px] text-fg-3 transition-colors duration-[var(--dur-instant)] hover:border-border hover:bg-surface-1 hover:text-fg-1"
         onclick={() => jump(section.id)}>{section.label}</button>
     {/each}
   </div>
@@ -380,11 +380,11 @@
                   class="relative mt-1 block"
                   onValueChange={(value) => (drafts = { ...drafts, [key.name]: value })}
                 >
-                  <PasswordInputControl class="field w-full pr-10 font-mono text-[12px]"
+                  <PasswordInputControl class="field w-full pr-10 max-sm:pr-12 font-mono text-[12px]"
                     placeholder={key.set ? 'Replace saved key' : 'Paste key'} />
                   <PasswordInputToggle
                     aria-label={`Show ${labels[key.name] ?? key.name} key`}
-                    class="absolute top-1/2 right-1 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
+                    class="absolute top-1/2 right-1 grid size-8 max-sm:size-11 -translate-y-1/2 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
                   >
                     {#snippet children(state)}
                       {#if state.visible}

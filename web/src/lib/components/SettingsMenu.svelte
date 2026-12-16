@@ -44,7 +44,7 @@
     open();
   }
 
-  const labelClass = 'px-2.5 pt-1 pb-1 font-mono text-[9.5px] font-medium tracking-[0.08em] text-[#69708A] uppercase';
+  const labelClass = 'px-2.5 pt-1 pb-1 font-mono text-[9.5px] font-medium tracking-[0.08em] text-fg-4 uppercase';
 </script>
 
 <svelte:window onkeydown={(event) => { if (event.key === 'Escape') moreOpen = false; }} />
@@ -52,8 +52,8 @@
   <MenuTrigger
     aria-label="Settings"
     class={cn(
-      'ui-focus-ring ui-press size-9 shrink-0 border-0 bg-transparent p-0 shadow-none',
-      moreOpen ? 'bg-[#1E2334] text-fg-1' : 'text-fg-4 hover:bg-[#161A27] hover:text-fg-1'
+      'inline-grid size-11 sm:size-9 shrink-0 place-items-center rounded-xl border border-border/80 bg-surface-1/80 p-0 text-fg-2 shadow-none transition-colors hover:border-border-strong hover:bg-surface-2 hover:text-fg-1 ui-focus-ring ui-press',
+      moreOpen && 'border-border-strong bg-surface-2 text-fg-1'
     )}
   >
     <SettingsIcon class="size-4" />

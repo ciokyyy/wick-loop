@@ -7,16 +7,20 @@ duration.
 ## Sidebar
 
 Wide screens (Tailwind `lg`, 1024 px and up) show one left rail, `Sidebar.svelte`:
-280 px, `--sidebar` background, a right border. It holds the Project switcher,
-`+ New session`, the Session list (`SessionList` in its `compact` form, the open
-Session marked) and a footer with `Project settings` and the `Settings` menu
-(Usage, Providers, Status, Settings) opening upward. It is not shown on the Project
-screen or the design canvas, which have their own header and width.
+276 px expanded, auto-collapsing to the 62 px icon rail on Global settings routes and
+non-Sessions Project tabs, on `--sidebar` (`#0B0D14`) with a right border. It holds
+the Project switcher, `+ New session`, the Session list (`SessionList` in its `compact`
+form, the open Session marked) and a one-row 44 px footer dock (Usage, Providers,
+Status, Project settings and Settings) whose current route carries `aria-current="page"`.
+The active rail icon and indicator are Global blue (`--accent-global #60A5FA`) on
+Global host pages (`settings`, `providers`, `usage`, `status`, `plugins`, `prompts`)
+and Local ember (`--brand #FF7A3D`) on Project / Session routes. The sidebar is not
+shown on the design canvas.
 
 Phones have no rail: the Sessions tab of the Project screen (`ProjectBar` over
 `ProjectPage`) is the way in, and the Session header's back link returns to it.
-There is no right rail: the Craft app rows and the design action live on the
-Project page's MCP tools tab (`CraftApps.svelte`).
+The right inspector opens as a sheet below `lg`, carrying the four core tabs
+`Context | Files | Spec | Cache` plus external plugin slots.
 
 Rules:
 
@@ -47,29 +51,35 @@ Anything that anchors to an edge uses these tokens too.
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--dur-instant` | `100ms` | hover/tint/press feedback |
-| `--dur-exit` | `130ms` | exits and dismissals |
-| `--dur-standard` | `180ms` | drawers, sheets, popovers and view swaps |
-| `--dur-emphasis` | `280ms` | one-off emphasis (meters, larger moves) |
-| `--dur-focal` | `420ms` | focal reveals and telemetry entrances |
-| `--ease-smooth` | `cubic-bezier(0.22, 1, 0.36, 1)` | ordinary transitions |
-| `--ease-out-expo` | `cubic-bezier(0.16, 1, 0.3, 1)` | Ugoku exponential-out entrances and sheets |
+| `--dur-micro` / `--dur-instant` | `90ms` | hover/tint/press feedback |
+| `--dur-fast` | `140ms` | quick state changes |
+| `--dur-exit` | `140ms` | exits and dismissals |
+| `--dur-base` / `--dur-standard` | `200ms` | drawers, sheets, popovers and view swaps |
+| `--dur-enter` | `220ms` | entrances |
+| `--dur-emphasis` | `260ms` | one-off emphasis (meters, larger moves) |
+| `--dur-focal` | `320ms` | focal reveals and telemetry entrances |
+| `--ease-out-expo` / `--ease-smooth` | `cubic-bezier(0.16, 1, 0.3, 1)` | entrances, sheets and default transitions |
+| `--ease-out-quint` | `cubic-bezier(0.22, 1, 0.36, 1)` | fast decelerating moves |
 | `--ease-in-out-quint` | `cubic-bezier(0.83, 0, 0.17, 1)` | reversible content moves |
 | `--ease-exit` | `cubic-bezier(0.4, 0, 1, 1)` | exits |
 
 ## Colour floors
 
-`--fg-4` (`#9898a2`) is the lightest muted text and holds 4.5:1 on `--surface-0`, `--surface-1` and the sidebar, because it carries real content: timestamps, counts, captions. Disabled controls use their own `--fg-disabled` (`#73737c`) so "unavailable" still reads as unavailable. Any interactive chip, switch, reorder arrow, icon button, inline link or `<summary>` is at least 24x24, padded rather than enlarged.
+`--fg-4` (`#8D94AD`) is the lightest muted text and holds at least 5.64:1 AA on every page surface, because it carries real content: timestamps, counts, captions. Disabled controls use their own `--fg-disabled` (`#6D748D`) so "unavailable" still reads as unavailable. Any interactive chip, switch, reorder arrow, icon button, inline link or `<summary>` is at least 24x24 on desktop; below `sm` (639.98px), `.btn`, `.icon-btn`, `.field`, `.seg` and primary phone controls reach at least 44x44 (`min-height: 2.75rem`, `min-width: 2.75rem` for icons).
 
 ## Surfaces, UI kit and plugins
 
-Surfaces use the obsidian scale: `--surface-0` (`#141416`) page, `--surface-1`
-(`#1c1c1f`) cards, `--surface-2` (`#252529`) controls and `--surface-3` (`#323238`)
-active/hover; cards pair `--border`/`--border-strong` hairlines with `--shadow-card`,
-`--shadow-popover` and `--shadow-dock` plus a 1 px inset top highlight. Code and
-log wells use carbon `--code-bg` (`#18181b`) and `--code-border` (`#2a2a30`) in the
-mono face; state colours come only from `--status-working`, `--status-needs`,
-`--status-done`, `--status-failed` and `--failed-fg`.
+Surfaces use the Ember Instrument scale: `--surface-0` (`#090A0F`) page, `--sidebar`
+(`#0B0D14`), `--surface-1` (`#0F121B`) cards, `--surface-2` (`#161A27`) controls and
+`--surface-3` (`#1E2334`) active/hover; text runs `--fg-1 #F3F4F8`, `--fg-2 #C6CCE0`,
+`--fg-3 #A4ACC6`, `--fg-4 #8D94AD` and `--fg-disabled #6D748D`. Local ember is
+`--brand`/`--accent-local #FF7A3D`; Global host blue is `--accent-global #60A5FA`.
+Three self-hosted fonts via `@font-face`: `IBM Plex Sans` (`--font-sans`), `Space Grotesk` (`--font-display`) and `IBM Plex Mono` (`--font-mono`). Cards pair
+`--border`/`--border-strong` hairlines with `--shadow-card`, `--shadow-popover` and
+`--shadow-dock` plus a 1 px inset top highlight. Code and log wells use `--code-bg`
+(`#0B0D14`) and `--code-border` in the mono face; state colours come only from
+`--status-working`, `--status-needs`, `--status-done`, `--status-failed` and
+`--failed-fg`.
 
 Interactive primitives come from unstyled `@ui-sdk/svelte` parts through the local
 wrappers in `web/src/lib/components/ui/` and direct exports (Field/FieldLabel/
@@ -81,10 +91,18 @@ consume the `--ui-*` bridge tokens in `web/src/app.css` (`--ui-background`,
 a component's `data-slot`; reset trigger chrome with utilities. `bits-ui` is gone.
 
 Plugins stay inside the same visual system: `PluginGate.svelte` and `PluginMount.svelte`
-render the obsidian shimmer skeleton, calm disabled empty state and error recovery
+render the Ember Instrument shimmer skeleton, calm disabled empty state and error recovery
 card; plugin-slotted project/settings tabs inherit `SettingsShell`; plugin
 preferences and prompts use the same Field/Input/Textarea/Button/Collapsible kit and
 `motion.ts` tokens, so plugin UI carries no separate palette or motion scale.
+
+## Ember Instrument (Phase 3)
+
+- **Motion system:** `web/src/lib/motion.ts` is the Svelte-first layer (`motionParams`, `slide`, `rise`, `slideUp`, `slideDown`, `fadeAt`, `collapse`, `intentSwap`, `arrive`, `launch`, `popPanel`, `viewSwap`, `sheetSlide`, `springConfig`/`createSpring`, `staggerDelay`, `MOTION_CLASS`), reading the duration and easing tokens above and returning zero/instant values under reduced motion. Popup and drawer states also use the CSS classes from `@ui-sdk/svelte` (`ui-popup`, `ui-backdrop`, `ui-drawer-bottom`, `ui-drawer-right`) and `ui-press`.
+- **Navigation:** `Sidebar.svelte` auto-collapses to the 62 px rail on Global settings routes (`settings`, `providers`, `usage`, `status`, `plugins`, `prompts`) and non-Sessions project tabs; active tone is Global blue there and Local ember on Project / Session routes. `ProjectSwitcher.svelte` is the searchable Project picker (name over root, live counts, Add project folder) with a `⌘P` keycap. The right inspector (`SessionSplitPane.svelte`) holds the four core tabs `Context | Files | Spec | Cache` plus external `session.rightPanel` plugin slots.
+- **Plugin hydration:** `+layout.svelte` keeps `pluginsReady` false until `refreshPlugins()` settles, then exposes plugin-owned navigation, header actions, composer actions, right panels and commands, so the SPA hydrates without empty-slot flashes.
+- **Phone shell:** root layout is `h-[100dvh] min-h-[100dvh]`; Tailwind `@utility safe-pt`, `safe-pb`, `safe-pl` and `safe-pr` apply `env(safe-area-inset-*)` (`safe-pb` keeps a 0.75rem floor) to top headers, the composer footer, bottom sheets (`SessionDialog`, `AddMcpServer`) and the mobile right-inspector sheet. At `max-width: 639.98px`, primary controls and all `.btn`, `.icon-btn`, `.field` and `.seg` targets are at least 44px.
+- **OpenUI:** assistant Markdown fenced ` ```openui ` blocks are parsed by `web/src/lib/openui/parser.ts`, registered in `library.ts` (`MetricGrid`, `DataTable`, `Callout`, `BarChart`, `ActionBar`) and rendered by `OpenUIBlock.svelte` through `@openuidev/svelte-lang`; streaming blocks show a skeleton and invalid blocks fall back to raw source.
 
 ## Built surfaces beyond the mocks
 

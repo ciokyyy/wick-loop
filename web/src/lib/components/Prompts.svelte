@@ -84,7 +84,7 @@
   {#if error}<p class="break-words text-[13px] text-status-failed" role="alert">{error}</p>{/if}
   <div class="grid min-w-0 gap-3 sm:grid-cols-[220px_1fr]">
     <Collapsible defaultOpen class="min-w-0 self-start rounded-xl border border-border bg-surface-1/85 p-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">
-      <CollapsibleTrigger class="group flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] font-medium text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1">
+      <CollapsibleTrigger class="group flex w-full max-sm:min-h-11 items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] font-medium text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1">
         <span>Prompt templates</span>
         <span class="flex items-center gap-2">
           <span class="chip">{prompts.length}</span>
@@ -95,7 +95,7 @@
         <div class="flex min-h-0 flex-col gap-1 pt-1">
           {#each prompts as prompt (prompt.id)}
             <button
-              class="flex min-w-0 items-center justify-between gap-2 rounded-lg px-2 py-2 text-left font-mono text-[12px] text-fg-3 transition-colors duration-[var(--dur-instant)] hover:bg-surface-2 hover:text-fg-1 sm:py-1.5"
+              class="flex min-w-0 max-sm:min-h-11 items-center justify-between gap-2 rounded-lg px-2 py-2 text-left font-mono text-[12px] text-fg-3 transition-colors duration-[var(--dur-instant)] hover:bg-surface-2 hover:text-fg-1 sm:py-1.5"
               class:bg-surface-2={selected === prompt.id}
               class:text-fg-1={selected === prompt.id}
               onclick={() => void edit(prompt.id)}

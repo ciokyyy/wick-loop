@@ -453,7 +453,7 @@
       <div class="mb-2 flex min-w-0 flex-wrap items-center justify-center gap-1.5 max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto max-sm:[scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)]" aria-label="Starter prompts">
         <span class="shrink-0 whitespace-nowrap text-[11px] text-fg-4">Start with</span>
         {#each starters as starter, index (starter.label)}
-          <button type="button" class="press shrink-0 whitespace-nowrap rounded-full border border-border-strong/60 bg-surface-1 px-2.5 py-1 text-[11px] text-fg-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[color,background-color,border-color,transform] hover:-translate-y-px hover:border-border-strong hover:text-fg-1" in:rise={{ delay: staggerDelay(index) }}
+          <button type="button" class="press shrink-0 max-sm:min-h-11 whitespace-nowrap rounded-full border border-border-strong/60 bg-surface-1 px-2.5 py-1 text-[11px] text-fg-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[color,background-color,border-color,transform] hover:-translate-y-px hover:border-border-strong hover:text-fg-1" in:rise={{ delay: staggerDelay(index) }}
             onclick={() => { text = starter.text; textarea?.focus(); }}>{starter.label}</button>
         {/each}
       </div>
@@ -527,14 +527,14 @@
           {working ? 'Steer the agent…' : 'Message the agent…'}
         </span>
       </div>
-      <div class="flex min-w-0 flex-nowrap items-center gap-1 border-t border-white/[0.06] px-1 pt-2 max-sm:gap-0.5 max-sm:px-0 sm:gap-1.5">
-        <button type="button" class="ui-press inline-flex h-8 min-w-0 items-center gap-1.5 rounded-full border border-white/[0.06] bg-[#191E2D] py-1 pr-2 pl-2 text-[12px] text-fg-2 transition-colors hover:bg-[#1F2435] hover:text-fg-1" aria-label="Choose model and reasoning effort" title="Model and reasoning effort" onclick={() => ondetails?.('model')}>
+      <div class="flex min-w-0 flex-nowrap items-center gap-1 border-t border-white/[0.06] px-1 pt-2 max-sm:flex-wrap max-sm:gap-1 max-sm:px-0 sm:gap-1.5">
+        <button type="button" class="ui-press inline-flex h-8 min-w-0 items-center gap-1.5 rounded-full border border-white/[0.06] bg-[#191E2D] py-1 pr-2 pl-2 text-[12px] text-fg-2 transition-colors hover:bg-[#1F2435] hover:text-fg-1 max-sm:min-h-11" aria-label="Choose model and reasoning effort" title="Model and reasoning effort" onclick={() => ondetails?.('model')}>
           {#if providerIcon}<span class="shrink-0"><Brand id={providerIcon} size={16} /></span>{:else}<Sparkles class="size-3.5 shrink-0 text-[#FF7A3D]" />{/if}
           <span class="min-w-0 truncate">{model || 'Model'}</span>
           {#if effort}<span class="shrink-0 rounded-full bg-[#242A3E] px-1.5 py-px font-mono text-[9.5px] font-medium tracking-[0.04em] text-[#FFB37A] uppercase">{effort}</span>{/if}
         </button>
         {#if contextUsed !== null}
-          <button type="button" class="ui-press inline-flex h-8 min-w-0 items-center gap-1 rounded-full bg-[#151926] px-1.5 transition-colors hover:bg-[#1F2435]" aria-label="Open context details" onclick={() => ondetails?.('context')}>
+          <button type="button" class="ui-press inline-flex h-11 min-w-0 shrink-0 items-center justify-center rounded-full bg-[#151926] transition-colors hover:bg-[#1F2435] sm:h-8" aria-label="Open context details" onclick={() => ondetails?.('context')}>
             <ContextRing used={contextUsed} size={contextSize} />
           </button>
         {/if}
@@ -548,7 +548,7 @@
             onclick={action.run}
           ><ActionIcon size={16} /></button>
         {/each}
-        <span class="flex-1"></span>
+        <span class="hidden flex-1 sm:block"></span>
         <input
           bind:this={picker}
           type="file"
@@ -564,7 +564,7 @@
             label={recording ? 'Stop recording' : 'Record voice note'}
             shortcut={recording ? 'Esc' : '⌘M'}
             side="top"
-            class={cn('icon-btn h-8 w-8', recording && 'text-status-failed')}
+            class={cn('icon-btn h-8 w-8 max-sm:size-11', recording && 'text-status-failed')}
             disabled={disabled || busy}
             onclick={() => void toggleVoice()}
           >
@@ -575,7 +575,7 @@
           label="Attach file"
           shortcut="⌘U"
           side="top"
-          class="icon-btn h-8 w-8"
+          class="icon-btn h-8 w-8 max-sm:size-11"
           disabled={disabled}
           onclick={() => picker?.click()}
         >
@@ -587,7 +587,7 @@
               label="Stop"
               shortcut="Esc"
               side="top"
-              class="icon-btn h-8 w-8 pop-in text-status-failed"
+              class="icon-btn h-8 w-8 max-sm:size-11 pop-in text-status-failed"
               disabled={busy}
               onclick={() => void oncancel()}
             >
@@ -599,7 +599,7 @@
           label={action === 'steer' ? 'Steer' : 'Send'}
           shortcut="↵"
           side="top"
-          class={cn('ui-press grid h-8 w-8 place-items-center rounded-full bg-[#FF7A3D] text-[#090A0F] transition-colors group hover:bg-[#FF8F58]', MOTION_CLASS.press, 'active:scale-90 disabled:scale-90 disabled:opacity-40 aria-disabled:scale-90 aria-disabled:opacity-40')}
+          class={cn('ui-press grid h-8 w-8 max-sm:size-11 max-sm:ml-auto place-items-center rounded-full bg-[#FF7A3D] text-[#090A0F] transition-colors group hover:bg-[#FF8F58]', MOTION_CLASS.press, 'active:scale-90 disabled:scale-90 disabled:opacity-40 aria-disabled:scale-90 aria-disabled:opacity-40 max-sm:disabled:scale-100 max-sm:aria-disabled:scale-100')}
           disabled={!canSend}
           onclick={() => void submit()}
         >

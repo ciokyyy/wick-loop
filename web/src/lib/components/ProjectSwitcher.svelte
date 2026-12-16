@@ -54,7 +54,7 @@
     role="combobox"
     aria-expanded={open}
     aria-label="Project"
-    class={cn('ui-press flex h-9 min-w-0 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#131620] px-2 text-left shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] transition-colors hover:border-white/[0.14] hover:bg-[#181C28]', className)}
+    class={cn('ui-press flex h-9 max-sm:min-h-11 min-w-0 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#131620] px-2 text-left shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] transition-colors hover:border-white/[0.14] hover:bg-[#181C28]', className)}
   >
     {@const current = projectOf(projectId)}
     {#if current}{@render mark(current, 'size-6 text-[11px] max-sm:hidden')}{/if}
@@ -69,7 +69,7 @@
         <CommandInput aria-label="Search projects" placeholder="Search projects…" class="h-9 w-full min-w-0 flex-1 border-0 bg-transparent px-0 text-[12.5px] text-fg-1 placeholder:text-fg-4 focus:outline-none" />
       </div>
       <div class="flex items-center justify-between px-3 pt-2.5 pb-1">
-        <span class="text-[10px] font-semibold tracking-[0.1em] text-[#69708A] uppercase">Workspaces ({projects.length})</span>
+        <span class="text-[10px] font-semibold tracking-[0.1em] text-fg-4 uppercase">Workspaces ({projects.length})</span>
       </div>
       <CommandList class="max-h-[min(52dvh,340px)] overflow-y-auto p-1.5">
         {#each ordered as project (project.id)}
@@ -79,14 +79,14 @@
             label={`${project.name} ${project.root}`}
             keywords={[project.name, project.root]}
             class={cn(
-              'group relative flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 text-left transition-colors data-[highlighted]:bg-[#1B2030]',
+              'group relative flex max-sm:min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 text-left transition-colors data-[highlighted]:bg-[#1B2030]',
               project.id === projectId && 'bg-[#1B2030]'
             )}
           >
             {@render mark(project, 'size-7 text-[12px]')}
             <span class="min-w-0 flex-1">
               <span class="block truncate text-[12.5px] font-medium text-fg-1">{project.name}</span>
-              <span class="block truncate font-mono text-[10.5px] text-[#7A819A]">{project.root}</span>
+              <span class="block truncate font-mono text-[10.5px] text-fg-4">{project.root}</span>
             </span>
             {#if live > 0}
               <span class="shrink-0 rounded-full border border-[#FF7A3D]/25 bg-[#FF7A3D]/12 px-1.5 py-0.5 font-mono text-[9.5px] text-[#FFB37A]">{live} live</span>
@@ -102,7 +102,7 @@
           value={ADD}
           label="Add project"
           keywords={['add', 'new', 'folder']}
-          class="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 text-left text-[12.5px] text-[#FFB37A] transition-colors data-[highlighted]:bg-[#1B2030]"
+          class="flex max-sm:min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 text-left text-[12.5px] text-[#FFB37A] transition-colors data-[highlighted]:bg-[#1B2030]"
         >
           <span class="grid size-7 shrink-0 place-items-center rounded-lg border border-dashed border-[#FF7A3D]/40 text-[#FFB37A]"><PlusIcon class="size-3.5" /></span>
           <span class="font-medium">Add project folder</span>

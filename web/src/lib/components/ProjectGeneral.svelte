@@ -169,7 +169,7 @@
         {/if}
         <span class="flex-1"></span>
         <button class="btn ui-press max-sm:min-h-11" type="button" disabled={!dirty || saving} onclick={revert}>Revert</button>
-        <button class="btn btn-pri ui-press max-sm:min-h-11" type="button" disabled={!dirty || saving} onclick={save}>Save changes</button>
+        <button class="btn btn-pri ui-press max-sm:min-h-11 disabled:shadow-none" type="button" disabled={!dirty || saving} onclick={save}>Save changes</button>
       </div>
     </div>
   </section>
@@ -193,6 +193,7 @@
           <ModelPicker {models} value={model} label="Project model" onchange={chooseModel} />
         </div>
         <div class="grid min-w-0 gap-1.5">
+          <span class="block text-[11px] font-medium leading-[18px] text-fg-3">Reasoning effort</span>
           <Select
             value={effort}
             options={effortOptions}
@@ -215,7 +216,7 @@
         {/if}
         <span class="flex-1"></span>
         <button class="btn ui-press max-sm:min-h-11" type="button" disabled={!overridden || savingModel} onclick={resetModelOverride}>Reset to Global</button>
-        <button class="btn btn-pri ui-press max-sm:min-h-11" type="button" disabled={!modelDirty || savingModel} onclick={saveModelOverride}>Save override</button>
+        <button class="btn btn-pri ui-press max-sm:min-h-11 disabled:shadow-none" type="button" disabled={!modelDirty || savingModel} onclick={saveModelOverride}>Save override</button>
       </div>
     </div>
   </section>

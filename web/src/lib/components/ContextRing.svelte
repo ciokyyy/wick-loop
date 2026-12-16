@@ -20,7 +20,7 @@
 </script>
 
 <span
-  class="inline-flex items-center gap-1.5 rounded-full px-1.5 py-1 text-[12px] font-medium tabular-nums {meterTone(pct)}"
+  class="inline-flex items-center gap-1.5 px-2.5 h-9 sm:h-8 shrink-0 whitespace-nowrap rounded-full text-[12px] font-medium tabular-nums {meterTone(pct)}"
   title={label}
   aria-label={label}
   role="img"

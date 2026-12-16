@@ -186,7 +186,7 @@
       />
       <button
         type="button"
-        class={`ui-press chip inline-flex min-h-8 shrink-0 items-center px-3 text-[11px] font-medium transition-colors hover:border-border-strong hover:text-fg-1 ${enabledOnly ? 'border-border-strong bg-surface-3 text-fg-1 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]' : ''}`}
+        class={`ui-press chip inline-flex min-h-8 max-sm:min-h-11 shrink-0 items-center px-3 text-[11px] font-medium transition-colors hover:border-border-strong hover:text-fg-1 ${enabledOnly ? 'border-border-strong bg-surface-3 text-fg-1 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]' : ''}`}
         aria-pressed={enabledOnly}
         onclick={() => (enabledOnly = !enabledOnly)}>Enabled only</button
       >
@@ -222,7 +222,7 @@
             </span>
             {#if server.can_login}
               <button
-                class="ui-press shrink-0 rounded-md border border-border px-2 py-0.5 text-[11px] text-fg-2 hover:text-fg-1 disabled:opacity-50"
+                class="ui-press inline-flex shrink-0 items-center justify-center rounded-md border border-border px-2 py-0.5 max-sm:min-h-11 text-[11px] text-fg-2 hover:text-fg-1 disabled:opacity-50"
                 type="button"
                 disabled={busy !== ''}
                 aria-label={`${server.logged_in ? 'Log out of' : 'Log in to'} ${server.name}`}
@@ -241,7 +241,7 @@
               onchange={() => toggle(server)}
             />
             <button
-              class="ui-press -m-1.5 shrink-0 p-1.5 text-fg-3 hover:text-fg-1"
+              class="ui-press -m-1.5 flex shrink-0 items-center justify-center p-1.5 max-sm:m-0 max-sm:size-11 text-fg-3 hover:text-fg-1"
               type="button"
               aria-label={`Edit ${server.name}`}
               onclick={() => edit(server)}
@@ -250,7 +250,7 @@
             </button>
             {#if server.gated}
               <button
-                class="ui-press -m-1.5 shrink-0 p-1.5 text-fg-3 hover:text-status-failed"
+                class="ui-press -m-1.5 flex shrink-0 items-center justify-center p-1.5 max-sm:m-0 max-sm:size-11 text-fg-3 hover:text-status-failed"
                 type="button"
                 aria-label={`Remove ${server.name}`}
                 onclick={() => remove(server)}

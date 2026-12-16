@@ -20,14 +20,34 @@
     scope === 'project' && project ? projectPath(project.id, item.tabId as ProjectTab) : (item.href ?? `/${item.tabId}`);
 
   let tabEls: Record<string, HTMLElement> = $state({});
+  let tablistEl: HTMLElement | undefined = $state();
   let bar = $state({ x: 0, width: 0 });
   $effect(() => {
-    const el = tabEls[tab];
-    if (el) bar = { x: el.offsetLeft, width: el.offsetWidth };
+    const current = tab;
+    const list = tablistEl;
+    const measure = () => {
+      const el = tabEls[current];
+      if (el) bar = { x: el.offsetLeft, width: el.offsetWidth };
+    };
+    measure();
+    if (!list) return;
+    let observer: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(measure);
+      observer.observe(list);
+    }
+    let cancelled = false;
+    void document.fonts?.ready.then(() => {
+      if (!cancelled) measure();
+    });
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+    };
   });
   const activeTabClass = (item: string) =>
     cn(
-      'flex min-h-11 min-w-9 items-center justify-center py-3 text-[13px] whitespace-nowrap text-fg-3 transition-colors duration-[var(--dur-instant)] hover:text-fg-1',
+      'flex min-h-11 min-w-11 items-center justify-center py-3 text-[13px] whitespace-nowrap text-fg-3 transition-colors duration-[var(--dur-instant)] hover:text-fg-1',
       tab === item && 'font-semibold text-fg-1'
     );
   const scopeClass = (active: boolean, tint: 'local' | 'global') =>
@@ -47,7 +67,7 @@
     {#if back}
       <a
         class={cn(
-          'grid size-9 shrink-0 place-items-center rounded-xl border border-border/70 bg-surface-1/70 text-fg-2 transition-colors duration-[var(--dur-instant)] hover:border-border-strong hover:bg-surface-2 hover:text-fg-1',
+          'grid size-9 max-sm:size-11 shrink-0 place-items-center rounded-xl border border-border/70 bg-surface-1/70 text-fg-2 transition-colors duration-[var(--dur-instant)] hover:border-border-strong hover:bg-surface-2 hover:text-fg-1',
           MOTION_CLASS.press
         )}
         href={back}
@@ -75,7 +95,8 @@
     </div>
   </div>
   <div
-    class="relative mx-auto flex w-full max-w-[920px] gap-4 overflow-x-auto px-4 pt-1 [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_20px),transparent)] sm:gap-10 sm:px-6 sm:[mask-image:none]"
+    bind:this={tablistEl}
+    class="relative mx-auto flex w-full max-w-[920px] gap-2 overflow-x-auto px-4 pt-1 [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_20px),transparent)] sm:gap-10 sm:px-6 sm:[mask-image:none]"
     role="tablist"
     aria-label={scope === 'project' ? 'Project settings' : 'Global settings'}
   >

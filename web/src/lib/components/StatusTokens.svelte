@@ -242,7 +242,7 @@
     <div class="inline-flex min-w-0 items-center rounded-lg border border-border/80 bg-surface-1/80 shadow-card">
       <button
         type="button"
-        class="ui-press grid h-8 w-8 shrink-0 place-items-center rounded-l-lg text-fg-2 hover:text-fg-1 disabled:opacity-40"
+        class="ui-press grid h-8 w-8 max-sm:size-11 shrink-0 place-items-center rounded-l-lg text-fg-2 hover:text-fg-1 disabled:opacity-40"
         aria-label="Previous month"
         disabled={loading || !data.prevMonth}
         onclick={() => {
@@ -274,7 +274,7 @@
       {/if}
       <button
         type="button"
-        class="ui-press grid h-8 w-8 shrink-0 place-items-center rounded-r-lg text-fg-2 hover:text-fg-1 disabled:opacity-40"
+        class="ui-press grid h-8 w-8 max-sm:size-11 shrink-0 place-items-center rounded-r-lg text-fg-2 hover:text-fg-1 disabled:opacity-40"
         aria-label="Next month"
         disabled={loading || !data.nextMonth}
         onclick={() => {
@@ -291,7 +291,7 @@
     <div class="flex shrink-0 items-center gap-1.5">
       <button
         type="button"
-        class="btn ui-press grid size-9 shrink-0 place-items-center px-0 md:h-8 md:w-auto md:px-3"
+        class="btn ui-press grid size-9 max-sm:size-11 shrink-0 place-items-center px-0 md:h-8 md:w-auto md:px-3"
         aria-label="Export CSV"
         title="Export CSV"
         disabled={groupedRows.length === 0}
@@ -302,7 +302,7 @@
       </button>
       <button
         type="button"
-        class="btn ui-press grid size-9 shrink-0 place-items-center px-0 md:h-8 md:w-auto md:px-3"
+        class="btn ui-press grid size-9 max-sm:size-11 shrink-0 place-items-center px-0 md:h-8 md:w-auto md:px-3"
         aria-label="Refresh"
         title="Refresh"
         disabled={loading}
@@ -484,7 +484,7 @@
         {#if filters.search.trim()}
           <button
             type="button"
-            class="inline-flex items-center gap-1 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2 hover:text-fg-1"
+            class="inline-flex items-center gap-1 max-sm:min-h-11 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2 hover:text-fg-1"
             onclick={() => {
               filters.search = '';
               resetPage();
@@ -496,7 +496,7 @@
         {#if filters.harness !== 'all'}
           <button
             type="button"
-            class="inline-flex items-center gap-1 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2 hover:text-fg-1"
+            class="inline-flex items-center gap-1 max-sm:min-h-11 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2 hover:text-fg-1"
             onclick={() => {
               filters.harness = 'all';
               resetPage();
@@ -508,7 +508,7 @@
         {#if filters.model !== 'all'}
           <button
             type="button"
-            class="inline-flex items-center gap-1 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2 hover:text-fg-1"
+            class="inline-flex items-center gap-1 max-sm:min-h-11 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2 hover:text-fg-1"
             onclick={() => {
               filters.model = 'all';
               resetPage();
@@ -520,7 +520,7 @@
         {#if filters.minLatencyMs > 0}
           <button
             type="button"
-            class="inline-flex items-center gap-1 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2 hover:text-fg-1"
+            class="inline-flex items-center gap-1 max-sm:min-h-11 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2 hover:text-fg-1"
             onclick={() => {
               filters.minLatencyMs = 0;
               resetPage();
@@ -532,7 +532,7 @@
         {#if filters.minCalls > 0}
           <button
             type="button"
-            class="inline-flex items-center gap-1 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2 hover:text-fg-1"
+            class="inline-flex items-center gap-1 max-sm:min-h-11 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2 hover:text-fg-1"
             onclick={() => {
               filters.minCalls = 0;
               resetPage();
@@ -544,7 +544,7 @@
         {#if hasActiveFilters}
           <button
             type="button"
-            class="text-[11px] text-fg-3 underline hover:text-fg-1"
+            class="inline-flex items-center max-sm:min-h-11 text-[11px] text-fg-3 underline hover:text-fg-1"
             onclick={resetFilters}
           >
             Reset
@@ -568,7 +568,7 @@
         <div class="overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]">
           <button
             type="button"
-            class="ui-press flex w-full items-center gap-2.5 px-3 py-2.5 text-left"
+            class="ui-press flex w-full max-sm:min-h-11 items-center gap-2.5 px-3 py-2.5 text-left"
             aria-expanded={expanded === item.id}
             onclick={() => (expanded = expanded === item.id ? '' : item.id)}
           >
@@ -699,7 +699,7 @@
                 <th class="whitespace-nowrap px-3 py-2 {idx === 0 ? 'sticky left-0 z-10 border-r border-border bg-surface-0 pl-3.5 lg:static lg:border-r-0' : ''} {idx === 8 ? 'pr-3.5' : ''} {alignRight ? 'text-right' : ''}">
                   <button
                     type="button"
-                    class="inline-flex items-center gap-1 hover:text-fg-1 {alignRight ? 'justify-end' : ''}"
+                    class="inline-flex items-center gap-1 max-sm:min-h-11 hover:text-fg-1 {alignRight ? 'justify-end' : ''}"
                     onclick={header.column.getToggleSortingHandler()}
                   >
                     <span>

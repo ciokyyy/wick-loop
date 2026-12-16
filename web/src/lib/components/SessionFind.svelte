@@ -82,18 +82,18 @@
           : `${total} prompt${total === 1 ? '' : 's'}`}
       </span>
       <kbd class="hidden shrink-0 rounded border border-white/10 bg-[#1F2435] px-1.5 py-0.5 font-mono text-[10px] text-fg-3 sm:inline">ESC</kbd>
-      <button type="button" class="ui-press grid size-6 place-items-center rounded-lg bg-[#1F2435] text-fg-3 hover:text-fg-1" aria-label="Previous match" title="Previous match (Shift+Enter)" disabled={!total} onclick={() => step(-1)}>
+      <button type="button" class="ui-press grid size-6 max-sm:size-11 place-items-center rounded-lg bg-[#1F2435] text-fg-3 hover:text-fg-1" aria-label="Previous match" title="Previous match (Shift+Enter)" disabled={!total} onclick={() => step(-1)}>
         <ArrowUp class="size-3.5" />
       </button>
-      <button type="button" class="ui-press grid size-6 place-items-center rounded-lg bg-[#1F2435] text-fg-3 hover:text-fg-1" aria-label="Next match" title="Next match (Enter)" disabled={!total} onclick={() => step(1)}>
+      <button type="button" class="ui-press grid size-6 max-sm:size-11 place-items-center rounded-lg bg-[#1F2435] text-fg-3 hover:text-fg-1" aria-label="Next match" title="Next match (Enter)" disabled={!total} onclick={() => step(1)}>
         <ArrowDown class="size-3.5" />
       </button>
       <span class="h-4 w-px shrink-0 bg-white/[0.08]"></span>
-      <button type="button" class="ui-press flex h-6 shrink-0 items-center gap-1 rounded-lg px-1.5 text-[11px] text-fg-3 hover:bg-[#1F2435] hover:text-fg-1" aria-expanded={resultsOpen} aria-label="Toggle results" onclick={() => (resultsOpen = !resultsOpen)}>
+      <button type="button" class="ui-press flex h-6 max-sm:min-h-11 shrink-0 items-center gap-1 rounded-lg px-1.5 text-[11px] text-fg-3 hover:bg-[#1F2435] hover:text-fg-1" aria-expanded={resultsOpen} aria-label="Toggle results" onclick={() => (resultsOpen = !resultsOpen)}>
         Turns ({total})
         <ChevronDown class="size-3 transition-transform {resultsOpen ? 'rotate-180' : ''}" />
       </button>
-      <button type="button" class="icon-btn ui-press h-6 w-6" aria-label="Close find" title="Close (Esc)" onclick={onclose}>
+      <button type="button" class="icon-btn ui-press h-6 w-6 max-sm:size-11" aria-label="Close find" title="Close (Esc)" onclick={onclose}>
         <X class="size-3.5" />
       </button>
     </div>
@@ -113,7 +113,7 @@
                   type="button"
                   data-testid="find-hit"
                   aria-current={cursor === index ? 'true' : undefined}
-                  class="flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-[#1F2435] {cursor === index ? 'bg-[#1F2537]' : ''}"
+                  class="flex w-full max-sm:min-h-11 items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-[#1F2435] {cursor === index ? 'bg-[#1F2537]' : ''}"
                   onclick={() => pick(index)}
                 >
                   <span class="shrink-0 rounded-md border border-white/10 bg-[#1F2435] px-1.5 py-0.5 font-mono text-[9.5px] text-[#FFB37A]">{hit.label}</span>

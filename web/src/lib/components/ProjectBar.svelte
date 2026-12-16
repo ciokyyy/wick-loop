@@ -44,11 +44,11 @@
 
 <div class="flex min-w-0 flex-1 items-center gap-2.5">
   <ProjectSwitcher {projects} {projectId} {sessions} {statuses} class={cn('min-w-0 flex-1', sidebarOpen ? 'lg:hidden' : 'lg:max-w-[240px]')} {onselectproject} {onnewproject} />
-  <span class="hidden min-w-0 truncate font-mono text-[11px] text-[#7A819A] md:block">{projectOf(projectId)?.root ?? ''}</span>
+  <span class="hidden min-w-0 truncate font-mono text-[11px] text-fg-4 md:block">{projectOf(projectId)?.root ?? ''}</span>
   <button
     type="button"
     class={cn(
-      'ui-focus-ring ui-press ml-auto h-8 shrink-0 rounded-full border border-[#FF7A3D]/30 bg-[#FF7A3D] px-3 text-[12px] font-semibold text-[#090A0F] shadow-[0_8px_20px_-10px_rgba(255,122,61,0.9)] transition-colors hover:bg-[#FF8F58] max-sm:grid max-sm:w-9 max-sm:place-items-center max-sm:border-0 max-sm:bg-transparent max-sm:px-0 max-sm:text-fg-2 max-sm:shadow-none max-sm:hover:bg-[#161A27] max-sm:hover:text-fg-1',
+      'ui-focus-ring ui-press ml-auto h-8 shrink-0 rounded-full border border-[#FF7A3D]/30 bg-[#FF7A3D] px-3 text-[12px] font-semibold text-[#090A0F] shadow-[0_8px_20px_-10px_rgba(255,122,61,0.9)] transition-colors hover:bg-[#FF8F58] max-sm:grid max-sm:size-11 max-sm:place-items-center max-sm:border-0 max-sm:bg-transparent max-sm:px-0 max-sm:text-fg-2 max-sm:shadow-none max-sm:hover:bg-[#161A27] max-sm:hover:text-fg-1',
       sidebarOpen && 'lg:hidden'
     )}
     aria-label="New session"

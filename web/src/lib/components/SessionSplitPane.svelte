@@ -230,7 +230,7 @@
               type="button"
               role="tab"
               aria-selected={activeTitle === tab.title}
-              class="ui-press min-w-0 flex-1 truncate rounded-lg px-2 py-1 font-display text-[11px] font-semibold transition-colors {activeTitle === tab.title ? 'bg-[#1F2435] text-fg-1' : 'text-fg-4 hover:text-fg-2'}"
+              class="ui-press min-w-0 flex-1 truncate rounded-lg px-2 py-1 max-sm:min-h-11 font-display text-[11px] font-semibold transition-colors {activeTitle === tab.title ? 'bg-[#1F2435] text-fg-1' : 'text-fg-4 hover:text-fg-2'}"
               onclick={() => (activeId = tab.id)}
             >{tab.title}</button>
           {/each}
@@ -240,14 +240,14 @@
       {/if}
       <button
         type="button"
-        class="ui-press inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-fg-4 transition-colors hover:bg-[#161A27] hover:text-fg-1"
+        class="ui-press inline-flex size-7 max-sm:size-11 shrink-0 items-center justify-center rounded-lg text-fg-4 transition-colors hover:bg-[#161A27] hover:text-fg-1"
         title="Reload panel"
         aria-label="Reload panel"
         onclick={() => onreload?.(activePluginId)}
       ><span class="text-[13px] leading-none">↻</span></button>
       <button
         type="button"
-        class="ui-press inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-fg-4 transition-colors hover:bg-[#161A27] hover:text-fg-1"
+        class="ui-press inline-flex size-7 max-sm:size-11 shrink-0 items-center justify-center rounded-lg text-fg-4 transition-colors hover:bg-[#161A27] hover:text-fg-1"
         title="Close panel"
         aria-label="Close panel"
         onclick={closePanel}
@@ -317,7 +317,7 @@
     ></button>
     <aside
       data-testid="right-panel"
-      class="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-white/8 bg-[#0D0F16] shadow-2xl backdrop-blur-xl"
+      class="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-white/8 bg-[#0D0F16] shadow-2xl backdrop-blur-xl safe-pt safe-pb safe-pr"
       in:sheetSlide|global={{ side: 'right' }}
       style="width:{Math.min(width, viewportWidth)}px"
       aria-label={activeTitle}

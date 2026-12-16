@@ -47,7 +47,7 @@
         <FolderClosed class="size-3.5 shrink-0 text-[#FFB37A]" />
         <span class="truncate font-medium">{project.name}</span>
         <span class="hidden h-3 w-px bg-white/[0.14] sm:block"></span>
-        <span class="hidden max-w-[300px] truncate font-mono text-[11px] text-[#7A819A] sm:inline">{project.root}</span>
+        <span class="hidden max-w-[300px] truncate font-mono text-[11px] text-fg-4 sm:inline">{project.root}</span>
       </span>
     {/if}
     <div class="flex flex-col items-center gap-2">

@@ -326,9 +326,9 @@
 <nav class={cn('flex w-full flex-col gap-1.5', compact ? 'px-2 py-2' : 'mx-auto max-w-[720px] px-3.5 py-3 sm:px-6 sm:py-6')} aria-label="Sessions">
   <div class={cn('sticky top-0 z-10 pt-1 pb-2', compact ? '-mx-2 bg-sidebar px-2' : '-mx-3.5 bg-background px-3.5 sm:-mx-6 sm:px-6')}>
     <div class="relative">
-      <svg viewBox="0 0 24 24" class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 fill-none stroke-current stroke-2 text-[#69708A]" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+      <svg viewBox="0 0 24 24" class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 fill-none stroke-current stroke-2 text-fg-4" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
       <input
-        class={cn('ui-focus-ring w-full rounded-full border border-white/[0.08] bg-[#0F121B] pl-8 text-[13px] text-fg-1 placeholder:text-[#69708A] focus:border-[#FF7A3D]/45', compact ? 'h-8 pr-12' : 'h-9 pr-3')}
+        class={cn('ui-focus-ring w-full rounded-full border border-white/[0.08] bg-[#0F121B] pl-8 text-[13px] text-fg-1 placeholder:text-fg-4 focus:border-[#FF7A3D]/45', compact ? 'h-8 max-sm:h-11 pr-12' : 'h-9 max-sm:min-h-11 pr-3')}
         placeholder="Search sessions"
         aria-label="Search sessions"
         bind:value={query}
@@ -336,7 +336,7 @@
       {#if compact && onpalette}
         <button
           type="button"
-          class="ui-press ui-focus-ring absolute top-1/2 right-1 grid h-6 min-w-6 -translate-y-1/2 place-items-center rounded-md border border-border-strong/70 bg-surface-2/70 px-1 font-mono text-[10px] leading-none text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg-1"
+          class="ui-press ui-focus-ring absolute top-1/2 right-1 grid h-6 max-sm:size-11 min-w-6 -translate-y-1/2 place-items-center rounded-md border border-border-strong/70 bg-surface-2/70 px-1 font-mono text-[10px] leading-none text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg-1"
           aria-label="Command palette"
           title="Command palette (⌘K)"
           onclick={onpalette}
@@ -345,18 +345,17 @@
     </div>
     <SegmentedControl
       aria-label="Filter sessions"
-      value={filter}
+      class={cn('mt-2 flex w-full items-center gap-0.5 rounded-full border border-white/[0.08] bg-[#0F121B]/80 p-0.5', compact ? 'h-7 max-sm:h-auto max-sm:min-h-11' : 'h-8 max-sm:h-auto max-sm:min-h-11')}
       onValueChange={(value) => {
         if (value) filter = value as TimeFilter;
       }}
-      class={cn('mt-2 flex w-full items-center gap-0.5 rounded-full border border-white/[0.08] bg-[#0F121B]/80 p-0.5', compact ? 'h-7' : 'h-8')}
     >
       <SegmentedControlIndicator class="rounded-full border border-white/[0.14] bg-[#1F2435] shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,width,top,height] duration-200 ease-[var(--ease-smooth)]" />
       {#each FILTERS as pill (pill.key)}
         <SegmentedControlItem
           value={pill.key}
           class={cn(
-            'flex h-full flex-1 items-center justify-center rounded-md px-1.5 text-[11px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2',
+            'flex h-full flex-1 items-center justify-center rounded-md px-1.5 text-[11px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2 max-sm:min-h-11',
             !compact && 'min-h-6 py-1'
           )}
         >
@@ -405,7 +404,7 @@
     <MenuTrigger
       class={cn(
         'ui-focus-ring ml-1 grid shrink-0 place-items-center border-0 bg-transparent p-0 text-fg-3 shadow-none transition-opacity hover:bg-surface-2 hover:text-fg-1 focus-visible:opacity-100 aria-expanded:bg-surface-2 aria-expanded:text-fg-1 aria-expanded:opacity-100',
-        compact ? 'size-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100' : 'size-8'
+        compact ? 'size-6 max-sm:size-11 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100' : 'size-8 max-sm:size-11'
       )}
       aria-label="Session actions"
     >
@@ -489,7 +488,7 @@
 {#snippet sessionButton(session: Session, status: SessionStatus)}
   {@const harness = harnessOf(session.model)}
   <button
-    class="flex h-full min-w-0 flex-1 items-center gap-3 text-left"
+    class="flex h-full min-w-0 flex-1 items-center gap-3 text-left max-sm:min-h-11"
     aria-current={session.id === selectedId ? 'true' : undefined}
     onpointerdown={(event) => holdStart(event, session)}
     onclick={(event) => {
@@ -532,7 +531,7 @@
   <button
     type="button"
     class={cn(
-      'ml-1 grid h-6 w-6 shrink-0 place-items-center rounded-md text-fg-3 hover:text-fg-1',
+      'ml-1 grid h-6 w-6 max-sm:size-11 shrink-0 place-items-center rounded-md text-fg-3 hover:text-fg-1',
       !open && family.working && 'text-status-working'
     )}
     aria-expanded={open}
@@ -547,7 +546,7 @@
 
 {#snippet sessionBand(band: (typeof bands)[number])}
   {#if band.label}
-    <div data-testid="section-header" class="pt-4 pb-1 font-mono text-[10px] font-medium tracking-[0.09em] text-[#69708A] uppercase">{band.label}</div>
+    <div data-testid="section-header" class="pt-4 pb-1 font-mono text-[10px] font-medium tracking-[0.09em] text-fg-4 uppercase">{band.label}</div>
   {/if}
   {#each band.groups as group (group.project.id)}
     <div

@@ -54,5 +54,5 @@ it('docks as a bottom sheet with a grab handle on phones', () => {
   const sheet = screen.getByRole('dialog');
   expect(sheet.className).toContain('max-sm:bottom-0');
   expect(sheet.className).toContain('max-sm:rounded-t-2xl');
-  expect(sheet.className).toContain('env(safe-area-inset-bottom)');
+  expect(sheet.className).toContain('max-sm:safe-pb');
 });

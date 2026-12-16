@@ -56,7 +56,7 @@
 
 {#snippet modelItem(item: Model)}
   <button type="button" aria-pressed={picked === item.id} disabled={disabled || busy}
-    class="row flex w-full items-center gap-2 rounded-lg border px-2 py-2 text-left {picked === item.id ? 'sel border-[#FF7A3D]/30 bg-[#1B2030]' : 'border-transparent'}"
+    class="row flex w-full max-sm:min-h-11 items-center gap-2 rounded-lg border px-2 py-2 text-left {picked === item.id ? 'sel border-[#FF7A3D]/30 bg-[#1B2030]' : 'border-transparent'}"
     onclick={() => (picked = item.id)}>
     <Brand id={modelIconId(item)} size={16} />
     <span class="min-w-0 flex-1 truncate text-[13px] text-fg-1">{item.label}</span>
@@ -75,7 +75,7 @@
     {:else}
       {#each groups as [heading, items] (heading)}
         <section class="flex flex-col">
-          <p class="px-3 pt-2 pb-1 font-mono text-[10px] font-medium tracking-[0.08em] text-[#69708A] uppercase">{heading}</p>
+          <p class="px-3 pt-2 pb-1 font-mono text-[10px] font-medium tracking-[0.08em] text-fg-4 uppercase">{heading}</p>
           {#each items as item (item.id)}
             {@render modelItem(item)}
           {/each}
@@ -125,7 +125,7 @@
 <Dialog bind:open>
   <DialogBackdrop class="ui-backdrop fixed inset-0 z-40 bg-black/60" />
   <DialogContent
-    class="ui-popup session-dialog fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-[min(92vw,560px)] flex-col overflow-hidden rounded-3xl border border-white/[0.14] bg-[#131722] shadow-popover backdrop-blur-2xl max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:m-0 max-sm:h-auto max-sm:max-h-[85dvh] max-sm:w-full max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+    class="ui-popup session-dialog fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-[min(92vw,560px)] flex-col overflow-hidden rounded-3xl border border-white/[0.14] bg-[#131722] shadow-popover backdrop-blur-2xl max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:m-0 max-sm:h-auto max-sm:max-h-[85dvh] max-sm:w-full max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:safe-pb"
   >
     <div class="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border-strong sm:hidden" aria-hidden="true"></div>
     <div class="flex items-center justify-between gap-1 px-3 pt-2 pb-2 sm:pt-3">
@@ -135,8 +135,8 @@
     <DialogDescription class="sr-only">Choose a model and reasoning effort, or inspect the context sent through the proxy.</DialogDescription>
     <div class="px-3">
       <div class="flex gap-5 border-b border-border" role="tablist" aria-label="Session details">
-        <button class="-mb-px border-b-2 border-transparent pt-1 pb-2 text-[13px] text-fg-3 aria-selected:border-fg-1 aria-selected:font-semibold aria-selected:text-fg-1" role="tab" tabindex={tab === 'context' ? 0 : -1} onkeydown={navigateTab} aria-selected={tab === 'context'} aria-controls="session-context-panel" id="session-context-tab" onclick={() => (tab = 'context')}>Context</button>
-        <button class="-mb-px border-b-2 border-transparent pt-1 pb-2 text-[13px] text-fg-3 aria-selected:border-fg-1 aria-selected:font-semibold aria-selected:text-fg-1" role="tab" tabindex={tab === 'model' ? 0 : -1} onkeydown={navigateTab} aria-selected={tab === 'model'} aria-controls="session-model-panel" id="session-model-tab" onclick={() => (tab = 'model')}>Model</button>
+        <button class="-mb-px border-b-2 border-transparent pt-1 pb-2 max-sm:min-h-11 text-[13px] text-fg-3 aria-selected:border-fg-1 aria-selected:font-semibold aria-selected:text-fg-1" role="tab" tabindex={tab === 'context' ? 0 : -1} onkeydown={navigateTab} aria-selected={tab === 'context'} aria-controls="session-context-panel" id="session-context-tab" onclick={() => (tab = 'context')}>Context</button>
+        <button class="-mb-px border-b-2 border-transparent pt-1 pb-2 max-sm:min-h-11 text-[13px] text-fg-3 aria-selected:border-fg-1 aria-selected:font-semibold aria-selected:text-fg-1" role="tab" tabindex={tab === 'model' ? 0 : -1} onkeydown={navigateTab} aria-selected={tab === 'model'} aria-controls="session-model-panel" id="session-model-tab" onclick={() => (tab = 'model')}>Model</button>
       </div>
     </div>
     {#if tab === 'model'}{@render modelPanel()}{:else}{@render contextPanel()}{/if}

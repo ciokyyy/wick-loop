@@ -149,8 +149,8 @@
     <form class="flex flex-col gap-4" onsubmit={submit}>
       {#if newProject}
         <div class="flex border-b border-border" role="tablist" aria-label="Add project">
-          <button class="flex-1 -mb-px border-b-2 border-transparent pt-1 pb-2 text-center text-[13px] text-fg-3 aria-selected:border-[#FF7A3D] aria-selected:font-semibold aria-selected:text-fg-1" type="button" role="tab" aria-selected={mode === 'new'} aria-controls="add-project-new" id="add-project-new-tab" onclick={() => (mode = 'new')}>Open folder</button>
-          <button class="flex-1 -mb-px border-b-2 border-transparent pt-1 pb-2 text-center text-[13px] text-fg-3 aria-selected:border-[#FF7A3D] aria-selected:font-semibold aria-selected:text-fg-1" type="button" role="tab" aria-selected={mode === 'clone'} aria-controls="add-project-clone" id="add-project-clone-tab" onclick={() => (mode = 'clone')}>Clone from GitHub</button>
+          <button class="flex-1 -mb-px border-b-2 border-transparent pt-1 pb-2 max-sm:min-h-11 text-center text-[13px] text-fg-3 aria-selected:border-[#FF7A3D] aria-selected:font-semibold aria-selected:text-fg-1" type="button" role="tab" aria-selected={mode === 'new'} aria-controls="add-project-new" id="add-project-new-tab" onclick={() => (mode = 'new')}>Open folder</button>
+          <button class="flex-1 -mb-px border-b-2 border-transparent pt-1 pb-2 max-sm:min-h-11 text-center text-[13px] text-fg-3 aria-selected:border-[#FF7A3D] aria-selected:font-semibold aria-selected:text-fg-1" type="button" role="tab" aria-selected={mode === 'clone'} aria-controls="add-project-clone" id="add-project-clone-tab" onclick={() => (mode = 'clone')}>Clone from GitHub</button>
         </div>
       {/if}
 

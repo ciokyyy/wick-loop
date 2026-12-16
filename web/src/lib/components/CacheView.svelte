@@ -75,14 +75,14 @@
       <div class="rounded-2xl border border-white/[0.08] bg-[#0F121B] p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
         <p class="text-[12px] text-[#8D94AD]">Session, token-weighted</p>
         <p class="mt-1 text-[30px] leading-tight font-semibold tracking-tight text-[#3ECF8E] tabular-nums" data-testid="session-hit">{percentLabel(session)}</p>
-        <p class="mt-1 text-[12px] text-[#7A819A]">
+        <p class="mt-1 text-[12px] text-fg-4">
           {loaded.length >= HISTORY ? `Across the last ${HISTORY} requests` : `Across ${loaded.length} requests`}
         </p>
       </div>
       <div class="col-span-2 rounded-2xl border border-white/[0.08] bg-[#0F121B] p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:col-span-1">
         <p class="text-[12px] text-[#8D94AD]">Saved with cache</p>
         <p class="mt-1 text-[30px] leading-tight font-semibold tracking-tight text-[#FFB37A] tabular-nums" data-testid="cache-saved">{priced ? `$${savedUsd.toFixed(2)}` : '—'}</p>
-        <p class="mt-1 text-[12px] text-[#7A819A]">{priced ? 'Provider-reported savings' : 'No priced requests yet'}</p>
+        <p class="mt-1 text-[12px] text-fg-4">{priced ? 'Provider-reported savings' : 'No priced requests yet'}</p>
       </div>
     </section>
 
@@ -129,7 +129,7 @@
           {/each}
         </Table.Body>
       </Table.Root>
-      <p class="text-[11px] text-[#7A819A]">Tokens. Written: the provider wrote this part of the prompt to its cache. Fresh: the rest of the prompt, neither read nor written. fold: a compression rewrote the head of the conversation before this request, so the provider cache restarted from the first turn and this request paid full price.</p>
+      <p class="text-[11px] text-fg-4">Tokens. Written: the provider wrote this part of the prompt to its cache. Fresh: the rest of the prompt, neither read nor written. fold: a compression rewrote the head of the conversation before this request, so the provider cache restarted from the first turn and this request paid full price.</p>
     </section>
     <section class="flex flex-col gap-2" aria-label="Compressed blocks">
       <h3 class="font-display text-[13px] font-semibold">Compressed blocks</h3>
@@ -142,10 +142,10 @@
                 <p class="truncate text-[12.5px] font-medium text-fg-1">{block.topic || block.blockId}</p>
                 <p class="line-clamp-2 text-[11.5px] text-[#8D94AD]">{block.summary}</p>
               </div>
-              <span class="shrink-0 font-mono text-[10px] text-[#7A819A]">{block.origTokens}→{block.summaryTokens}</span>
+              <span class="shrink-0 font-mono text-[10px] text-fg-4">{block.origTokens}→{block.summaryTokens}</span>
             </div>
           {/each}
-          <div class="border-t border-white/[0.07] px-3 py-2 font-mono text-[10.5px] text-[#7A819A]">Total saved {blocks.totalSavedTokens.toLocaleString()} tokens</div>
+          <div class="border-t border-white/[0.07] px-3 py-2 font-mono text-[10.5px] text-fg-4">Total saved {blocks.totalSavedTokens.toLocaleString()} tokens</div>
         </div>
       {:else}
         <p class="rounded-2xl border border-dashed border-white/[0.12] bg-[#0F121B]/50 p-3 text-[12px] text-[#8D94AD]">No compressed blocks in this Session yet.</p>
