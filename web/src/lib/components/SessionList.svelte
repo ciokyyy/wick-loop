@@ -12,7 +12,9 @@
   import { Menu, MenuContent, MenuItem, MenuItemIcon, MenuTrigger } from '@ui-sdk/svelte/menu';
   import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/svelte/segmented-control';
   import { toast } from '@ui-sdk/svelte/toast';
-  import { Copy, Pencil, Trash2 } from '@lucide/svelte';
+  import Copy from '@lucide/svelte/icons/copy';
+  import Pencil from '@lucide/svelte/icons/pencil';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
 
   let {

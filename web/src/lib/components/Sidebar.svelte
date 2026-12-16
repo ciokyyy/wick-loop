@@ -2,7 +2,8 @@
   import type { Component } from 'svelte';
   import type { BuildSummary, Model, Project, Session, SessionStatus } from '$lib/api/types';
   import { cn } from '$lib/utils';
-  import { PanelLeftClose, Plus } from '@lucide/svelte';
+  import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
+  import Plus from '@lucide/svelte/icons/plus';
   import { slide } from '$lib/motion';
   import '$lib/plugins/builtins';
   import { resolveSlot } from '$lib/plugins/slots.svelte';
@@ -34,7 +35,8 @@
     onusage,
     onnavigate = undefined,
     oncollapse = () => {},
-    onsearch = () => {}
+    onsearch = () => {},
+    ready = true
   }: {
     projects: Project[];
     projectId?: string | null;
@@ -59,8 +61,8 @@
     onnavigate?: (href: string) => void;
     oncollapse?: () => void;
     onsearch?: () => void;
+    ready?: boolean;
   } = $props();
-
   type NavItem = { key: string; label: string; icon: Component; open: () => void; activeKey: string };
   const ACTIVE_KEY: Record<string, string> = {
     'core.sidebar.usage': 'usage',
@@ -86,13 +88,15 @@
   }
 
   const items = $derived<NavItem[]>(
-    resolveSlot('sidebar.nav').map((item) => ({
-      key: item.id,
-      label: item.label,
-      icon: resolveIcon(item.icon),
-      open: () => openItem(item),
-      activeKey: ACTIVE_KEY[item.id] ?? item.view ?? item.id
-    }))
+    resolveSlot('sidebar.nav')
+      .filter((item) => ready || item.pluginId === 'core')
+      .map((item) => ({
+        key: item.id,
+        label: item.label,
+        icon: resolveIcon(item.icon),
+        open: () => openItem(item),
+        activeKey: ACTIVE_KEY[item.id] ?? item.view ?? item.id
+      }))
   );
   const nav: NavItem[] = $derived(items.filter((item) => item.key !== 'core.sidebar.project' && item.key !== 'core.sidebar.settings'));
   const twins: NavItem[] = $derived(items.filter((item) => item.key === 'core.sidebar.project' || item.key === 'core.sidebar.settings'));

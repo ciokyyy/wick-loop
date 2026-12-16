@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PluginStatusDto } from '$lib/api/types';
-import { LayoutTemplate, Plug } from '@lucide/svelte';
+import LayoutTemplate from '@lucide/svelte/icons/layout-template';
+import Plug from '@lucide/svelte/icons/plug';
 import { clearPluginSlots, hideSlotItem, registerSlotItem, replaceSlotItem, resolveSlot } from './slots.svelte';
 import { syncExternalPluginSlots } from './builtins';
 import { pluginStore } from './store.svelte';

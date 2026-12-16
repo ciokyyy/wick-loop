@@ -10,7 +10,12 @@
     MenuTrigger
   } from '@ui-sdk/svelte/menu';
   import { cn } from '$lib/utils';
-  import { Activity, ChartColumn, Plug, Search, Settings as SettingsIcon, SlidersHorizontal } from '@lucide/svelte';
+  import Activity from '@lucide/svelte/icons/activity';
+  import ChartColumn from '@lucide/svelte/icons/chart-column';
+  import Plug from '@lucide/svelte/icons/plug';
+  import Search from '@lucide/svelte/icons/search';
+  import SettingsIcon from '@lucide/svelte/icons/settings';
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import { pluginStore } from '$lib/plugins/store.svelte';
   let {
     onsettings,

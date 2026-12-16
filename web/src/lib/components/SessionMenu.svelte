@@ -10,7 +10,9 @@
   import { holdToLift } from '$lib/hold';
   import { specPath } from '$lib/route';
   import type { Project, Session } from '$lib/api/types';
-  import { Copy, FileText, Link } from '@lucide/svelte';
+  import Copy from '@lucide/svelte/icons/copy';
+  import FileText from '@lucide/svelte/icons/file-text';
+  import Link from '@lucide/svelte/icons/link';
   import { pluginStore } from '$lib/plugins/store.svelte';
 
   let {

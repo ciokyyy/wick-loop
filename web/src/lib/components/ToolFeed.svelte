@@ -6,7 +6,13 @@
   import { bareName, primaryArg } from '$lib/toolfeed';
   import type { ToolRun } from '$lib/toolRuns';
   import { highlightShell } from '$lib/highlight';
-  import { Code2, FileSearch, FileText, Globe, Pencil, Sparkles, Terminal } from '@lucide/svelte';
+  import Code2 from '@lucide/svelte/icons/code-2';
+  import FileSearch from '@lucide/svelte/icons/file-search';
+  import FileText from '@lucide/svelte/icons/file-text';
+  import Globe from '@lucide/svelte/icons/globe';
+  import Pencil from '@lucide/svelte/icons/pencil';
+  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import Terminal from '@lucide/svelte/icons/terminal';
 
   let {
     runs,

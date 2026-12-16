@@ -12,6 +12,6 @@
   } = $props();
 </script>
 
-<AlertDialogTitlePrimitive class={cn('text-lg font-medium', className)}>
+<AlertDialogTitlePrimitive class={cn('font-display text-lg font-medium tracking-[-0.01em] text-fg-1', className)}>
   {@render children?.()}
 </AlertDialogTitlePrimitive>

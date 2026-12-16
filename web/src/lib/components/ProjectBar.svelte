@@ -2,7 +2,7 @@
   import type { Project } from '$lib/api/types';
   import { MOTION_CLASS } from '$lib/motion';
   import { cn } from '$lib/utils';
-  import { Plus } from '@lucide/svelte';
+  import Plus from '@lucide/svelte/icons/plus';
   import SettingsMenu from './SettingsMenu.svelte';
   import ProjectSwitcher from './ProjectSwitcher.svelte';
 

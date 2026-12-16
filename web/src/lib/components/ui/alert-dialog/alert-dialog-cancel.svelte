@@ -16,7 +16,7 @@
 
 <AlertDialogClose
   value="cancel"
-  class={cn('btn', className)}
+  class={cn('btn ui-press', className)}
   onclick={(event) => onclick?.(event)}
 >
   {@render children?.()}

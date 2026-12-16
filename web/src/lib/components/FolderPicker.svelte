@@ -2,7 +2,8 @@
   import { untrack } from 'svelte';
   import { api } from '$lib/api';
   import type { Folder } from '$lib/api/types';
-  import { Folder as FolderIcon, FolderGit2 } from '@lucide/svelte';
+  import FolderIcon from '@lucide/svelte/icons/folder';
+  import FolderGit2 from '@lucide/svelte/icons/folder-git-2';
   import * as AlertDialog from './ui/alert-dialog';
   import Switch from './ui/switch.svelte';
   let { open = $bindable(false), start = '', onchoose = () => {} }: {

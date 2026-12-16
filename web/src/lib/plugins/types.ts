@@ -1,21 +1,19 @@
 import type { Component } from 'svelte';
-import {
-  Activity,
-  ChartColumn,
-  Code,
-  Eye,
-  FileText,
-  Folder,
-  Key,
-  Layers,
-  LayoutTemplate,
-  PanelRight,
-  Plug,
-  Settings,
-  Sparkles,
-  Terminal,
-  Wrench
-} from '@lucide/svelte';
+import Activity from '@lucide/svelte/icons/activity';
+import ChartColumn from '@lucide/svelte/icons/chart-column';
+import Code from '@lucide/svelte/icons/code';
+import Eye from '@lucide/svelte/icons/eye';
+import FileText from '@lucide/svelte/icons/file-text';
+import Folder from '@lucide/svelte/icons/folder';
+import Key from '@lucide/svelte/icons/key';
+import Layers from '@lucide/svelte/icons/layers';
+import LayoutTemplate from '@lucide/svelte/icons/layout-template';
+import PanelRight from '@lucide/svelte/icons/panel-right';
+import Plug from '@lucide/svelte/icons/plug';
+import Settings from '@lucide/svelte/icons/settings';
+import Sparkles from '@lucide/svelte/icons/sparkles';
+import Terminal from '@lucide/svelte/icons/terminal';
+import Wrench from '@lucide/svelte/icons/wrench';
 import type { View } from '$lib/route';
 
 export type SlotName =

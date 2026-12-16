@@ -1,4 +1,4 @@
-import { Spring } from 'svelte/motion';
+import { Spring, Tween } from 'svelte/motion';
 import { fade, slide as slideHeight, type TransitionConfig } from 'svelte/transition';
 
 export { flip } from 'svelte/animate';
@@ -6,11 +6,18 @@ export { flip } from 'svelte/animate';
 type Step = 'instant' | 'standard' | 'emphasis';
 type SlideOptions = { axis?: 'x' | 'y'; amount?: number; step?: Step; delay?: number; skip?: boolean };
 type SpringPreset = 'snappy' | 'gentle' | 'tactile';
+type SpringConfig = { stiffness: number; damping: number; precision: number };
+type TweenConfig = { duration?: number; delay?: number; easing?: (t: number) => number };
 
-const DURATION_TOKENS: Record<Step, string> = {
-  instant: '--dur-instant',
-  standard: '--dur-standard',
-  emphasis: '--dur-emphasis'
+export const SPRING_SNAPPY: SpringConfig = { stiffness: 0.24, damping: 0.82, precision: 0.005 };
+export const SPRING_GENTLE: SpringConfig = { stiffness: 0.12, damping: 0.78, precision: 0.005 };
+export const SPRING_TACTILE: SpringConfig = { stiffness: 0.28, damping: 0.72, precision: 0.005 };
+export const SPRING_REDUCED: SpringConfig = { stiffness: 1, damping: 1, precision: 0.001 };
+
+const DURATION_TOKENS: Record<Step, readonly string[]> = {
+  instant: ['--dur-micro', '--dur-instant'],
+  standard: ['--dur-base', '--dur-standard'],
+  emphasis: ['--dur-emphasis']
 };
 
 const bezier = (p1: number, p2: number, t: number) => {
@@ -45,6 +52,8 @@ const prefersReducedMotion = isReducedMotion;
 const token = (name: string) =>
   typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).getPropertyValue(name);
 
+const expoOut = () => cubicBezier(token('--ease-out-expo') || '0.16, 1, 0.3, 1');
+
 function durationMs(value: string) {
   const n = Number.parseFloat(value);
   if (!Number.isFinite(n)) return 0;
@@ -52,10 +61,17 @@ function durationMs(value: string) {
   return unit.endsWith('ms') ? n : unit.endsWith('s') ? n * 1000 : n;
 }
 
+const readDuration = (step: Step) => {
+  const names = DURATION_TOKENS[step];
+  const raw = names.map(token).find((value) => value.trim().length > 0) ?? '';
+  return durationMs(raw);
+};
+
 export function motionParams(step: Step = 'standard') {
-  const ms = durationMs(token(DURATION_TOKENS[step]));
+  const ms = readDuration(step);
   const duration = prefersReducedMotion() || !(ms > 0) ? 0 : ms;
-  return { duration, easing: cubicBezier(token('--ease-smooth')) };
+  const curve = token('--ease-out-expo') || token('--ease-smooth');
+  return { duration, easing: cubicBezier(curve) };
 }
 
 export function slide(_node: Element | null, options: SlideOptions = {}): TransitionConfig {
@@ -88,31 +104,48 @@ export function collapse(node: Element, options?: { step?: Step }) {
   return slideHeight(node, motionParams(options?.step ?? 'standard'));
 }
 
-export function intentSwap(node: Element | null): TransitionConfig {
+export function intentSwap(_node: Element | null): TransitionConfig {
   if (prefersReducedMotion()) return { duration: 0 };
   return {
     duration: 220,
-    easing: cubicBezier('0.16, 1, 0.3, 1'),
+    easing: expoOut(),
     css: (t) =>
       `opacity:${t};transform:translateY(${(1 - t) * 6}px);filter:blur(${((1 - t) * 1.5).toFixed(2)}px);`
   };
 }
 
 const blurredArrival =
-  (distance: number) =>
-  (node: Element | null, options: SlideOptions = {}): TransitionConfig => {
+  (distance: number, duration: number, blurAmount: number, scaleFrom = 1) =>
+  (_node: Element | null, options: SlideOptions = {}): TransitionConfig => {
     if (options.skip || prefersReducedMotion()) return { duration: 0 };
     return {
-      duration: 260,
+      duration,
       delay: options.delay ?? 0,
-      easing: cubicBezier('0.16, 1, 0.3, 1'),
-      css: (t) =>
-        `opacity:${t};transform:translateY(${((1 - t) * distance).toFixed(2)}px);filter:blur(${((1 - t) * 2).toFixed(2)}px);`
+      easing: expoOut(),
+      css: (t) => {
+        const scale = scaleFrom === 1 ? '' : ` scale(${(scaleFrom + (1 - scaleFrom) * t).toFixed(3)})`;
+        return `opacity:${t};transform:translateY(${((1 - t) * distance).toFixed(2)}px)${scale};filter:blur(${((1 - t) * blurAmount).toFixed(2)}px);`;
+      }
     };
   };
 
-export const arrive = blurredArrival(8);
-export const launch = blurredArrival(10);
+export const arrive = blurredArrival(6, 240, 1);
+export const launch = blurredArrival(10, 260, 1.5, 0.97);
+
+export function openuiReveal(
+  _node: Element | null,
+  options: { skip?: boolean; delay?: number } = {},
+): TransitionConfig {
+  if (options.skip || prefersReducedMotion()) return { duration: 0 };
+  return {
+    duration: 240,
+    delay: options.delay ?? 0,
+    easing: expoOut(),
+    css: (t) =>
+      `opacity:${t};transform:translateY(${((1 - t) * 8).toFixed(2)}px);filter:blur(${(1 - t).toFixed(2)}px);`
+  };
+}
+
 export function flipAnimation() {
   const { duration, easing } = motionParams('standard');
   return duration ? { duration, easing } : { duration: 0 };
@@ -124,14 +157,14 @@ export function flipReady(node: Element) {
   if (typeof node.getAnimations !== 'function') node.getAnimations = () => [];
 }
 
-const SPRING_PRESETS: Record<SpringPreset, { stiffness: number; damping: number; precision: number }> = {
-  snappy: { stiffness: 0.24, damping: 0.82, precision: 0.005 },
-  gentle: { stiffness: 0.12, damping: 0.78, precision: 0.005 },
-  tactile: { stiffness: 0.28, damping: 0.72, precision: 0.005 }
+const SPRING_PRESETS: Record<SpringPreset, SpringConfig> = {
+  snappy: SPRING_SNAPPY,
+  gentle: SPRING_GENTLE,
+  tactile: SPRING_TACTILE
 };
 
-export function springConfig(preset: SpringPreset = 'snappy') {
-  if (isReducedMotion()) return { stiffness: 1, damping: 1, precision: 0.001 };
+export function springConfig(preset: SpringPreset = 'snappy'): SpringConfig {
+  if (isReducedMotion()) return SPRING_REDUCED;
   return SPRING_PRESETS[preset];
 }
 
@@ -144,7 +177,21 @@ export function createSpring(initial: number, preset: SpringPreset = 'snappy'): 
   return spring;
 }
 
-export function staggerDelay(index: number, stepMs = 28, maxMs = 220): number {
+export function createTween(initial: number, options: TweenConfig = {}): Tween<number> {
+  const reduced = prefersReducedMotion();
+  const tween = new Tween<number>(initial, {
+    duration: reduced ? 0 : (options.duration ?? motionParams('standard').duration),
+    delay: reduced ? 0 : (options.delay ?? 0),
+    easing: options.easing ?? expoOut()
+  });
+  if (reduced) {
+    const set = tween.set.bind(tween);
+    tween.set = (value, next) => set(value, { ...next, duration: 0, delay: 0 });
+  }
+  return tween;
+}
+
+export function staggerDelay(index: number, stepMs = 24, maxMs = 180): number {
   if (isReducedMotion()) return 0;
   return Math.min(maxMs, Math.max(0, index) * stepMs);
 }
@@ -181,10 +228,9 @@ export function sheetSlide(
   if (options.skip) return { duration: 0 };
   if (isReducedMotion()) return { duration: 0, css: (t) => `opacity: ${t};` };
   const { duration } = motionParams(options.step ?? 'emphasis');
-  const easing = cubicBezier(token('--ease-out-expo') || '0.16, 1, 0.3, 1');
   return {
     duration,
-    easing,
+    easing: expoOut(),
     css: (t) => {
       const pct = ((1 - t) * 100).toFixed(2);
       const transform = t >= 1 ? 'none' : options.side === 'right' ? `translateX(${pct}%)` : `translateY(${pct}%)`;

@@ -39,7 +39,7 @@
   {placeholder}
   onValueChange={(next) => { if (next != null) onchange?.(next); }}
 >
-  <SelectTrigger aria-label={label} class={cn('field flex items-center justify-between gap-2 text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 hover:border-fg-3 focus-visible:outline-none focus-visible:border-fg-3', className)}>
+  <SelectTrigger aria-label={label} class={cn('field ui-press flex items-center justify-between gap-2 text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 hover:border-border-strong focus-visible:outline-none focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-accent-local-soft', className)}>
     {#if trigger}
       {@render trigger(shown)}
     {:else}
@@ -49,14 +49,14 @@
   </SelectTrigger>
   <SelectContent
     sideOffset={6}
-    class={cn('ui-popup z-[70] max-h-[min(45dvh,var(--available-height))] min-w-(--anchor-width) overflow-y-auto rounded-xl border border-border bg-surface-2 p-1 shadow-popover outline-hidden [transform-origin:var(--transform-origin)]', contentClass)}
+    class={cn('ui-popup z-[70] max-h-[min(45dvh,var(--available-height))] min-w-(--anchor-width) overflow-y-auto rounded-xl border border-border-strong bg-surface-2 p-1 shadow-popover outline-hidden [transform-origin:var(--transform-origin)]', contentClass)}
   >
     {#each options as option (option.value)}
       {#if option.divider}<SelectSeparator class="my-1 h-px bg-border" />{/if}
       <SelectItem value={option.value} label={option.label}
-        class="relative flex w-full cursor-pointer select-none items-center rounded-lg py-2 pr-8 pl-2 text-[13px] text-fg-1 outline-none transition-colors data-highlighted:bg-surface-3 data-disabled:cursor-not-allowed data-disabled:opacity-50">
+        class="relative flex w-full cursor-pointer select-none items-center rounded-lg py-2 pr-8 pl-2 text-[13px] text-fg-2 outline-none transition-colors data-highlighted:bg-surface-3 data-highlighted:text-fg-1 data-disabled:cursor-not-allowed data-disabled:opacity-50">
         {#if item}{@render item(option)}{:else}{option.label}{/if}
-        <SelectItemIndicator class="absolute right-2 flex size-4 items-center justify-center text-fg-2">
+        <SelectItemIndicator class="absolute right-2 flex size-4 items-center justify-center text-brand">
           <CheckIcon class="size-4" />
         </SelectItemIndicator>
       </SelectItem>

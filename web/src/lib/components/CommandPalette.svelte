@@ -12,7 +12,9 @@
     createCommandController
   } from '@ui-sdk/svelte/command';
   import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/svelte/dialog';
-  import { CornerDownLeft, MessageSquare, Search } from '@lucide/svelte';
+  import CornerDownLeft from '@lucide/svelte/icons/corner-down-left';
+  import MessageSquare from '@lucide/svelte/icons/message-square';
+  import Search from '@lucide/svelte/icons/search';
   import { untrack } from 'svelte';
   import type { Component } from 'svelte';
   import type { Session } from '$lib/api/types';

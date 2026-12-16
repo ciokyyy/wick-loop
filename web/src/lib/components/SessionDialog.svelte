@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/svelte/dialog';
-  import { Check, X } from '@lucide/svelte';
+  import Check from '@lucide/svelte/icons/check';
+  import X from '@lucide/svelte/icons/x';
   import { slideDown } from '$lib/motion';
   import { modelIconId } from '$lib/brands';
   import { modelGroups, windowLabel } from '$lib/models';

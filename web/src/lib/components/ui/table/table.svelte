@@ -10,7 +10,7 @@
 	}: WithElementRef<HTMLTableAttributes> = $props();
 </script>
 
-<div data-slot="table-container" class="relative w-full overflow-x-auto rounded-xl border border-border bg-surface-1 shadow-card">
+<div data-slot="table-container" class="relative w-full overflow-x-auto rounded-xl border border-border-strong/70 bg-surface-1 shadow-card">
 	<table bind:this={ref} data-slot="table" class={cn("w-full caption-bottom text-sm", className)} {...restProps}>
 		{@render children?.()}
 	</table>

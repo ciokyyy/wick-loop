@@ -468,7 +468,7 @@
       {ondrop}
     >
       {#if working}
-        <div data-testid="composer-beam" aria-hidden="true" class="composer-beam pointer-events-none absolute inset-x-0 top-0 h-px"></div>
+        <div data-testid="composer-beam" aria-hidden="true" class="composer-beam working pointer-events-none absolute inset-x-0 top-0 h-px"></div>
       {/if}
       {#if voice !== 'idle'}
         <div class="flex min-w-0 items-center gap-2 px-2 pb-1 pt-2 text-[12px]" role="status" aria-live="polite">

@@ -52,7 +52,24 @@
   import SessionMenu from '$lib/components/SessionMenu.svelte';
   import QuotaLine from '$lib/components/QuotaLine.svelte';
   import { quotaProvider } from '$lib/models';
-  import { Activity, Braces, ChartColumn, ChevronLeft, FileText, FolderClosed, Gauge, Link, PanelLeft, PanelRight, Plus, Plug, RotateCw, ScrollText, Search, Settings as SettingsIcon, SlidersHorizontal, Sparkles } from '@lucide/svelte';
+  import Activity from '@lucide/svelte/icons/activity';
+  import Braces from '@lucide/svelte/icons/braces';
+  import ChartColumn from '@lucide/svelte/icons/chart-column';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+  import FileText from '@lucide/svelte/icons/file-text';
+  import FolderClosed from '@lucide/svelte/icons/folder-closed';
+  import Gauge from '@lucide/svelte/icons/gauge';
+  import Link from '@lucide/svelte/icons/link';
+  import PanelLeft from '@lucide/svelte/icons/panel-left';
+  import PanelRight from '@lucide/svelte/icons/panel-right';
+  import Plus from '@lucide/svelte/icons/plus';
+  import Plug from '@lucide/svelte/icons/plug';
+  import RotateCw from '@lucide/svelte/icons/rotate-cw';
+  import ScrollText from '@lucide/svelte/icons/scroll-text';
+  import Search from '@lucide/svelte/icons/search';
+  import SettingsIcon from '@lucide/svelte/icons/settings';
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
+  import Sparkles from '@lucide/svelte/icons/sparkles';
   import { applyEvent, applySnapshot, emptyFeedState, statusOf, type FeedState } from '$lib/feed';
   import { loadToTurnStart } from '$lib/history';
   import { chosenWindow } from '$lib/contextMeter';
@@ -109,6 +126,7 @@
   let statuses = $state<Record<string, SessionStatus>>({});
   let builds = $state<Map<string, BuildSummary>>(new Map());
   let loading = $state(true);
+  let pluginsReady = $state(false);
   let error = $state('');
   let newOpen = $state(false);
   let newProject = $state(false);
@@ -137,7 +155,7 @@
   const listed = $derived(newSessionProjects(scope, projects));
   const projectTab = $derived(projectTabOf(page.params.tab));
   const navKey = $derived(view === 'project' ? 'project' : view);
-  const designAvailable = $derived(resolveSlot('sidebar.nav').some((item) => item.id === 'core.sidebar.design'));
+  const designAvailable = $derived(pluginsReady && resolveSlot('sidebar.nav').some((item) => item.id === 'core.sidebar.design'));
   const pluginPage = $derived.by(() => {
     const id = view === 'plugin' ? page.params.pluginId ?? null : null;
     const entry = id ? pluginStore.plugins.find((plugin) => plugin.id === id) ?? null : null;
@@ -152,9 +170,9 @@
       heading: slot?.title ?? entry?.manifest?.title ?? id ?? 'Plugin'
     };
   });
-  const rightPanels = $derived(resolveSlot('session.rightPanel'));
-  const composerActions = $derived(resolveSlot('session.composer.actions'));
-  const headerActions = $derived(resolveSlot('session.header.actions'));
+  const rightPanels = $derived(pluginsReady ? resolveSlot('session.rightPanel') : []);
+  const composerActions = $derived(pluginsReady ? resolveSlot('session.composer.actions') : []);
+  const headerActions = $derived(pluginsReady ? resolveSlot('session.header.actions') : []);
   const contextChips = $derived(composerContextChips());
   function toggleRightPanel() {
     if (!rightPanelOpen && !activeRightPanelId && rightPanels.length > 0) activeRightPanelId = rightPanels[0].id;
@@ -264,7 +282,7 @@
         api.listSessions(),
         api.listModels(),
         api.getSettings(),
-        refreshPlugins()
+        refreshPlugins().finally(() => { pluginsReady = true; })
       ]);
       projects = loadedProjects;
       sessions = loadedSessions;
@@ -664,7 +682,7 @@
     usage: 'plugin.usage',
     'tab-skills': 'plugin.skills'
   };
-  const commandEnabled = (id: string) => !commandPlugin[id] || pluginStore.isEnabled(commandPlugin[id]);
+  const commandEnabled = (id: string) => !commandPlugin[id] || (pluginsReady && pluginStore.isEnabled(commandPlugin[id]));
   const paletteCommands = $derived<Command[]>([
     { id: 'new', label: 'New session', group: 'Actions', icon: Plus, run: startSession },
     { id: 'sidebar', label: sidebarOpen ? 'Hide sidebar' : 'Show sidebar', group: 'Actions', hint: '⌘B', icon: PanelLeft, run: toggleSidebar },
@@ -735,6 +753,7 @@
 <div class="flex h-full">
   {#if view !== 'design' && sidebarOpen}
     <Sidebar
+      ready={pluginsReady}
       {projects}
       projectId={activeProject?.id ?? null}
       selectedId={selected}

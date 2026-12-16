@@ -61,7 +61,7 @@
     }
   };
 
-  export type IconName = keyof typeof ICONS;
+  type IconName = keyof typeof ICONS;
 </script>
 
 <script lang="ts">
