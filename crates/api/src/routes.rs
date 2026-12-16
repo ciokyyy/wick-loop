@@ -1,10 +1,10 @@
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use prompts::PromptInfo;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 use store::{Project, ProjectTool, SessionMeta};
@@ -357,12 +357,19 @@ pub struct UpdateSessionRequest {
 
 pub use crate::turn::{PromptFileDto, PromptImageDto, PromptRequest, SteerRequest};
 
-/// `?projectId=<id>` narrows the list to one project.
+/// `?projectId=<id>` narrows the project; `limit`/`offset` page root families and `q`/`sinceMs`/`activeOnly` filter them.
 #[derive(Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct ListSessionsQuery {
     #[serde(rename = "projectId")]
     pub project_id: Option<String>,
+    pub limit: Option<usize>,
+    pub offset: Option<usize>,
+    pub q: Option<String>,
+    #[serde(rename = "sinceMs")]
+    pub since_ms: Option<u64>,
+    #[serde(rename = "activeOnly")]
+    pub active_only: Option<bool>,
 }
 
 #[utoipa::path(
@@ -1202,16 +1209,156 @@ pub async fn test_mcp_server(
     path = "/api/sessions",
     params(ListSessionsQuery),
     responses(
-        (status = 200, description = "List sessions", body = Vec<SessionDto>)
+        (
+            status = 200,
+            description = "List sessions; x-total-count counts matching root families and x-has-more says whether a later page exists",
+            body = Vec<SessionDto>
+        )
     )
 )]
 pub async fn list_sessions(
     State(state): State<AppState>,
     Query(query): Query<ListSessionsQuery>,
-) -> Json<Vec<SessionDto>> {
-    let list = state.sessions.list(query.project_id.as_deref()).await;
-    let dtos = list.into_iter().map(session_dto).collect();
-    Json(dtos)
+) -> (HeaderMap, Json<Vec<SessionDto>>) {
+    struct Family {
+        root: usize,
+        updated_at: u64,
+        members: Vec<usize>,
+    }
+
+    let meta = state.sessions.list(query.project_id.as_deref()).await;
+    let active_only = query.active_only == Some(true);
+    let mut working = HashSet::new();
+    if active_only {
+        for session in &meta {
+            if crate::sse::latest_status(&state, session)
+                .await
+                .is_some_and(|status| status["state"] == "working")
+            {
+                working.insert(session.id.clone());
+            }
+        }
+    }
+    let mut sessions: Vec<SessionDto> = meta.into_iter().map(session_dto).collect();
+    sessions.sort_by(|a, b| {
+        b.updated_at
+            .cmp(&a.updated_at)
+            .then_with(|| b.created_at.cmp(&a.created_at))
+            .then_with(|| b.id.cmp(&a.id))
+    });
+
+    let ids: HashSet<&str> = sessions.iter().map(|s| s.id.as_str()).collect();
+    let mut children: HashMap<&str, Vec<usize>> = HashMap::new();
+    let mut roots = Vec::new();
+    for (index, session) in sessions.iter().enumerate() {
+        match session
+            .parent_id
+            .as_deref()
+            .filter(|parent| ids.contains(*parent))
+        {
+            Some(parent) => children.entry(parent).or_default().push(index),
+            None => roots.push(index),
+        }
+    }
+    let mut families: Vec<Family> = roots
+        .into_iter()
+        .map(|root| {
+            let mut members = vec![root];
+            let mut stack = vec![root];
+            while let Some(index) = stack.pop() {
+                if let Some(kids) = children.get(sessions[index].id.as_str()) {
+                    for &kid in kids {
+                        members.push(kid);
+                        stack.push(kid);
+                    }
+                }
+            }
+            let updated_at = members
+                .iter()
+                .map(|&index| sessions[index].updated_at)
+                .max()
+                .unwrap_or_default();
+            Family {
+                root,
+                updated_at,
+                members,
+            }
+        })
+        .collect();
+    families.sort_by(|a, b| {
+        b.updated_at
+            .cmp(&a.updated_at)
+            .then_with(|| sessions[b.root].id.cmp(&sessions[a.root].id))
+    });
+
+    let needle = query
+        .q
+        .as_deref()
+        .map(str::to_lowercase)
+        .filter(|needle| !needle.is_empty());
+    let matching: Vec<Family> = families
+        .into_iter()
+        .filter(|family| {
+            if let Some(since) = query.since_ms {
+                if family.updated_at < since {
+                    return false;
+                }
+            }
+            if let Some(needle) = &needle {
+                let hit = family.members.iter().any(|&index| {
+                    let session = &sessions[index];
+                    session.title.to_lowercase().contains(needle)
+                        || session.id.to_lowercase().contains(needle)
+                        || session.model.to_lowercase().contains(needle)
+                });
+                if !hit {
+                    return false;
+                }
+            }
+            if active_only
+                && !family
+                    .members
+                    .iter()
+                    .any(|&index| working.contains(&sessions[index].id))
+            {
+                return false;
+            }
+            true
+        })
+        .collect();
+    let total_roots = matching.len();
+    let (page, has_more) = match query.limit {
+        Some(limit) => {
+            let limit = limit.clamp(1, 200);
+            let offset = query.offset.unwrap_or(0);
+            let page: Vec<Family> = matching.into_iter().skip(offset).take(limit).collect();
+            let has_more = offset.saturating_add(page.len()) < total_roots;
+            (page, has_more)
+        }
+        None => (matching, false),
+    };
+    let mut keep = vec![false; sessions.len()];
+    for family in page {
+        for index in family.members {
+            keep[index] = true;
+        }
+    }
+    let dtos = sessions
+        .into_iter()
+        .zip(keep)
+        .filter_map(|(session, selected)| selected.then_some(session))
+        .collect();
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        "x-total-count",
+        HeaderValue::from_str(&total_roots.to_string())
+            .unwrap_or_else(|_| HeaderValue::from_static("0")),
+    );
+    headers.insert(
+        "x-has-more",
+        HeaderValue::from_static(if has_more { "true" } else { "false" }),
+    );
+    (headers, Json(dtos))
 }
 
 #[utoipa::path(
@@ -2750,9 +2897,9 @@ mod openapi_tests {
         }
     }
 
-    /// `?projectId=<id>` narrows the list, so the spec has to name the parameter.
+    /// Every list-sessions query parameter is in the spec.
     #[test]
-    fn list_sessions_takes_project_id() {
+    fn list_sessions_query_parameters_in_spec() {
         let doc = ApiDoc::openapi();
         let item = doc
             .paths
@@ -2769,9 +2916,11 @@ mod openapi_tests {
                 utoipa::openapi::RefOr::Ref(_) => None,
             })
             .collect::<Vec<_>>();
-        assert!(
-            names.iter().any(|name| name == "projectId"),
-            "parameters: {names:?}"
-        );
+        for name in ["projectId", "limit", "offset", "q", "sinceMs", "activeOnly"] {
+            assert!(
+                names.iter().any(|parameter| parameter == name),
+                "missing {name}; parameters: {names:?}"
+            );
+        }
     }
 }
