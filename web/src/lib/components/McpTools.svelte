@@ -12,6 +12,7 @@
   import { pluginStore } from '$lib/plugins/store.svelte';
   import AddMcpServer from './AddMcpServer.svelte';
   import Button from './ui/button.svelte';
+  import ScrollList from './ui/scroll-list.svelte';
   import Switch from './ui/switch.svelte';
 
   let { project, onupdate }: { project: Project; onupdate: (project: Project) => void } = $props();
@@ -194,75 +195,77 @@
     {#if loading}
       <p class="text-[12px] text-fg-3">Loading…</p>
     {:else if shown.length}
-      <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card" in:rise={{ amount: 5 }}>
-        {#each listed as server (`${server.name}:${revision}`)}
-          <li class="flex w-full min-w-0 items-center gap-2 px-3 py-2.5 transition-colors hover:bg-surface-2/50">
-            <span
-              class="relative grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-fg-2"
-            >
-              <Plug class="size-4" />
+      <ScrollList label="MCP servers" maxHeight="max-h-[300px]">
+        <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card" in:rise={{ amount: 5 }}>
+          {#each listed as server (`${server.name}:${revision}`)}
+            <li class="flex w-full min-w-0 items-center gap-2 px-3 py-2.5 transition-colors hover:bg-surface-2/50">
               <span
-                class="absolute -top-0.5 -right-0.5 size-2 rounded-full border border-surface-1 {server.enabled
-                  ? 'bg-status-done'
-                  : 'bg-fg-4'}"
-                title={server.enabled ? 'Enabled' : 'Disabled'}
-                aria-hidden="true"
-              ></span>
-            </span>
-            <span class="min-w-0 flex-1">
-              <span class="block truncate text-[13px] text-fg-1">{server.name}</span>
-              <span class="block truncate font-mono text-[10px] text-fg-3" title={server.summary}>
-                {detail(server)}
+                class="relative grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-fg-2"
+              >
+                <Plug class="size-4" />
+                <span
+                  class="absolute -top-0.5 -right-0.5 size-2 rounded-full border border-surface-1 {server.enabled
+                    ? 'bg-status-done'
+                    : 'bg-fg-4'}"
+                  title={server.enabled ? 'Enabled' : 'Disabled'}
+                  aria-hidden="true"
+                ></span>
               </span>
-            </span>
-            <span
-              class="shrink-0 rounded-full border border-border px-1.5 py-px text-[10px] text-fg-3"
-            >
-              {server.scope}
-            </span>
-            {#if server.can_login}
-              <button
-                class="ui-press inline-flex shrink-0 items-center justify-center rounded-md border border-border px-2 py-0.5 max-sm:min-h-11 text-[11px] text-fg-2 hover:text-fg-1 disabled:opacity-50"
-                type="button"
-                disabled={busy !== ''}
-                aria-label={`${server.logged_in ? 'Log out of' : 'Log in to'} ${server.name}`}
-                onclick={() => (server.logged_in ? logout(server) : login(server))}
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-[13px] text-fg-1">{server.name}</span>
+                <span class="block truncate font-mono text-[10px] text-fg-3" title={server.summary}>
+                  {detail(server)}
+                </span>
+              </span>
+              <span
+                class="shrink-0 rounded-full border border-border px-1.5 py-px text-[10px] text-fg-3"
               >
-                {server.logged_in ? 'Log out' : 'Log in'}
-              </button>
-            {/if}
-            <Switch
-              label={`${server.name} enabled`}
-              title={server.gated
-                ? undefined
-                : 'On for every Project. Edit it and choose "This project only" to switch it per Project.'}
-              checked={server.enabled}
-              disabled={busy !== '' || !server.gated}
-              onchange={() => toggle(server)}
-            />
-            <button
-              class="ui-press -m-1.5 flex shrink-0 items-center justify-center p-1.5 max-sm:m-0 max-sm:size-11 text-fg-3 hover:text-fg-1"
-              type="button"
-              aria-label={`Edit ${server.name}`}
-              onclick={() => edit(server)}
-            >
-              <Pencil class="size-3.5" />
-            </button>
-            {#if server.gated}
+                {server.scope}
+              </span>
+              {#if server.can_login}
+                <button
+                  class="ui-press inline-flex shrink-0 items-center justify-center rounded-md border border-border px-2 py-0.5 max-sm:min-h-11 text-[11px] text-fg-2 hover:text-fg-1 disabled:opacity-50"
+                  type="button"
+                  disabled={busy !== ''}
+                  aria-label={`${server.logged_in ? 'Log out of' : 'Log in to'} ${server.name}`}
+                  onclick={() => (server.logged_in ? logout(server) : login(server))}
+                >
+                  {server.logged_in ? 'Log out' : 'Log in'}
+                </button>
+              {/if}
+              <Switch
+                label={`${server.name} enabled`}
+                title={server.gated
+                  ? undefined
+                  : 'On for every Project. Edit it and choose "This project only" to switch it per Project.'}
+                checked={server.enabled}
+                disabled={busy !== '' || !server.gated}
+                onchange={() => toggle(server)}
+              />
               <button
-                class="ui-press -m-1.5 flex shrink-0 items-center justify-center p-1.5 max-sm:m-0 max-sm:size-11 text-fg-3 hover:text-status-failed"
+                class="ui-press -m-1.5 flex shrink-0 items-center justify-center p-1.5 max-sm:m-0 max-sm:size-11 text-fg-3 hover:text-fg-1"
                 type="button"
-                aria-label={`Remove ${server.name}`}
-                onclick={() => remove(server)}
+                aria-label={`Edit ${server.name}`}
+                onclick={() => edit(server)}
               >
-                <Trash2 class="size-3.5" />
+                <Pencil class="size-3.5" />
               </button>
-            {/if}
-          </li>
-        {:else}
-          <li class="px-3 py-2 text-[12px] text-fg-3">No MCP servers match these filters.</li>
-        {/each}
-      </ul>
+              {#if server.gated}
+                <button
+                  class="ui-press -m-1.5 flex shrink-0 items-center justify-center p-1.5 max-sm:m-0 max-sm:size-11 text-fg-3 hover:text-status-failed"
+                  type="button"
+                  aria-label={`Remove ${server.name}`}
+                  onclick={() => remove(server)}
+                >
+                  <Trash2 class="size-3.5" />
+                </button>
+              {/if}
+            </li>
+          {:else}
+            <li class="px-3 py-2 text-[12px] text-fg-3">No MCP servers match these filters.</li>
+          {/each}
+        </ul>
+      </ScrollList>
     {:else if !error}
       <p class="text-[12px] text-fg-3">No MCP servers are configured.</p>
     {/if}

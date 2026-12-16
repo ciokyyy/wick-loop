@@ -6,6 +6,7 @@
   import { rise } from '$lib/motion';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import Icon from './Icon.svelte';
+  import ScrollList from './ui/scroll-list.svelte';
   let { projectId = null, onopen = () => {} }: {
     projectId?: string | null;
     onopen?: (name: string) => void;
@@ -87,7 +88,11 @@
         <p class="px-1 pt-1 text-[11px] font-medium text-fg-3">
           {group.label} ({group.list.length})
         </p>
-        <div class="overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card">
+        <ScrollList
+          label={group.label}
+          maxHeight="max-h-[320px]"
+          class="rounded-xl border border-border/80 bg-surface-1/85 shadow-card"
+        >
           {#each group.list as skill (skill.path)}
             <button
               class="ui-press flex min-h-[60px] w-full min-w-0 items-center gap-3 border-b border-border/70 px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-surface-2/60"
@@ -107,7 +112,7 @@
               {query || origin !== 'all' ? 'No skills match these filters.' : 'No skills here.'}
             </p>
           {/each}
-        </div>
+        </ScrollList>
       </div>
     {/each}
   </div>

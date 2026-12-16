@@ -11,7 +11,7 @@
   import { addExternal, fetchLogs, pluginStore, refreshPlugins, reloadPlugin, removeExternal, setDevMode, togglePlugin } from '$lib/plugins/store.svelte';
   import Switch from '$lib/components/ui/switch.svelte';
   import Button from '$lib/components/ui/button.svelte';
-
+  import ScrollList from '$lib/components/ui/scroll-list.svelte';
   const BUILTIN: Record<string, { title: string; description: string }> = {
     'plugin.design': { title: 'Design', description: 'FigCraft design canvas integration.' },
     'plugin.usage': { title: 'Usage', description: 'Provider usage and cost dashboards.' },
@@ -280,13 +280,19 @@
         <h2 class="text-sm font-semibold text-fg-1">Built-in Plugins</h2>
         <span class="chip text-fg-3">{filteredBuiltins.length}</span>
       </div>
-      {#each filteredBuiltins as plugin (plugin.id)}
-        <article
-          class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-surface-1/85 p-4 shadow-card transition-colors duration-[var(--dur-fast)] hover:border-border-strong"
-        >
-          {@render pluginHeader(plugin)}
-        </article>
-      {/each}
+      {#if filteredBuiltins.length > 0}
+        <ScrollList label="Built-in plugins" maxHeight="max-h-[320px]">
+          <div class="flex flex-col gap-3">
+            {#each filteredBuiltins as plugin (plugin.id)}
+              <article
+                class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-surface-1/85 p-4 shadow-card transition-colors duration-[var(--dur-fast)] hover:border-border-strong"
+              >
+                {@render pluginHeader(plugin)}
+              </article>
+            {/each}
+          </div>
+        </ScrollList>
+      {/if}
       {#if builtins.length === 0}
         <p class="text-sm text-fg-3">{pluginStore.loading ? 'Loading plugins...' : 'No built-in plugins.'}</p>
       {:else if filteredBuiltins.length === 0}
@@ -299,60 +305,66 @@
         <h2 class="text-sm font-semibold text-fg-1">External Plugins</h2>
         <span class="chip text-fg-3">{filteredExternals.length}</span>
       </div>
-      {#each filteredExternals as plugin (plugin.id)}
-        <article
-          class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-surface-1/85 p-4 shadow-card transition-colors duration-[var(--dur-fast)] hover:border-border-strong"
-        >
-          {@render pluginHeader(plugin)}
-          <div class="flex flex-wrap items-center gap-2">
-            {#if plugin.manifest?.hasDevUrl}
-              <label class="flex items-center gap-2 text-xs text-fg-3">
-                {#key revisions[plugin.id] ?? 0}
-                  <Switch
-                    label={`Developer mode for ${titleOf(plugin)}`}
-                    checked={plugin.devMode}
-                    disabled={mutating[plugin.id] ?? false}
-                    onchange={(checked) => void setSwitch(plugin, { devMode: checked })}
-                  />
-                {/key}
-                Developer mode
-              </label>
-            {/if}
-            <Button aria-label={`Logs for ${titleOf(plugin)}`} onclick={() => void openLogs(plugin)}>Logs</Button>
-            <Button aria-label={`Reload ${titleOf(plugin)}`} onclick={() => void run(() => reloadPlugin(plugin.id), `Reloaded ${titleOf(plugin)}`)}>Reload</Button>
-            <Button aria-label={`Remove ${titleOf(plugin)}`} onclick={() => void run(() => removeExternal(plugin.id), `Removed ${titleOf(plugin)}`)}>Remove</Button>
-          </div>
-          <Collapsible open={logsFor === plugin.id} class="min-w-0">
-            <CollapsiblePanel>
-              {#if logsFor === plugin.id}
-                <div class="min-w-0 rounded-xl border border-code-border bg-code-bg p-3">
-                  <div class="mb-2 flex items-center justify-between gap-2">
-                    <span class="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-fg-4">Logs</span>
-                    {#if logs.length > 0}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`Copy logs for ${titleOf(plugin)}`}
-                        onclick={() => void copyLogs()}
-                      >
-                        <Copy size={12} aria-hidden="true" />
-                        Copy
-                      </Button>
-                    {/if}
-                  </div>
-                  {#if logsError}
-                    <p class="break-words font-mono text-xs text-status-failed">{logsError}</p>
-                  {:else if logs.length === 0}
-                    <p class="font-mono text-xs text-fg-3">No log lines.</p>
-                  {:else}
-                    <pre class="scroll-thin max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-fg-2">{logs.join('\n')}</pre>
+      {#if filteredExternals.length > 0}
+        <ScrollList label="External plugins" maxHeight="max-h-[260px]">
+          <div class="flex flex-col gap-3">
+            {#each filteredExternals as plugin (plugin.id)}
+              <article
+                class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-surface-1/85 p-4 shadow-card transition-colors duration-[var(--dur-fast)] hover:border-border-strong"
+              >
+                {@render pluginHeader(plugin)}
+                <div class="flex flex-wrap items-center gap-2">
+                  {#if plugin.manifest?.hasDevUrl}
+                    <label class="flex items-center gap-2 text-xs text-fg-3">
+                      {#key revisions[plugin.id] ?? 0}
+                        <Switch
+                          label={`Developer mode for ${titleOf(plugin)}`}
+                          checked={plugin.devMode}
+                          disabled={mutating[plugin.id] ?? false}
+                          onchange={(checked) => void setSwitch(plugin, { devMode: checked })}
+                        />
+                      {/key}
+                      Developer mode
+                    </label>
                   {/if}
+                  <Button aria-label={`Logs for ${titleOf(plugin)}`} onclick={() => void openLogs(plugin)}>Logs</Button>
+                  <Button aria-label={`Reload ${titleOf(plugin)}`} onclick={() => void run(() => reloadPlugin(plugin.id), `Reloaded ${titleOf(plugin)}`)}>Reload</Button>
+                  <Button aria-label={`Remove ${titleOf(plugin)}`} onclick={() => void run(() => removeExternal(plugin.id), `Removed ${titleOf(plugin)}`)}>Remove</Button>
                 </div>
-              {/if}
-            </CollapsiblePanel>
-          </Collapsible>
-        </article>
-      {/each}
+                <Collapsible open={logsFor === plugin.id} class="min-w-0">
+                  <CollapsiblePanel>
+                    {#if logsFor === plugin.id}
+                      <div class="min-w-0 rounded-xl border border-code-border bg-code-bg p-3">
+                        <div class="mb-2 flex items-center justify-between gap-2">
+                          <span class="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-fg-4">Logs</span>
+                          {#if logs.length > 0}
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label={`Copy logs for ${titleOf(plugin)}`}
+                              onclick={() => void copyLogs()}
+                            >
+                              <Copy size={12} aria-hidden="true" />
+                              Copy
+                            </Button>
+                          {/if}
+                        </div>
+                        {#if logsError}
+                          <p class="break-words font-mono text-xs text-status-failed">{logsError}</p>
+                        {:else if logs.length === 0}
+                          <p class="font-mono text-xs text-fg-3">No log lines.</p>
+                        {:else}
+                          <pre class="scroll-thin max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-fg-2">{logs.join('\n')}</pre>
+                        {/if}
+                      </div>
+                    {/if}
+                  </CollapsiblePanel>
+                </Collapsible>
+              </article>
+            {/each}
+          </div>
+        </ScrollList>
+      {/if}
       {#if externals.length === 0}
         <p class="text-sm text-fg-3">No external plugins installed.</p>
       {:else if filteredExternals.length === 0}

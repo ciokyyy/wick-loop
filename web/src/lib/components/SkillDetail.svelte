@@ -6,6 +6,7 @@
   import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/svelte/collapsible';
   import { toast } from '@ui-sdk/svelte/toast';
   import Icon from './Icon.svelte';
+  import ScrollList from './ui/scroll-list.svelte';
 
   let { name, path = $bindable(''), onback }: {
     name: string;
@@ -98,23 +99,27 @@
 
     <div class="grid gap-1">
       <p class="px-2 pt-1.5 pb-1 text-[11px] font-medium text-fg-3">Files ({skill.files.length})</p>
-      {#each skill.files as file (file.path)}
-        <Collapsible class="overflow-hidden rounded-lg border border-border/70 bg-surface-1/60">
-          <CollapsibleTrigger class="group flex h-[36px] w-full items-center gap-2 px-3 text-left text-[12px] text-fg-2">
-            <Icon name="file-text" class="size-4 shrink-0 text-fg-3" />
-            <span class="min-w-0 flex-1 truncate">{file.path}</span>
-            <Icon
-              name="chevron-down"
-              class="size-4 shrink-0 text-fg-4 transition-transform duration-200 group-data-[open]:rotate-180"
-            />
-          </CollapsibleTrigger>
-          <CollapsiblePanel>
-            <pre class="mx-3 mb-3 overflow-x-auto whitespace-pre-wrap rounded-lg border border-code-border bg-code-bg p-3 font-mono text-[12px] text-fg-2">{file.text ?? 'Not text, or too large to show.'}</pre>
-          </CollapsiblePanel>
-        </Collapsible>
-      {:else}
-        <p class="px-3 py-2 text-[13px] text-fg-3">No supporting files.</p>
-      {/each}
+      <ScrollList label="Skill files" maxHeight="max-h-[240px]">
+        <div class="grid gap-1">
+          {#each skill.files as file (file.path)}
+            <Collapsible class="overflow-hidden rounded-lg border border-border/70 bg-surface-1/60">
+              <CollapsibleTrigger class="group flex h-[36px] w-full items-center gap-2 px-3 text-left text-[12px] text-fg-2">
+                <Icon name="file-text" class="size-4 shrink-0 text-fg-3" />
+                <span class="min-w-0 flex-1 truncate">{file.path}</span>
+                <Icon
+                  name="chevron-down"
+                  class="size-4 shrink-0 text-fg-4 transition-transform duration-200 group-data-[open]:rotate-180"
+                />
+              </CollapsibleTrigger>
+              <CollapsiblePanel>
+                <pre class="mx-3 mb-3 overflow-x-auto whitespace-pre-wrap rounded-lg border border-code-border bg-code-bg p-3 font-mono text-[12px] text-fg-2">{file.text ?? 'Not text, or too large to show.'}</pre>
+              </CollapsiblePanel>
+            </Collapsible>
+          {:else}
+            <p class="px-3 py-2 text-[13px] text-fg-3">No supporting files.</p>
+          {/each}
+        </div>
+      </ScrollList>
     </div>
 
     <div class="grid gap-2">
@@ -127,27 +132,31 @@
           />
         </CollapsibleTrigger>
         <CollapsiblePanel>
-          <div class="grid gap-2 pt-2">
-            {#if history}
-              {#each entries(history, skill) as entry (entry.at + entry.file)}
-                <div class="grid gap-1.5">
-                  <p class="text-[12px] text-fg-3">{when(entry.at)} · {entry.file}</p>
-                  {#if entry.lines === null}
-                    <p class="text-[12px] text-fg-3">Supporting file changed. Text not kept.</p>
-                  {:else if entry.lines.length === 0}
-                    <p class="text-[12px] text-fg-3">No text change.</p>
-                  {:else}
-                    <div class="overflow-hidden rounded-lg border border-code-border bg-code-bg py-1.5 font-mono text-[12px]">
-                      {#each entry.lines as line}
-                        <span class={line.kind === 'add' ? 'diff-add block px-2.5 py-0.5' : 'diff-del block px-2.5 py-0.5'}>{line.kind === 'add' ? '+' : '-'} {line.text}</span>
-                      {/each}
+          <div class="pt-2">
+            <ScrollList label="Skill backups" maxHeight="max-h-[240px]">
+              <div class="grid gap-2">
+                {#if history}
+                  {#each entries(history, skill) as entry (entry.at + entry.file)}
+                    <div class="grid gap-1.5">
+                      <p class="text-[12px] text-fg-3">{when(entry.at)} · {entry.file}</p>
+                      {#if entry.lines === null}
+                        <p class="text-[12px] text-fg-3">Supporting file changed. Text not kept.</p>
+                      {:else if entry.lines.length === 0}
+                        <p class="text-[12px] text-fg-3">No text change.</p>
+                      {:else}
+                        <div class="overflow-hidden rounded-lg border border-code-border bg-code-bg py-1.5 font-mono text-[12px]">
+                          {#each entry.lines as line}
+                            <span class={line.kind === 'add' ? 'diff-add block px-2.5 py-0.5' : 'diff-del block px-2.5 py-0.5'}>{line.kind === 'add' ? '+' : '-'} {line.text}</span>
+                          {/each}
+                        </div>
+                      {/if}
                     </div>
-                  {/if}
-                </div>
-              {:else}
-                <p class="text-[13px] text-fg-3">No changes recorded.</p>
-              {/each}
-            {/if}
+                  {:else}
+                    <p class="text-[13px] text-fg-3">No changes recorded.</p>
+                  {/each}
+                {/if}
+              </div>
+            </ScrollList>
           </div>
         </CollapsiblePanel>
       </Collapsible>
@@ -161,13 +170,17 @@
             />
           </CollapsibleTrigger>
           <CollapsiblePanel>
-            <div class="mt-1 overflow-hidden rounded-lg border border-code-border bg-code-bg">
+            <ScrollList
+              label="Usage log"
+              maxHeight="max-h-[240px]"
+              class="mt-1 rounded-lg border border-code-border bg-code-bg"
+            >
               <ul class="grid gap-0.5 py-1 font-mono text-[12px] text-fg-3">
                 {#each history.usage as line}
                   <li class="px-2">{when(line.time)} · {line.op} · {line.result}</li>
                 {/each}
               </ul>
-            </div>
+            </ScrollList>
           </CollapsiblePanel>
         </Collapsible>
       {/if}

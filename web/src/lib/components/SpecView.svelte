@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api } from '$lib/api';
   import type { BuildDetail } from '$lib/api/types';
+  import ScrollList from './ui/scroll-list.svelte';
   import * as Table from './ui/table';
 
   let { sessionId }: { sessionId: string } = $props();
@@ -74,43 +75,51 @@
 {#if detail}
   {#if detail.tickets.length > 0}
     <div class="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0F121B] shadow-card">
-      <Table.Root class="text-[13px]">
-        <Table.Header>
-          <Table.Row class="border-border/70 bg-surface-0/60 text-[12px] text-fg-3">
-            <Table.Head>Number</Table.Head>
-            <Table.Head>Status</Table.Head>
-            <Table.Head>Blockers</Table.Head>
-            <Table.Head>Title</Table.Head>
-          </Table.Row>
-        </Table.Header>
-        <Table.Body>
-          {#each detail.tickets as ticket (ticket.number)}
-            <Table.Row class="border-border/60 hover:bg-surface-2/50">
-              <Table.Cell class="font-mono tabular-nums text-fg-2">{ticket.number}</Table.Cell>
-              <Table.Cell class="text-fg-2">{ticket.status}</Table.Cell>
-              <Table.Cell class="font-mono tabular-nums text-fg-2">{ticket.blockedBy.join(', ') || '–'}</Table.Cell>
-              <Table.Cell class="whitespace-normal text-fg-1">{ticket.title}</Table.Cell>
+      <ScrollList label="Tickets" maxHeight="max-h-[260px]">
+        <Table.Root class="text-[13px]">
+          <Table.Header>
+            <Table.Row class="border-border/70 bg-surface-0/60 text-[12px] text-fg-3">
+              <Table.Head>Number</Table.Head>
+              <Table.Head>Status</Table.Head>
+              <Table.Head>Blockers</Table.Head>
+              <Table.Head>Title</Table.Head>
             </Table.Row>
-          {/each}
-        </Table.Body>
-      </Table.Root>
+          </Table.Header>
+          <Table.Body>
+            {#each detail.tickets as ticket (ticket.number)}
+              <Table.Row class="border-border/60 hover:bg-surface-2/50">
+                <Table.Cell class="font-mono tabular-nums text-fg-2">{ticket.number}</Table.Cell>
+                <Table.Cell class="text-fg-2">{ticket.status}</Table.Cell>
+                <Table.Cell class="font-mono tabular-nums text-fg-2">{ticket.blockedBy.join(', ') || '–'}</Table.Cell>
+                <Table.Cell class="whitespace-normal text-fg-1">{ticket.title}</Table.Cell>
+              </Table.Row>
+            {/each}
+          </Table.Body>
+        </Table.Root>
+      </ScrollList>
     </div>
   {/if}
   {#if parked.length > 0}
     <section class="flex flex-col gap-2">
       <h3 class="text-[13px] font-semibold">Parked questions</h3>
-      {#each parked as ticket (ticket.number)}
-        <p class="rounded-2xl border border-status-needs/35 bg-[#0F121B] p-4 text-[13px] text-fg-2 shadow-card">
-          <span class="font-mono text-status-needs">{ticket.number}</span>
-          {ticket.parked}
-        </p>
-      {/each}
+      <ScrollList label="Parked questions" maxHeight="max-h-[200px]">
+        <div class="flex flex-col gap-2">
+          {#each parked as ticket (ticket.number)}
+            <p class="rounded-2xl border border-status-needs/35 bg-[#0F121B] p-4 text-[13px] text-fg-2 shadow-card">
+              <span class="font-mono text-status-needs">{ticket.number}</span>
+              {ticket.parked}
+            </p>
+          {/each}
+        </div>
+      </ScrollList>
     </section>
   {/if}
   {#if detail.logTail}
     <section class="flex flex-col gap-2">
       <h3 class="text-[13px] font-semibold">Build log</h3>
-      <pre class="overflow-x-auto rounded-xl border border-code-border bg-code-bg p-4 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-fg-2 shadow-[inset_0_1px_3px_rgb(0_0_0/0.35)]" data-testid="log-tail">{detail.logTail}</pre>
+      <ScrollList label="Build log" maxHeight="max-h-[240px]">
+        <pre class="overflow-x-auto rounded-xl border border-code-border bg-code-bg p-4 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-fg-2 shadow-[inset_0_1px_3px_rgb(0_0_0/0.35)]" data-testid="log-tail">{detail.logTail}</pre>
+      </ScrollList>
     </section>
   {/if}
 {/if}

@@ -14,6 +14,7 @@
   import { toast } from '@ui-sdk/svelte/toast';
   import * as AlertDialog from './ui/alert-dialog';
   import Button from './ui/button.svelte';
+  import ScrollList from './ui/scroll-list.svelte';
 
   let { project }: { project: Project } = $props();
 
@@ -117,53 +118,55 @@
       cannot be read back.
     </p>
     {#if names.length}
-      <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card">
-        {#each names as variable (variable)}
-          <li class="flex min-w-0 flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center">
-            <div class="flex min-w-0 flex-1 items-center gap-2">
-              <span
-                class="grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-fg-2"
-              >
-                <KeyRound class="size-4" />
-              </span>
-              <span class="min-w-0 flex-1 truncate font-mono text-[13px] text-fg-1">{variable}</span>
-            </div>
-            <div class="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
-              <span class="min-w-[76px] font-mono text-[12px] text-fg-4">••••••••••</span>
-              <span
-                class="shrink-0 rounded-full border border-border px-1.5 py-px text-[10px] text-fg-3"
-              >
-                set
-              </span>
-              <button
-                class="ui-press touch-target grid size-8 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1 sm:size-7"
-                type="button"
-                aria-label={`Copy name ${variable}`}
-                onclick={() => copy(variable)}
-              >
-                <Copy class="size-3.5" />
-              </button>
-              <button
-                class="ui-press touch-target grid size-8 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1 sm:size-7"
-                type="button"
-                aria-label={`Edit ${variable}`}
-                onclick={() => edit(variable)}
-              >
-                <Pencil class="size-3.5" />
-              </button>
-              <button
-                class="ui-press touch-target grid size-8 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-status-failed sm:size-7"
-                type="button"
-                aria-label={`Remove ${variable}`}
-                disabled={busy !== ''}
-                onclick={() => remove(variable)}
-              >
-                <Trash2 class="size-3.5" />
-              </button>
-            </div>
-          </li>
-        {/each}
-      </ul>
+      <ScrollList label="Environment variables" maxHeight="max-h-[280px]">
+        <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card">
+          {#each names as variable (variable)}
+            <li class="flex min-w-0 flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center">
+              <div class="flex min-w-0 flex-1 items-center gap-2">
+                <span
+                  class="grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-fg-2"
+                >
+                  <KeyRound class="size-4" />
+                </span>
+                <span class="min-w-0 flex-1 truncate font-mono text-[13px] text-fg-1">{variable}</span>
+              </div>
+              <div class="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
+                <span class="min-w-[76px] font-mono text-[12px] text-fg-4">••••••••••</span>
+                <span
+                  class="shrink-0 rounded-full border border-border px-1.5 py-px text-[10px] text-fg-3"
+                >
+                  set
+                </span>
+                <button
+                  class="ui-press touch-target grid size-8 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1 sm:size-7"
+                  type="button"
+                  aria-label={`Copy name ${variable}`}
+                  onclick={() => copy(variable)}
+                >
+                  <Copy class="size-3.5" />
+                </button>
+                <button
+                  class="ui-press touch-target grid size-8 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1 sm:size-7"
+                  type="button"
+                  aria-label={`Edit ${variable}`}
+                  onclick={() => edit(variable)}
+                >
+                  <Pencil class="size-3.5" />
+                </button>
+                <button
+                  class="ui-press touch-target grid size-8 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-status-failed sm:size-7"
+                  type="button"
+                  aria-label={`Remove ${variable}`}
+                  disabled={busy !== ''}
+                  onclick={() => remove(variable)}
+                >
+                  <Trash2 class="size-3.5" />
+                </button>
+              </div>
+            </li>
+          {/each}
+        </ul>
+      </ScrollList>
     {:else if !error}
       <p class="text-[12px] text-fg-3">No variables yet.</p>
     {/if}

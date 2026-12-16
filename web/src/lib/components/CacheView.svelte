@@ -3,8 +3,8 @@
   import type { SessionBlocks, SessionStatus, UsageRecord } from '$lib/api/types';
   import { coldStart, latestHit, percentLabel, sessionHit, trendPoints } from '$lib/cache';
   import CacheTrend from './CacheTrend.svelte';
+  import ScrollList from './ui/scroll-list.svelte';
   import * as Table from './ui/table';
-
   const RECENT = 10;
   const HISTORY = 200;
 
@@ -98,53 +98,57 @@
 
     <section class="flex flex-col gap-2" aria-label="Recent requests">
       <h3 class="font-display text-[13px] font-semibold">Last {recent.length} requests, newest first</h3>
-      <Table.Root>
-        <Table.Header>
-          <Table.Row>
-            <Table.Head>Request</Table.Head>
-            <Table.Head class="text-right">Cached</Table.Head>
-            <Table.Head class="text-right">Written</Table.Head>
-            <Table.Head class="text-right">Fresh</Table.Head>
-            <Table.Head class="text-right">Hit</Table.Head>
-          </Table.Row>
-        </Table.Header>
-        <Table.Body>
-          {#each recent as row (row.seq)}
+      <ScrollList label="Recent requests" maxHeight="max-h-[260px]">
+        <Table.Root>
+          <Table.Header>
             <Table.Row>
-              <Table.Cell>
-                #{row.seq}
-                {#if row.fold}
-                  <span
-                    class="ml-2 rounded border border-border px-1 text-[10px] text-fg-3"
-                    data-testid="fold-badge"
-                    title="A compression rewrote the head of the conversation before this request, so the provider cache restarted."
-                  >fold</span>
-                {/if}
-              </Table.Cell>
-              <Table.Cell class="text-right tabular-nums">{count(row.cachedTokens)}</Table.Cell>
-              <Table.Cell class="text-right tabular-nums">{count(row.cacheCreationTokens)}</Table.Cell>
-              <Table.Cell class="text-right tabular-nums">{count(row.freshInputTokens)}</Table.Cell>
-              <Table.Cell class="text-right tabular-nums">{percentLabel(row.hitPercent ?? null)}</Table.Cell>
+              <Table.Head>Request</Table.Head>
+              <Table.Head class="text-right">Cached</Table.Head>
+              <Table.Head class="text-right">Written</Table.Head>
+              <Table.Head class="text-right">Fresh</Table.Head>
+              <Table.Head class="text-right">Hit</Table.Head>
             </Table.Row>
-          {/each}
-        </Table.Body>
-      </Table.Root>
+          </Table.Header>
+          <Table.Body>
+            {#each recent as row (row.seq)}
+              <Table.Row>
+                <Table.Cell>
+                  #{row.seq}
+                  {#if row.fold}
+                    <span
+                      class="ml-2 rounded border border-border px-1 text-[10px] text-fg-3"
+                      data-testid="fold-badge"
+                      title="A compression rewrote the head of the conversation before this request, so the provider cache restarted."
+                    >fold</span>
+                  {/if}
+                </Table.Cell>
+                <Table.Cell class="text-right tabular-nums">{count(row.cachedTokens)}</Table.Cell>
+                <Table.Cell class="text-right tabular-nums">{count(row.cacheCreationTokens)}</Table.Cell>
+                <Table.Cell class="text-right tabular-nums">{count(row.freshInputTokens)}</Table.Cell>
+                <Table.Cell class="text-right tabular-nums">{percentLabel(row.hitPercent ?? null)}</Table.Cell>
+              </Table.Row>
+            {/each}
+          </Table.Body>
+        </Table.Root>
+      </ScrollList>
       <p class="text-[11px] text-fg-4">Tokens. Written: the provider wrote this part of the prompt to its cache. Fresh: the rest of the prompt, neither read nor written. fold: a compression rewrote the head of the conversation before this request, so the provider cache restarted from the first turn and this request paid full price.</p>
     </section>
     <section class="flex flex-col gap-2" aria-label="Compressed blocks">
       <h3 class="font-display text-[13px] font-semibold">Compressed blocks</h3>
       {#if blocks && blocks.blocks.length > 0}
         <div class="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0F121B]">
-          {#each blocks.blocks as block (block.blockId)}
-            <div class="flex min-w-0 items-start gap-3 border-b border-white/[0.06] px-3 py-2.5 last:border-0">
-              <span class="mt-0.5 shrink-0 rounded-md border border-[#FF7A3D]/25 bg-[#FF7A3D]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#FFB37A]">−{block.savedTokens}</span>
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-[12.5px] font-medium text-fg-1">{block.topic || block.blockId}</p>
-                <p class="line-clamp-2 text-[11.5px] text-[#8D94AD]">{block.summary}</p>
+          <ScrollList label="Compressed blocks" maxHeight="max-h-[220px]">
+            {#each blocks.blocks as block (block.blockId)}
+              <div class="flex min-w-0 items-start gap-3 border-b border-white/[0.06] px-3 py-2.5 last:border-0">
+                <span class="mt-0.5 shrink-0 rounded-md border border-[#FF7A3D]/25 bg-[#FF7A3D]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#FFB37A]">−{block.savedTokens}</span>
+                <div class="min-w-0 flex-1">
+                  <p class="truncate text-[12.5px] font-medium text-fg-1">{block.topic || block.blockId}</p>
+                  <p class="line-clamp-2 text-[11.5px] text-[#8D94AD]">{block.summary}</p>
+                </div>
+                <span class="shrink-0 font-mono text-[10px] text-fg-4">{block.origTokens}→{block.summaryTokens}</span>
               </div>
-              <span class="shrink-0 font-mono text-[10px] text-fg-4">{block.origTokens}→{block.summaryTokens}</span>
-            </div>
-          {/each}
+            {/each}
+          </ScrollList>
           <div class="border-t border-white/[0.07] px-3 py-2 font-mono text-[10.5px] text-fg-4">Total saved {blocks.totalSavedTokens.toLocaleString()} tokens</div>
         </div>
       {:else}

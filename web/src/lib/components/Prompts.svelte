@@ -7,7 +7,7 @@
   import { toast } from '@ui-sdk/svelte/toast';
   import { api } from '$lib/api';
   import type { PromptInfo } from '$lib/api/types';
-
+  import ScrollList from './ui/scroll-list.svelte';
   let prompts = $state<PromptInfo[]>([]);
   let selected = $state<string | null>(null);
   let text = $state('');
@@ -92,24 +92,26 @@
         </span>
       </CollapsibleTrigger>
       <CollapsiblePanel>
-        <div class="flex min-h-0 flex-col gap-1 pt-1">
-          {#each prompts as prompt (prompt.id)}
-            <button
-              class="flex min-w-0 max-sm:min-h-11 items-center justify-between gap-2 rounded-lg px-2 py-2 text-left font-mono text-[12px] text-fg-3 transition-colors duration-[var(--dur-instant)] hover:bg-surface-2 hover:text-fg-1 sm:py-1.5"
-              class:bg-surface-2={selected === prompt.id}
-              class:text-fg-1={selected === prompt.id}
-              onclick={() => void edit(prompt.id)}
-            >
-              <span class="min-w-0 truncate">{prompt.id}</span>
-              {#if prompt.differs}
-                <span class="chip shrink-0 border-[var(--accent-global)]/35 bg-[var(--accent-global-soft)] text-[#9cc8fb]">edited</span>
-              {/if}
-            </button>
-          {/each}
-          {#if prompts.length === 0}
-            <p class="px-2 py-1.5 text-[12px] text-fg-3">No prompts available.</p>
-          {/if}
-        </div>
+        <ScrollList label="Prompt templates" maxHeight="max-h-[210px]" class="pt-1">
+          <div class="flex min-h-0 flex-col gap-1">
+            {#each prompts as prompt (prompt.id)}
+              <button
+                class="flex min-w-0 max-sm:min-h-11 items-center justify-between gap-2 rounded-lg px-2 py-2 text-left font-mono text-[12px] text-fg-3 transition-colors duration-[var(--dur-instant)] hover:bg-surface-2 hover:text-fg-1 sm:py-1.5"
+                class:bg-surface-2={selected === prompt.id}
+                class:text-fg-1={selected === prompt.id}
+                onclick={() => void edit(prompt.id)}
+              >
+                <span class="min-w-0 truncate">{prompt.id}</span>
+                {#if prompt.differs}
+                  <span class="chip shrink-0 border-[var(--accent-global)]/35 bg-[var(--accent-global-soft)] text-[#9cc8fb]">edited</span>
+                {/if}
+              </button>
+            {/each}
+            {#if prompts.length === 0}
+              <p class="px-2 py-1.5 text-[12px] text-fg-3">No prompts available.</p>
+            {/if}
+          </div>
+        </ScrollList>
       </CollapsiblePanel>
     </Collapsible>
     <div class="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface-1/85 p-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.035)]">

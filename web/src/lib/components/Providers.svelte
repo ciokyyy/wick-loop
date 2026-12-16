@@ -10,6 +10,7 @@
   } from '@ui-sdk/svelte/password-input';
   import { toast } from '@ui-sdk/svelte/toast';
   import Brand from './Brand.svelte';
+  import ScrollList from './ui/scroll-list.svelte';
   import { onDestroy, onMount } from 'svelte';
   import { api } from '$lib/api';
   import { fade } from 'svelte/transition';
@@ -371,98 +372,110 @@
     {#if models.length > 0}
       <div class="flex flex-col gap-2">
         <h2 class="px-1 text-[14px] font-semibold text-fg-1">Models</h2>
-        <div class="grid gap-2 rounded-xl border border-border bg-surface-1/85 p-2 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:grid-cols-2">
-          {#each models as model (model.id)}
-            <div class="flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-lg border border-border/70 bg-surface-0/45 px-2.5 py-1.5">
-              <div class="min-w-0">
-                <div class="truncate font-mono text-[12px] text-fg-1">{model.id}</div>
-                <div class="truncate text-[11px] text-fg-3">{model.provider} · {model.label}</div>
+        <ScrollList
+          label="Models"
+          maxHeight="max-h-[280px]"
+          class="rounded-xl border border-border bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]"
+        >
+          <div class="grid gap-2 p-2 sm:grid-cols-2">
+            {#each models as model (model.id)}
+              <div class="flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-lg border border-border/70 bg-surface-0/45 px-2.5 py-1.5">
+                <div class="min-w-0">
+                  <div class="truncate font-mono text-[12px] text-fg-1">{model.id}</div>
+                  <div class="truncate text-[11px] text-fg-3">{model.provider} · {model.label}</div>
+                </div>
+                {#if model.cost}
+                  <span class="chip shrink-0 border-[var(--accent-global)]/30 bg-[var(--accent-global-soft)] font-mono text-[10px] text-[#9cc8fb]" title="USD per 1M tokens">
+                    {priceLabel(model)}
+                  </span>
+                {/if}
               </div>
-              {#if model.cost}
-                <span class="chip shrink-0 border-[var(--accent-global)]/30 bg-[var(--accent-global-soft)] font-mono text-[10px] text-[#9cc8fb]" title="USD per 1M tokens">
-                  {priceLabel(model)}
-                </span>
-              {/if}
-            </div>
-          {/each}
-        </div>
+            {/each}
+          </div>
+        </ScrollList>
       </div>
     {/if}
 
     <div class="flex flex-col gap-2">
       <h2 class="px-1 text-[14px] font-semibold text-fg-1">Connected</h2>
-      <div class="divide-y divide-border/70 rounded-xl border border-border bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
-        {#each connected as provider (provider.id)}
-          {@const flow = flowOf(provider.id)}
-          <div class="px-3.5 py-2.5" in:rise>
-            <div class="flex min-h-10 flex-wrap items-center justify-between gap-3">
-              <div class="flex min-w-[9rem] items-center gap-2.5">
-                <Brand id={provider.id} size={20} />
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2">
-                    <div class="truncate text-[13px] font-semibold text-fg-1">{provider.name}</div>
-                    <span class="rounded-full border border-status-done/30 bg-status-done/10 px-1.5 py-0.5 text-[10px] font-medium text-status-done">
-                      {provider.auth === 'key' ? 'Key' : 'Account'}
-                    </span>
-                  </div>
-                  <div class="flex items-center gap-1.5 truncate text-[12px] text-fg-3">
-                    <span class="inline-block size-1.5 shrink-0 rounded-full {provider.signedIn ? 'bg-status-done' : 'bg-fg-4'}"></span>
-                    <span class="truncate">
-                      {provider.auth === 'key'
-                        ? `API key · ${provider.signedIn ? 'Configured' : 'Not configured'}`
-                        : `Browser sign-in · ${provider.signedIn ? 'Signed in' : 'Signed out'}`}
-                    </span>
-                  </div>
-                </div>
-              </div>
-              {#if provider.auth === 'login' && flow?.state !== 'running'}
-                <div class="ml-auto flex shrink-0 items-center gap-2">
-                  {#if provider.id === 'agy'}
-                    <Input
-                      class="field h-8 w-36 text-[12px]"
-                      placeholder="Label (optional)"
-                      aria-label="Account label"
-                      bind:value={label}
-                    />
-                  {/if}
-                  <button class="btn btn-outline ui-press" disabled={loading} onclick={() => void start(provider.id)}>
-                    {provider.signedIn ? (provider.id === 'agy' ? 'Add account' : 'Reconnect') : 'Connect'}
-                  </button>
-                </div>
-              {/if}
-            </div>
-
-            {@render providerFlow(provider, flow)}
-
-            {#if provider.accounts.length}
-              <ul class="mt-2 divide-y divide-border/70 rounded-lg border border-border/70 bg-surface-0/40">
-                {#each provider.accounts as account (account.id)}
-                  <li
-                    class="flex items-center justify-between gap-3 px-3 py-1.5"
-                    use:flipReady
-                    animate:flip={flipAnimation()}
-                    in:slide={rowEnter}
-                    out:fade={motionParams()}
-                  >
-                    <div class="min-w-0">
-                      <div class="truncate text-[13px]">{account.label}</div>
-                      {#if provider.auth !== 'key'}
-                        <div class="text-[11px] text-fg-3">
-                          {account.signedIn ? `Tier ${account.tier || 'unknown'}` : 'Not signed in'}
+      <div class="rounded-xl border border-border bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
+        {#if connected.length > 0}
+          <ScrollList label="Connected providers" maxHeight="max-h-[320px]">
+            <div class="divide-y divide-border/70">
+              {#each connected as provider (provider.id)}
+                {@const flow = flowOf(provider.id)}
+                <div class="px-3.5 py-2.5" in:rise>
+                  <div class="flex min-h-10 flex-wrap items-center justify-between gap-3">
+                    <div class="flex min-w-[9rem] items-center gap-2.5">
+                      <Brand id={provider.id} size={20} />
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                          <div class="truncate text-[13px] font-semibold text-fg-1">{provider.name}</div>
+                          <span class="rounded-full border border-status-done/30 bg-status-done/10 px-1.5 py-0.5 text-[10px] font-medium text-status-done">
+                            {provider.auth === 'key' ? 'Key' : 'Account'}
+                          </span>
                         </div>
-                      {/if}
+                        <div class="flex items-center gap-1.5 truncate text-[12px] text-fg-3">
+                          <span class="inline-block size-1.5 shrink-0 rounded-full {provider.signedIn ? 'bg-status-done' : 'bg-fg-4'}"></span>
+                          <span class="truncate">
+                            {provider.auth === 'key'
+                              ? `API key · ${provider.signedIn ? 'Configured' : 'Not configured'}`
+                              : `Browser sign-in · ${provider.signedIn ? 'Signed in' : 'Signed out'}`}
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                    {#if account.signedIn}
-                      <button class="btn btn-ghost ui-press shrink-0" onclick={() => void signOut(account.id)}>
-                        {provider.auth === 'key' ? 'Remove key' : 'Sign out'}
-                      </button>
+                    {#if provider.auth === 'login' && flow?.state !== 'running'}
+                      <div class="ml-auto flex shrink-0 items-center gap-2">
+                        {#if provider.id === 'agy'}
+                          <Input
+                            class="field h-8 w-36 text-[12px]"
+                            placeholder="Label (optional)"
+                            aria-label="Account label"
+                            bind:value={label}
+                          />
+                        {/if}
+                        <button class="btn btn-outline ui-press" disabled={loading} onclick={() => void start(provider.id)}>
+                          {provider.signedIn ? (provider.id === 'agy' ? 'Add account' : 'Reconnect') : 'Connect'}
+                        </button>
+                      </div>
                     {/if}
-                  </li>
-                {/each}
-              </ul>
-            {/if}
-          </div>
-        {/each}
+                  </div>
+
+                  {@render providerFlow(provider, flow)}
+
+                  {#if provider.accounts.length}
+                    <ul class="mt-2 divide-y divide-border/70 rounded-lg border border-border/70 bg-surface-0/40">
+                      {#each provider.accounts as account (account.id)}
+                        <li
+                          class="flex items-center justify-between gap-3 px-3 py-1.5"
+                          use:flipReady
+                          animate:flip={flipAnimation()}
+                          in:slide={rowEnter}
+                          out:fade={motionParams()}
+                        >
+                          <div class="min-w-0">
+                            <div class="truncate text-[13px]">{account.label}</div>
+                            {#if provider.auth !== 'key'}
+                              <div class="text-[11px] text-fg-3">
+                                {account.signedIn ? `Tier ${account.tier || 'unknown'}` : 'Not signed in'}
+                              </div>
+                            {/if}
+                          </div>
+                          {#if account.signedIn}
+                            <button class="btn btn-ghost ui-press shrink-0" onclick={() => void signOut(account.id)}>
+                              {provider.auth === 'key' ? 'Remove key' : 'Sign out'}
+                            </button>
+                          {/if}
+                        </li>
+                      {/each}
+                    </ul>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+          </ScrollList>
+        {/if}
         {#if connected.length === 0}
           <p class="px-3.5 py-3 text-[12px] text-fg-3">No provider connected.</p>
         {/if}
@@ -482,62 +495,64 @@
             />
           </div>
         {/if}
-        <ul class="divide-y divide-border/70">
-          {#each addable as provider (provider.id)}
-            <li class="px-3.5 py-2.5" in:slide={rowEnter}>
-              <div class="flex min-h-10 items-center justify-between gap-3">
-                <div class="flex min-w-0 items-center gap-2.5">
-                  <Brand id={provider.id} size={20} />
-                  <div class="min-w-0">
-                    <div class="truncate text-[13px] font-semibold text-fg-1">{provider.name}</div>
-                    <div class="text-[12px] text-fg-3">API key</div>
-                  </div>
-                </div>
-                <button
-                  class="btn btn-outline ui-press shrink-0"
-                  onclick={() => ((picked = picked === provider.id ? null : provider.id), (pickedKey = ''))}
-                >
-                  {picked === provider.id ? 'Cancel' : 'Connect'}
-                </button>
-              </div>
-              {#if picked === provider.id}
-                <div class="mt-2.5" transition:slideDown>
-                  <Field class="gap-2">
-                    <FieldLabel class="sr-only">API key</FieldLabel>
-                    <div class="flex gap-2">
-                      <PasswordInput bind:value={pickedKey} autoComplete="off" class="relative block min-w-0 flex-1">
-                        <PasswordInputControl
-                          class="field w-full pr-10"
-                          placeholder="{provider.name} API key"
-                          aria-label="{provider.name} API key"
-                        />
-                        <PasswordInputToggle
-                          aria-label="Show API key"
-                          class="ui-press absolute top-1/2 right-1 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-fg-3 hover:text-fg-1"
-                        >
-                          {#snippet children(state)}
-                            {#if state.visible}<EyeOff class="size-4" />{:else}<Eye class="size-4" />{/if}
-                          {/snippet}
-                        </PasswordInputToggle>
-                      </PasswordInput>
-                      <button
-                        class="btn btn-pri ui-press shrink-0"
-                        disabled={loading || !pickedKey.trim()}
-                        onclick={() => void saveKey(provider.id)}
-                      >
-                        Save key
-                      </button>
+        <ScrollList label="Available providers" maxHeight="max-h-[340px]">
+          <ul class="divide-y divide-border/70">
+            {#each addable as provider (provider.id)}
+              <li class="px-3.5 py-2.5" in:slide={rowEnter}>
+                <div class="flex min-h-10 items-center justify-between gap-3">
+                  <div class="flex min-w-0 items-center gap-2.5">
+                    <Brand id={provider.id} size={20} />
+                    <div class="min-w-0">
+                      <div class="truncate text-[13px] font-semibold text-fg-1">{provider.name}</div>
+                      <div class="text-[12px] text-fg-3">API key</div>
                     </div>
-                    <FieldDescription>Stored on the daemon for this provider only.</FieldDescription>
-                  </Field>
+                  </div>
+                  <button
+                    class="btn btn-outline ui-press shrink-0"
+                    onclick={() => ((picked = picked === provider.id ? null : provider.id), (pickedKey = ''))}
+                  >
+                    {picked === provider.id ? 'Cancel' : 'Connect'}
+                  </button>
                 </div>
-              {/if}
-            </li>
-          {/each}
-          {#if addable.length === 0}
-            <li class="px-3.5 py-3 text-[12px] text-fg-3">No provider matches.</li>
-          {/if}
-        </ul>
+                {#if picked === provider.id}
+                  <div class="mt-2.5" transition:slideDown>
+                    <Field class="gap-2">
+                      <FieldLabel class="sr-only">API key</FieldLabel>
+                      <div class="flex gap-2">
+                        <PasswordInput bind:value={pickedKey} autoComplete="off" class="relative block min-w-0 flex-1">
+                          <PasswordInputControl
+                            class="field w-full pr-10"
+                            placeholder="{provider.name} API key"
+                            aria-label="{provider.name} API key"
+                          />
+                          <PasswordInputToggle
+                            aria-label="Show API key"
+                            class="ui-press absolute top-1/2 right-1 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-fg-3 hover:text-fg-1"
+                          >
+                            {#snippet children(state)}
+                              {#if state.visible}<EyeOff class="size-4" />{:else}<Eye class="size-4" />{/if}
+                            {/snippet}
+                          </PasswordInputToggle>
+                        </PasswordInput>
+                        <button
+                          class="btn btn-pri ui-press shrink-0"
+                          disabled={loading || !pickedKey.trim()}
+                          onclick={() => void saveKey(provider.id)}
+                        >
+                          Save key
+                        </button>
+                      </div>
+                      <FieldDescription>Stored on the daemon for this provider only.</FieldDescription>
+                    </Field>
+                  </div>
+                {/if}
+              </li>
+            {/each}
+            {#if addable.length === 0}
+              <li class="px-3.5 py-3 text-[12px] text-fg-3">No provider matches.</li>
+            {/if}
+          </ul>
+        </ScrollList>
       </div>
     </div>
   </div>

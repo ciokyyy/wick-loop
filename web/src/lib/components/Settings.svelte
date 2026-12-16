@@ -15,6 +15,7 @@
   import { pluginStore } from '$lib/plugins/store.svelte';
   import ModelPicker from './ModelPicker.svelte';
   import Prompts from './Prompts.svelte';
+  import ScrollList from './ui/scroll-list.svelte';
   import Button from './ui/button.svelte';
   import Slider from './ui/slider.svelte';
   import Switch from './ui/switch.svelte';
@@ -366,40 +367,46 @@
             API keys for search and page reading. Saved to the tool keys file; the tools read it on their
             next call. An empty value removes a key.
           </p>
-          {#each toolKeys as key (key.name)}
-            <div class="flex flex-col gap-2 px-3.5 py-3 sm:flex-row sm:items-end">
-              <Field class="min-w-0 flex-1">
-                <FieldLabel class="flex flex-wrap items-baseline gap-1 text-[12px] font-normal text-fg-3">
-                  <span>{labels[key.name] ?? key.name}</span>
-                  <span class="font-mono text-fg-4">{key.variable}</span>
-                  <span>({key.set ? 'set' : 'not set'})</span>
-                </FieldLabel>
-                <PasswordInput
-                  value={drafts[key.name] ?? ''}
-                  autoComplete="off"
-                  class="relative mt-1 block"
-                  onValueChange={(value) => (drafts = { ...drafts, [key.name]: value })}
-                >
-                  <PasswordInputControl class="field w-full pr-10 max-sm:pr-12 font-mono text-[12px]"
-                    placeholder={key.set ? 'Replace saved key' : 'Paste key'} />
-                  <PasswordInputToggle
-                    aria-label={`Show ${labels[key.name] ?? key.name} key`}
-                    class="absolute top-1/2 right-1 grid size-8 max-sm:size-11 -translate-y-1/2 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
-                  >
-                    {#snippet children(state)}
-                      {#if state.visible}
-                        <EyeOff class="size-4" aria-hidden="true" />
-                      {:else}
-                        <Eye class="size-4" aria-hidden="true" />
-                      {/if}
-                    {/snippet}
-                  </PasswordInputToggle>
-                </PasswordInput>
-              </Field>
-              <Button class="shrink-0 max-sm:w-full" disabled={toolSaving === key.name || !(drafts[key.name] ?? '').trim()}
-                onclick={() => void saveToolKey(key.name)}>Save</Button>
-            </div>
-          {/each}
+          {#if toolKeys.length > 0}
+            <ScrollList label="Search API keys" maxHeight="max-h-[280px]">
+              <div class="divide-y divide-border">
+                {#each toolKeys as key (key.name)}
+                  <div class="flex flex-col gap-2 px-3.5 py-3 sm:flex-row sm:items-end">
+                    <Field class="min-w-0 flex-1">
+                      <FieldLabel class="flex flex-wrap items-baseline gap-1 text-[12px] font-normal text-fg-3">
+                        <span>{labels[key.name] ?? key.name}</span>
+                        <span class="font-mono text-fg-4">{key.variable}</span>
+                        <span>({key.set ? 'set' : 'not set'})</span>
+                      </FieldLabel>
+                      <PasswordInput
+                        value={drafts[key.name] ?? ''}
+                        autoComplete="off"
+                        class="relative mt-1 block"
+                        onValueChange={(value) => (drafts = { ...drafts, [key.name]: value })}
+                      >
+                        <PasswordInputControl class="field w-full pr-10 max-sm:pr-12 font-mono text-[12px]"
+                          placeholder={key.set ? 'Replace saved key' : 'Paste key'} />
+                        <PasswordInputToggle
+                          aria-label={`Show ${labels[key.name] ?? key.name} key`}
+                          class="absolute top-1/2 right-1 grid size-8 max-sm:size-11 -translate-y-1/2 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
+                        >
+                          {#snippet children(state)}
+                            {#if state.visible}
+                              <EyeOff class="size-4" aria-hidden="true" />
+                            {:else}
+                              <Eye class="size-4" aria-hidden="true" />
+                            {/if}
+                          {/snippet}
+                        </PasswordInputToggle>
+                      </PasswordInput>
+                    </Field>
+                    <Button class="shrink-0 max-sm:w-full" disabled={toolSaving === key.name || !(drafts[key.name] ?? '').trim()}
+                      onclick={() => void saveToolKey(key.name)}>Save</Button>
+                  </div>
+                {/each}
+              </div>
+            </ScrollList>
+          {/if}
           {#if toolError}
             <p class="px-3.5 py-2 text-[13px] text-status-failed">{toolError}</p>
           {/if}

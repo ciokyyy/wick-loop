@@ -22,6 +22,7 @@
   import { api } from '$lib/api';
   import type { CraftApp, Project } from '../api/types';
   import { rise } from '$lib/motion';
+  import ScrollList from './ui/scroll-list.svelte';
   import Switch from './ui/switch.svelte';
 
   let { project, onupdate, onopendesign }: {
@@ -117,53 +118,55 @@
       >
     </div>
   {/if}
-  <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card" in:rise={{ amount: 5 }}>
-    {#each listed as app (app.name)}
-      {@const Mark = mark(app.name)}
-      <li class="flex w-full min-w-0 items-center gap-2 px-3 py-2.5 transition-colors hover:bg-surface-2/50">
-        <span class="grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-fg-2">
-          <Mark class="size-4" />
-        </span>
-        <span class="min-w-0 flex-1">
-          <span class="block truncate text-[13px] text-fg-1">{app.label}</span>
-          <span class="block truncate text-[10px] text-fg-3">{app.summary}</span>
-        </span>
-        {#if !app.installed}
-          <span class="shrink-0 rounded-full border border-border bg-surface-0/60 px-1.5 py-px text-[10px] text-fg-3">not installed</span>
-        {/if}
-        {#if app.name === 'figcraft'}
-          <button
-            type="button"
-            class="ui-press -m-1 shrink-0 p-1 text-fg-3 hover:text-fg-1"
-            aria-label="Open FigCraft"
-            title="Open the design view"
-            onclick={onopendesign}
-          >
-            <ArrowUpRight class="size-4" />
-          </button>
-        {:else if app.web || app.url}
-          <a
-            class="ui-press -m-1 shrink-0 p-1 text-fg-3 hover:text-fg-1"
-            href={app.web || app.url}
-            target="_blank"
-            rel="noopener"
-            aria-label={`Open ${app.label}`}
-            title={app.web ? `Open the ${app.label} editor` : `Open ${app.label} on getartcraft.com`}
-          >
-            <ArrowUpRight class="size-4" />
-          </a>
-        {/if}
-        <Switch
-          label={`${app.label} enabled`}
-          checked={entry(app.name)?.enabled ?? false}
-          disabled={busy}
-          onchange={() => toggleCraft(app.name)}
-        />
-      </li>
-    {:else}
-      <li class="px-3 py-2 text-[12px] text-fg-3">No Craft apps match.</li>
-    {/each}
-  </ul>
+  <ScrollList label="Craft apps" maxHeight="max-h-[260px]">
+    <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card" in:rise={{ amount: 5 }}>
+      {#each listed as app (app.name)}
+        {@const Mark = mark(app.name)}
+        <li class="flex w-full min-w-0 items-center gap-2 px-3 py-2.5 transition-colors hover:bg-surface-2/50">
+          <span class="grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-fg-2">
+            <Mark class="size-4" />
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block truncate text-[13px] text-fg-1">{app.label}</span>
+            <span class="block truncate text-[10px] text-fg-3">{app.summary}</span>
+          </span>
+          {#if !app.installed}
+            <span class="shrink-0 rounded-full border border-border bg-surface-0/60 px-1.5 py-px text-[10px] text-fg-3">not installed</span>
+          {/if}
+          {#if app.name === 'figcraft'}
+            <button
+              type="button"
+              class="ui-press -m-1 shrink-0 p-1 text-fg-3 hover:text-fg-1"
+              aria-label="Open FigCraft"
+              title="Open the design view"
+              onclick={onopendesign}
+            >
+              <ArrowUpRight class="size-4" />
+            </button>
+          {:else if app.web || app.url}
+            <a
+              class="ui-press -m-1 shrink-0 p-1 text-fg-3 hover:text-fg-1"
+              href={app.web || app.url}
+              target="_blank"
+              rel="noopener"
+              aria-label={`Open ${app.label}`}
+              title={app.web ? `Open the ${app.label} editor` : `Open ${app.label} on getartcraft.com`}
+            >
+              <ArrowUpRight class="size-4" />
+            </a>
+          {/if}
+          <Switch
+            label={`${app.label} enabled`}
+            checked={entry(app.name)?.enabled ?? false}
+            disabled={busy}
+            onchange={() => toggleCraft(app.name)}
+          />
+        </li>
+      {:else}
+        <li class="px-3 py-2 text-[12px] text-fg-3">No Craft apps match.</li>
+      {/each}
+    </ul>
+  </ScrollList>
   <p class="text-[11px] text-fg-4">Craft apps bring an MCP server to new Sessions.</p>
   {#if error}<p role="alert" class="text-[12px] text-status-failed">{error}</p>{/if}
 </section>

@@ -26,6 +26,7 @@
   import type { TokenStatus } from '$lib/api/types';
   import { modelIconId } from '$lib/brands';
   import Brand from './Brand.svelte';
+  import ScrollList from './ui/scroll-list.svelte';
   import {
     DEFAULT_TOKEN_FILTERS,
     filterTokenRows,
@@ -563,100 +564,104 @@
         {emptyLabel}
       </p>
     {:else}
-      {#each visibleRows as row (row.original.id)}
-        {@const item = row.original}
-        <div class="overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]">
-          <button
-            type="button"
-            class="ui-press flex w-full max-sm:min-h-11 items-center gap-2.5 px-3 py-2.5 text-left"
-            aria-expanded={expanded === item.id}
-            onclick={() => (expanded = expanded === item.id ? '' : item.id)}
-          >
-            <Brand
-              id={modelIconId({ provider: item.iconProvider, source: item.iconSource })}
-              size={18}
-            />
-            <span class="min-w-0 flex-1">
-              <span class="block truncate text-[13px] font-medium text-fg-1">{item.primary}</span>
-              <span class="block truncate text-[11px] text-fg-3">{item.secondary}</span>
-            </span>
-            <span
-              class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2"
-            >
-              <span class="h-1.5 w-1.5 rounded-full" style:background={harnessDot(item.harness)}></span>
-              {item.harnessLabel}
-            </span>
-            <ChevronDown
-              size={14}
-              aria-hidden="true"
-              class="shrink-0 text-fg-3 transition-transform {expanded === item.id
-                ? 'rotate-180'
-                : ''}"
-            />
-          </button>
-          <div class="grid grid-cols-3 gap-2 border-t border-border/70 px-3 py-2">
-            <div>
-              <div class="text-[10px] text-fg-3">Tokens</div>
-              <div class="text-[13px] font-medium text-fg-1 tabular-nums">
-                {formatCompactTokens(item.totalTokens)}
-              </div>
-            </div>
-            <div>
-              <div class="text-[10px] text-fg-3">Cache</div>
-              <div class="text-[13px] font-medium text-status-done tabular-nums">
-                {item.cacheHitPercent.toFixed(0)}%
-              </div>
-            </div>
-            <div>
-              <div class="text-[10px] text-fg-3">Avg / p95</div>
-              <div class="text-[13px] font-medium text-fg-1 tabular-nums">
-                {formatLatency(item.avgLatencyMs)} · {formatLatency(item.p95LatencyMs)}
-              </div>
-              <div class="text-[10px] text-fg-3 tabular-nums">{item.calls} calls</div>
-            </div>
-          </div>
-          <div class="grid grid-cols-2 gap-2 border-t border-border/70 px-3 py-2">
-            <div>
-              <div class="text-[10px] text-fg-3">Cost</div>
-              <div class="text-[13px] font-medium text-fg-1 tabular-nums">
-                {rowCost(item.id, 'cost')}
-              </div>
-            </div>
-            <div>
-              <div class="text-[10px] text-fg-3">Saved</div>
-              <div class="text-[13px] font-medium text-status-done tabular-nums">
-                {rowCost(item.id, 'saved')}
-              </div>
-            </div>
-          </div>
-          {#if expanded === item.id}
-            <div class="grid grid-cols-2 gap-2 border-t border-border/70 bg-surface-0/70 px-3 py-2">
-              <div>
-                <div class="text-[10px] text-fg-3">Project</div>
-                <div class="truncate text-[12px] text-fg-2">{item.projectLabel}</div>
-              </div>
-              <div>
-                <div class="text-[10px] text-fg-3">Input</div>
-                <div class="text-[12px] text-fg-2 tabular-nums">
-                  {formatCompactTokens(item.inputTokens)}
+      <ScrollList label="Token telemetry" maxHeight="max-h-[340px]" horizontal>
+        <div class="flex flex-col gap-2">
+          {#each visibleRows as row (row.original.id)}
+            {@const item = row.original}
+            <div class="overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]">
+              <button
+                type="button"
+                class="ui-press flex w-full max-sm:min-h-11 items-center gap-2.5 px-3 py-2.5 text-left"
+                aria-expanded={expanded === item.id}
+                onclick={() => (expanded = expanded === item.id ? '' : item.id)}
+              >
+                <Brand
+                  id={modelIconId({ provider: item.iconProvider, source: item.iconSource })}
+                  size={18}
+                />
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-[13px] font-medium text-fg-1">{item.primary}</span>
+                  <span class="block truncate text-[11px] text-fg-3">{item.secondary}</span>
+                </span>
+                <span
+                  class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2"
+                >
+                  <span class="h-1.5 w-1.5 rounded-full" style:background={harnessDot(item.harness)}></span>
+                  {item.harnessLabel}
+                </span>
+                <ChevronDown
+                  size={14}
+                  aria-hidden="true"
+                  class="shrink-0 text-fg-3 transition-transform {expanded === item.id
+                    ? 'rotate-180'
+                    : ''}"
+                />
+              </button>
+              <div class="grid grid-cols-3 gap-2 border-t border-border/70 px-3 py-2">
+                <div>
+                  <div class="text-[10px] text-fg-3">Tokens</div>
+                  <div class="text-[13px] font-medium text-fg-1 tabular-nums">
+                    {formatCompactTokens(item.totalTokens)}
+                  </div>
+                </div>
+                <div>
+                  <div class="text-[10px] text-fg-3">Cache</div>
+                  <div class="text-[13px] font-medium text-status-done tabular-nums">
+                    {item.cacheHitPercent.toFixed(0)}%
+                  </div>
+                </div>
+                <div>
+                  <div class="text-[10px] text-fg-3">Avg / p95</div>
+                  <div class="text-[13px] font-medium text-fg-1 tabular-nums">
+                    {formatLatency(item.avgLatencyMs)} · {formatLatency(item.p95LatencyMs)}
+                  </div>
+                  <div class="text-[10px] text-fg-3 tabular-nums">{item.calls} calls</div>
                 </div>
               </div>
-              <div>
-                <div class="text-[10px] text-fg-3">Output</div>
-                <div class="text-[12px] text-fg-2 tabular-nums">
-                  {formatCompactTokens(item.outputTokens)}
+              <div class="grid grid-cols-2 gap-2 border-t border-border/70 px-3 py-2">
+                <div>
+                  <div class="text-[10px] text-fg-3">Cost</div>
+                  <div class="text-[13px] font-medium text-fg-1 tabular-nums">
+                    {rowCost(item.id, 'cost')}
+                  </div>
+                </div>
+                <div>
+                  <div class="text-[10px] text-fg-3">Saved</div>
+                  <div class="text-[13px] font-medium text-status-done tabular-nums">
+                    {rowCost(item.id, 'saved')}
+                  </div>
                 </div>
               </div>
-              <div>
-                <div class="text-[10px] text-fg-3">Cached</div>
-                <div class="text-[12px] text-fg-2 tabular-nums">
-                  {formatCompactTokens(item.cachedTokens)}
+              {#if expanded === item.id}
+                <div class="grid grid-cols-2 gap-2 border-t border-border/70 bg-surface-0/70 px-3 py-2">
+                  <div>
+                    <div class="text-[10px] text-fg-3">Project</div>
+                    <div class="truncate text-[12px] text-fg-2">{item.projectLabel}</div>
+                  </div>
+                  <div>
+                    <div class="text-[10px] text-fg-3">Input</div>
+                    <div class="text-[12px] text-fg-2 tabular-nums">
+                      {formatCompactTokens(item.inputTokens)}
+                    </div>
+                  </div>
+                  <div>
+                    <div class="text-[10px] text-fg-3">Output</div>
+                    <div class="text-[12px] text-fg-2 tabular-nums">
+                      {formatCompactTokens(item.outputTokens)}
+                    </div>
+                  </div>
+                  <div>
+                    <div class="text-[10px] text-fg-3">Cached</div>
+                    <div class="text-[12px] text-fg-2 tabular-nums">
+                      {formatCompactTokens(item.cachedTokens)}
+                    </div>
+                  </div>
                 </div>
-              </div>
+              {/if}
             </div>
-          {/if}
+          {/each}
         </div>
-      {/each}
+      </ScrollList>
     {/if}
   </div>
 
@@ -688,7 +693,7 @@
 
 
   <div data-testid="token-table" class="hidden overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] md:block">
-    <div class="overflow-x-auto [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_24px),transparent)] lg:[mask-image:none]">
+    <ScrollList label="Token telemetry" maxHeight="max-h-[340px]" horizontal>
       <table class="w-full border-collapse text-left">
         <thead>
           {#each table.getHeaderGroups() as headerGroup (headerGroup.id)}
@@ -807,7 +812,7 @@
           </tfoot>
         {/if}
       </table>
-    </div>
+    </ScrollList>
 
     {#if pageCount > 1}
       <div class="flex items-center justify-between border-t border-border px-3.5 py-2 text-[11px] text-fg-3">
@@ -842,8 +847,9 @@
     {#if data.sinks.length === 0}
       <p class="text-[12px] text-fg-3">No token sinks recorded for {formatMonthLabel(data.month)}.</p>
     {:else}
-      <div class="flex flex-col gap-2">
-        {#each data.sinks as sink (`${sink.category}:${sink.name}`)}
+      <ScrollList label="Telemetry sinks" maxHeight="max-h-[220px]">
+        <div class="flex flex-col gap-2">
+          {#each data.sinks as sink (`${sink.category}:${sink.name}`)}
           <div class="flex items-center gap-3 text-[12px]">
             <div class="flex min-w-0 flex-1 items-center gap-2">
               <span class="truncate font-medium text-fg-1">{sink.name}</span>
@@ -868,7 +874,8 @@
             </span>
           </div>
         {/each}
-      </div>
+        </div>
+      </ScrollList>
     {/if}
   </div>
 </div>
