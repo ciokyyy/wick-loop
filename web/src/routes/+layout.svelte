@@ -140,6 +140,16 @@
   let source: EventSource | null = null;
   let statusSource: EventSource | null = null;
   let sessionsRefreshedAt = 0;
+  let sessionQueryFilter = $state<{ q: string; sinceMs?: number; activeOnly?: boolean }>({ q: '' });
+  let sessionsHasMore = $state(false);
+  let sessionsTotal = $state(0);
+  let sessionsLoadingMore = $state(false);
+  let sessionsRootOffset = $state(0);
+  let selectedSession = $state<Session | null>(null);
+  const selectedLookup = new Set<string>();
+  let sessionRequestToken = 0;
+  let projectSessionCount = $state(0);
+  let projectCountToken = 0;
   let retry: ReturnType<typeof setTimeout> | null = null;
   let frame: number | null = null;
   let flush: (() => void) | null = null;
@@ -147,11 +157,12 @@
   let inFlightSends = 0;
   let optSeq = 0;
   const PAGE = 8;
+  const SESSION_PAGE_SIZE = 10;
   const view = $derived<View>(viewOf(page.route.id));
   const selected = $derived(page.params.session ?? null);
   const designSession = $derived(view === 'design' ? page.url.searchParams.get('session') : null);
   const hasMore = $derived(!historyExhausted && (log[0]?.seq ?? 1) > 1);
-  const current = $derived(sessions.find((session) => session.id === selected) ?? null);
+  const current = $derived(sessions.find((session) => session.id === selected) ?? (selectedSession?.id === selected ? selectedSession : null));
   const scope = $derived(page.params.project ?? null);
   const listed = $derived(newSessionProjects(scope, projects));
   const projectTab = $derived(projectTabOf(page.params.tab));
@@ -257,6 +268,14 @@
 
 
   const fail = (cause: unknown) => (error = cause instanceof Error ? cause.message : String(cause));
+  $effect(() => {
+    const project = activeProject;
+    if (view !== 'project' || !project) return;
+    const token = ++projectCountToken;
+    void api.listSessionsPage({ projectId: project.id, limit: 1, offset: 0 }).then((loaded) => {
+      if (token === projectCountToken) projectSessionCount = loaded.total;
+    }).catch(fail);
+  });
 
   onMount(() => {
     try {
@@ -290,18 +309,31 @@
   });
   async function boot() {
     try {
-      const [loadedProjects, loadedSessions, loadedModels, loadedSettings] = await Promise.all([
+      const [loadedProjects, loadedPage, loadedModels, loadedSettings] = await Promise.all([
         api.listProjects(),
-        api.listSessions(),
+        api.listSessionsPage({ limit: SESSION_PAGE_SIZE, offset: 0 }),
         api.listModels(),
         api.getSettings(),
         refreshPlugins().finally(() => { pluginsReady = true; })
       ]);
       projects = loadedProjects;
-      sessions = loadedSessions;
+      sessions = loadedPage.sessions;
+      sessionsHasMore = loadedPage.hasMore;
+      sessionsTotal = loadedPage.total;
+      sessionsRootOffset = rootCount(loadedPage.sessions);
       models = loadedModels;
       settings = loadedSettings;
-      const redir = missingSessionPath(loadedSessions, view, page.params.session);
+      const wanted = page.params.session;
+      if (view === 'session' && wanted && !sessions.some((session) => session.id === wanted)) {
+        const lookup = await api.listSessionsPage({ q: wanted, limit: 1 });
+        const found = lookup.sessions.find((session) => session.id === wanted) ?? null;
+        if (found) {
+          selectedLookup.add(wanted);
+          selectedSession = found;
+          sessions = mergeSessions(sessions, [found]);
+        }
+      }
+      const redir = missingSessionPath(sessions, view, wanted);
       if (redir) await goto(redir, { replaceState: true });
     } catch (cause) {
       fail(cause);
@@ -359,13 +391,80 @@
     statusSource = stream;
   }
 
-  async function refreshSessions() {
-    if (Date.now() - sessionsRefreshedAt < 5000) return;
+  function rootCount(list: Session[]) {
+    return list.filter((session) => !session.parentId).length;
+  }
+
+  function mergeSessions(existing: Session[], incoming: Session[]): Session[] {
+    if (incoming.length === 0) return existing;
+    const byId = new Map(existing.map((session) => [session.id, session]));
+    for (const session of incoming) byId.set(session.id, session);
+    const merged: Session[] = [];
+    const seen = new Set<string>();
+    for (const session of existing) {
+      const next = byId.get(session.id);
+      if (next && !seen.has(next.id)) {
+        merged.push(next);
+        seen.add(next.id);
+      }
+    }
+    for (const session of incoming) {
+      if (!seen.has(session.id)) {
+        merged.push(session);
+        seen.add(session.id);
+      }
+    }
+    return merged;
+  }
+
+  async function refreshSessions(force = false) {
+    if (!force && Date.now() - sessionsRefreshedAt < 5000) return;
     sessionsRefreshedAt = Date.now();
+    const token = sessionRequestToken;
+    const limit = Math.min(200, Math.max(SESSION_PAGE_SIZE, sessionsRootOffset || SESSION_PAGE_SIZE));
     try {
-      sessions = await api.listSessions();
+      const page = await api.listSessionsPage({ ...sessionQueryFilter, limit, offset: 0 });
+      if (token !== sessionRequestToken) return;
+      sessions = mergeSessions(sessions, page.sessions);
+      sessionsTotal = page.total;
+      sessionsHasMore = page.hasMore;
     } catch (cause) {
       fail(cause);
+    }
+  }
+
+  async function handleSessionFilterChange(next: { q: string; sinceMs?: number; activeOnly?: boolean }) {
+    sessionRequestToken += 1;
+    const token = sessionRequestToken;
+    sessionQueryFilter = { ...next };
+    sessionsLoadingMore = false;
+    try {
+      const page = await api.listSessionsPage({ ...next, limit: SESSION_PAGE_SIZE, offset: 0 });
+      if (token !== sessionRequestToken) return;
+      sessions = mergeSessions([], page.sessions);
+      sessionsRootOffset = rootCount(page.sessions);
+      sessionsHasMore = page.hasMore;
+      sessionsTotal = page.total;
+    } catch (cause) {
+      if (token === sessionRequestToken) fail(cause);
+    }
+  }
+
+  async function loadMoreSessions() {
+    if (!sessionsHasMore || sessionsLoadingMore) return;
+    const token = sessionRequestToken;
+    sessionsLoadingMore = true;
+    try {
+      const page = await api.listSessionsPage({ ...sessionQueryFilter, limit: SESSION_PAGE_SIZE, offset: sessionsRootOffset });
+      if (token !== sessionRequestToken) return;
+      sessions = mergeSessions(sessions, page.sessions);
+      sessionsRootOffset += rootCount(page.sessions);
+      sessionsHasMore = page.hasMore;
+      sessionsTotal = page.total;
+    } catch (cause) {
+      if (token === sessionRequestToken) fail(cause);
+    } finally {
+      if (token === sessionRequestToken) sessionsLoadingMore = false;
     }
   }
 
@@ -390,7 +489,7 @@
         }
       }
       if (batch.some((event) => event.kind === 'notice' && event.data.action === 'subagent_created')) {
-        void api.listSessions().then((updated) => { sessions = updated; }).catch((cause) => { error = String(cause); });
+        void refreshSessions(true);
       }
       log = [...log, ...batch];
       const finished = batch.find(
@@ -495,6 +594,27 @@
     }
     openStream(id);
     return () => closeStream();
+  });
+  $effect(() => {
+    const id = selected;
+    if (!id) {
+      selectedSession = null;
+      return;
+    }
+    const known = sessions.find((session) => session.id === id);
+    if (known) {
+      selectedLookup.add(id);
+      selectedSession = known;
+      return;
+    }
+    if (loading || selectedLookup.has(id)) return;
+    selectedLookup.add(id);
+    void api.listSessionsPage({ q: id, limit: 1 }).then((page) => {
+      const found = page.sessions.find((session) => session.id === id) ?? null;
+      if (!found) return;
+      selectedSession = found;
+      sessions = mergeSessions(sessions, [found]);
+    }).catch(fail);
   });
 
   function jumpTo(id: string) {
@@ -775,6 +895,11 @@
       {sessions}
       {statuses}
       {builds}
+      hasMore={sessionsHasMore}
+      loadingMore={sessionsLoadingMore}
+      totalCount={sessionsTotal}
+      onloadmore={loadMoreSessions}
+      onfilterchange={handleSessionFilterChange}
       onselect={select}
       onrename={(session, title) => void renameSession(session, title)}
       ondelete={(session) => void deleteSession(session)}
@@ -996,7 +1121,7 @@
       <ProjectPage
         project={activeProject}
         tab={projectTab}
-        sessionCount={sessions.filter((session) => session.projectId === activeProject.id).length}
+        sessionCount={projectSessionCount}
         onupdate={(project) => {
           projects = projects.map((existing) => (existing.id === project.id ? project : existing));
         }}
@@ -1014,6 +1139,11 @@
           {models}
           {statuses}
           {builds}
+          hasMore={sessionsHasMore}
+          loadingMore={sessionsLoadingMore}
+          totalCount={sessionsTotal}
+          onloadmore={loadMoreSessions}
+          onfilterchange={handleSessionFilterChange}
           onselect={select}
           onrename={(session, title) => void renameSession(session, title)}
           ondelete={(session) => void deleteSession(session)}

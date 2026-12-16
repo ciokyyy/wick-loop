@@ -38,7 +38,12 @@
     onnavigate = undefined,
     oncollapse = () => {},
     onsearch = () => {},
-    ready = true
+    ready = true,
+    hasMore = false,
+    loadingMore = false,
+    totalCount = null,
+    onloadmore = undefined,
+    onfilterchange = undefined
   }: {
     projects: Project[];
     projectId?: string | null;
@@ -65,6 +70,11 @@
     oncollapse?: () => void;
     onsearch?: () => void;
     ready?: boolean;
+    hasMore?: boolean;
+    loadingMore?: boolean;
+    totalCount?: number | null;
+    onloadmore?: () => void;
+    onfilterchange?: (next: { q: string; sinceMs?: number; activeOnly?: boolean }) => void;
   } = $props();
   type NavItem = { key: string; label: string; icon: Component; open: () => void; activeKey: string };
   const ACTIVE_KEY: Record<string, string> = {
@@ -148,8 +158,8 @@
         <PanelLeftClose class="size-4" />
       </Tooltip>
     </div>
-    <div class="min-h-0 flex-1 overflow-y-auto">
-      <SessionList compact {projects} {projectId} {selectedId} {models} {sessions} {statuses} {builds} {onselect} {onrename} {ondelete} onpalette={onsearch} />
+    <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <SessionList compact {projects} {projectId} {selectedId} {models} {sessions} {statuses} {builds} {onselect} {onrename} {ondelete} onpalette={onsearch} {hasMore} {loadingMore} {totalCount} {onloadmore} {onfilterchange} />
     </div>
     <nav class="flex h-11 shrink-0 items-center justify-around border-t border-white/[0.07] bg-[#0B0D14] px-2" aria-label="Global navigation">
       {#each nav as item (item.key)}{@render navItem(item)}{/each}

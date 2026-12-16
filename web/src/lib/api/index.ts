@@ -1,4 +1,4 @@
-import { base, call, requestJson, sessionFileBase } from './client';
+import { base, call, callWithHeaders, requestJson, sessionFileBase } from './client';
 import type {
   BuildDetail,
   FoldResponse,
@@ -8,6 +8,7 @@ import type {
   PromptImage,
   ProjectTool,
   RestoreBlockResponse,
+  Session,
   SessionBlocks,
   SessionEvent,
   SessionFiles,
@@ -61,6 +62,21 @@ export const api = {
   mcpLogout: (name: string) => call('delete', '/api/mcp/servers/{name}/login', { path: { name } }),
 
   listSessions: (projectId?: string) => call('get', '/api/sessions', { query: { projectId } }),
+  listSessionsPage: async (query?: {
+    projectId?: string;
+    limit?: number;
+    offset?: number;
+    q?: string;
+    sinceMs?: number;
+    activeOnly?: boolean;
+  }): Promise<{ sessions: Session[]; total: number; hasMore: boolean }> => {
+    const { data, headers } = await callWithHeaders('get', '/api/sessions', { query });
+    const sessions = data ?? [];
+    const rawTotal = headers.get('x-total-count');
+    const parsed = rawTotal !== null && rawTotal.trim() !== '' ? Number(rawTotal) : Number.NaN;
+    const total = Number.isFinite(parsed) ? parsed : sessions.filter((s) => !s.parentId).length;
+    return { sessions, total, hasMore: headers.get('x-has-more') === 'true' };
+  },
   createSession: (
     projectId: string,
     title: string | undefined,

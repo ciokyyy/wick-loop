@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { BuildSummary, Model, Project, Session, SessionStatus } from '$lib/api/types';
-  import { fade } from 'svelte/transition';
-  import { flip, flipAnimation, flipReady, motionParams, rowEnter, slide, staggerDelay } from '$lib/motion';
+  import { onDestroy } from 'svelte';
+  import { get } from 'svelte/store';
+  import { createVirtualizer } from '@tanstack/svelte-virtual';
+  import { ScrollArea, ScrollAreaContent, ScrollAreaScrollbar, ScrollAreaThumb, ScrollAreaViewport } from '@ui-sdk/svelte/scroll-area';
   import { marqueeShift } from '$lib/marquee';
   import { cn } from '$lib/utils';
   import BuildLine from './BuildLine.svelte';
@@ -29,7 +31,12 @@
     ondelete,
     compact = false,
     onpalette = undefined,
-    selectedId = null
+    selectedId = null,
+    hasMore = false,
+    loadingMore = false,
+    totalCount = null,
+    onloadmore = undefined,
+    onfilterchange = undefined
   }: {
     projects: Project[];
     projectId?: string | null;
@@ -43,6 +50,11 @@
     compact?: boolean;
     onpalette?: () => void;
     selectedId?: string | null;
+    hasMore?: boolean;
+    loadingMore?: boolean;
+    totalCount?: number | null;
+    onloadmore?: () => void;
+    onfilterchange?: (next: { q: string; sinceMs?: number; activeOnly?: boolean }) => void;
   } = $props();
 
   const statusWord: Record<SessionStatus, string> = {
@@ -144,6 +156,7 @@
       .map((group) => ({
         project: group.project,
         families: group.families.filter((family) => {
+          if (onfilterchange) return true;
           if (filter === 'active' && !family.working) return false;
           if (filter !== 'all' && filter !== 'active' && !fresh(family.updatedAt, filter)) return false;
           if (!needle) return true;
@@ -321,10 +334,140 @@
     const d = Math.round(h / 24);
     return d === 1 ? 'yesterday' : `${d}d ago`;
   };
-</script>
+  type VirtualRow =
+    | { kind: 'band'; key: string; label: string }
+    | { kind: 'project'; key: string; project: Project; labeled: boolean }
+    | { kind: 'session'; key: string; row: Row; family: Family; open: boolean }
+    | { kind: 'loader'; key: string };
 
-<nav class={cn('flex w-full flex-col gap-1.5', compact ? 'px-2 py-2' : 'mx-auto max-w-[720px] px-3.5 py-3 sm:px-6 sm:py-6')} aria-label="Sessions">
-  <div class={cn('sticky top-0 z-10 pt-1 pb-2', compact ? '-mx-2 bg-sidebar px-2' : '-mx-3.5 bg-background px-3.5 sm:-mx-6 sm:px-6')}>
+  let viewportEl: HTMLDivElement | undefined = $state();
+
+  const flatRows = $derived.by<VirtualRow[]>(() => {
+    const out: VirtualRow[] = [];
+    for (const band of bands) {
+      if (band.label) out.push({ kind: 'band', key: `band:${band.key}`, label: band.label });
+      for (const group of band.groups) {
+        out.push({
+          kind: 'project',
+          key: `project:${band.key}:${group.project.id}`,
+          project: group.project,
+          labeled: band.label !== null
+        });
+        for (const family of group.families) {
+          const open = !collapsed.has(family.id);
+          for (const row of rowsOf(family, open)) {
+            out.push({ kind: 'session', key: `session:${row.session.id}`, row, family, open });
+          }
+        }
+      }
+    }
+    if (hasMore || loadingMore) out.push({ kind: 'loader', key: 'loader' });
+    return out;
+  });
+
+  const estimateRow = (index: number) => {
+    const item = flatRows[index];
+    if (!item) return compact ? 56 : 74;
+    if (item.kind === 'band') return 28;
+    if (item.kind === 'project') return 24;
+    if (item.kind === 'loader') return 48;
+    return compact ? 56 : 74;
+  };
+  const itemKey = (index: number) => flatRows[index]?.key ?? index;
+
+  const FALLBACK_RECT = { width: 320, height: 640 };
+  const virtualizer = createVirtualizer({
+    count: 0,
+    getScrollElement: () => viewportEl ?? null,
+    initialRect: FALLBACK_RECT,
+    overscan: 6,
+    estimateSize: estimateRow,
+    getItemKey: itemKey,
+    observeElementRect: (instance, cb) => {
+      const el = instance.scrollElement as HTMLElement | null;
+      if (!el) return;
+      const measure = () => {
+        const rect = el.getBoundingClientRect();
+        cb({
+          width: Math.round(rect.width) || FALLBACK_RECT.width,
+          height: Math.round(rect.height) || FALLBACK_RECT.height
+        });
+      };
+      measure();
+      const Observer = instance.targetWindow?.ResizeObserver ?? globalThis.ResizeObserver;
+      if (!Observer) return;
+      const observer = new Observer(measure);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+  });
+  const virtualRows = $derived(
+    $virtualizer.getVirtualItems().filter((item) => item.index >= 0 && item.index < flatRows.length)
+  );
+  const totalSize = $derived($virtualizer.getTotalSize());
+  $effect(() => {
+    get(virtualizer).setOptions({
+      count: flatRows.length,
+      estimateSize: estimateRow,
+      getItemKey: itemKey
+    });
+  });
+
+  const measureRow = (node: HTMLElement) => {
+    if (!node.offsetHeight) return;
+    const instance = get(virtualizer);
+    instance.measureElement(node);
+    return { destroy: () => instance.measureElement(null) };
+  };
+
+  function requestMore() {
+    if (!hasMore || loadingMore) return;
+    onloadmore?.();
+  }
+  function handleScroll(event: Event) {
+    const el = event.currentTarget as HTMLElement;
+    if (!el || el.scrollTop <= 0) return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 180) requestMore();
+  }
+
+  let queryTimer: ReturnType<typeof setTimeout> | undefined;
+  let filterInitialized = false;
+  function emitFilter() {
+    if (!onfilterchange) return;
+    const next: { q: string; sinceMs?: number; activeOnly?: boolean } = { q: query.trim() };
+    if (filter === 'active') next.activeOnly = true;
+    else if (filter === '10m') next.sinceMs = Date.now() - RECENT_MS;
+    else if (filter === 'today') {
+      const midnight = new Date();
+      midnight.setHours(0, 0, 0, 0);
+      next.sinceMs = midnight.getTime();
+    } else if (filter === '7d') next.sinceMs = Date.now() - 7 * DAY;
+    onfilterchange(next);
+  }
+  $effect(() => {
+    void query;
+    if (!onfilterchange) return;
+    if (!filterInitialized) {
+      filterInitialized = true;
+      return;
+    }
+    clearTimeout(queryTimer);
+    queryTimer = setTimeout(() => {
+      queryTimer = undefined;
+      emitFilter();
+    }, 180);
+  });
+  onDestroy(() => clearTimeout(queryTimer));
+  function changeFilter(value: string | null | undefined) {
+    if (!value) return;
+    filter = value as TimeFilter;
+    clearTimeout(queryTimer);
+    queryTimer = undefined;
+    emitFilter();
+  }
+</script>
+<nav class={cn('flex h-full min-h-0 w-full flex-col', !compact && 'mx-auto max-w-[720px]')} aria-label="Sessions">
+  <div class={cn('shrink-0 pt-1 pb-2', compact ? 'bg-sidebar px-2' : 'bg-background px-3.5 pt-3 sm:px-6 sm:pt-6')}>
     <div class="relative">
       <svg viewBox="0 0 24 24" class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 fill-none stroke-current stroke-2 text-fg-4" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
       <input
@@ -346,9 +489,7 @@
     <SegmentedControl
       aria-label="Filter sessions"
       class={cn('mt-2 flex w-full items-center gap-0.5 rounded-full border border-white/[0.08] bg-[#0F121B]/80 p-0.5', compact ? 'h-7 max-sm:h-auto max-sm:min-h-11' : 'h-8 max-sm:h-auto max-sm:min-h-11')}
-      onValueChange={(value) => {
-        if (value) filter = value as TimeFilter;
-      }}
+      onValueChange={(value) => changeFilter(value)}
     >
       <SegmentedControlIndicator class="rounded-full border border-white/[0.14] bg-[#1F2435] shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,width,top,height] duration-200 ease-[var(--ease-smooth)]" />
       {#each FILTERS as pill (pill.key)}
@@ -368,7 +509,8 @@
     <div
       bind:this={trashEl}
       class={cn(
-        'mb-2 flex items-center justify-center gap-2 rounded-lg border border-dashed border-border py-3 text-[13px] text-fg-2',
+        'mb-2 flex shrink-0 items-center justify-center gap-2 rounded-lg border border-dashed border-border py-3 text-[13px] text-fg-2',
+        compact ? 'mx-2' : 'mx-3.5 sm:mx-6',
         overTrash && 'border-status-failed text-status-failed'
       )}
       aria-hidden="true"
@@ -377,14 +519,78 @@
       Drop to delete
     </div>
   {/if}
-  {#each bands as band (band.key)}
-    {@render sessionBand(band)}
-  {/each}
-  {#if shown === 0}
-    <p class="px-1 py-2 text-[13px] text-fg-3">
-      {sessions.length === 0 ? 'No Sessions yet. Start one with New session.' : 'No Sessions match.'}
-    </p>
-  {/if}
+  <ScrollArea type="auto" class="relative min-h-0 flex-1 overflow-hidden">
+    <ScrollAreaViewport
+      class="h-full w-full overflow-x-hidden overflow-y-auto overscroll-contain"
+      onscroll={handleScroll}
+    >
+      {#snippet render({ props, state, children })}
+        <div {...props} bind:this={viewportEl}>{@render children?.(state)}</div>
+      {/snippet}
+      <ScrollAreaContent class="min-w-full">
+        <div class={cn(compact ? 'px-2 pb-2' : 'px-3.5 pb-3 sm:px-6')}>
+          <div style="height: {totalSize}px; position: relative; width: 100%">
+            {#each virtualRows as item (item.key)}
+              {@const entry = flatRows[item.index]}
+              {#if entry}
+                <div
+                  class={cn(
+                    'absolute top-0 left-0 flex w-full flex-col',
+                    entry.kind === 'session' && !compact && 'gap-1 pb-1.5',
+                    entry.kind === 'session' && compact && 'pb-1'
+                  )}
+                  style="transform: translateY({item.start}px)"
+                  data-index={item.index}
+                  use:measureRow
+                >
+                  {#if entry.kind === 'band'}
+                    <div data-testid="section-header" class="pt-4 pb-1 font-mono text-[10px] font-medium tracking-[0.09em] text-fg-4 uppercase">{entry.label}</div>
+                  {:else if entry.kind === 'project'}
+                    <div
+                      data-testid="project-header"
+                      class={entry.labeled ? 'pb-1 text-[12px] font-medium text-fg-3' : 'pt-2 pb-1 text-[12px] font-medium text-fg-3'}
+                    >
+                      {entry.project.name}
+                    </div>
+                  {:else if entry.kind === 'session'}
+                    {@render sessionRow(entry.row, entry.family, entry.open)}
+                  {:else if entry.kind === 'loader'}
+                    <div class="flex flex-wrap items-center justify-center gap-2 py-3 text-[12px] text-fg-4" data-testid="session-loader">
+                      {#if loadingMore}
+                        <span class="animate-pulse">Loading more sessions…</span>
+                      {:else}
+                        <button
+                          type="button"
+                          class="ui-focus-ring rounded-full border border-white/[0.08] bg-[#0F121B] px-3 py-1 text-[11px] font-medium text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
+                          onclick={requestMore}
+                        >Load more</button>
+                        {#if totalCount !== null && totalCount !== undefined && totalCount > 0}
+                          <span class="tabular-nums">Showing {shown} of {totalCount.toLocaleString()}</span>
+                        {/if}
+                      {/if}
+                    </div>
+                  {/if}
+                </div>
+              {/if}
+            {/each}
+          </div>
+          {#if shown === 0}
+            <p class="px-1 py-2 text-[13px] text-fg-3">
+              {sessions.length === 0 && !query.trim() && filter === 'all'
+                ? 'No Sessions yet. Start one with New session.'
+                : 'No Sessions match.'}
+            </p>
+          {/if}
+        </div>
+      </ScrollAreaContent>
+    </ScrollAreaViewport>
+    <ScrollAreaScrollbar
+      orientation="vertical"
+      class="pointer-events-auto absolute top-1 right-1 bottom-1 z-10 flex w-1.5 touch-none select-none rounded-full bg-white/[0.03] transition-opacity duration-200"
+    >
+      <ScrollAreaThumb class="relative flex-1 rounded-full bg-white/[0.16] transition-colors hover:bg-white/[0.28]" />
+    </ScrollAreaScrollbar>
+  </ScrollArea>
 </nav>
 
 <AlertDialog.Root open={pending !== null} onOpenChange={(open) => { if (!open) pending = null; }}>
@@ -544,33 +750,6 @@
   </button>
 {/snippet}
 
-{#snippet sessionBand(band: (typeof bands)[number])}
-  {#if band.label}
-    <div data-testid="section-header" class="pt-4 pb-1 font-mono text-[10px] font-medium tracking-[0.09em] text-fg-4 uppercase">{band.label}</div>
-  {/if}
-  {#each band.groups as group (group.project.id)}
-    <div
-      data-testid="project-header"
-      class={band.label ? 'pb-1 text-[12px] font-medium text-fg-3' : 'pt-2 pb-1 text-[12px] font-medium text-fg-3'}
-    >
-      {group.project.name}
-    </div>
-    {#each group.families as family (family.id)}
-      {@const open = !collapsed.has(family.id)}
-      {#each rowsOf(family, open) as row, index (row.session.id)}
-        <div
-          class={cn('flex flex-col', !compact && 'gap-1')}
-          use:flipReady
-          animate:flip={flipAnimation()}
-          in:slide={{ ...rowEnter, delay: staggerDelay(index) }}
-          out:fade={motionParams()}
-        >
-          {@render sessionRow(row, family, open)}
-        </div>
-      {/each}
-    {/each}
-  {/each}
-{/snippet}
 
 <style>
   .holding {

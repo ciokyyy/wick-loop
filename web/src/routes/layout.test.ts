@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from '$lib/api';
@@ -95,7 +95,11 @@ function stubBoot(plugins: PluginStatusDto[] | Promise<PluginStatusDto[]>, sessi
     (Array.isArray(plugins) ? Promise.resolve(plugins) : plugins) as never
   );
   vi.spyOn(api, 'listProjects').mockResolvedValue((sessions.length ? [project] : []) as never);
-  vi.spyOn(api, 'listSessions').mockResolvedValue(sessions as never);
+  vi.spyOn(api, 'listSessionsPage').mockResolvedValue({
+    sessions,
+    total: sessions.length,
+    hasMore: false
+  } as never);
   vi.spyOn(api, 'listModels').mockResolvedValue([] as never);
   vi.spyOn(api, 'getSettings').mockResolvedValue(settings as never);
   return listPlugins;
@@ -219,4 +223,80 @@ it('does not mount SkillDetail when plugin.skills is disabled', async () => {
   await waitFor(() => expect(emptyState(view)?.getAttribute('title')).toBe('Skills are disabled'));
   expect(detail).not.toHaveBeenCalled();
   expect(history).not.toHaveBeenCalled();
+});
+
+it('boots with only the first 10 sessions page', async () => {
+  setPage('/usage', '/usage');
+  stubBoot([entry('plugin.usage', false)]);
+  const legacy = vi.spyOn(api, 'listSessions');
+
+  render(Layout, { children: child });
+  await waitFor(() => expect(api.listSessionsPage).toHaveBeenCalledWith({ limit: 10, offset: 0 }));
+  expect(legacy).not.toHaveBeenCalled();
+});
+
+it('parses x-total-count and x-has-more from listSessionsPage', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify([session]), {
+    status: 200,
+    headers: {
+      'content-type': 'application/json',
+      'x-total-count': '42',
+      'x-has-more': 'true'
+    }
+  }));
+  await expect(api.listSessionsPage({ limit: 10, offset: 0 })).resolves.toEqual({
+    sessions: [session],
+    total: 42,
+    hasMore: true
+  });
+});
+
+it('listSessionsPage falls back to root count when pagination headers are absent', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify([
+    session,
+    { ...session, id: 's2', parentId: 's1', title: 'Child' }
+  ]), {
+    status: 200,
+    headers: { 'content-type': 'application/json' }
+  }));
+  await expect(api.listSessionsPage({ limit: 10, offset: 0 })).resolves.toEqual({
+    sessions: [session, expect.objectContaining({ id: 's2', parentId: 's1' })],
+    total: 1,
+    hasMore: false
+  });
+});
+
+it('loads the next 10 sessions at offset 10 when the sidebar scrolls near the bottom', async () => {
+  const now = Date.now();
+  const page0 = Array.from({ length: 10 }, (_, index) => ({
+    ...session,
+    id: `a${index}`,
+    title: `Page A ${index}`,
+    updatedAt: now - index * 1000
+  }));
+  const page1 = Array.from({ length: 10 }, (_, index) => ({
+    ...session,
+    id: `b${index}`,
+    title: `Page B ${index}`,
+    updatedAt: now - (index + 10) * 1000
+  }));
+  setPage('/p/[project]/project/[tab]', '/p/p1/project/sessions', { project: 'p1', tab: 'sessions' });
+  stubBoot([entry('plugin.usage', false)], [...page0, ...page1]);
+  vi.mocked(api.listSessionsPage).mockImplementation((query) =>
+    Promise.resolve(query?.offset === 10
+      ? { sessions: page1, total: 20, hasMore: false }
+      : { sessions: page0, total: 20, hasMore: true }) as never
+  );
+  localStorage.setItem('wick.sidebar', 'open');
+
+  const view = render(Layout, { children: child });
+  await waitFor(() => expect(screen.getAllByText('Page A 0').length).toBeGreaterThan(0));
+  expect(api.listSessionsPage).toHaveBeenCalledWith({ limit: 10, offset: 0 });
+  const viewport = view.container.querySelector<HTMLElement>('aside [data-slot="scroll-area-viewport"]')!;
+  Object.defineProperty(viewport, 'scrollHeight', { configurable: true, value: 2400 });
+  Object.defineProperty(viewport, 'clientHeight', { configurable: true, value: 640 });
+  Object.defineProperty(viewport, 'scrollTop', { configurable: true, writable: true, value: 1700 });
+  await fireEvent.scroll(viewport);
+  await waitFor(() => expect(api.listSessionsPage).toHaveBeenCalledWith(expect.objectContaining({ limit: 10, offset: 10 })));
+  await waitFor(() => expect(screen.getAllByText('Page B 0').length).toBeGreaterThan(0));
 });

@@ -46,7 +46,10 @@ export const base = String(import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '
 export const sessionFileBase = (sessionId: string) =>
   `${base}/api/sessions/${encodeURIComponent(sessionId)}/file`;
 
-async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function requestWithHeaders<T>(
+  path: string,
+  init: RequestInit = {}
+): Promise<{ data: T; headers: Headers }> {
   const response = await fetch(base + path, {
     ...init,
     headers: { 'content-type': 'application/json', ...init.headers }
@@ -57,17 +60,21 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
     throw new Error(`${response.status} ${detail}`.trim());
   }
   if (!(response.headers.get('content-type') ?? '').includes('application/json')) {
-    return undefined as T;
+    return { data: undefined as T, headers: response.headers };
   }
-  return (await response.json()) as T;
+  return { data: (await response.json()) as T, headers: response.headers };
+}
+
+async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return (await requestWithHeaders<T>(path, init)).data;
 }
 export { requestJson };
 
-export async function call<P extends ApiPath, M extends ApiMethod<P>>(
+export async function callWithHeaders<P extends ApiPath, M extends ApiMethod<P>>(
   method: M,
   template: P,
   options: CallOptions<P, M>
-): Promise<ResponseBody<P, M>> {
+): Promise<{ data: ResponseBody<P, M>; headers: Headers }> {
   const { path, query, json, body, headers } = options as {
     path?: Record<string, string | number>;
     query?: Record<string, string | number | boolean | null | undefined>;
@@ -84,5 +91,13 @@ export async function call<P extends ApiPath, M extends ApiMethod<P>>(
   const init: RequestInit = { method: method.toUpperCase(), headers };
   if (json !== undefined) init.body = JSON.stringify(json);
   else if (body !== undefined) init.body = body;
-  return requestJson<ResponseBody<P, M>>(qs ? `${url}?${qs}` : url, init);
+  return requestWithHeaders<ResponseBody<P, M>>(qs ? `${url}?${qs}` : url, init);
+}
+
+export async function call<P extends ApiPath, M extends ApiMethod<P>>(
+  method: M,
+  template: P,
+  options: CallOptions<P, M>
+): Promise<ResponseBody<P, M>> {
+  return (await callWithHeaders(method, template, options)).data;
 }

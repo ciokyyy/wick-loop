@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { expect, it, vi } from 'vitest';
 import SessionList from './SessionList.svelte';
 import { pluginStore } from '$lib/plugins/store.svelte';
@@ -468,4 +468,88 @@ it('marks a subagent card with a hairline indent on phones', () => {
   const child = view.getByText('Worker').closest('.row')!;
   expect(child.className).toContain('border-l');
   expect(child.className).toContain('pl-3');
+});
+
+it('virtualizes long session lists instead of mounting every row', async () => {
+  const now = Date.now();
+  const sessions = Array.from({ length: 60 }, (_, index) => ({
+    id: `s${index}`,
+    projectId: 'p',
+    title: `Session ${index}`,
+    model: 'x',
+    createdAt: 0,
+    updatedAt: now - index * 1000
+  }));
+  const view = render(SessionList, {
+    ...base,
+    projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+    projectId: 'p',
+    sessions
+  });
+  await waitFor(() => expect(view.container.querySelectorAll('.row').length).toBeGreaterThan(0));
+  const mounted = view.container.querySelectorAll('.row').length;
+  expect(mounted).toBeLessThan(60);
+  expect(mounted).toBeGreaterThan(4);
+});
+
+it('loads more sessions only after scrolling near the bottom', async () => {
+  const now = Date.now();
+  const onloadmore = vi.fn();
+  const sessions = Array.from({ length: 10 }, (_, index) => ({
+    id: `s${index}`,
+    projectId: 'p',
+    title: `Session ${index}`,
+    model: 'x',
+    createdAt: 0,
+    updatedAt: now - index * 1000
+  }));
+  const view = render(SessionList, {
+    ...sidebar,
+    sessions,
+    hasMore: true,
+    loadingMore: false,
+    totalCount: 42,
+    onloadmore
+  });
+  await waitFor(() => expect(view.container.querySelectorAll('.row').length).toBeGreaterThan(0));
+  expect(onloadmore).not.toHaveBeenCalled();
+  const viewport = view.container.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+  Object.defineProperty(viewport, 'scrollHeight', { configurable: true, value: 1200 });
+  Object.defineProperty(viewport, 'clientHeight', { configurable: true, value: 600 });
+  Object.defineProperty(viewport, 'scrollTop', { configurable: true, writable: true, value: 0 });
+  await fireEvent.scroll(viewport);
+  expect(onloadmore).not.toHaveBeenCalled();
+  viewport.scrollTop = 700;
+  await fireEvent.scroll(viewport);
+  expect(onloadmore).toHaveBeenCalledTimes(1);
+});
+
+it('offers a Load more button and reports the loaded count', async () => {
+  const onloadmore = vi.fn();
+  const view = render(SessionList, {
+    ...sidebar,
+    sessions: [{ id: 's', projectId: 'p', title: 'Only one', model: 'x', createdAt: 0, updatedAt: Date.now() }],
+    hasMore: true,
+    loadingMore: false,
+    totalCount: 1114,
+    onloadmore
+  });
+  await waitFor(() => expect(view.getByTestId('session-loader')).toBeTruthy());
+  expect(view.getByText('Showing 1 of 1,114')).toBeTruthy();
+  await fireEvent.click(view.getByRole('button', { name: 'Load more' }));
+  expect(onloadmore).toHaveBeenCalledTimes(1);
+});
+
+it('notifies server-backed filter changes and debounces search', async () => {
+  const onfilterchange = vi.fn();
+  const view = render(SessionList, {
+    ...sidebar,
+    sessions: [{ id: 's', projectId: 'p', title: 'Only one', model: 'x', createdAt: 0, updatedAt: Date.now() }],
+    onfilterchange
+  });
+  expect(onfilterchange).not.toHaveBeenCalled();
+  await fireEvent.click(view.getByRole('radio', { name: 'Active' }));
+  expect(onfilterchange).toHaveBeenLastCalledWith({ q: '', activeOnly: true });
+  await fireEvent.input(view.getByLabelText('Search sessions'), { target: { value: 'older' } });
+  await waitFor(() => expect(onfilterchange).toHaveBeenLastCalledWith({ q: 'older', activeOnly: true }));
 });

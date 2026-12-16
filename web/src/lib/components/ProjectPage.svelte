@@ -29,11 +29,19 @@
     <SettingsShell scope="project" {project} {tab} back={projectPath(project.id, 'sessions')} />
   {/if}
   {#key tab}
-    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto" in:viewSwap={{ step: 'standard' }}>
-      <div class="mx-auto flex min-h-0 w-full min-w-0 max-w-[920px] flex-1 flex-col pb-4" in:rise={{ amount: 5, delay: 20 }}>
-        {@render tabPanel()}
+    {#if tab === 'sessions'}
+      <div class="flex min-h-0 flex-1 flex-col overflow-hidden" in:viewSwap={{ step: 'standard' }}>
+        <div class="flex min-h-0 w-full min-w-0 flex-1 flex-col">
+          {@render children?.()}
+        </div>
       </div>
-    </div>
+    {:else}
+      <div class="flex min-h-0 flex-1 flex-col overflow-y-auto" in:viewSwap={{ step: 'standard' }}>
+        <div class="mx-auto flex min-h-0 w-full min-w-0 max-w-[920px] flex-1 flex-col pb-4" in:rise={{ amount: 5, delay: 20 }}>
+          {@render tabPanel()}
+        </div>
+      </div>
+    {/if}
   {/key}
 </div>
 

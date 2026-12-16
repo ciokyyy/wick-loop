@@ -3750,6 +3750,11 @@ export interface operations {
         parameters: {
             query?: {
                 projectId?: string;
+                limit?: number;
+                offset?: number;
+                q?: string;
+                sinceMs?: number;
+                activeOnly?: boolean;
             };
             header?: never;
             path?: never;
@@ -3757,7 +3762,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description List sessions */
+            /** @description List sessions; x-total-count counts matching root families and x-has-more says whether a later page exists */
             200: {
                 headers: {
                     [name: string]: unknown;
