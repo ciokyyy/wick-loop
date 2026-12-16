@@ -23,6 +23,8 @@ async fn setup(path: &Path) -> AppState {
             root: path.into(),
             tools: Vec::new(),
             env: Default::default(),
+            default_model: None,
+            default_reasoning_effort: None,
         })
         .await
         .unwrap();

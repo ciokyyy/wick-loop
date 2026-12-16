@@ -122,6 +122,8 @@ async fn state(dir: &Path) -> ProxyState {
             root: PathBuf::from(PROJECT_ROOT),
             tools: Vec::new(),
             env: Default::default(),
+            default_model: None,
+            default_reasoning_effort: None,
         })
         .await
         .unwrap();

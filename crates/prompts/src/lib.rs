@@ -20,6 +20,7 @@ use sha2::{Digest, Sha256};
 pub const PONYTAIL: &str = "ponytail";
 pub const VOICE: &str = "voice";
 pub const SUPERPOWERS: &str = "superpowers";
+pub const OPENUI: &str = "openui";
 pub const POLICY: &str = "policy";
 pub const POLICY_GOLDFISH: &str = "policy.goldfish";
 
@@ -68,6 +69,7 @@ pub const PROMPT_IDS: &[&str] = &[
     PONYTAIL,
     VOICE,
     SUPERPOWERS,
+    OPENUI,
     DECOMPRESS,
     SEARCH_CONTEXT,
     ACP_STATUS_DESCRIPTION,
@@ -131,6 +133,7 @@ pub fn default_text(id: &str) -> &'static str {
         PONYTAIL => defaults::PONYTAIL,
         VOICE => defaults::VOICE,
         SUPERPOWERS => defaults::SUPERPOWERS,
+        OPENUI => defaults::OPENUI,
         POLICY => defaults::POLICY,
         POLICY_GOLDFISH => defaults::POLICY_GOLDFISH,
         COMPRESS => defaults::COMPRESS,

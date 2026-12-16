@@ -224,3 +224,106 @@ async fn delete_project_keeps_its_sessions_and_refuses_a_running_one() {
     assert!(state.projects.get(&id).await.is_none());
     assert!(root.path().join("keep.txt").exists());
 }
+#[tokio::test]
+async fn project_defaults_set_inherit_and_reset_to_global() {
+    let dir = tempdir().unwrap();
+    let router = build_router(state(dir.path()).await);
+    let root = tempdir().unwrap();
+    let created = post(
+        &router,
+        &format!(r#"{{"name":"P","root":"{}"}}"#, root.path().display()),
+    )
+    .await;
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let created = json(created).await;
+    let id = created["id"].as_str().unwrap().to_string();
+    assert!(created.get("defaultModel").is_none());
+
+    let set = patch(
+        &router,
+        &id,
+        r#"{"defaultModel":"claude-opus-5-5","defaultReasoningEffort":"high"}"#,
+    )
+    .await;
+    assert_eq!(set.status(), StatusCode::OK);
+    let set = json(set).await;
+    assert_eq!(set["defaultModel"], "claude-opus-5-5");
+    assert_eq!(set["defaultReasoningEffort"], "high");
+
+    let omitted = patch(&router, &id, r#"{"name":"Renamed"}"#).await;
+    assert_eq!(omitted.status(), StatusCode::OK);
+    let omitted = json(omitted).await;
+    assert_eq!(omitted["defaultModel"], "claude-opus-5-5");
+    assert_eq!(omitted["defaultReasoningEffort"], "high");
+
+    let session = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/sessions")
+                .header("content-type", "application/json")
+                .body(Body::from(format!(r#"{{"projectId":"{id}"}}"#)))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(session.status(), StatusCode::CREATED);
+    let session = json(session).await;
+    assert_eq!(session["model"], "claude-opus-5-5");
+    assert_eq!(session["thoughtLevel"], "high");
+
+    let explicit = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/sessions")
+                .header("content-type", "application/json")
+                .body(Body::from(format!(
+                    r#"{{"projectId":"{id}","model":"explicit-model","thoughtLevel":"low"}}"#
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(explicit.status(), StatusCode::CREATED);
+    let explicit = json(explicit).await;
+    assert_eq!(explicit["model"], "explicit-model");
+    assert_eq!(explicit["thoughtLevel"], "low");
+
+    let cleared = patch(
+        &router,
+        &id,
+        r#"{"defaultModel":"","defaultReasoningEffort":""}"#,
+    )
+    .await;
+    assert_eq!(cleared.status(), StatusCode::OK);
+    let cleared = json(cleared).await;
+    assert!(cleared.get("defaultModel").is_none());
+    assert!(cleared.get("defaultReasoningEffort").is_none());
+
+    let inherited = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/sessions")
+                .header("content-type", "application/json")
+                .body(Body::from(format!(r#"{{"projectId":"{id}"}}"#)))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(inherited.status(), StatusCode::CREATED);
+    let inherited = json(inherited).await;
+    assert_eq!(inherited["model"], "gemini-3.8-flash");
+    assert!(inherited.get("thoughtLevel").is_none());
+
+    let reloaded = ProjectsStore::load(DataRoot::new(dir.path()).projects_file())
+        .await
+        .unwrap();
+    let stored = reloaded.get(&id).await.unwrap();
+    assert_eq!(stored.default_model, None);
+    assert_eq!(stored.default_reasoning_effort, None);
+}

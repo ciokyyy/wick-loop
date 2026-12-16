@@ -1,5 +1,6 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 pub mod attachments;
+pub mod blocks;
 pub mod build;
 pub mod design;
 pub mod driver;
@@ -17,6 +18,7 @@ pub mod providers;
 pub mod push;
 pub mod routes;
 pub mod rules;
+pub mod session_files;
 mod session_setup;
 pub mod skills;
 pub mod sse;

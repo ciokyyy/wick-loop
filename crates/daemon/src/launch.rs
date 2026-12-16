@@ -169,6 +169,8 @@ mod tests {
                 },
             ],
             env: Default::default(),
+            default_model: None,
+            default_reasoning_effort: None,
         };
         let meta = SessionMeta {
             id: "ses_1".into(),
@@ -209,6 +211,8 @@ mod tests {
             root: PathBuf::from("/work/p"),
             tools: Vec::new(),
             env: BTreeMap::from([("TOKEN".to_string(), "abc".to_string())]),
+            default_model: None,
+            default_reasoning_effort: None,
         };
         let meta = SessionMeta {
             id: "ses_1".into(),
@@ -256,6 +260,8 @@ mod tests {
             root: PathBuf::from("/work/p"),
             tools: Vec::new(),
             env: BTreeMap::new(),
+            default_model: None,
+            default_reasoning_effort: None,
         };
         let meta = SessionMeta {
             id: "ses_1".into(),
@@ -289,6 +295,8 @@ mod tests {
             root: PathBuf::from("/work/p"),
             tools: Vec::new(),
             env: BTreeMap::new(),
+            default_model: None,
+            default_reasoning_effort: None,
         };
         let meta = SessionMeta {
             id: "ses_1".into(),

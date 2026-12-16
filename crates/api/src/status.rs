@@ -15,7 +15,7 @@ use store::{Project, SessionMeta, SessionState};
 use utoipa::ToSchema;
 use wick_core::events::{EventKind, SessionEvent};
 
-use crate::models::ModelEntry;
+use crate::models::{ModelCostDto, ModelEntry};
 use crate::state::AppState;
 
 const STORAGE_CACHE_TTL: Duration = Duration::from_secs(30);
@@ -182,6 +182,10 @@ pub struct TokenSummaryDto {
     pub top_sink_name: String,
     pub top_sink_tokens: u64,
     pub top_sink_share_percent: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_usd: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -204,6 +208,10 @@ pub struct TokenTelemetryRowDto {
     pub total_latency_ms: u64,
     pub avg_latency_ms: u64,
     pub p95_latency_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_usd: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -1036,6 +1044,9 @@ struct RowAccum {
     cached_tokens: u64,
     cache_creation_tokens: u64,
     latencies: Vec<u64>,
+    cost_usd: f64,
+    saved_usd: f64,
+    priced_calls: u64,
 }
 
 #[derive(Default)]
@@ -1093,12 +1104,16 @@ fn aggregate_tokens(
             .unwrap_or(&meta.project_id)
             .to_string();
         let row_key = format!("{harness}|{}|{}", meta.model, meta.project_id);
+        let cost = model_entries
+            .get(meta.model.as_str())
+            .and_then(|entry| entry.cost.as_ref());
 
         scan_session_events(
             &lines,
             (start_ms, end_ms),
             meta,
             (&harness, &harness_label, &provider, &project_name, &row_key),
+            cost,
             &mut rows_map,
             &mut sinks_map,
             &mut all_latencies,
@@ -1166,6 +1181,7 @@ fn scan_session_events(
     bounds: (u64, u64),
     meta: &SessionMeta,
     identity: (&str, &str, &str, &str, &str),
+    cost: Option<&ModelCostDto>,
     rows_map: &mut HashMap<String, RowAccum>,
     sinks_map: &mut HashMap<String, SinkAccum>,
     all_latencies: &mut Vec<u64>,
@@ -1242,6 +1258,7 @@ fn scan_session_events(
                         latency_ms,
                         meta,
                         (harness, harness_label, provider, project_name, row_key),
+                        cost,
                         &round_tools,
                         rows_map,
                         sinks_map,
@@ -1270,6 +1287,7 @@ fn record_usage_event(
     latency_ms: Option<u64>,
     meta: &SessionMeta,
     identity: (&str, &str, &str, &str, &str),
+    cost: Option<&ModelCostDto>,
     round_tools: &[(String, u64)],
     rows_map: &mut HashMap<String, RowAccum>,
     sinks_map: &mut HashMap<String, SinkAccum>,
@@ -1297,6 +1315,14 @@ fn record_usage_event(
     row.output_tokens = row.output_tokens.saturating_add(output);
     row.cached_tokens = row.cached_tokens.saturating_add(cached);
     row.cache_creation_tokens = row.cache_creation_tokens.saturating_add(cache_create);
+    let fresh = input.saturating_sub(cached).saturating_sub(cache_create);
+    if let Some((cost_usd, saved_usd)) =
+        cost.and_then(|cost| cost.cost_and_savings(fresh, cached, cache_create, output))
+    {
+        row.cost_usd += cost_usd;
+        row.saved_usd += saved_usd;
+        row.priced_calls += 1;
+    }
     if let Some(ms) = latency_ms {
         row.latencies.push(ms);
         all_latencies.push(ms);
@@ -1375,6 +1401,9 @@ fn build_token_status_dto(
     let mut total_cached = 0u64;
     let mut total_cache_create = 0u64;
     let mut total_calls = 0u64;
+    let mut total_cost = 0.0f64;
+    let mut total_saved = 0.0f64;
+    let mut total_priced_calls = 0u64;
 
     let mut rows: Vec<TokenTelemetryRowDto> = rows_map
         .into_iter()
@@ -1392,6 +1421,14 @@ fn build_token_status_dto(
                 .unwrap_or(0);
             let p95_latency_ms = percentile_p95(&mut acc.latencies);
             let cache_hit_percent = cache_hit_pct(acc.input_tokens, acc.cached_tokens);
+            let (cost_usd, saved_usd) = if acc.priced_calls > 0 {
+                total_cost += acc.cost_usd;
+                total_saved += acc.saved_usd;
+                total_priced_calls += acc.priced_calls;
+                (Some(acc.cost_usd), Some(acc.saved_usd))
+            } else {
+                (None, None)
+            };
 
             TokenTelemetryRowDto {
                 id,
@@ -1411,6 +1448,8 @@ fn build_token_status_dto(
                 total_latency_ms,
                 avg_latency_ms,
                 p95_latency_ms,
+                cost_usd,
+                saved_usd,
             }
         })
         .collect();
@@ -1463,6 +1502,8 @@ fn build_token_status_dto(
                 .unwrap_or_else(|| "—".into()),
             top_sink_tokens: top_sink.map(|s| s.tokens).unwrap_or(0),
             top_sink_share_percent: top_sink.map(|s| s.share_percent).unwrap_or(0.0),
+            cost_usd: (total_priced_calls > 0).then_some(total_cost),
+            saved_usd: (total_priced_calls > 0).then_some(total_saved),
         },
         rows,
         sinks,

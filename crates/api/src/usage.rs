@@ -32,6 +32,12 @@ pub struct UsageRecord {
     /// A `compress` landed after the previous request and before this one, so the conversation
     /// head changed and the provider's cached prompt restarted: the low hit is this request's cause.
     pub fold: bool,
+    /// USD cost of this request when the model has pricing; omitted otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_usd: Option<f64>,
+    /// USD saved by cache reads versus fresh input when the model has pricing; omitted otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_usd: Option<f64>,
 }
 
 pub fn record_from(event: &SessionEvent) -> Option<UsageRecord> {
@@ -57,6 +63,8 @@ pub fn record_from(event: &SessionEvent) -> Option<UsageRecord> {
         output_tokens: count("outputTokens"),
         hit_percent,
         fold: false,
+        cost_usd: None,
+        saved_usd: None,
     })
 }
 
@@ -103,5 +111,20 @@ pub async fn session_usage_handler(
         .map(|event| event.seq)
         .collect();
     mark_folds(&mut records, &folds);
+    if let Some(meta) = state.sessions.get(&session_id).await {
+        if let Some(cost) = state.models.cost(&meta.model).await {
+            for record in &mut records {
+                if let Some((cost_usd, saved_usd)) = cost.cost_and_savings(
+                    record.fresh_input_tokens,
+                    record.cached_tokens,
+                    record.cache_creation_tokens,
+                    record.output_tokens,
+                ) {
+                    record.cost_usd = Some(cost_usd);
+                    record.saved_usd = Some(saved_usd);
+                }
+            }
+        }
+    }
     Json(records)
 }

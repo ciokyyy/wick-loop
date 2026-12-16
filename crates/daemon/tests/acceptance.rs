@@ -425,6 +425,8 @@ async fn a_session_launch_carries_a_signed_proxy_url_mcp_command_and_resume_stat
                     enabled: false,
                 },
             ]),
+            None,
+            None,
         )
         .await
         .unwrap();

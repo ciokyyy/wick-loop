@@ -719,6 +719,13 @@ impl SessionDriver for SessionRunner {
         }
         Ok(())
     }
+
+    async fn reload_history(&self, session_id: &str) -> Result<(), String> {
+        self.proxy
+            .reload_history(session_id)
+            .await
+            .map_err(|error| error.to_string())
+    }
 }
 
 /// The longest an event waits for the persister's backlog before it is numbered anyway.

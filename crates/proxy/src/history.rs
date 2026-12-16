@@ -144,6 +144,16 @@ impl History {
         })
     }
 
+    /// Reloads compression blocks and splices from disk, keeping live request state.
+    pub(crate) fn reload_from_disk(&mut self) -> Result<(), ProxyError> {
+        let splices_file = self.nudge_file.with_file_name("splices.jsonl");
+        self.splices = SpliceStore::open(&splices_file);
+        self.compressor =
+            Box::new(NativeCompressor::new(&self.spill).map_err(ProxyError::Compression)?);
+        self.misses = FoldMisses::default();
+        Ok(())
+    }
+
     /// The whole preparation of one request, in the order the history depends on: shapes first
     /// (tools, prompts), then the stored history (carried turns, folds, splices), then the
     /// preflight backstop and finally the nudge.

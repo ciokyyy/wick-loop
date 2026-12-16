@@ -2,6 +2,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use api::models::{CatalogueError, ModelCatalogue, ModelCostDto, ModelEntry, Source};
 use api::{build_router, AppState};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -36,6 +37,19 @@ async fn get_json(state: &AppState, uri: &str) -> (StatusCode, serde_json::Value
     (status, value)
 }
 
+struct StatusPriceSource(Vec<ModelEntry>);
+
+#[async_trait::async_trait]
+impl Source for StatusPriceSource {
+    fn name(&self) -> &'static str {
+        "test"
+    }
+
+    async fn fetch(&self) -> Result<Vec<ModelEntry>, CatalogueError> {
+        Ok(self.0.clone())
+    }
+}
+
 #[tokio::test]
 async fn system_status_returns_host_memory_disk_and_runtime_rows() {
     let dir = tempdir().unwrap();
@@ -48,6 +62,8 @@ async fn system_status_returns_host_memory_disk_and_runtime_rows() {
             root: dir.path().to_path_buf(),
             tools: Vec::new(),
             env: Default::default(),
+            default_model: None,
+            default_reasoning_effort: None,
         })
         .await
         .unwrap();
@@ -100,7 +116,30 @@ async fn system_status_returns_host_memory_disk_and_runtime_rows() {
 #[tokio::test]
 async fn token_status_aggregates_active_archived_latency_and_tool_sinks() {
     let dir = tempdir().unwrap();
-    let state = state(&dir).await;
+    let mut state = state(&dir).await;
+    let catalogue = ModelCatalogue::new(
+        state.data_root.model_catalogue_file(),
+        vec![Arc::new(StatusPriceSource(vec![ModelEntry {
+            id: "claude/opus".into(),
+            provider: "test".into(),
+            label: "Opus".into(),
+            kind: "chat".into(),
+            efforts: Vec::new(),
+            image_input: true,
+            context_window: 200_000,
+            source: "anthropic".into(),
+            stale: false,
+            updated_at: 0,
+            cost: Some(ModelCostDto {
+                input_per_m: 2.0,
+                output_per_m: 10.0,
+                cache_read_per_m: 0.5,
+                cache_write_per_m: 2.5,
+            }),
+        }]))],
+    );
+    catalogue.refresh().await.unwrap();
+    state.models = Arc::new(catalogue);
     state
         .projects
         .insert(Project {
@@ -109,6 +148,8 @@ async fn token_status_aggregates_active_archived_latency_and_tool_sinks() {
             root: dir.path().to_path_buf(),
             tools: Vec::new(),
             env: Default::default(),
+            default_model: None,
+            default_reasoning_effort: None,
         })
         .await
         .unwrap();
@@ -260,7 +301,28 @@ async fn token_status_aggregates_active_archived_latency_and_tool_sinks() {
     assert_eq!(body["summary"]["outputTokens"], 700);
     assert_eq!(body["summary"]["cachedTokens"], 10_000);
     assert_eq!(body["summary"]["avgLatencyMs"], 1_800);
+    let summary_cost = body["summary"]["costUsd"].as_f64().unwrap();
+    let summary_saved = body["summary"]["savedUsd"].as_f64().unwrap();
+    assert!((summary_cost - 0.0135).abs() < 1e-12, "{summary_cost}");
+    assert!((summary_saved - 0.012).abs() < 1e-12, "{summary_saved}");
     assert_eq!(body["rows"].as_array().unwrap().len(), 2);
+    let priced_row = body["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["model"] == "claude/opus")
+        .unwrap();
+    assert!(
+        (priced_row["costUsd"].as_f64().unwrap() - 0.0135).abs() < 1e-12,
+        "{priced_row}"
+    );
+    let unpriced_row = body["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["model"] == "gemini-3-flash")
+        .unwrap();
+    assert!(unpriced_row.get("costUsd").is_none(), "{unpriced_row}");
     let sinks = body["sinks"].as_array().unwrap();
     let exec_tok = sinks
         .iter()

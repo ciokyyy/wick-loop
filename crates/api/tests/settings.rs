@@ -63,6 +63,7 @@ impl api::models::Source for Listed {
                 source: "agy".into(),
                 stale: false,
                 updated_at: 0,
+                cost: None,
             })
             .collect())
     }

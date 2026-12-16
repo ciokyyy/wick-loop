@@ -45,6 +45,8 @@ fn fixture_with_env(env: BTreeMap<String, String>) -> Fixture {
             tool("craft", true),
         ],
         env,
+        default_model: None,
+        default_reasoning_effort: None,
     };
     let meta = SessionMeta {
         id: "ses_1".into(),
@@ -178,6 +180,8 @@ fn a_launch_without_a_config_root_names_no_config_files() {
         root: PathBuf::from("/tmp/test"),
         tools: Vec::new(),
         env: Default::default(),
+        default_model: None,
+        default_reasoning_effort: None,
     };
     let meta = SessionMeta {
         id: "ses_1".into(),

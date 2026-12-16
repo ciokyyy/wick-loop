@@ -14,6 +14,10 @@ pub struct Project {
     pub tools: Vec<ProjectTool>,
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_reasoning_effort: Option<String>,
 }
 
 impl Project {
@@ -113,6 +117,8 @@ impl ProjectsStore {
         name: Option<String>,
         root: Option<PathBuf>,
         tools: Option<Vec<ProjectTool>>,
+        default_model: Option<Option<String>>,
+        default_reasoning_effort: Option<Option<String>>,
     ) -> Result<Project, ProjectStoreError> {
         if let Some(tools) = &tools {
             validate_tools(tools)?;
@@ -129,6 +135,12 @@ impl ProjectsStore {
         }
         if let Some(tools) = tools {
             p.tools = tools;
+        }
+        if let Some(default_model) = default_model {
+            p.default_model = default_model;
+        }
+        if let Some(default_reasoning_effort) = default_reasoning_effort {
+            p.default_reasoning_effort = default_reasoning_effort;
         }
         let updated = p.clone();
         self.persist(&map).await?;
@@ -220,13 +232,22 @@ mod tests {
             root: PathBuf::from("/tmp/test"),
             tools: Vec::new(),
             env: BTreeMap::new(),
+            default_model: None,
+            default_reasoning_effort: None,
         };
 
         store.insert(p1.clone()).await.unwrap();
         assert_eq!(store.get("proj_1").await, Some(p1.clone()));
 
         store
-            .update("proj_1", Some("Updated Name".into()), None, None)
+            .update(
+                "proj_1",
+                Some("Updated Name".into()),
+                None,
+                None,
+                None,
+                None,
+            )
             .await
             .unwrap();
         let updated = store.get("proj_1").await.unwrap();
@@ -248,7 +269,7 @@ mod tests {
     }
 
     async fn reject(store: &ProjectsStore, tools: Vec<ProjectTool>) -> String {
-        match store.update("p", None, None, Some(tools)).await {
+        match store.update("p", None, None, Some(tools), None, None).await {
             Err(ProjectStoreError::Invalid(message)) => message,
             other => panic!("expected invalid tools, got {other:?}"),
         }
@@ -281,11 +302,13 @@ mod tests {
                 root: PathBuf::from("/tmp/p"),
                 tools: flavors.clone(),
                 env: BTreeMap::new(),
+                default_model: None,
+                default_reasoning_effort: None,
             })
             .await
             .unwrap();
         store
-            .update("p", None, None, Some(vec![flavors[1].clone()]))
+            .update("p", None, None, Some(vec![flavors[1].clone()]), None, None)
             .await
             .unwrap();
         let reloaded = ProjectsStore::load(&file).await.unwrap();
@@ -299,7 +322,10 @@ mod tests {
             vec![tool("solo", "", true)]
         );
 
-        store.update("p", None, None, Some(vec![])).await.unwrap();
+        store
+            .update("p", None, None, Some(vec![]), None, None)
+            .await
+            .unwrap();
         assert!(store.get("p").await.unwrap().tools.is_empty());
     }
 
@@ -316,6 +342,8 @@ mod tests {
                 root: PathBuf::from("/tmp/p"),
                 tools: Vec::new(),
                 env: BTreeMap::new(),
+                default_model: None,
+                default_reasoning_effort: None,
             })
             .await
             .unwrap();
@@ -357,10 +385,61 @@ mod tests {
                 tool("mid", "", true),
             ],
             env: BTreeMap::new(),
+            default_model: None,
+            default_reasoning_effort: None,
         };
         assert_eq!(
             project.enabled_tools().collect::<Vec<_>>(),
             vec!["zeta", "mid"]
         );
+    }
+    #[tokio::test]
+    async fn default_overrides_set_inherit_and_clear() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("projects.json");
+        let store = ProjectsStore::load(&file).await.unwrap();
+        store
+            .insert(Project {
+                id: "p".into(),
+                name: "P".into(),
+                root: PathBuf::from("/tmp/p"),
+                tools: Vec::new(),
+                env: BTreeMap::new(),
+                default_model: None,
+                default_reasoning_effort: None,
+            })
+            .await
+            .unwrap();
+
+        let set = store
+            .update(
+                "p",
+                None,
+                None,
+                None,
+                Some(Some("provider/model".into())),
+                Some(Some("high".into())),
+            )
+            .await
+            .unwrap();
+        assert_eq!(set.default_model.as_deref(), Some("provider/model"));
+        assert_eq!(set.default_reasoning_effort.as_deref(), Some("high"));
+
+        let kept = store
+            .update("p", Some("Renamed".into()), None, None, None, None)
+            .await
+            .unwrap();
+        assert_eq!(kept.default_model.as_deref(), Some("provider/model"));
+        assert_eq!(kept.default_reasoning_effort.as_deref(), Some("high"));
+
+        let cleared = store
+            .update("p", None, None, None, Some(None), Some(None))
+            .await
+            .unwrap();
+        assert_eq!(cleared.default_model, None);
+        assert_eq!(cleared.default_reasoning_effort, None);
+
+        let reloaded = ProjectsStore::load(&file).await.unwrap();
+        assert_eq!(reloaded.get("p").await.unwrap().default_model, None);
     }
 }

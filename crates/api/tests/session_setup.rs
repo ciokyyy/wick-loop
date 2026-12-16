@@ -235,6 +235,8 @@ async fn new_sessions_use_the_default_model_and_reject_unknown_defaults() {
             root: dir.path().to_path_buf(),
             tools: Vec::new(),
             env: Default::default(),
+            default_model: None,
+            default_reasoning_effort: None,
         })
         .await
         .unwrap();
@@ -308,6 +310,7 @@ impl api::models::Source for Listed {
                 source: String::new(),
                 stale: false,
                 updated_at: 0,
+                cost: None,
             })
             .collect())
     }
@@ -368,6 +371,8 @@ async fn project_state(
             root: root.clone(),
             tools: Vec::new(),
             env: Default::default(),
+            default_model: None,
+            default_reasoning_effort: None,
         })
         .await
         .unwrap();

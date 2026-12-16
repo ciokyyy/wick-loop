@@ -83,6 +83,8 @@ async fn fixture(dir: &Path, servers: Value, projects: &[(&str, Value)]) -> AppS
                     })
                     .collect(),
                 env: Default::default(),
+                default_model: None,
+                default_reasoning_effort: None,
             })
             .await
             .unwrap();

@@ -2,7 +2,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use api::models::{CatalogueError, ModelCatalogue, ModelEntry, Source};
+use api::models::{CatalogueError, ModelCatalogue, ModelCostDto, ModelEntry, Source};
 use api::{build_router, AppState};
 use async_trait::async_trait;
 use axum::body::Body;
@@ -53,6 +53,7 @@ fn entry(id: &str, label: &str, source: &str) -> ModelEntry {
         source: source.to_string(),
         stale: false,
         updated_at: 0,
+        cost: None,
     }
 }
 
@@ -290,4 +291,27 @@ async fn a_session_stores_the_picked_model() {
 
     assert_eq!(created.status(), StatusCode::CREATED);
     assert_eq!(json(created).await["model"], "gemini-2.5-pro");
+}
+
+#[tokio::test]
+async fn cost_lookup_returns_pricing_or_none() {
+    let dir = tempdir().unwrap();
+    let cost = ModelCostDto {
+        input_per_m: 3.0,
+        output_per_m: 15.0,
+        cache_read_per_m: 0.3,
+        cache_write_per_m: 3.75,
+    };
+    let mut priced = entry("priced/model", "Priced", "fake");
+    priced.cost = Some(cost.clone());
+    let source = Arc::new(FakeSource::new(
+        "fake",
+        Ok(vec![priced, entry("free/model", "Free", "fake")]),
+    ));
+    let catalogue = ModelCatalogue::new(catalogue_path(&dir), vec![source]);
+    catalogue.refresh().await.unwrap();
+
+    assert_eq!(catalogue.cost("priced/model").await, Some(cost));
+    assert_eq!(catalogue.cost("free/model").await, None);
+    assert_eq!(catalogue.cost("missing/model").await, None);
 }

@@ -99,6 +99,10 @@ use crate::state::{AppState, Settings};
         crate::plugins::plugin_logs,
         crate::plugins::add_external_plugin,
         crate::plugins::remove_external_plugin,
+        crate::session_files::list_session_files,
+        crate::blocks::list_blocks,
+        crate::blocks::restore_block,
+        crate::blocks::fold_session,
     ),
     components(
         schemas(
@@ -139,6 +143,13 @@ use crate::state::{AppState, Settings};
             UpdatePromptRequest,
             PromptTextDto,
             ModelEntry,
+            crate::models::ModelCostDto,
+            crate::session_files::SessionFilesDto,
+            crate::session_files::SessionFileEntryDto,
+            crate::blocks::SessionBlocksDto,
+            crate::blocks::CompressedBlockDto,
+            crate::blocks::RestoreBlockResponseDto,
+            crate::blocks::FoldResponseDto,
             crate::providers::ProviderView,
             crate::usage::UsageRecord,
             crate::providers::UsageView,
@@ -193,6 +204,13 @@ pub struct ProjectDto {
     pub id: String,
     pub name: String,
     pub root: String,
+    #[serde(rename = "defaultModel", skip_serializing_if = "Option::is_none")]
+    pub default_model: Option<String>,
+    #[serde(
+        rename = "defaultReasoningEffort",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub default_reasoning_effort: Option<String>,
     pub tools: Vec<ProjectToolDto>,
 }
 
@@ -235,6 +253,8 @@ impl From<Project> for ProjectDto {
             id: project.id,
             name: project.name,
             root: project.root.to_string_lossy().to_string(),
+            default_model: project.default_model,
+            default_reasoning_effort: project.default_reasoning_effort,
             tools: project
                 .tools
                 .into_iter()
@@ -287,6 +307,15 @@ pub struct UpdateProjectRequest {
     pub name: Option<String>,
     pub root: Option<String>,
     pub tools: Option<Vec<ProjectToolDto>>,
+    #[serde(rename = "defaultModel")]
+    pub default_model: Option<String>,
+    #[serde(rename = "defaultReasoningEffort")]
+    pub default_reasoning_effort: Option<String>,
+}
+
+fn project_override(value: String) -> Option<String> {
+    let value = value.trim();
+    (!value.is_empty()).then(|| value.to_string())
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -375,6 +404,8 @@ pub async fn create_project(
         root: project_root(&payload.root)?,
         tools: Vec::new(),
         env: Default::default(),
+        default_model: None,
+        default_reasoning_effort: None,
     };
     let saved = state
         .projects
@@ -417,6 +448,8 @@ pub async fn clone_project(
         root: target,
         tools: Vec::new(),
         env: Default::default(),
+        default_model: None,
+        default_reasoning_effort: None,
     };
     let saved = state
         .projects
@@ -442,8 +475,16 @@ pub async fn update_project(
     Path(id): Path<String>,
     Json(payload): Json<UpdateProjectRequest>,
 ) -> Result<Json<ProjectDto>, (StatusCode, String)> {
-    let UpdateProjectRequest { name, root, tools } = payload;
+    let UpdateProjectRequest {
+        name,
+        root,
+        tools,
+        default_model,
+        default_reasoning_effort,
+    } = payload;
     let tools = tools.map(|tools| tools.into_iter().map(ProjectTool::from).collect());
+    let default_model = default_model.map(project_override);
+    let default_reasoning_effort = default_reasoning_effort.map(project_override);
     let previous = state.projects.get(&id).await;
     let root = match root {
         Some(root) => {
@@ -461,7 +502,14 @@ pub async fn update_project(
     };
     let updated = state
         .projects
-        .update(&id, name, root, tools)
+        .update(
+            &id,
+            name,
+            root,
+            tools,
+            default_model,
+            default_reasoning_effort,
+        )
         .await
         .map_err(|error| match error {
             store::projects::ProjectStoreError::Invalid(message) => {
@@ -952,7 +1000,7 @@ async fn set_project_tool(
     }
     state
         .projects
-        .update(project, None, None, Some(tools))
+        .update(project, None, None, Some(tools), None, None)
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
     Ok(())
@@ -1179,22 +1227,29 @@ pub async fn create_session(
     State(state): State<AppState>,
     Json(payload): Json<CreateSessionRequest>,
 ) -> Result<(StatusCode, Json<SessionDto>), (StatusCode, String)> {
-    if state.projects.get(&payload.project_id).await.is_none() {
-        return Err((StatusCode::NOT_FOUND, "Project not found".into()));
-    }
+    let project = state
+        .projects
+        .get(&payload.project_id)
+        .await
+        .ok_or_else(|| (StatusCode::NOT_FOUND, "Project not found".into()))?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64;
 
-    let default_model = state.settings.read().await.default_model.clone();
+    let global_default = state.settings.read().await.default_model.clone();
+    let default_model = project.default_model.unwrap_or(global_default);
+    let default_effort = project.default_reasoning_effort;
 
     let meta = SessionMeta {
         id: generate_id("ses"),
         project_id: payload.project_id,
         title: payload.title.unwrap_or_else(|| "New Session".into()),
         model: payload.model.unwrap_or(default_model),
-        thought_level: payload.thought_level.filter(|l| !l.trim().is_empty()),
+        thought_level: payload
+            .thought_level
+            .filter(|l| !l.trim().is_empty())
+            .or(default_effort),
         created_at: now,
         updated_at: now,
         last_used_at: Some(now),
@@ -1823,6 +1878,16 @@ pub fn build_router(state: AppState) -> Router {
             )),
         )
         .route("/api/sessions/{id}/file", get(crate::files::session_file))
+        .route(
+            "/api/sessions/{id}/files",
+            get(crate::session_files::list_session_files),
+        )
+        .route("/api/sessions/{id}/blocks", get(crate::blocks::list_blocks))
+        .route(
+            "/api/sessions/{id}/blocks/{block_id}/restore",
+            post(crate::blocks::restore_block),
+        )
+        .route("/api/sessions/{id}/fold", post(crate::blocks::fold_session))
         .route("/api/fs", get(crate::fs::list_folders))
         .route("/api/fs/mkdir", post(crate::fs::make_folder))
         .route(
@@ -2306,6 +2371,8 @@ mod prompt_routes_tests {
                 root: dir.path().to_path_buf(),
                 tools: Vec::new(),
                 env: Default::default(),
+                default_model: None,
+                default_reasoning_effort: None,
             })
             .await
             .unwrap();
@@ -2629,7 +2696,7 @@ mod openapi_tests {
         let paths = doc.paths.paths;
         assert_eq!(
             paths.len(),
-            62,
+            66,
             "paths: {:?}",
             paths.keys().collect::<Vec<_>>()
         );
@@ -2642,7 +2709,7 @@ mod openapi_tests {
                     .count()
             })
             .sum::<usize>();
-        assert_eq!(operations, 80);
+        assert_eq!(operations, 84);
 
         for path in [
             "/api/skills",

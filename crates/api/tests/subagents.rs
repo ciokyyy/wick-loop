@@ -80,6 +80,7 @@ impl api::models::Source for Listed {
                 source: "agy".into(),
                 stale: false,
                 updated_at: 0,
+                cost: None,
             })
             .collect())
     }
@@ -95,6 +96,8 @@ async fn setup(path: &std::path::Path) -> (AppState, Arc<Driver>) {
             root: path.into(),
             tools: Vec::new(),
             env: Default::default(),
+            default_model: None,
+            default_reasoning_effort: None,
         })
         .await
         .unwrap();

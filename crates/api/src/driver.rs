@@ -36,6 +36,10 @@ pub trait SessionDriver: Send + Sync {
     async fn set_thought_level(&self, _session_id: &str, _level: &str) -> Result<(), String> {
         Ok(())
     }
+    /// Reload on-disk compression state (blocks and splices) into a live Session runtime.
+    async fn reload_history(&self, _session_id: &str) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 pub struct NoopDriver;

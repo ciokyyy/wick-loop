@@ -1984,6 +1984,83 @@
         }
       }
     },
+    "/api/sessions/{id}/blocks": {
+      "get": {
+        "tags": [
+          "crate::blocks"
+        ],
+        "operationId": "list_blocks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "compressed blocks stored for the session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionBlocksDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "session not found"
+          }
+        }
+      }
+    },
+    "/api/sessions/{id}/blocks/{block_id}/restore": {
+      "post": {
+        "tags": [
+          "crate::blocks"
+        ],
+        "operationId": "restore_block",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "block_id",
+            "in": "path",
+            "description": "Compressed block id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "block restored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreBlockResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "session or block not found"
+          }
+        }
+      }
+    },
     "/api/sessions/{id}/build": {
       "get": {
         "tags": [
@@ -2083,6 +2160,89 @@
           },
           "404": {
             "description": "Session not found"
+          }
+        }
+      }
+    },
+    "/api/sessions/{id}/files": {
+      "get": {
+        "tags": [
+          "crate::session_files"
+        ],
+        "operationId": "list_session_files",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "description": "session (default) or working_tree",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "files touched by the session or in its working tree",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionFilesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "unknown source"
+          },
+          "404": {
+            "description": "session not found"
+          }
+        }
+      }
+    },
+    "/api/sessions/{id}/fold": {
+      "post": {
+        "tags": [
+          "crate::blocks"
+        ],
+        "operationId": "fold_session",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "fold queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoldResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "session not found"
+          },
+          "409": {
+            "description": "compression disabled or too few turns"
           }
         }
       }
@@ -2867,6 +3027,59 @@
           }
         }
       },
+      "CompressedBlockDto": {
+        "type": "object",
+        "required": [
+          "blockId",
+          "summary",
+          "turnCount",
+          "start",
+          "restored",
+          "origTokens",
+          "summaryTokens",
+          "savedTokens"
+        ],
+        "properties": {
+          "blockId": {
+            "type": "string"
+          },
+          "origTokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "restored": {
+            "type": "boolean"
+          },
+          "savedTokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "summary": {
+            "type": "string"
+          },
+          "summaryTokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "topic": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "turnCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "CpuStatsDto": {
         "type": "object",
         "required": [
@@ -3137,6 +3350,25 @@
         "type": "array",
         "items": {
           "$ref": "#/components/schemas/ModelRung"
+        }
+      },
+      "FoldResponseDto": {
+        "type": "object",
+        "required": [
+          "ok",
+          "status",
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          }
         }
       },
       "FolderDto": {
@@ -3448,6 +3680,34 @@
           }
         }
       },
+      "ModelCostDto": {
+        "type": "object",
+        "description": "Model price table in USD per million tokens.",
+        "required": [
+          "inputPerM",
+          "outputPerM",
+          "cacheReadPerM",
+          "cacheWritePerM"
+        ],
+        "properties": {
+          "cacheReadPerM": {
+            "type": "number",
+            "format": "double"
+          },
+          "cacheWritePerM": {
+            "type": "number",
+            "format": "double"
+          },
+          "inputPerM": {
+            "type": "number",
+            "format": "double"
+          },
+          "outputPerM": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "ModelEntry": {
         "type": "object",
         "required": [
@@ -3466,6 +3726,16 @@
           "context_window": {
             "type": "integer",
             "minimum": 0
+          },
+          "cost": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ModelCostDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "efforts": {
             "type": "array",
@@ -3688,6 +3958,18 @@
           "tools"
         ],
         "properties": {
+          "defaultModel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "defaultReasoningEffort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -3917,6 +4199,25 @@
           }
         }
       },
+      "RestoreBlockResponseDto": {
+        "type": "object",
+        "required": [
+          "ok",
+          "blockId",
+          "alreadyRestored"
+        ],
+        "properties": {
+          "alreadyRestored": {
+            "type": "boolean"
+          },
+          "blockId": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      },
       "RulesDto": {
         "type": "object",
         "required": [
@@ -3946,6 +4247,26 @@
           },
           "workingSessions": {
             "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "SessionBlocksDto": {
+        "type": "object",
+        "required": [
+          "blocks",
+          "totalSavedTokens"
+        ],
+        "properties": {
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompressedBlockDto"
+            }
+          },
+          "totalSavedTokens": {
+            "type": "integer",
+            "format": "int64",
             "minimum": 0
           }
         }
@@ -4000,6 +4321,63 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "SessionFileEntryDto": {
+        "type": "object",
+        "required": [
+          "path",
+          "status",
+          "added",
+          "removed",
+          "diff",
+          "truncated"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "diff": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "removed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SessionFilesDto": {
+        "type": "object",
+        "required": [
+          "source",
+          "isGitRepo",
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionFileEntryDto"
+            }
+          },
+          "isGitRepo": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
           }
         }
       },
@@ -4725,6 +5103,13 @@
             "format": "int64",
             "minimum": 0
           },
+          "costUsd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
           "inputTokens": {
             "type": "integer",
             "format": "int64",
@@ -4739,6 +5124,13 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "savedUsd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
           },
           "topSinkName": {
             "type": "string"
@@ -4810,6 +5202,13 @@
             "format": "int64",
             "minimum": 0
           },
+          "costUsd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
           "harness": {
             "type": "string"
           },
@@ -4845,6 +5244,13 @@
           },
           "provider": {
             "type": "string"
+          },
+          "savedUsd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
           },
           "totalLatencyMs": {
             "type": "integer",
@@ -4903,6 +5309,18 @@
       "UpdateProjectRequest": {
         "type": "object",
         "properties": {
+          "defaultModel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "defaultReasoningEffort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "type": [
               "string",
@@ -5005,6 +5423,14 @@
             "format": "int64",
             "minimum": 0
           },
+          "costUsd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "USD cost of this request when the model has pricing; omitted otherwise."
+          },
           "fold": {
             "type": "boolean",
             "description": "A `compress` landed after the previous request and before this one, so the conversation\nhead changed and the provider's cached prompt restarted: the low hit is this request's cause."
@@ -5031,6 +5457,14 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "savedUsd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "USD saved by cache reads versus fresh input when the model has pricing; omitted otherwise."
           },
           "seq": {
             "type": "integer",

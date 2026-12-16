@@ -352,6 +352,8 @@ async fn fixture_config(
             root: dir.path().to_path_buf(),
             tools: Vec::new(),
             env: Default::default(),
+            default_model: None,
+            default_reasoning_effort: None,
         })
         .await
         .unwrap();
@@ -394,6 +396,7 @@ async fn fixture_config(
             source: "agy".into(),
             stale: false,
             updated_at: 0,
+            cost: None,
         }]))],
     ));
     models.refresh().await.unwrap();

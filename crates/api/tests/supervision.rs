@@ -82,6 +82,7 @@ impl api::models::Source for Listed {
                 source: "agy".into(),
                 stale: false,
                 updated_at: 0,
+                cost: None,
             })
             .collect())
     }
@@ -99,6 +100,8 @@ async fn setup_with(path: &std::path::Path, fail_cancel: bool) -> (AppState, Arc
             root: path.into(),
             tools: Vec::new(),
             env: Default::default(),
+            default_model: None,
+            default_reasoning_effort: None,
         })
         .await
         .unwrap();
@@ -167,6 +170,7 @@ impl api::models::Source for PiListed {
             source: "pi".into(),
             stale: false,
             updated_at: 0,
+            cost: None,
         }])
     }
 }
@@ -184,6 +188,8 @@ async fn setup_with_sources(
             root: path.into(),
             tools: Vec::new(),
             env: Default::default(),
+            default_model: None,
+            default_reasoning_effort: None,
         })
         .await
         .unwrap();

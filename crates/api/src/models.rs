@@ -11,7 +11,40 @@ use utoipa::ToSchema;
 
 const REFRESH_INTERVAL: Duration = Duration::from_secs(600);
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+/// Model price table in USD per million tokens.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelCostDto {
+    pub input_per_m: f64,
+    pub output_per_m: f64,
+    pub cache_read_per_m: f64,
+    pub cache_write_per_m: f64,
+}
+
+impl ModelCostDto {
+    /// `(cost_usd, saved_usd)` for one call, or `None` when the model has no usable price.
+    pub fn cost_and_savings(
+        &self,
+        fresh: u64,
+        cached: u64,
+        cache_creation: u64,
+        output: u64,
+    ) -> Option<(f64, f64)> {
+        if self.input_per_m == 0.0 && self.output_per_m == 0.0 {
+            return None;
+        }
+        let cost = (fresh as f64 * self.input_per_m
+            + cached as f64 * self.cache_read_per_m
+            + cache_creation as f64 * self.cache_write_per_m
+            + output as f64 * self.output_per_m)
+            / 1_000_000.0;
+        let saved =
+            cached as f64 * (self.input_per_m - self.cache_read_per_m).max(0.0) / 1_000_000.0;
+        Some((cost, saved))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct ModelEntry {
     pub id: String,
     pub provider: String,
@@ -23,6 +56,8 @@ pub struct ModelEntry {
     pub source: String,
     pub stale: bool,
     pub updated_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<ModelCostDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,6 +135,14 @@ impl ModelCatalogue {
             .find(|entry| entry.id == model)
             .map(|entry| entry.context_window)
             .filter(|window| *window > 0)
+    }
+    /// The price table for a model id; `None` when unknown or unpriced.
+    pub async fn cost(&self, model: &str) -> Option<ModelCostDto> {
+        self.merge()
+            .await
+            .into_iter()
+            .find(|entry| entry.id == model)
+            .and_then(|entry| entry.cost)
     }
 
     pub async fn errors(&self) -> HashMap<String, String> {
@@ -206,4 +249,50 @@ async fn persist(path: &Path, entries: &[ModelEntry]) -> Result<(), CatalogueErr
     tokio::fs::rename(&browser, path)
         .await
         .map_err(|error| CatalogueError::new(error.to_string()))
+}
+
+#[cfg(test)]
+mod cost_tests {
+    use super::*;
+
+    fn priced() -> ModelCostDto {
+        ModelCostDto {
+            input_per_m: 2.0,
+            output_per_m: 10.0,
+            cache_read_per_m: 0.5,
+            cache_write_per_m: 2.5,
+        }
+    }
+
+    #[test]
+    fn priced_usage_computes_cost_and_cache_savings() {
+        let (cost, saved) = priced()
+            .cost_and_savings(300_000, 600_000, 100_000, 50_000)
+            .expect("priced model");
+        assert!((cost - 1.65).abs() < 1e-12, "{cost}");
+        assert!((saved - 0.9).abs() < 1e-12, "{saved}");
+    }
+
+    #[test]
+    fn zero_pricing_is_unpriced() {
+        let free = ModelCostDto {
+            input_per_m: 0.0,
+            output_per_m: 0.0,
+            cache_read_per_m: 0.0,
+            cache_write_per_m: 0.0,
+        };
+        assert_eq!(free.cost_and_savings(10_000, 5_000, 1_000, 2_000), None);
+    }
+
+    #[test]
+    fn cache_read_above_input_never_makes_negative_savings() {
+        let odd = ModelCostDto {
+            input_per_m: 1.0,
+            output_per_m: 1.0,
+            cache_read_per_m: 2.0,
+            cache_write_per_m: 1.0,
+        };
+        let (_, saved) = odd.cost_and_savings(0, 1_000_000, 0, 0).unwrap();
+        assert_eq!(saved, 0.0);
+    }
 }

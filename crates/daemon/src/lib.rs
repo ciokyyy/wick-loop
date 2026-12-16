@@ -117,6 +117,7 @@ impl api::models::Source for ClaudeSource {
             source: "claude".to_string(),
             stale: false,
             updated_at: 0,
+            cost: None,
         })
         .collect())
     }
@@ -151,6 +152,7 @@ impl api::models::Source for AgySource {
                 source: "agy".to_string(),
                 stale: false,
                 updated_at: 0,
+                cost: None,
             })
             .collect())
     }
@@ -178,9 +180,11 @@ impl api::models::Source for PiSource {
             .catalogue()
             .await
             .map_err(|error| api::models::CatalogueError::new(error.to_string()))?;
+        let costs = load_pi_costs(&self.pi_models_cache);
         Ok(models
             .into_iter()
             .map(|model| api::models::ModelEntry {
+                cost: costs.get(&model.id).cloned(),
                 id: model.id,
                 provider: model.provider,
                 label: model.label,
@@ -194,6 +198,41 @@ impl api::models::Source for PiSource {
             })
             .collect())
     }
+}
+
+fn load_pi_costs(path: &std::path::Path) -> HashMap<String, api::models::ModelCostDto> {
+    let Some(root) = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+    else {
+        return HashMap::new();
+    };
+    let mut costs = HashMap::new();
+    for (provider, models) in root.as_object().into_iter().flatten() {
+        for model in models.as_array().into_iter().flatten() {
+            let Some(id) = model.get("id").and_then(|value| value.as_str()) else {
+                continue;
+            };
+            let Some(cost) = model.get("cost").filter(|value| value.is_object()) else {
+                continue;
+            };
+            let price = |key: &str| {
+                cost.get(key)
+                    .and_then(|value| value.as_f64())
+                    .unwrap_or(0.0)
+            };
+            costs.insert(
+                format!("{provider}/{id}"),
+                api::models::ModelCostDto {
+                    input_per_m: price("input"),
+                    output_per_m: price("output"),
+                    cache_read_per_m: price("cacheRead"),
+                    cache_write_per_m: price("cacheWrite"),
+                },
+            );
+        }
+    }
+    costs
 }
 
 #[derive(RustEmbed)]

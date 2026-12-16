@@ -46,6 +46,24 @@ fn spawn_guidance_teaches_batch_fan_out() {
 }
 
 #[test]
+fn openui_guidance_is_concise_and_falls_back_to_markdown() {
+    let text = default_text(OPENUI);
+    assert!(text.lines().count() <= 12, "{text}");
+    for component in [
+        "MetricGrid",
+        "DataTable",
+        "Callout",
+        "BarChart",
+        "ActionBar",
+    ] {
+        assert!(text.contains(component), "missing {component}");
+    }
+    assert!(text.contains("```openui"), "{text}");
+    assert!(text.contains("fall back to normal Markdown"), "{text}");
+    assert_eq!(PROMPT_IDS.iter().filter(|id| **id == OPENUI).count(), 1);
+}
+
+#[test]
 fn the_retired_codebase_memory_skill_is_not_a_prompt() {
     assert!(!PROMPT_IDS.contains(&"skill.codebase-memory"));
 }

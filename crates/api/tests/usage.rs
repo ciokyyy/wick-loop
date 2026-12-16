@@ -1,10 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use std::sync::Arc;
 
+use api::models::{CatalogueError, ModelCatalogue, ModelCostDto, ModelEntry, Source};
 use api::{build_router, AppState};
+use async_trait::async_trait;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use store::{DataRoot, ProjectsStore, SessionsStore};
+use store::{DataRoot, ProjectsStore, SessionMeta, SessionsStore};
 use tempfile::tempdir;
 use tower::ServiceExt;
 use wick_core::events::{EventBus, EventKind, SessionEvent};
@@ -163,4 +165,130 @@ async fn a_request_after_a_fold_is_marked_and_the_requests_before_it_are_not() {
         .map(|record| record["fold"].as_bool().unwrap())
         .collect();
     assert_eq!(folds, vec![false, false, true]);
+}
+
+struct TestSource(Vec<ModelEntry>);
+
+#[async_trait]
+impl Source for TestSource {
+    fn name(&self) -> &'static str {
+        "test"
+    }
+
+    async fn fetch(&self) -> Result<Vec<ModelEntry>, CatalogueError> {
+        Ok(self.0.clone())
+    }
+}
+
+fn priced_entry(id: &str, cost: Option<ModelCostDto>) -> ModelEntry {
+    ModelEntry {
+        id: id.to_string(),
+        provider: "test".to_string(),
+        label: id.to_string(),
+        kind: "chat".to_string(),
+        efforts: Vec::new(),
+        image_input: false,
+        context_window: 100_000,
+        source: "test".to_string(),
+        stale: false,
+        updated_at: 0,
+        cost,
+    }
+}
+
+async fn state_with_model(
+    dir: &tempfile::TempDir,
+    model_id: &str,
+    cost: Option<ModelCostDto>,
+) -> AppState {
+    let mut state = state(dir).await;
+    let catalogue = ModelCatalogue::new(
+        state.data_root.model_catalogue_file(),
+        vec![Arc::new(TestSource(vec![priced_entry(model_id, cost)]))],
+    );
+    catalogue.refresh().await.unwrap();
+    state.models = Arc::new(catalogue);
+    state
+        .sessions
+        .insert(SessionMeta {
+            id: "s1".into(),
+            project_id: "p1".into(),
+            title: "priced".into(),
+            model: model_id.into(),
+            ..SessionMeta::default()
+        })
+        .await
+        .unwrap();
+    state
+}
+
+#[tokio::test]
+async fn priced_usage_history_reports_cost_and_cache_savings() {
+    let dir = tempdir().unwrap();
+    let state = state_with_model(
+        &dir,
+        "priced/model",
+        Some(ModelCostDto {
+            input_per_m: 2.0,
+            output_per_m: 10.0,
+            cache_read_per_m: 0.5,
+            cache_write_per_m: 2.5,
+        }),
+    )
+    .await;
+    record(
+        &state,
+        EventKind::Usage,
+        serde_json::json!({
+            "inputTokens": 1_000_000,
+            "cachedTokens": 600_000,
+            "cacheCreationTokens": 100_000,
+            "outputTokens": 50_000
+        }),
+    )
+    .await;
+
+    let (status, body) = get_usage(&state, "").await;
+    assert_eq!(status, StatusCode::OK);
+    let cost = body[0]["costUsd"].as_f64().unwrap();
+    let saved = body[0]["savedUsd"].as_f64().unwrap();
+    assert!((cost - 1.65).abs() < 1e-9, "{cost}");
+    assert!((saved - 0.9).abs() < 1e-9, "{saved}");
+}
+
+#[tokio::test]
+async fn unpriced_and_zero_priced_models_omit_cost() {
+    let dir = tempdir().unwrap();
+    let state = state_with_model(&dir, "unpriced/model", None).await;
+    record(
+        &state,
+        EventKind::Usage,
+        serde_json::json!({"inputTokens": 1000, "cachedTokens": 500, "outputTokens": 20}),
+    )
+    .await;
+    let (_, body) = get_usage(&state, "").await;
+    assert!(body[0].get("costUsd").is_none(), "{body}");
+    assert!(body[0].get("savedUsd").is_none(), "{body}");
+
+    let dir = tempdir().unwrap();
+    let state = state_with_model(
+        &dir,
+        "zero/model",
+        Some(ModelCostDto {
+            input_per_m: 0.0,
+            output_per_m: 0.0,
+            cache_read_per_m: 0.0,
+            cache_write_per_m: 0.0,
+        }),
+    )
+    .await;
+    record(
+        &state,
+        EventKind::Usage,
+        serde_json::json!({"inputTokens": 1000, "cachedTokens": 500, "outputTokens": 20}),
+    )
+    .await;
+    let (_, body) = get_usage(&state, "").await;
+    assert!(body[0].get("costUsd").is_none(), "{body}");
+    assert!(body[0].get("savedUsd").is_none(), "{body}");
 }

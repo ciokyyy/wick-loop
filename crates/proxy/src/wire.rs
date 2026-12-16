@@ -59,6 +59,7 @@ pub fn prompt_text_for_model(
         prompts::PONYTAIL,
         prompts::VOICE,
         prompts::SUPERPOWERS,
+        prompts::OPENUI,
     ];
     let mut text = String::new();
     for id in ids {

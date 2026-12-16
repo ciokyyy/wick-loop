@@ -288,6 +288,14 @@ impl ProxyState {
         history.reset()
     }
 
+    /// Reloads disk compression state into the cached runtime, if the Session has one.
+    pub async fn reload_history(&self, session_id: &str) -> Result<(), ProxyError> {
+        if let Some(runtime) = self.cached_runtime(session_id)? {
+            runtime.history()?.reload_from_disk()?;
+        }
+        Ok(())
+    }
+
     async fn runtime(&self, session_id: &str) -> Result<Arc<SessionRuntime>, ProxyError> {
         if let Some(runtime) = self.cached_runtime(session_id)? {
             return Ok(runtime);

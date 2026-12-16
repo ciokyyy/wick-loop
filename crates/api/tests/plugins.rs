@@ -117,6 +117,8 @@ async fn setup(path: &Path, disabled: &[&str]) -> AppState {
             root: path.to_path_buf(),
             tools: Vec::new(),
             env: Default::default(),
+            default_model: None,
+            default_reasoning_effort: None,
         })
         .await
         .unwrap();
