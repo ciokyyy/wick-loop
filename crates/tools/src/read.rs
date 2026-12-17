@@ -2,10 +2,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::tag::{content_hash, lines_of};
-use crate::{docs, skillpath, skills, skillstore, ToolError, ToolResult, Toolbox};
+use crate::{docs, skillpath, skills, skillstore, ToolError, ToolOutput, ToolResult, Toolbox};
 
 #[derive(Deserialize)]
 struct ReadArgs {
@@ -79,14 +79,24 @@ fn split_raw(raw: &str) -> (String, bool) {
     }
 }
 
-pub fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<String> {
+pub fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<ToolOutput> {
     let args: ReadArgs = serde_json::from_value(args.clone())?;
     let (path_arg, raw) = split_raw(&args.path);
     if let Some(target) = skillpath::parse(&path_arg) {
         return read_skill(toolbox, &target, args.offset, args.limit);
     }
     if let Some(target) = docs::parse_target(&path_arg) {
-        return docs::read(toolbox, target);
+        let text = docs::read(toolbox, target)?;
+        let lines = lines_of(&text);
+        return Ok(ToolOutput::structured(
+            text.clone(),
+            json!({
+                "kind": "doc", "path": path_arg, "tag": Value::Null,
+                "content": text, "offset": 1, "end_line": lines.len(),
+                "total_lines": lines.len(), "truncated": false, "plain": false,
+                "entries": [], "mime": Value::Null,
+            }),
+        ));
     }
     let path = toolbox.resolve_read(&path_arg)?;
     if path.is_dir() {
@@ -99,7 +109,15 @@ pub fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<String> {
     } else {
         args.limit
     };
-    let rendered = render_file(toolbox, &path, &path, None, args.offset, limit, args.plain)?;
+    let rendered = render_file(
+        toolbox,
+        &path,
+        &path,
+        None,
+        (args.offset, limit),
+        args.plain,
+        "file",
+    )?;
     skillstore::log_view(toolbox, &path_arg);
     Ok(rendered)
 }
@@ -109,13 +127,30 @@ fn read_skill(
     target: &skillpath::SkillPath,
     offset: usize,
     limit: usize,
-) -> ToolResult<String> {
+) -> ToolResult<ToolOutput> {
     if matches!(target, skillpath::SkillPath::Index) {
         let index = skills::index(toolbox.global_skills(), toolbox.root());
         if index.is_empty() {
-            return Ok("No skills found.\n".to_string());
+            let text = "No skills found.\n".to_string();
+            return Ok(ToolOutput::structured(
+                text,
+                json!({
+                    "kind": "skill", "path": "wick://skills", "tag": Value::Null,
+                    "content": "", "offset": 1, "end_line": 0, "total_lines": 0,
+                    "truncated": false, "plain": false, "entries": [], "mime": Value::Null,
+                }),
+            ));
         }
-        return Ok(index);
+        let lines = lines_of(&index);
+        return Ok(ToolOutput::structured(
+            index.clone(),
+            json!({
+                "kind": "skill", "path": "wick://skills", "tag": Value::Null,
+                "content": index, "offset": 1, "end_line": lines.len(),
+                "total_lines": lines.len(), "truncated": false, "plain": false,
+                "entries": [], "mime": Value::Null,
+            }),
+        ));
     }
     let resolved = skillpath::resolve(toolbox, target)?;
     if resolved.path.is_dir() {
@@ -132,17 +167,20 @@ fn read_skill(
             &skillpath::display(&resolved),
             &skillpath::folder(&resolved),
         )),
-        offset,
-        page,
+        (offset, page),
         false,
+        "skill",
     )?;
     let last = (offset.max(1) - 1 + page).min(total);
     if last < total {
-        rendered.push_str(&format!(
+        rendered.text.push_str(&format!(
             "\n[skill continues at line {}: read again with offset {}]\n",
             last + 1,
             last + 1
         ));
+    }
+    if let Some(data) = rendered.data.as_mut() {
+        data["tag"] = Value::Null;
     }
     skillpath::log_view(toolbox, &resolved);
     Ok(rendered)
@@ -169,10 +207,11 @@ fn render_file(
     path: &Path,
     key: &Path,
     label: Option<(&str, &Path)>,
-    offset: usize,
-    limit: usize,
+    page: (usize, usize),
     plain: bool,
-) -> ToolResult<String> {
+    kind: &'static str,
+) -> ToolResult<ToolOutput> {
+    let (offset, limit) = page;
     let meta = fs::metadata(path)?;
     if !meta.is_file() {
         return Err(ToolError::msg(format!(
@@ -203,8 +242,25 @@ fn render_file(
     }
     let lines = lines_of(&text);
     let (start, end) = window(&lines, offset, limit);
+    let data_path = match label {
+        Some((label, _)) => label.to_string(),
+        None => path.display().to_string(),
+    };
+    let content = lines[start..end].join("\n");
+    let data = |tag: Value, content: &str| {
+        json!({
+            "kind": kind, "path": data_path, "tag": tag, "content": content,
+            "offset": start + 1, "end_line": end, "total_lines": lines.len(),
+            "truncated": end < lines.len(), "plain": plain, "entries": [],
+            "mime": Value::Null,
+        })
+    };
     if plain {
-        return Ok(render_plain(&lines, &text, start, end));
+        let plain_text = render_plain(&lines, &text, start, end);
+        return Ok(ToolOutput::structured(
+            plain_text.clone(),
+            data(Value::Null, &plain_text),
+        ));
     }
     let hash = content_hash(&bytes);
     let tag = &hash[..4];
@@ -220,17 +276,13 @@ fn render_file(
         Some((label, folder)) => (label.to_string(), Some(folder)),
         None => (path.display().to_string(), None),
     };
-    Ok(render_window(
-        &format!("{name}#{tag}"),
-        folder,
-        &lines,
-        start,
-        end,
-        true,
+    Ok(ToolOutput::structured(
+        render_window(&format!("{name}#{tag}"), folder, &lines, start, end, true),
+        data(json!(tag), &content),
     ))
 }
 
-fn render_dir(path: &Path, offset: usize, limit: usize) -> ToolResult<String> {
+fn render_dir(path: &Path, offset: usize, limit: usize) -> ToolResult<ToolOutput> {
     let mut entries = fs::read_dir(path)?
         .filter_map(|entry| entry.ok())
         .map(|entry| {
@@ -250,12 +302,21 @@ fn render_dir(path: &Path, offset: usize, limit: usize) -> ToolResult<String> {
     } else {
         (start + limit).min(entries.len())
     };
+    let selected = entries[start..end].to_vec();
     let mut out = format!("[{}] {} entries\n", path.display(), entries.len());
-    for entry in &entries[start..end] {
+    for entry in &selected {
         out.push_str(entry);
         out.push('\n');
     }
-    Ok(out)
+    Ok(ToolOutput::structured(
+        out,
+        json!({
+            "kind": "dir", "path": path.display().to_string(), "tag": Value::Null,
+            "content": selected.join("\n"), "offset": start + 1, "end_line": end,
+            "total_lines": entries.len(), "truncated": end < entries.len(),
+            "plain": false, "entries": selected, "mime": Value::Null,
+        }),
+    ))
 }
 
 /// Turns 1-based offset/limit into slice bounds. `limit == 0` means the rest.

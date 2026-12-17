@@ -1,10 +1,11 @@
 //! `skill_search`: BM25 over every discovered skill that is not hidden, global and project alike.
 
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 
+use crate::skillpath::{self, Root};
 use crate::skills::{self, Module, Skill, DESCRIPTION_CHARS};
-use crate::{bm25, ToolError, ToolResult, Toolbox};
+use crate::{bm25, ToolError, ToolOutput, ToolResult, Toolbox};
 
 const DEFAULT_LIMIT: usize = 5;
 const MAX_LIMIT: usize = 20;
@@ -18,7 +19,7 @@ struct SkillArgs {
 
 /// Ranked skills for `query`, each with its module, origin, clipped description and SKILL.md
 /// path. A query naming a module lists every member first, heading by the module's `about`.
-pub fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<String> {
+pub fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<ToolOutput> {
     let SkillArgs { query, limit } = serde_json::from_value(args.clone())?;
     let query = query.trim();
     if query.is_empty() {
@@ -54,7 +55,10 @@ pub fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<String> {
     );
     ordered.truncate(members.len() + limit);
     if ordered.is_empty() {
-        return Ok(format!("query {query:?}: nothing matched\n"));
+        return Ok(ToolOutput::structured(
+            format!("query {query:?}: nothing matched\n"),
+            json!({"matches": []}),
+        ));
     }
     let mut out = format!("query {query:?}: {} match(es)\n", ordered.len());
     if let Some(module) = named {
@@ -64,19 +68,40 @@ pub fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<String> {
             clipped(&module.about)
         ));
     }
+    let mut matches = Vec::new();
     for skill in ordered {
-        let module = skills::module_of(&modules, &skill.name)
+        let module = skills::module_of(&modules, &skill.name).map(str::to_string);
+        let module_label = module
+            .as_deref()
             .map(|module| format!(" [{module}]"))
             .unwrap_or_default();
+        let description = clipped(&skill.description);
         out.push_str(&format!(
-            "- {}{module} [{}]: {description}\n  {}\n",
+            "- {}{module_label} [{}]: {description}\n  {}\n",
             skill.name,
             skill.origin,
             skill.path.display(),
-            description = clipped(&skill.description)
         ));
+        let uri = skillpath::display(&skillpath::Resolved {
+            root: if skill.project {
+                Root::Project
+            } else {
+                Root::Global
+            },
+            name: skill.name.clone(),
+            rel: "SKILL.md".to_string(),
+            path: skill.path.clone(),
+            key: skill.path.clone(),
+        });
+        matches.push(json!({
+            "name": skill.name,
+            "module": module,
+            "description": description,
+            "path": skill.path.display().to_string(),
+            "uri": uri,
+        }));
     }
-    Ok(out)
+    Ok(ToolOutput::structured(out, json!({"matches": matches})))
 }
 
 /// BM25 over `skills`, each ranked by its module name and its own search text: indexes into

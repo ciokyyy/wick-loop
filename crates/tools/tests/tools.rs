@@ -480,9 +480,8 @@ fn a_goldfish_cannot_call_a_tool_outside_its_allowlist() {
         "edit",
         "write",
         "bash",
-        "execute",
         "skill_search",
-        "retry_call",
+        "server.tool",
         "spawn",
         "steer",
         "stop",
@@ -498,6 +497,289 @@ fn a_goldfish_cannot_call_a_tool_outside_its_allowlist() {
         .block_on(toolbox.call("read", &json!({"path": "a.txt"})))
         .unwrap();
     assert!(read.contains("found"), "{read}");
+}
+
+struct GoldfishFixture {
+    _dir: TempDir,
+    skill_file: PathBuf,
+    session_file: PathBuf,
+    toolbox: Arc<Toolbox>,
+}
+
+fn goldfish_execute_fixture() -> GoldfishFixture {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let base = fs::canonicalize(dir.path()).expect("canonical tempdir");
+    let project = base.join("project");
+    fs::create_dir_all(&project).expect("project root");
+    fs::write(project.join("a.txt"), "alpha\nneedle\n").expect("project file");
+    let skill_file = base.join("skills/egm/resources/r.md");
+    fs::create_dir_all(skill_file.parent().unwrap()).expect("skill root");
+    fs::write(&skill_file, "skill-secret\n").expect("skill file");
+    let session = base.join("session");
+    let spill = session.join("spill");
+    fs::create_dir_all(&spill).expect("session spill");
+    let session_file = session.join("notes.txt");
+    fs::write(&session_file, "own-session\n").expect("session file");
+    let env_file = base.join("env");
+    fs::write(&env_file, "export EL_ENV_FILE_SECRET=leaked\n").expect("env file");
+    let mut config = ToolConfig::new(&project, spill);
+    config.global_skills = Some(base.join("skills"));
+    config.env_file = Some(env_file);
+    config
+        .project_env
+        .insert("EL_GOLDFISH_SECRET".into(), "do-not-leak".into());
+    config.subagent_role = Some("goldfish".into());
+    let toolbox = Arc::new(Toolbox::new(config).expect("toolbox"));
+    GoldfishFixture {
+        _dir: dir,
+        skill_file,
+        session_file,
+        toolbox,
+    }
+}
+
+fn goldfish_execute(fixture: &GoldfishFixture, code: &str) -> tools::ToolResult<String> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    runtime.block_on(fixture.toolbox.call("execute", &json!({"code": code})))
+}
+
+#[test]
+fn goldfish_execute_allows_reads_tools_and_worker_writes() {
+    let fixture = goldfish_execute_fixture();
+    let code = format!(
+        r##"# Verify allowed Goldfish execute reads tools and scratch writes
+import os
+assert open("a.txt").read() == "alpha\nneedle\n"
+assert open({skill:?}).read() == "skill-secret\n"
+assert open({session:?}).read() == "own-session\n"
+assert open(tools.exec_path(1)).read().startswith("#")
+assert "needle" in tools.read("a.txt")
+grep = tools.grep("needle", path=".")
+assert any(match.path == "a.txt" and "needle" in match.text for match in grep), grep
+assert "needle" in str(grep), grep
+find = tools.find("needle", grep_keywords=["needle"])
+assert any(hit.path == "a.txt" for hit in find), find
+assert "read" in tools.help("read").lower()
+try:
+    tools.websearch("x", provider="bogus")
+except tools.ToolError as exc:
+    assert "unknown provider" in str(exc), str(exc)
+else:
+    raise AssertionError("bogus websearch provider was accepted")
+tools.scripts()
+tools.servers()
+home = os.environ["HOME"]
+tmp = os.environ["TMPDIR"]
+assert home == tmp, (home, tmp)
+scratch = os.path.join(home, "scratch.txt")
+with open(scratch, "w") as handle:
+    handle.write("scratch-ok")
+with open(scratch) as handle:
+    assert handle.read() == "scratch-ok"
+assert "WICK_ENV_FILE" not in os.environ
+assert "EL_GOLDFISH_SECRET" not in os.environ
+assert "EL_ENV_FILE_SECRET" not in os.environ
+assert "do-not-leak" not in os.environ.values()
+assert "leaked" not in os.environ.values()
+print("GOLDFISH-ALLOWED-OK")
+"##,
+        skill = fixture.skill_file,
+        session = fixture.session_file,
+    );
+    let output = goldfish_execute(&fixture, &code).expect("allowed execute");
+    assert!(output.contains("GOLDFISH-ALLOWED-OK"), "{output}");
+}
+
+#[test]
+fn goldfish_execute_denies_escapes_network_processes_and_mutating_tools() {
+    let fixture = goldfish_execute_fixture();
+    let code = r##"# Verify Goldfish execute denies escapes network processes and mutations
+import ctypes
+import os
+import socket
+import subprocess
+
+def expect_denied(label, fn):
+    try:
+        result = fn()
+    except (PermissionError, tools.ToolError):
+        return
+    raise AssertionError(label + " was allowed: " + repr(result))
+
+def expect_unavailable(label, fn):
+    try:
+        result = fn()
+    except AttributeError:
+        return
+    except tools.ToolError as exc:
+        assert "unavailable" in str(exc), str(exc)
+        return
+    raise AssertionError(label + " was available to Goldfish")
+
+project = os.getcwd()
+expect_denied("read /etc/passwd", lambda: open("/etc/passwd").read())
+expect_denied("write project", lambda: open(os.path.join(project, "escape.txt"), "w").write("x"))
+expect_denied("unlink project", lambda: os.unlink(os.path.join(project, "a.txt")))
+expect_denied("subprocess.run /bin/sh", lambda: subprocess.run(["/bin/sh", "-c", "true"]))
+expect_denied("os.system", lambda: os.system("true"))
+def tcp():
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.settimeout(0.2)
+        sock.connect(("127.0.0.1", 9))
+    finally:
+        sock.close()
+expect_denied("TCP connect", tcp)
+def udp():
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.sendto(b"x", ("127.0.0.1", 9))
+    finally:
+        sock.close()
+expect_denied("UDP sendto", udp)
+expect_denied("getaddrinfo", lambda: socket.getaddrinfo("example.com", 80))
+expect_denied("ctypes.CDLL", lambda: ctypes.CDLL("libc.so.6"))
+expect_denied("tools.bash", lambda: tools.bash(command="true"))
+expect_denied("tools.edit", lambda: tools.edit(input="[a.txt#0000]\nPUT 1: x"))
+expect_denied("tools.write", lambda: tools.write(path="escape.txt", content="x"))
+expect_denied("tools.background", lambda: tools.background(action="list"))
+expect_unavailable("tools.spawn", lambda: tools.spawn(role="worker", text="hi"))
+expect_unavailable("tools.skill_search", lambda: tools.skill_search(query="x"))
+expect_denied("MCP external tool", lambda: tools.call("server.tool", x=1))
+expect_denied("tools.store", lambda: tools.store("k", "v"))
+expect_denied("tools.save", lambda: tools.save("n", "result = 1", "d"))
+expect_denied("tools.delete", lambda: tools.delete("n"))
+expect_denied("nested execute", lambda: tools.call("execute", code="print(1)"))
+print("GOLDFISH-DENIED-OK")
+"##;
+    let output = goldfish_execute(&fixture, code).expect("denied execute script");
+    assert!(output.contains("GOLDFISH-DENIED-OK"), "{output}");
+}
+
+#[test]
+fn goldfish_execute_refuses_mcp_background() {
+    let fixture = goldfish_execute_fixture();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let error = runtime
+        .block_on(fixture.toolbox.call(
+            "execute",
+            &json!({"code": "# background\nprint(1)", "background": true}),
+        ))
+        .expect_err("goldfish background execute");
+    let message = error.to_string();
+    assert!(message.contains("background"), "{message}");
+    assert!(message.contains("goldfish"), "{message}");
+}
+
+#[test]
+fn goldfish_audit_hook_fails_closed_when_paths_cannot_resolve() {
+    let fixture = goldfish_execute_fixture();
+    let code = r##"# Verify fail-closed path resolution
+import os
+
+real_getcwd = os.getcwd
+os.getcwd = lambda: "/etc"
+try:
+    try:
+        os.listdir(None)
+    except PermissionError as exc:
+        assert "goldfish sandbox" in str(exc), str(exc)
+    else:
+        raise AssertionError("listdir(None) outside roots was allowed")
+finally:
+    os.getcwd = real_getcwd
+
+real_fsdecode = os.fsdecode
+def bad_decode(value):
+    raise ValueError("bad path")
+os.fsdecode = bad_decode
+try:
+    try:
+        open("/etc/passwd")
+    except PermissionError as exc:
+        assert "goldfish sandbox" in str(exc), str(exc)
+    else:
+        raise AssertionError("failed path decode was allowed")
+finally:
+    os.fsdecode = real_fsdecode
+try:
+    os.fdopen(999999, "w")
+except PermissionError as exc:
+    assert "goldfish sandbox" in str(exc), str(exc)
+else:
+    raise AssertionError("invalid file descriptor was allowed")
+print("GOLDFISH-FAILCLOSED-OK")
+"##;
+    let output = goldfish_execute(&fixture, code).expect("fail-closed script");
+    assert!(output.contains("GOLDFISH-FAILCLOSED-OK"), "{output}");
+}
+
+#[test]
+fn goldfish_audit_hook_stays_enforced_for_other_threads() {
+    let fixture = goldfish_execute_fixture();
+    let code = r##"# Verify one blocked hook does not disable another thread's checks
+import os
+import socket
+import threading
+
+assert open("a.txt").read() == "alpha\nneedle\n"
+entered = threading.Event()
+release = threading.Event()
+real_realpath = os.path.realpath
+holder_name = "goldfish-hook-holder"
+def blocking_realpath(path):
+    if threading.current_thread().name == holder_name:
+        entered.set()
+        if not release.wait(5):
+            raise RuntimeError("release timed out")
+    return real_realpath(path)
+os.path.realpath = blocking_realpath
+results = []
+def hold_hook():
+    try:
+        with open("a.txt") as handle:
+            assert "needle" in handle.read()
+        results.append("holder-ok")
+    except Exception as exc:
+        results.append("holder-error: " + repr(exc))
+def send_udp():
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.sendto(b"x", ("127.0.0.1", 9))
+    except PermissionError as exc:
+        results.append("sender-denied: " + str(exc))
+    except Exception as exc:
+        results.append("sender-error: " + repr(exc))
+    else:
+        results.append("sender-allowed")
+    finally:
+        sock.close()
+holder = threading.Thread(target=hold_hook, name=holder_name)
+sender = threading.Thread(target=send_udp, name="goldfish-hook-sender")
+holder.start()
+try:
+    assert entered.wait(5), "hook did not block holder"
+    sender.start()
+    sender.join(5)
+    assert not sender.is_alive(), "sender thread hung"
+finally:
+    release.set()
+    holder.join(5)
+    os.path.realpath = real_realpath
+assert not holder.is_alive(), "holder thread hung"
+assert "holder-ok" in results, results
+assert any(item.startswith("sender-denied") and "goldfish sandbox" in item for item in results), results
+assert "sender-allowed" not in results, results
+print("GOLDFISH-THREADS-OK")
+"##;
+    let output = goldfish_execute(&fixture, code).expect("threaded audit script");
+    assert!(output.contains("GOLDFISH-THREADS-OK"), "{output}");
 }
 
 #[test]
@@ -917,23 +1199,31 @@ fn mcp_serves_tools_and_errors() {
         .expect("execute find");
     assert!(bridged.contains("mcp.txt"), "{bridged}");
 
-    let call = runtime.block_on(server.call(
-        "read",
-        Some(serde_json::from_value(json!({"path": "mcp.txt"})).expect("arguments")),
-    ));
-    let call = serde_json::to_value(call).expect("call result");
-    assert_eq!(call["isError"], false);
-    assert!(call["content"][0]["text"]
-        .as_str()
-        .unwrap()
-        .contains("hello"));
-
-    let bad_tool = runtime.block_on(server.call(
-        "nope",
-        Some(serde_json::from_value(json!({})).expect("arguments")),
-    ));
-    let bad_tool = serde_json::to_value(bad_tool).expect("bad tool result");
-    assert_eq!(bad_tool["isError"], true);
+    for (name, args, expected) in [
+        (
+            "read",
+            json!({"path": "mcp.txt"}),
+            "read is not a standalone MCP tool; call tools.read(...) inside execute",
+        ),
+        (
+            "compress",
+            json!({}),
+            "compress is a proxy tool; call it directly rather than through the tools MCP server",
+        ),
+        ("build", json!({}), "unknown tool: build"),
+    ] {
+        let call = runtime
+            .block_on(server.call(name, Some(serde_json::from_value(args).expect("arguments"))));
+        let call = serde_json::to_value(call).expect("call result");
+        assert_eq!(call["isError"], true, "{name}: {call:?}");
+        assert!(
+            call["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains(expected),
+            "{name}: {call:?}"
+        );
+    }
 }
 
 #[test]
@@ -1384,429 +1674,6 @@ fn max_call_secs_caps_every_blocking_wait_below_the_harness_limit() {
     .unwrap();
     assert!(waited.starts_with("timeout after 1s"), "{waited}");
     call(&fixture, "background", json!({"action": "stop", "id": id})).unwrap();
-}
-
-#[test]
-fn retry_allowlist_defaults_record_edit_and_write_failures() {
-    let fixture = setup();
-    let server = McpServer::new(fixture.toolbox.clone());
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("runtime");
-
-    let read_err = runtime.block_on(server.call(
-        "read",
-        Some(serde_json::from_value(json!({"path": "missing.txt"})).unwrap()),
-    ));
-    let read_err = serde_json::to_value(read_err).unwrap();
-    assert_eq!(read_err["isError"], true);
-    let read_msg = read_err["content"][0]["text"].as_str().unwrap();
-    assert!(!read_msg.contains("[failed call #"), "{read_msg}");
-
-    let exec_err = runtime.block_on(server.call(
-        "execute",
-        Some(serde_json::from_value(json!({"code": "  "})).unwrap()),
-    ));
-    let exec_err = serde_json::to_value(exec_err).unwrap();
-    assert_eq!(exec_err["isError"], true);
-    let exec_msg = exec_err["content"][0]["text"].as_str().unwrap();
-    assert!(!exec_msg.contains("[failed call #"), "{exec_msg}");
-    assert!(!fixture.toolbox.spill_dir().join("failed_calls").exists());
-
-    let directory = fixture.root.join("dir");
-    fs::create_dir(&directory).expect("directory");
-    for (idx, (tool, args)) in [
-        ("spawn", json!({"role": "worker", "text": "hello"})),
-        ("steer", json!({"id": "ses_1", "text": "more"})),
-        ("edit", json!({"input": "  "})),
-        (
-            "write",
-            json!({"path": directory.to_string_lossy(), "content": "x"}),
-        ),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let expected_id = idx + 1;
-        let res = runtime.block_on(server.call(tool, Some(serde_json::from_value(args).unwrap())));
-        let val = serde_json::to_value(res).unwrap();
-        assert_eq!(val["isError"], true);
-        let msg = val["content"][0]["text"].as_str().unwrap();
-        assert!(
-            msg.contains(&format!(
-                "[failed call #{expected_id}] Retry with retry_call(id={expected_id}, ...)"
-            )),
-            "{msg}"
-        );
-        let persisted: serde_json::Value = serde_json::from_str(
-            &fs::read_to_string(
-                fixture
-                    .toolbox
-                    .spill_dir()
-                    .join("failed_calls")
-                    .join(format!("{expected_id}.json")),
-            )
-            .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(persisted["tool"], tool);
-    }
-}
-
-#[test]
-fn stale_tag_error_records_shown_lines_so_retry_call_needs_no_read() {
-    let fixture = setup();
-    let path = write(&fixture, "stale.txt", "one\ntwo\n");
-    let patch = format!("[{}#dead]\nPUT 2.=2:\n+two edited\n", path.display());
-    let error = call(&fixture, "edit", json!({"input": patch})).expect_err("stale tag");
-    let message = error.to_string();
-    assert!(message.contains("[failed call #1]"), "{message}");
-    let current = content_tag(b"one\ntwo\n");
-    assert!(message.contains(&current), "{message}");
-
-    let retried = call(
-        &fixture,
-        "retry_call",
-        json!({"id": 1, "patches": [{"old": "#dead", "new": format!("#{current}")}]}),
-    )
-    .expect("retry without a read");
-    assert!(retried.contains("updated successfully"), "{retried}");
-    assert_eq!(fs::read_to_string(&path).unwrap(), "one\ntwo edited\n");
-}
-
-#[test]
-fn oversized_failed_write_is_not_offered_for_retry() {
-    let fixture = setup();
-    let directory = fixture.root.join("big");
-    fs::create_dir(&directory).expect("directory");
-    let content = "x".repeat(128 * 1024 + 1);
-    let error = call(
-        &fixture,
-        "write",
-        json!({"path": directory.to_string_lossy(), "content": content}),
-    )
-    .expect_err("write to a directory");
-    let message = error.to_string();
-    assert!(!message.contains("[failed call #"), "{message}");
-    let retry_err = call(&fixture, "retry_call", json!({"id": 1})).expect_err("no record");
-    assert!(
-        retry_err
-            .to_string()
-            .contains("failed call #1 was not found"),
-        "{retry_err}"
-    );
-}
-
-#[test]
-fn custom_retry_allowlist_records_and_denied_calls_do_not() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("project");
-    fs::create_dir(&root).unwrap();
-    fs::write(root.join("ok.txt"), "found it\n").unwrap();
-    let mut cfg = ToolConfig::new(&root, dir.path().join("spill"));
-    cfg.retry_allowlist.insert("read".into());
-    cfg.subagent_role = Some("worker".into());
-    let toolbox = Arc::new(Toolbox::new(cfg).unwrap());
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("runtime");
-
-    let denied = runtime
-        .block_on(toolbox.call("spawn", &json!({"role": "worker", "text": "nested"})))
-        .unwrap_err()
-        .to_string();
-    assert!(denied.contains("unavailable to subagent"), "{denied}");
-    assert!(!denied.contains("[failed call #"), "{denied}");
-
-    let err = runtime
-        .block_on(toolbox.call("read", &json!({"path": "missing.txt"})))
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("[failed call #1]"), "{err}");
-    let fixed = runtime
-        .block_on(toolbox.call(
-            "retry_call",
-            &json!({"id": 1, "patches": [{"old": "missing.txt", "new": "ok.txt"}]}),
-        ))
-        .unwrap();
-    assert!(fixed.contains("found it"), "{fixed}");
-}
-
-#[test]
-fn retry_call_edits_set_and_patches_and_allocates_new_id_on_repeat_failure() {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("runtime");
-
-    let (addr, requests) = runtime.block_on(async {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        let requests = Arc::new(tokio::sync::Mutex::new(Vec::<serde_json::Value>::new()));
-        let reqs_clone = Arc::clone(&requests);
-        tokio::spawn(async move {
-            loop {
-                let Ok((mut stream, _)) = listener.accept().await else {
-                    break;
-                };
-                let reqs = Arc::clone(&reqs_clone);
-                tokio::spawn(async move {
-                    let mut buf = Vec::new();
-                    let mut tmp = [0u8; 4096];
-                    let header_end = loop {
-                        let n = stream.read(&mut tmp).await.unwrap_or(0);
-                        if n == 0 {
-                            return;
-                        }
-                        buf.extend_from_slice(&tmp[..n]);
-                        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-                            break pos + 4;
-                        }
-                    };
-                    let headers = String::from_utf8_lossy(&buf[..header_end]);
-                    let content_len: usize = headers
-                        .lines()
-                        .find_map(|line| {
-                            let (k, v) = line.split_once(':')?;
-                            k.eq_ignore_ascii_case("content-length")
-                                .then(|| v.trim().parse().ok())?
-                        })
-                        .unwrap_or(0);
-                    while buf.len() < header_end + content_len {
-                        let n = stream.read(&mut tmp).await.unwrap_or(0);
-                        if n == 0 {
-                            break;
-                        }
-                        buf.extend_from_slice(&tmp[..n]);
-                    }
-                    let body: serde_json::Value =
-                        serde_json::from_slice(&buf[header_end..header_end + content_len]).unwrap();
-                    reqs.lock().await.push(body.clone());
-                    let has_ticket = body.get("ticketPath").is_some();
-                    let text = body.get("text").and_then(|v| v.as_str()).unwrap_or("");
-                    let (status, resp_body) = if has_ticket {
-                        ("400 Bad Request", "worker rejects ticketPath")
-                    } else if !text.contains("fixed_target") {
-                        ("400 Bad Request", "text still invalid")
-                    } else {
-                        ("200 OK", r#"{"id":"ses_w1","role":"worker"}"#)
-                    };
-                    let reply = format!(
-                        "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{resp_body}",
-                        resp_body.len()
-                    );
-                    let _ = stream.write_all(reply.as_bytes()).await;
-                });
-            }
-        });
-        (addr, requests)
-    });
-
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("project");
-    fs::create_dir(&root).unwrap();
-    let config = ToolConfig {
-        session_url: Some(format!("http://{addr}/api/sessions/parent")),
-        ..ToolConfig::new(&root, dir.path().join("spill"))
-    };
-    let toolbox = Arc::new(Toolbox::new(config).unwrap());
-    let server = McpServer::new(toolbox.clone());
-
-    let first = runtime.block_on(
-        server.call(
-            "spawn",
-            Some(
-                serde_json::from_value(json!({
-                    "role": "worker",
-                    "ticketPath": "bad.md",
-                    "text": "Investigate typo_target thoroughly",
-                    "toolAction": "Spawning worker",
-                    "toolSummary": "Spawn worker"
-                }))
-                .unwrap(),
-            ),
-        ),
-    );
-    let first_val = serde_json::to_value(first).unwrap();
-    assert_eq!(first_val["isError"], true);
-    assert!(first_val["content"][0]["text"]
-        .as_str()
-        .unwrap()
-        .contains("[failed call #1]"));
-
-    let bad_patch = runtime.block_on(
-        server.call(
-            "retry_call",
-            Some(
-                serde_json::from_value(json!({
-                    "id": 1,
-                    "patches": [{"old": "missing_text", "new": "x"}]
-                }))
-                .unwrap(),
-            ),
-        ),
-    );
-    let bad_val = serde_json::to_value(bad_patch).unwrap();
-    assert_eq!(bad_val["isError"], true);
-    let bad_msg = bad_val["content"][0]["text"].as_str().unwrap();
-    assert!(bad_msg.contains("0 occurrences"), "{bad_msg}");
-    assert!(!bad_msg.contains("[failed call #"), "{bad_msg}");
-    assert!(!toolbox.spill_dir().join("failed_calls/2.json").exists());
-
-    let second = runtime.block_on(
-        server.call(
-            "retry_call",
-            Some(
-                serde_json::from_value(json!({
-                    "id": 1,
-                    "set": {"ticketPath": null, "tier": "smol"},
-                    "patches": [{"old": "typo_target", "new": "second_typo"}]
-                }))
-                .unwrap(),
-            ),
-        ),
-    );
-    let second_val = serde_json::to_value(second).unwrap();
-    assert_eq!(second_val["isError"], true);
-    let second_msg = second_val["content"][0]["text"].as_str().unwrap();
-    assert!(second_msg.contains("[failed call #2]"), "{second_msg}");
-
-    let third = runtime.block_on(
-        server.call(
-            "retry_call",
-            Some(
-                serde_json::from_value(json!({
-                    "id": 2,
-                    "patches": [{"old": "second_typo", "new": "fixed_target"}]
-                }))
-                .unwrap(),
-            ),
-        ),
-    );
-    let third_val = serde_json::to_value(third).unwrap();
-    assert_eq!(third_val["isError"], false, "{third_val:?}");
-    assert!(third_val["content"][0]["text"]
-        .as_str()
-        .unwrap()
-        .contains("ses_w1"));
-
-    let recorded = runtime.block_on(requests.lock()).clone();
-    assert_eq!(recorded.len(), 3);
-    assert!(recorded[2].get("ticketPath").is_none());
-    assert_eq!(recorded[2]["tier"], "smol");
-    assert_eq!(recorded[2]["text"], "Investigate fixed_target thoroughly");
-}
-
-#[test]
-fn retry_call_missing_id_fails_without_recording_new_entry() {
-    let dir = tempfile::tempdir().unwrap();
-    let toolbox =
-        Arc::new(Toolbox::new(ToolConfig::new(dir.path(), dir.path().join("spill"))).unwrap());
-    let server = McpServer::new(Arc::clone(&toolbox));
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-
-    let res = runtime.block_on(server.call(
-        "retry_call",
-        Some(serde_json::from_value(json!({"id": 999})).unwrap()),
-    ));
-    let val = serde_json::to_value(res).unwrap();
-    assert_eq!(val["isError"], true);
-    let msg = val["content"][0]["text"].as_str().unwrap();
-    assert!(msg.contains("was not found"), "{msg}");
-    assert!(!toolbox.spill_dir().join("failed_calls/1.json").exists());
-}
-
-#[test]
-fn retry_call_dispatches_allowlisted_execute_and_bridge_records_spawn_failure() {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-    let dir = tempfile::tempdir().unwrap();
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-
-    let listener = runtime
-        .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
-        .unwrap();
-    let addr = listener.local_addr().unwrap();
-    runtime.spawn(async move {
-        while let Ok((mut sock, _)) = listener.accept().await {
-            tokio::spawn(async move {
-                let mut buf = [0u8; 4096];
-                let _ = sock.read(&mut buf).await;
-                let body = r#"{"error":"spawn failed"}"#;
-                let resp = format!(
-                    "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                    body.len(),
-                    body
-                );
-                let _ = sock.write_all(resp.as_bytes()).await;
-            });
-        }
-    });
-
-    let mut cfg = ToolConfig::new(dir.path(), dir.path().join("spill"));
-    cfg.retry_allowlist = ["execute", "spawn"]
-        .into_iter()
-        .map(str::to_string)
-        .collect();
-    cfg.session_url = Some(format!("http://127.0.0.1:{addr}"));
-    let toolbox = Arc::new(Toolbox::new(cfg).unwrap());
-    let server = McpServer::new(Arc::clone(&toolbox));
-
-    let first = runtime.block_on(server.call(
-        "execute",
-        Some(serde_json::from_value(json!({"code": "   "})).unwrap()),
-    ));
-    let first_val = serde_json::to_value(first).unwrap();
-    assert_eq!(first_val["isError"], true);
-    assert!(first_val["content"][0]["text"]
-        .as_str()
-        .unwrap()
-        .contains("[failed call #1]"));
-
-    let retried = runtime.block_on(
-        server.call(
-            "retry_call",
-            Some(
-                serde_json::from_value(json!({
-                    "id": 1,
-                    "set": {"code": "print('retried execute ok')"}
-                }))
-                .unwrap(),
-            ),
-        ),
-    );
-    let retried_val = serde_json::to_value(retried).unwrap();
-    assert_eq!(retried_val["isError"], false, "{retried_val:?}");
-    assert!(retried_val["content"][0]["text"]
-        .as_str()
-        .unwrap()
-        .contains("retried execute ok"));
-
-    let bridge = runtime.block_on(server.call(
-        "execute",
-        Some(
-            serde_json::from_value(json!({
-                "code": "import tools\ntry:\n    tools.call('spawn', role='scout', text='hi')\nexcept tools.ToolError as e:\n    print('CAUGHT:', e)"
-            }))
-            .unwrap(),
-        ),
-    ));
-    let bridge_val = serde_json::to_value(bridge).unwrap();
-    assert_eq!(bridge_val["isError"], false, "{bridge_val:?}");
-    let bridge_out = bridge_val["content"][0]["text"].as_str().unwrap();
-    assert!(bridge_out.contains("CAUGHT:"), "{bridge_out}");
-    assert!(bridge_out.contains("[failed call #2]"), "{bridge_out}");
-    assert!(toolbox.spill_dir().join("failed_calls/2.json").exists());
 }
 
 /// A script's `read` of an image must reach the model as an image block, like a direct `read`.

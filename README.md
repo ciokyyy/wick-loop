@@ -75,9 +75,9 @@ Running coding agents directly against providers fragments critical infrastructu
 
 ### 🔧 MCP Tool Server & Python REPL (`crates/tools`)
 
-- **Anchored file editing & project search** — Serves line-numbered `read` (range paging, `:raw`, images, `ctx:` handles, `wick://skills/<name>`, `wick://docs/<topic>`), hashline `edit` (including atomic multi-file patches), `write`, and project-jailed `grep` and `find`
-- **Shell, background jobs & stateful Python `execute` REPL** — Runs `bash` (with automatic `rtk` output compression when installed, sourced `$WICK_ENV_FILE`, and browser discovery for `agent-browser` (Chrome headless shell by default, `obscura` opt-in)), `background` (`list`, `read`, `wait`, `stop`), and `execute` (persistent Python REPL bridging `tools.*`, `tools.parallel`, `tools.save`/`run`, `tools.store`/`load`, `tools.exec_path`, plus configured `mcp.json` servers over stdio, Streamable HTTP or legacy SSE, such as `figcraft`)
-- **Search & call recovery** — Provides `websearch` (Brave, Exa, DeepSeek), BM25 `skill_search`, and `retry_call` to re-run failed tool calls with targeted patches
+- **Anchored file editing & project search** — Provides line-numbered `read` (range paging, `:raw`, images, `ctx:` handles, `wick://skills/<name>`, `wick://docs/<topic>`), hashline `edit` (including atomic multi-file patches and Python structured edits), `write`, and project-jailed `grep` and `find`; inside `execute` each has a typed Python wrapper (`FileView`, `GrepResult`, `FindResult`, `EditResult`, `WriteResult`) and `tools.edit` accepts structured `(path, ops, tag)` operations
+- **Shell, background jobs & stateful Python `execute` REPL** — Runs `bash` (with automatic `rtk` output compression when installed, sourced `$WICK_ENV_FILE`, separate stdout/stderr pipes, `raw=True`, and browser discovery for `agent-browser` (Chrome headless shell by default, `obscura` opt-in)), `background` (`list`, `read`, `wait`, `stop`), and `execute` (persistent Python REPL bridging `tools.*`, `tools.map`/`tools.parallel` bounded fan-out, `tools.sh`, `tools.save`/`run`, `tools.store`/`load`, `tools.exec_path`, plus configured `mcp.json` servers over stdio, Streamable HTTP or legacy SSE, such as `figcraft`); combined output over 32 KiB spills to `<session_dir>/exec/<exec_id>.out` (8 MiB cap) and returns a preview with the read path
+- **Search & bounded fan-out** — Provides `websearch` (Brave, Exa, DeepSeek), BM25 `skill_search`, and `tools.map`/`tools.parallel` for up to 16 concurrent tool calls with typed results and strict or non-strict error handling
 
 ### 🤖 Pluggable Harnesses & Providers (`crates/harness*`, `crates/core`)
 
@@ -88,7 +88,7 @@ Running coding agents directly against providers fragments critical infrastructu
 
 ### 👥 Subagents, Tiers & Fallback Ladders (`crates/api`, `crates/daemon`)
 
-- **Six specialized roles** — `spec`, `standards` and `design` singleton reviewers (ticket + starting-point audit, `edit` removed), `worker` (full editing and shell), `scout` (read-only research with `edit`/`write` removed and shell restricted to a read-only allowlist), and `goldfish` (stateless one-shot reviewer with named personas, stripped system context, five tools, and a strict Project/skills/Session-dir read jail)
+- **Six specialized roles** — `spec`, `standards` and `design` singleton reviewers (ticket + starting-point audit, `edit` removed), `worker` (full editing and shell), `scout` (read-only research with `edit`/`write` removed and shell restricted to a read-only allowlist), and `goldfish` (stateless one-shot reviewer with named personas, stripped system context, `execute` only plus direct `submit`, and a strict Project/skills/Session-dir read jail with writes confined to its worker directory, enforced on Linux with Landlock + a Python audit hook)
 - **Tiers, ladders & barrier batches** — Routes `worker`, `scout`, and `goldfish` through abstract tiers (`smol`, `mid`, `top`), retries/escalates along ordered `FallbackLadder`s (`spec_reviewer`, `standards_reviewer`, `design_reviewer`, `subagent_tiers`, `goldfish_tiers`), and synchronizes sibling reports behind `batch` barriers via `spawn`, `steer`, `stop`, `result`, and `submit`
 
 ### 📚 Skills, Prompt Store & Retrospective (`crates/prompts`, `crates/daemon`)
@@ -134,7 +134,7 @@ Four subsystems own almost all behaviour in `wick-loop`, each keeping its state 
 | Subsystem | Crate | Owns |
 | --- | --- | --- |
 | **Proxy** | `crates/proxy` | Model wire translation, billion-context folding, steer splices, `carry`, usage metering |
-| **Tools** | `crates/tools` | Workspace MCP tools, `execute` Python REPL, path jail, spill store, failed-call store |
+| **Tools** | `crates/tools` | Workspace MCP tools, `execute` Python REPL, path jail, spill store |
 | **Skills** | `crates/tools` + `crates/daemon` | `SKILL.md` discovery, frozen catalog, modules, safe `wick://skills/` edits, provenance |
 | **Prompts** | `crates/prompts` | Every model-facing text under a stable id, overrides, and Session pinning |
 
@@ -212,20 +212,19 @@ flowchart TD
 flowchart LR
   H["Parent Session Harness"] -->|MCP stdio| M["rmcp Server<br/>crates/tools"]
   M --> TB["Toolbox"]
-  TB --> FS["read / edit (hashline) / write / grep / find"]
-  TB --> SH["bash (rtk + ENV) / background"]
-  TB --> PY["execute Python REPL<br/>tools.* / parallel / save / store / exec_path"]
+  TB --> FS["tools.read FileView / structured tools.edit / tools.write / tools.grep / tools.find"]
+  TB --> SH["tools.bash (rtk + ENV, separate pipes) / tools.background"]
+  TB --> PY["execute Python REPL<br/>tools.* / map / parallel / sh / save / store / exec_path"]
   PY -->|mcp.json stdio or http| EX["figcraft"]
-  TB -->|output over cap| SP[("spill/: ctx handle")]
-  SP --> CX["read ctx:<handle> pages"]
+  TB -->|output over 32 KiB| SP[("session exec/<id>.out, 8 MiB cap")]
+  SP --> CX["tools.read preview or readback"]
 
   TB --> SUB["Subagent Controller<br/>spawn / steer / stop / result / submit"]
   SUB --> R1["spec, standards & design<br/>singleton reviewers, no edit"]
   SUB --> R2["worker<br/>full tools via tier ladder"]
   SUB --> R3["scout<br/>read-only + read-only bash allowlist"]
-  SUB --> R4["goldfish<br/>stateless persona, 5 tools, strict jail"]
+  SUB --> R4["goldfish<br/>stateless persona, execute + submit, Landlock jail"]
   R1 & R2 & R3 & R4 -->|batch barrier + FallbackLadder| ST["Delivered to Parent as Steer"]
-```
 
 ### 📚 5. Skills, Prompt Store & Retrospective Loop
 
@@ -257,19 +256,18 @@ Further internal notes live in [docs/architecture.md](docs/architecture.md) and 
 | **Proxy wire** | `decompress` | Restore folded block turns | Yes | Yes | Yes | No |
 | **Proxy wire** | `search_context` | Search compressed block summaries & turns | Yes | Yes | Yes | No |
 | **Proxy wire** | `acp_status` | Inspect context usage & foldable ranges | Yes | Yes | Yes | No |
-| **MCP** | `read` | Line-numbered file/URL/`ctx:`/`wick://` reader + images | Yes | Yes | Yes | Project/skills/Session jail |
-| **MCP** | `edit` | Hashline multi-file patcher | Yes | No | No | No |
-| **MCP** | `write` | Create/overwrite file or agent-origin skill | Yes | No | No | No |
-| **MCP** | `grep` | Project-jailed regex search (`content`/`files`/`count`/`json`) | Yes | Yes | Yes | Yes |
-| **MCP** | `find` | Project-jailed path search (via `tools.find` when `execute` active) | `tools.find` | `tools.find` | `tools.find` | Yes |
-| **MCP** | `bash` | Shell with `rtk` rewrite & `$WICK_ENV_FILE` | Yes | Read-only allowlist | Yes | No |
-| **MCP** | `background` | `list` / `read` / `wait` / `stop` detached commands | Yes | Yes | Yes | No |
-| **MCP** | `execute` | Persistent Python REPL bridging `tools.*` & `mcp.json` | Yes | Yes | Yes | No |
-| **MCP** | `websearch` | Web search (Brave, Exa, DeepSeek) | Yes | Yes | Yes | Yes |
-| **MCP** | `skill_search` | BM25 search across global + project skills | Yes | Yes | Yes | No |
-| **MCP** | `retry_call` | Retry failed `spawn`/`steer`/`write`/`edit` with patches | Yes | Yes | Yes | No |
-| **MCP** | `spawn` / `steer` / `stop` / `result` | Manage child subagents & `batch` barriers | Yes | Yes | Yes | No |
-| **MCP** | `submit` | Deliver structured `done`/`blocked` report to parent | Subagents | Subagents | Subagents | Yes |
+| **MCP** | `execute` | Persistent Python REPL bridging typed `tools.*`, `tools.map`/`parallel`, `mcp.json` | Yes | Yes | Yes | Yes (sandboxed) |
+| **MCP** | `submit` | Deliver structured `done`/`blocked` report to parent | Yes | Yes | Yes | Yes |
+| **Bridge** | `tools.read` | Line-numbered file/URL/`ctx:`/`wick://` reader + images | `FileView` | `FileView` | `FileView` | `FileView` (jail) |
+| **Bridge** | `tools.edit` | Hashline multi-file patcher or structured edits | `EditResult` | No | No | No |
+| **Bridge** | `tools.write` | Create/overwrite file or agent-origin skill | `WriteResult` | No | `WriteResult` | No |
+| **Bridge** | `tools.grep` | Project-jailed regex search (`content`/`files`/`count`/`json`) | `GrepResult` | `GrepResult` | `GrepResult` | `GrepResult` (jail) |
+| **Bridge** | `tools.find` | Project-jailed path search (`search`/`files`/`graph`) | `FindResult` | `FindResult` | `FindResult` | `FindResult` (jail) |
+| **Bridge** | `tools.bash` | Shell with `rtk` rewrite, separate streams & `raw=True` | `BashResult` | `BashResult` (read-only allowlist) | `BashResult` | No |
+| **Bridge** | `tools.background` | `list` / `read` / `wait` / `stop` detached commands | `BackgroundResult` | `BackgroundResult` | `BackgroundResult` | No |
+| **Bridge** | `tools.websearch` | Web search (Brave, Exa, DeepSeek) | `WebSearchResult` | `WebSearchResult` | `WebSearchResult` | `WebSearchResult` |
+| **Bridge** | `tools.skill_search` | BM25 search across global + project skills | `SkillSearchResult` | `SkillSearchResult` | `SkillSearchResult` | No |
+| **Bridge** | `tools.spawn` / `tools.steer` / `tools.stop` / `tools.result` | Manage child subagents & `batch` barriers (Parent Session only) | No | No | No | No |
 
 ### 🤖 Harnesses & Providers
 

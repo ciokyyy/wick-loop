@@ -46,15 +46,15 @@ impl McpServer {
 
     pub fn tools(&self) -> Vec<Tool> {
         wick_core::toolset::mcp()
-            .filter(|entry| self.advertises(entry))
+            .filter(|entry| self.toolbox.tool_available(entry.name))
             .filter_map(|entry| {
                 let mut description = self
                     .descriptions
                     .get(entry.name)
                     .cloned()
                     .unwrap_or_default();
-                if entry.name == "execute" && self.toolbox.execute_only() {
-                    description.push_str(&self.execute_only_stubs());
+                if entry.name == "execute" {
+                    description.push_str(&self.execute_stubs());
                 }
                 let schema = wick_core::toolset::schema_json(entry.name)?
                     .as_object()?
@@ -64,34 +64,10 @@ impl McpServer {
             .collect()
     }
 
-    fn advertises(&self, entry: &wick_core::toolset::Entry) -> bool {
-        if !self.toolbox.tool_available(entry.name) {
-            return false;
-        }
-        if self.toolbox.execute_only() {
-            return entry.name == "execute"
-                || (entry.name == "submit" && self.toolbox.is_subagent());
-        }
-        match entry.advertise {
-            wick_core::toolset::Advertise::Always => true,
-            wick_core::toolset::Advertise::Never => false,
-            wick_core::toolset::Advertise::WhenMissing(other) => {
-                !self.toolbox.tool_available(other)
-            }
-        }
-    }
-
-    fn execute_only_stubs(&self) -> String {
-        let stubs: Vec<String> = wick_core::toolset::mcp()
-            .filter(|entry| self.toolbox.tool_available(entry.name) && !self.advertises(entry))
-            .filter(|entry| !matches!(entry.advertise, wick_core::toolset::Advertise::Never))
-            .map(|entry| {
-                let params = wick_core::toolset::schema_json(entry.name)
-                    .and_then(|schema| schema.get("properties")?.as_object())
-                    .map(|props| props.keys().cloned().collect::<Vec<_>>().join(", "))
-                    .unwrap_or_default();
-                format!("tools.{}({params})", entry.name)
-            })
+    fn execute_stubs(&self) -> String {
+        let stubs: Vec<String> = wick_core::toolset::bridge()
+            .filter(|entry| self.toolbox.tool_available(entry.name))
+            .map(|entry| format!("tools.{} -> {}", entry.python_signature(), entry.returns))
             .collect();
         format!(
             "\n\nExecute-only mode: workspace tools run inside a script as tools.<name>(...); tools.help('<name>') prints one tool's full description. Native proxy tools (compress, decompress, search_context, acp_status) and submit (when declared) are called directly, never via tools.<name>. Stubs: {}",
@@ -101,19 +77,19 @@ impl McpServer {
 
     pub async fn call(&self, name: &str, arguments: Option<Map<String, Value>>) -> CallToolResult {
         let args = arguments.map_or_else(|| json!({}), Value::Object);
-        if name == "read" {
-            if let Some(found) = crate::read::image(&self.toolbox, &args) {
-                return match found {
-                    Ok((mime, data)) => {
-                        self.record_captured_output(name, &args, &format!("[image {mime}]"));
-                        CallToolResult::success(vec![ContentBlock::image(data, mime)])
-                    }
-                    Err(error) => {
-                        let msg = error.to_string();
-                        self.record_captured_output(name, &args, &msg);
-                        CallToolResult::error(vec![ContentBlock::text(msg)])
-                    }
-                };
+        if let Some(entry) = wick_core::toolset::get(name) {
+            let message = match entry.surface {
+                wick_core::toolset::Surface::Mcp => None,
+                wick_core::toolset::Surface::Bridge => Some(format!(
+                    "{name} is not a standalone MCP tool; call tools.{name}(...) inside execute"
+                )),
+                wick_core::toolset::Surface::Proxy => Some(format!(
+                    "{name} is a proxy tool; call it directly rather than through the tools MCP server"
+                )),
+                wick_core::toolset::Surface::Internal => Some(format!("unknown tool: {name}")),
+            };
+            if let Some(message) = message {
+                return CallToolResult::error(vec![ContentBlock::text(message)]);
             }
         }
         match self.toolbox.call_parts(name, &args).await {
@@ -245,14 +221,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("proj");
         std::fs::create_dir(&root).unwrap();
-        std::fs::write(root.join("hello.txt"), "hello world\n").unwrap();
 
         let spill_off = dir.path().join("spill_off");
         let tb_off = Arc::new(Toolbox::new(ToolConfig::new(&root, &spill_off)).unwrap());
         let srv_off = McpServer::new(tb_off);
         let mut args = Map::new();
-        args.insert("path".into(), json!("hello.txt"));
-        let _ = srv_off.call("read", Some(args.clone())).await;
+        args.insert("code".into(), json!("print('hello world')"));
+        let _ = srv_off.call("execute", Some(args.clone())).await;
         assert!(!spill_off.join("mcp_outputs").exists());
 
         let spill_on = dir.path().join("spill_on");
@@ -260,7 +235,7 @@ mod tests {
         cfg.capture_mcp_output = true;
         let tb_on = Arc::new(Toolbox::new(cfg).unwrap());
         let srv_on = McpServer::new(tb_on);
-        let _ = srv_on.call("read", Some(args)).await;
+        let _ = srv_on.call("execute", Some(args)).await;
 
         let files: Vec<_> = std::fs::read_dir(spill_on.join("mcp_outputs"))
             .unwrap()
@@ -269,9 +244,30 @@ mod tests {
         assert_eq!(files.len(), 1);
         let saved: Value =
             serde_json::from_str(&std::fs::read_to_string(files[0].path()).unwrap()).unwrap();
-        assert_eq!(saved["name"], "read");
-        assert_eq!(saved["args"], json!({"path": "hello.txt"}));
+        assert_eq!(saved["name"], "execute");
+        assert_eq!(saved["args"], json!({"code": "print('hello world')"}));
         assert!(saved["output"].as_str().unwrap().contains("hello world"));
+    }
+
+    #[tokio::test]
+    async fn call_rejects_non_mcp_surfaces_by_surface() {
+        let dir = tempfile::tempdir().unwrap();
+        let server = execute_server(dir.path());
+        for (name, expected) in [
+            (
+                "read",
+                "read is not a standalone MCP tool; call tools.read(...) inside execute",
+            ),
+            (
+                "compress",
+                "compress is a proxy tool; call it directly rather than through the tools MCP server",
+            ),
+            ("build", "unknown tool: build"),
+        ] {
+            let result = server.call(name, None).await;
+            assert_eq!(result.is_error, Some(true), "{name}");
+            assert_eq!(text_of(&result), expected, "{name}");
+        }
     }
 
     fn execute_server(dir: &std::path::Path) -> McpServer {

@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::tag::{content_hash, lines_of};
-use crate::{ToolError, ToolResult, Toolbox};
+use crate::{ToolError, ToolOutput, ToolResult, Toolbox};
 
 const DEFAULT_MAX_RESULTS: usize = 100;
 
@@ -40,7 +40,7 @@ struct FileHits {
     matches: Vec<usize>,
 }
 
-pub fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<String> {
+pub fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<ToolOutput> {
     let args: GrepArgs = serde_json::from_value(args.clone())?;
     if args.pattern.is_empty() {
         return Err(ToolError::msg("pattern is required"));
@@ -63,8 +63,10 @@ pub fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<String> {
     let files = collect_files(&base, glob.as_ref())?;
     let mut hits = Vec::new();
     let mut total = 0;
+    let mut truncated = false;
     for file in files {
         if total >= limit {
+            truncated = true;
             break;
         }
         let Some(file_hits) = scan_file(&file, toolbox.root(), &regex, limit - total) else {
@@ -77,7 +79,32 @@ pub fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<String> {
             hits.push(file_hits);
         }
     }
-    render(&args, &hits)
+    let text = render(&args, &hits)?;
+    let mut matches = Vec::new();
+    let mut files = Vec::new();
+    let mut tags = serde_json::Map::new();
+    for hit in &hits {
+        let tag: String = hit.hash.chars().take(4).collect();
+        files.push(hit.display.clone());
+        tags.insert(hit.display.clone(), json!(tag));
+        for &line in &hit.matches {
+            matches.push(json!({
+                "path": hit.display,
+                "tag": tag,
+                "line": line,
+                "text": hit.lines[line - 1],
+            }));
+        }
+    }
+    Ok(ToolOutput::structured(
+        text,
+        json!({
+            "matches": matches,
+            "files": files,
+            "tags": tags,
+            "truncated": truncated,
+        }),
+    ))
 }
 
 fn content_context(args: &GrepArgs) -> usize {

@@ -7,7 +7,7 @@ One page per feature, for agents and users in other projects. A page says what t
 - [Refreshing the model list](model-refresh.md): press Refresh models to pull pi.dev's newest official model catalogue into pi.
 - [Project page](project-page.md): use the Project screen: Sessions list, tabs, skills and the Settings menu.
 - [Rules](rules.md): write standing instructions for a Project, watch the 8 KiB cap and byte counter, and know when they reach a turn.
-- [Execute-only mode](execute-only.md): declare only `execute` to execute-capable roles and call every other tool as `tools.<name>(...)`.
+- [Execute-only mode](execute-only.md): every Session role advertises only `execute` (Subagents also keep `submit`), with typed `tools.*` wrappers, keyword structured `tools.edit`, `tools.map`, and the 32 KiB execute spill.
 - [Reading URLs](read-urls.md): how `read` fetches a page (site handlers, user-agent rotation, Firecrawl, Parallel, Jina) and which Settings keys it uses.
 - [grep runs as rg](grep-as-rg.md): `bash` rewrites a plain `grep` to `rg` when an `rg` binary exists, which patterns it translates, and what stays grep.
 - [Session archive](session-archive.md): idle Sessions move into `archive.db`; search compressions, tool outputs and errors with SQL; what is kept and what is not.

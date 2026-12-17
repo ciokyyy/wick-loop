@@ -180,3 +180,27 @@ async fn a_worker_cannot_claim_a_spec() {
         .to_string();
     assert!(error.contains("subagent"), "{error}");
 }
+
+#[tokio::test]
+async fn build_is_hidden_from_mcp_call() {
+    let dir = tempfile::tempdir().unwrap();
+    let toolbox = toolbox_with(
+        dir.path(),
+        ToolConfig::new(dir.path(), dir.path().join("spill")),
+    );
+    let call = McpServer::new(toolbox)
+        .call(
+            "build",
+            Some(serde_json::from_value(json!({"spec": "demo"})).unwrap()),
+        )
+        .await;
+    let call = serde_json::to_value(call).unwrap();
+    assert_eq!(call["isError"], true, "{call:?}");
+    assert!(
+        call["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("unknown tool: build"),
+        "{call:?}"
+    );
+}

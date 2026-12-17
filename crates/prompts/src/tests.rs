@@ -69,6 +69,25 @@ fn the_retired_codebase_memory_skill_is_not_a_prompt() {
     assert!(!PROMPT_IDS.contains(&"skill.codebase-memory"));
 }
 
+#[test]
+fn python_wrappers_and_structured_edit_are_documented() {
+    for (id, needle) in [
+        (TOOL_READ, "FileView"),
+        (TOOL_GREP, "GrepResult"),
+        (TOOL_EDIT, "start > end"),
+        (TOOL_BASH, "BashResult"),
+        (TOOL_FIND, "FindResult"),
+        (TOOL_WEBSEARCH, "WebSearchResult"),
+        (TOOL_BACKGROUND, "BackgroundResult"),
+        (TOOL_WRITE, "WriteResult"),
+        (TOOL_SKILL_SEARCH, "SkillSearchResult"),
+    ] {
+        assert!(default_text(id).contains(needle), "{id} lacks {needle}");
+    }
+    assert!(default_text(TOOL_EDIT).contains("FileView.edit(ops)"));
+    assert!(default_text(TOOL_BASH).contains("allow_truncated"));
+}
+
 const OFFERED_TOOLS: &[&str] = &[
     "read",
     "grep",
@@ -79,7 +98,6 @@ const OFFERED_TOOLS: &[&str] = &[
     "find",
     "websearch",
     "skill_search",
-    "retry_call",
     "execute",
     "spawn",
     "steer",
@@ -91,17 +109,45 @@ const PROXY_TOOLS: &[&str] = &["compress", "decompress", "search_context", "acp_
 /// Bare identifiers the model-facing texts may quote that are neither tools nor
 /// tool arguments: the `compress` range fields and the `search_context` arguments.
 const ARGUMENTS: &[&str] = &[
-    "ranges", "start", "end", "summary", "topic", "contents", "query", "limit", "batch",
+    "ranges",
+    "start",
+    "end",
+    "summary",
+    "topic",
+    "contents",
+    "query",
+    "limit",
+    "batch",
+    "path",
+    "offset",
+    "plain",
+    "pattern",
+    "glob",
+    "case_insensitive",
+    "context",
+    "max_results",
+    "output_mode",
+    "ops",
+    "tag",
+    "edits",
+    "timeout",
+    "background",
+    "raw",
+    "allow_truncated",
+    "grep_keywords",
+    "mode",
+    "direction",
+    "depth",
+    "count",
+    "freshness",
+    "domains",
+    "provider",
+    "fresh",
+    "action",
+    "after_secs",
+    "note",
+    "content",
 ];
-
-#[test]
-fn retry_call_text_names_the_allowlisted_tools() {
-    let text = default_text(TOOL_RETRY_CALL);
-    for name in ["spawn", "steer", "write", "edit"] {
-        assert!(text.contains(name), "{text}");
-    }
-    assert!(text.contains("`execute`"), "{text}");
-}
 
 fn backticked(text: &str) -> Vec<&str> {
     text.split('`').skip(1).step_by(2).collect()

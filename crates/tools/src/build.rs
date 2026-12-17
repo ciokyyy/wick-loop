@@ -2,16 +2,16 @@
 //! it has no MCP tool spec and no prompt, so only `execute` reaches it and only the
 //! `ember-build` skill names it.
 
-use crate::{subagents, ToolError, ToolResult};
+use crate::{subagents, ToolError, ToolOutput, ToolResult};
 use serde_json::{Map, Value};
 
-pub async fn run(session_url: &str, args: &Value) -> ToolResult<String> {
+pub async fn run(session_url: &str, args: &Value) -> ToolResult<ToolOutput> {
     let body = body(args)?;
     let (status, text) = subagents::post_session(session_url, "build", &body).await?;
     if !status.is_success() {
         return Err(ToolError::msg(format!("{}: {text}", status.as_u16())));
     }
-    Ok(text)
+    Ok(ToolOutput::text(text))
 }
 
 /// `{spec, end?}` only. The reply's status prefix is what the skill tests for, so a lost

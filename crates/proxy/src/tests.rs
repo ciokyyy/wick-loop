@@ -5410,13 +5410,7 @@ async fn a_goldfish_request_carries_the_persona_policy_and_the_exact_tool_allowl
         .filter_map(|d| d["name"].as_str())
         .collect();
     names.sort_unstable();
-    let mut want: Vec<&str> = wick_core::toolset::ALL
-        .iter()
-        .filter(|entry| entry.allows(wick_core::toolset::Role::Goldfish))
-        .filter(|entry| entry.surface != wick_core::toolset::Surface::Internal)
-        .map(|entry| entry.name)
-        .collect();
-    want.sort_unstable();
+    let want = vec!["execute", "submit"];
     assert_eq!(names, want, "no proxy tool joins a goldfish allowlist");
     let parts = upstream["systemInstruction"]["parts"].as_array().unwrap();
     let system = parts[0]["text"].as_str().unwrap();
@@ -5429,10 +5423,10 @@ async fn a_goldfish_request_carries_the_persona_policy_and_the_exact_tool_allowl
         "# Voice",
         "wick://skills/ember-flow",
         "hashline",
-        "execute",
     ] {
         assert!(!system.contains(absent), "{absent}");
     }
+    assert!(system.contains("execute"), "{system}");
 }
 
 #[tokio::test]
@@ -5703,7 +5697,7 @@ async fn a_bare_name_for_a_tool_the_request_strips_is_never_aliased() {
         "v1internal:generateContent",
         json!({"contents": [{"role": "user", "parts": [{"text": "hi"}]}], "tools": [
             {"functionDeclarations": [
-                {"name": "mcp__wick__execute", "parameters": {"type": "OBJECT", "properties": {}}},
+                {"name": "mcp__wick__bash", "parameters": {"type": "OBJECT", "properties": {}}},
                 {"name": "mcp__wick__read", "parameters": {"type": "OBJECT", "properties": {}}}
             ]}
         ]}),

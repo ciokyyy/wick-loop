@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::{ToolError, ToolResult, Toolbox};
+use crate::{ToolError, ToolOutput, ToolResult, Toolbox};
 
 const DEFAULT_COUNT: usize = 10;
 const MAX_COUNT: usize = 20;
@@ -36,7 +36,13 @@ struct SearchResultItem {
     published: String,
 }
 
-pub async fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<String> {
+#[derive(Serialize, Deserialize)]
+struct CachedSearch {
+    text: String,
+    data: Value,
+}
+
+pub async fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<ToolOutput> {
     let input: SearchInput = serde_json::from_value(args.clone())?;
     let query = input.query.split_whitespace().collect::<Vec<_>>().join(" ");
     if query.is_empty() {
@@ -72,10 +78,13 @@ pub async fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<String> {
     let cache_key = compute_cache_key(&query, count, &freshness, &domains, &provider);
     let cache_path = toolbox
         .spill_dir()
-        .join(format!("websearch-{cache_key}.txt"));
+        .join(format!("websearch-{cache_key}.json"));
     if !input.fresh {
         if let Some(cached) = read_cache(&cache_path) {
-            return Ok(format!("{cached}\n[cached]"));
+            return Ok(ToolOutput::structured(
+                format!("{}\n[cached]", cached.text),
+                cached.data,
+            ));
         }
     }
     let client = reqwest::Client::builder()
@@ -87,9 +96,16 @@ pub async fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<String> {
     )
     .await?;
     let rendered = render_results(&query, &items, &answered_by, &notes);
+    let data = serde_json::json!({"items": items, "provider": answered_by});
+    let cached = CachedSearch {
+        text: rendered.clone(),
+        data: data.clone(),
+    };
     let _ = fs::create_dir_all(toolbox.spill_dir());
-    let _ = fs::write(&cache_path, &rendered);
-    Ok(rendered)
+    if let Ok(serialized) = serde_json::to_string(&cached) {
+        let _ = fs::write(&cache_path, serialized);
+    }
+    Ok(ToolOutput::structured(rendered, data))
 }
 
 async fn execute_providers(
@@ -343,14 +359,15 @@ fn compute_cache_key(
     hex::encode(hasher.finalize())
 }
 
-fn read_cache(path: &std::path::Path) -> Option<String> {
+fn read_cache(path: &std::path::Path) -> Option<CachedSearch> {
     let meta = fs::metadata(path).ok()?;
     let modified = meta.modified().ok()?;
     let age = SystemTime::now().duration_since(modified).ok()?;
     if age > Duration::from_secs(CACHE_TTL_SECS) {
         return None;
     }
-    fs::read_to_string(path).ok()
+    let text = fs::read_to_string(path).ok()?;
+    serde_json::from_str(&text).ok()
 }
 
 fn render_results(

@@ -308,10 +308,12 @@ fn outside_goldfish_allowlist(tool: &Value) -> bool {
     if tool.get("functionDeclarations").is_some() {
         return false;
     }
-    // A goldfish declares only catalogue tools its role allows: `allows` alone would keep a
-    // harness tool the catalogue does not know.
-    !wick_core::toolset::get(tool_name(tool))
-        .is_some_and(|entry| entry.allows(wick_core::toolset::Role::Goldfish))
+    // Only direct MCP tools survive; bridge tools stay behind `execute`.
+    let name = tool_name(tool);
+    wick_core::toolset::get(name).is_none_or(|entry| {
+        !(entry.surface == wick_core::toolset::Surface::Mcp
+            && entry.allows(wick_core::toolset::Role::Goldfish))
+    })
 }
 
 fn remove_tools(request: &mut Value, matches_tool: fn(&Value) -> bool) {
@@ -1978,7 +1980,7 @@ mod tests {
         // this test cannot drift from it; the capitalised names are the harness's own.
         let keep: Vec<&str> = wick_core::toolset::ALL
             .iter()
-            .filter(|entry| entry.surface != wick_core::toolset::Surface::Internal)
+            .filter(|entry| entry.surface == wick_core::toolset::Surface::Mcp)
             .filter(|entry| entry.allows(wick_core::toolset::Role::Goldfish))
             .map(|entry| entry.name)
             .collect();
@@ -2062,13 +2064,7 @@ mod tests {
                 .collect();
             names.sort();
             names.dedup();
-            let mut want: Vec<String> = wick_core::toolset::ALL
-                .iter()
-                .filter(|entry| entry.allows(wick_core::toolset::Role::Goldfish))
-                .filter(|entry| entry.surface != wick_core::toolset::Surface::Internal)
-                .map(|entry| entry.name.to_string())
-                .collect();
-            want.sort();
+            let want = vec!["execute".to_string(), "submit".to_string()];
             assert_eq!(names, want, "{wire:?}");
 
             let text = match wire {
@@ -2084,9 +2080,10 @@ mod tests {
                 _ => request[key].as_str().unwrap().to_string(),
             };
             assert_eq!(text, expected, "{wire:?}");
-            for absent in ["hashline", "execute", "compress", "background", "bash"] {
+            for absent in ["hashline", "compress", "background", "bash"] {
                 assert!(!text.contains(absent), "{wire:?} carried {absent}");
             }
+            assert!(text.contains("execute"), "{wire:?} lacks execute");
             assert!(!request.to_string().contains(marker), "{wire:?}");
             for id in [prompts::PONYTAIL, prompts::VOICE, prompts::SUPERPOWERS] {
                 let part = pins.text(id).unwrap_or_default().trim();
@@ -2100,11 +2097,15 @@ mod tests {
             "mcp_wick_edit",
             "mcp_wick_execute",
             "mcp_wick_bash",
+            "mcp_wick_submit",
         ])});
         isolate_goldfish(WireKind::Google, &mut agy, &pins, persona);
         assert_eq!(
             agy["tools"][0]["functionDeclarations"],
-            json!([{"name": "mcp_wick_read"}, {"name": "mcp_wick_grep"}])
+            json!([
+                {"name": "mcp_wick_execute"},
+                {"name": "mcp_wick_submit"}
+            ])
         );
     }
 

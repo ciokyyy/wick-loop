@@ -19,6 +19,7 @@ const DEFAULT_TIMEOUT_SECS: u64 = 120;
 const MAX_TIMEOUT_SECS: u64 = 600;
 const TRACE_TAIL_LINES: usize = 30;
 const AUTO_RETURN_CAP: usize = 2048;
+const MAX_SPILL_BYTES: usize = 8 * 1024 * 1024;
 const LAUNCHER: &str = "import sys, runpy; sys.path.insert(0, sys.argv[1]); import tools; runpy.run_path(sys.argv[2], run_name='__main__', init_globals={'tools': tools})";
 
 #[derive(Deserialize)]
@@ -53,6 +54,8 @@ struct BridgeResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     result: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    data: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
 }
 
@@ -78,6 +81,14 @@ struct ExecFile {
 /// MIME type and base64 data of an image a script read.
 pub type Image = (&'static str, String);
 
+fn session_exec_dir(spill_dir: &Path) -> PathBuf {
+    spill_dir
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| spill_dir.to_path_buf())
+        .join("exec")
+}
+
 struct BridgeState {
     session_dir: PathBuf,
     exec_id: u64,
@@ -95,7 +106,7 @@ impl BridgeState {
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_else(|| spill_dir.to_path_buf());
-        let exec_dir = session_dir.join("exec");
+        let exec_dir = session_exec_dir(spill_dir);
         fs::create_dir_all(&exec_dir)?;
         let max_id = fs::read_dir(&exec_dir)
             .ok()
@@ -483,10 +494,19 @@ pub fn run_parts<'a>(toolbox: Arc<Toolbox>, args: &'a Value) -> RunParts<'a> {
         if args.background && args.reset {
             return Err(ToolError::msg("reset cannot be combined with background"));
         }
+        if args.background && toolbox.is_goldfish() {
+            return Err(ToolError::msg(
+                "background execute is unavailable to goldfish Sessions",
+            ));
+        }
         if args.code.trim().is_empty() && !args.reset {
             return Err(ToolError::msg("code is required"));
         }
-        let mcp = toolbox.mcp_tools_soon().await;
+        let mcp = if toolbox.is_goldfish() {
+            McpListing::default()
+        } else {
+            toolbox.mcp_tools_soon().await
+        };
         if args.background {
             return run_background(&toolbox, &args.code, &mcp)
                 .await
@@ -534,7 +554,9 @@ fn prepare_bridge(
     let exec_id = state.exec_id;
     let sock_path = dir.join("sock");
     let mcp_json = serde_json::to_string(&mcp_stub(mcp)).unwrap_or_else(|_| "{}".to_string());
-    let stub = build_tools_py(&sock_path, &mcp_json, &exec_path);
+    let builtins_json =
+        serde_json::to_string(&builtins_stub(toolbox)).unwrap_or_else(|_| "{}".to_string());
+    let stub = build_tools_py(&sock_path, &mcp_json, &builtins_json, &exec_path);
     fs::write(dir.join("tools.py"), stub)?;
 
     let listener = UnixListener::bind(&sock_path)?;
@@ -662,6 +684,7 @@ async fn serve_conn(
                     BridgeResponse {
                         id: 0,
                         result: None,
+                        data: None,
                         error: Some(format!("bad bridge request: {e}")),
                     },
                 )
@@ -674,11 +697,13 @@ async fn serve_conn(
             None => BridgeResponse {
                 id: req.id,
                 result: None,
+                data: None,
                 error: Some("execute bridge idle".to_string()),
             },
             Some(state) if req.exec_id != 0 && req.exec_id != state.exec_id => BridgeResponse {
                 id: req.id,
                 result: None,
+                data: None,
                 error: Some(format!("execute bridge closed for exec #{}", state.exec_id)),
             },
             Some(state) => serve_one(&toolbox, &state, req).await,
@@ -691,24 +716,46 @@ async fn serve_conn(
 
 async fn serve_one(toolbox: &Toolbox, state: &BridgeState, req: BridgeRequest) -> BridgeResponse {
     if !req.op.is_empty() {
+        if toolbox.is_goldfish() && matches!(req.op.as_str(), "store" | "save" | "delete") {
+            return BridgeResponse {
+                id: req.id,
+                result: None,
+                data: None,
+                error: Some(format!("{} is unavailable to goldfish Sessions", req.op)),
+            };
+        }
         return match state.handle_op(&req.op, &req.args) {
             Ok(res) => BridgeResponse {
                 id: req.id,
                 result: Some(res),
+                data: None,
                 error: None,
             },
             Err(err) => BridgeResponse {
                 id: req.id,
                 result: None,
+                data: None,
                 error: Some(err),
             },
         };
     }
     if req.tool == "execute" {
+        let message = if toolbox.is_goldfish()
+            && req
+                .args
+                .get("background")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+        {
+            "background execute is unavailable to goldfish Sessions".to_string()
+        } else {
+            "nested execute is not supported inside an execute script".to_string()
+        };
         return BridgeResponse {
             id: req.id,
             result: None,
-            error: Some("nested execute is not supported inside an execute script".to_string()),
+            data: None,
+            error: Some(message),
         };
     }
     let snapshots = child_file_snapshots(toolbox, &req.tool, &req.args);
@@ -723,14 +770,39 @@ async fn serve_one(toolbox: &Toolbox, state: &BridgeState, req: BridgeRequest) -
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .push((mime, data));
-            Ok(format!("[image {mime}]"))
+            let raw = req
+                .args
+                .get("path")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let path = crate::read::resolve(toolbox, raw)
+                .map(|path| path.display().to_string())
+                .unwrap_or_else(|_| raw.to_string());
+            Ok((
+                Some(format!("[image {mime}]")),
+                Some(serde_json::json!({"kind": "image", "path": path, "mime": mime})),
+            ))
         }
         Some(Err(err)) => Err(err),
-        None => {
-            crate::IN_SCRIPT
-                .scope((), toolbox.call_inner(&req.tool, &req.args))
-                .await
-        }
+        None => crate::IN_SCRIPT
+            .scope((), toolbox.call_output(&req.tool, &req.args))
+            .await
+            .map(|out| {
+                let omit = req.tool == "bash"
+                    && !req
+                        .args
+                        .get("background")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false)
+                    || req.tool == "read"
+                        && out
+                            .data
+                            .as_ref()
+                            .and_then(|data| data.get("kind"))
+                            .and_then(Value::as_str)
+                            == Some("file");
+                (if omit { None } else { Some(out.text) }, out.data)
+            }),
     };
     let ms = started.elapsed().as_millis() as u64;
     let files = if res.is_ok() {
@@ -763,27 +835,37 @@ async fn serve_one(toolbox: &Toolbox, state: &BridgeState, req: BridgeRequest) -
                 .into_iter()
                 .collect(),
             "edit" => {
+                let mut paths = Vec::new();
                 if let Some(raw) = pick(&["input", "patch", "text"]) {
-                    let mut paths: Vec<String> = crate::edit::headers(&raw)
-                        .into_iter()
-                        .map(|header| {
-                            header
-                                .split('#')
-                                .next()
-                                .unwrap_or(header)
-                                .trim()
-                                .to_string()
-                        })
-                        .filter(|path| !path.is_empty())
-                        .collect();
-                    paths.dedup();
-                    if !paths.is_empty() {
-                        return paths;
-                    }
+                    paths.extend(
+                        crate::edit::headers(&raw)
+                            .into_iter()
+                            .map(|header| {
+                                header
+                                    .split('#')
+                                    .next()
+                                    .unwrap_or(header)
+                                    .trim()
+                                    .to_string()
+                            })
+                            .filter(|path| !path.is_empty()),
+                    );
                 }
-                pick(&["path", "file_path", "filePath"])
-                    .into_iter()
-                    .collect()
+                if let Some(edits) = obj.get("edits").and_then(Value::as_array) {
+                    paths.extend(
+                        edits
+                            .iter()
+                            .filter_map(|edit| edit.get("path").and_then(Value::as_str))
+                            .map(str::trim)
+                            .filter(|path| !path.is_empty())
+                            .map(ToOwned::to_owned),
+                    );
+                }
+                if paths.is_empty() {
+                    paths.extend(pick(&["path", "file_path", "filePath"]));
+                }
+                paths.dedup();
+                paths
             }
             _ => Vec::new(),
         }
@@ -862,14 +944,16 @@ async fn serve_one(toolbox: &Toolbox, state: &BridgeState, req: BridgeRequest) -
         (added, removed)
     }
     match res {
-        Ok(res) => BridgeResponse {
+        Ok((result, data)) => BridgeResponse {
             id: req.id,
-            result: Some(res),
+            result,
+            data,
             error: None,
         },
         Err(err) => BridgeResponse {
             id: req.id,
             result: None,
+            data: None,
             error: Some(err.to_string()),
         },
     }
@@ -896,6 +980,7 @@ _CTRL_OUT = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
 os.dup2(os.open(os.devnull, os.O_RDWR), 0)
 _STDOUT, _STDERR = sys.stdout, sys.stderr
 import tools
+__WICK_GOLDFISH_HOOK__
 _NS = {"__name__": "__main__", "tools": tools}
 
 
@@ -1027,9 +1112,11 @@ impl ReplWorker {
         let dir = repl_dir()?;
         let sock_path = dir.join("sock");
         let mcp_json = serde_json::to_string(&mcp_stub(mcp)).unwrap_or_else(|_| "{}".to_string());
+        let builtins_json =
+            serde_json::to_string(&builtins_stub(toolbox)).unwrap_or_else(|_| "{}".to_string());
         fs::write(
             dir.join("tools.py"),
-            build_tools_py(&sock_path, &mcp_json, Path::new("")),
+            build_tools_py(&sock_path, &mcp_json, &builtins_json, Path::new("")),
         )?;
         let listener = UnixListener::bind(&sock_path)?;
         let active: Arc<std::sync::Mutex<Option<Arc<BridgeState>>>> = Arc::default();
@@ -1044,32 +1131,82 @@ impl ReplWorker {
                 });
             }
         });
-        let launcher = REPL_LAUNCHER.replace("__AUTO_RETURN_CAP__", &AUTO_RETURN_CAP.to_string());
-        let prelude = toolbox.env_prelude();
-        let py = python_bin();
-        let mut cmd = Command::new("sh");
-        cmd.arg("-c")
-            .arg(format!("{prelude}exec \"$@\""))
-            .arg("sh")
-            .arg(&py)
-            .arg("-I")
-            .arg("-u")
-            .arg("-c")
-            .arg(launcher)
-            .arg(&dir)
-            .current_dir(toolbox.root())
-            .stdin(Stdio::piped())
+        let launcher_base =
+            REPL_LAUNCHER.replace("__AUTO_RETURN_CAP__", &AUTO_RETURN_CAP.to_string());
+        let is_goldfish = toolbox.is_goldfish();
+        let mut sandbox: Option<Arc<crate::sandbox::GoldfishSandbox>> = None;
+        let py_label;
+        let mut cmd;
+        if is_goldfish {
+            let py = crate::sandbox::resolve_python()
+                .map_err(|e| ToolError::msg(format!("resolve python for goldfish: {e}")))?;
+            let spill = toolbox.spill_dir();
+            let session = spill
+                .parent()
+                .filter(|path| !path.as_os_str().is_empty())
+                .unwrap_or(spill);
+            let roots = toolbox.jail().goldfish_read_roots(Some(session));
+            let built = crate::sandbox::GoldfishSandbox::new(&roots, &dir, &py)
+                .map_err(|e| ToolError::msg(format!("goldfish sandbox: {e}")))?;
+            let launcher =
+                launcher_base.replace("__WICK_GOLDFISH_HOOK__", &built.audit_hook(&sock_path));
+            sandbox = Some(Arc::new(built));
+            let mut command = Command::new(&py);
+            command
+                .arg("-I")
+                .arg("-u")
+                .arg("-c")
+                .arg(launcher)
+                .arg(&dir)
+                .current_dir(toolbox.root())
+                .env_clear();
+            for key in ["PATH", "LANG", "LC_ALL"] {
+                if let Some(value) = std::env::var_os(key) {
+                    command.env(key, value);
+                }
+            }
+            command.env("HOME", &dir).env("TMPDIR", &dir);
+            command.env("WICK_SESSION_DIR", session);
+            if let Some(global) = toolbox.global_skills() {
+                command.env("WICK_GLOBAL_SKILLS", global);
+            }
+            py_label = py.display().to_string();
+            cmd = command;
+        } else {
+            let launcher = launcher_base.replace("__WICK_GOLDFISH_HOOK__", "");
+            let prelude = toolbox.env_prelude();
+            let py = python_bin();
+            let mut command = Command::new("sh");
+            command
+                .arg("-c")
+                .arg(format!("{prelude}exec \"$@\""))
+                .arg("sh")
+                .arg(&py)
+                .arg("-I")
+                .arg("-u")
+                .arg("-c")
+                .arg(launcher)
+                .arg(&dir)
+                .current_dir(toolbox.root());
+            toolbox.apply_session_env(&mut command);
+            py_label = py;
+            cmd = command;
+        }
+        cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        toolbox.apply_session_env(&mut cmd);
         #[cfg(unix)]
         {
             cmd.process_group(0);
-            // SAFETY: prctl runs in the child between fork and exec.
+            let sandbox = sandbox.clone();
+            // SAFETY: prctl and Landlock `restrict_self` run in the child between fork and exec.
             unsafe {
-                cmd.pre_exec(|| {
+                cmd.pre_exec(move || {
                     if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
                         return Err(std::io::Error::last_os_error());
+                    }
+                    if let Some(sandbox) = &sandbox {
+                        sandbox.restrict_self()?;
                     }
                     Ok(())
                 });
@@ -1077,7 +1214,7 @@ impl ReplWorker {
         }
         let mut child = cmd
             .spawn()
-            .map_err(|e| ToolError::msg(format!("spawn {py}: {e}")))?;
+            .map_err(|e| ToolError::msg(format!("spawn {py_label}: {e}")))?;
         let pid = child.id().unwrap_or(0);
         let stdin = child
             .stdin
@@ -1126,7 +1263,7 @@ fn repl_dir() -> ToolResult<PathBuf> {
         builder.mode(0o700);
     }
     builder.create(&dir)?;
-    Ok(dir)
+    Ok(fs::canonicalize(&dir)?)
 }
 
 struct ReplOutput {
@@ -1137,6 +1274,7 @@ struct ReplOutput {
     vars: String,
     images: Vec<Image>,
     rss: Option<u64>,
+    exec_dir: PathBuf,
 }
 
 async fn repl_turn(
@@ -1209,6 +1347,7 @@ async fn repl_turn(
         vars: reply.vars,
         images: state.take_images(),
         rss: repl_rss(worker.pid),
+        exec_dir: state.exec_dir(),
     })
 }
 
@@ -1233,6 +1372,7 @@ async fn run_repl(
     let runtime = toolbox.repl().cloned().ok_or_else(|| {
         ToolError::msg("nested execute is not supported inside an execute script")
     })?;
+    let exec_dir = session_exec_dir(toolbox.spill_dir());
     let exec_slot = std::sync::Mutex::new(None);
     let acquired = AtomicBool::new(false);
     let attempt = tokio::time::timeout(Duration::from_secs(timeout_secs), async {
@@ -1268,7 +1408,18 @@ async fn run_repl(
                 .rss
                 .filter(|&rss| toolbox.repl_rss_warn_bytes().is_some_and(|cap| rss > cap));
             let vars = (!out.vars.is_empty()).then_some(out.vars.as_str());
-            let text = format_output(&out.stdout, &out.stderr, outcome, out.exec_id, vars, rss);
+            let text = format_output(
+                &out.stdout,
+                &out.stderr,
+                outcome,
+                out.exec_id,
+                vars,
+                rss,
+                OutputLimit {
+                    exec_dir: &out.exec_dir,
+                    cap: toolbox.max_execute_output_bytes(),
+                },
+            );
             Ok((format!("{prefix}{text}"), out.images))
         }
         Ok(Err(err)) => {
@@ -1290,6 +1441,10 @@ async fn run_repl(
                 exec_id,
                 None,
                 None,
+                OutputLimit {
+                    exec_dir: &exec_dir,
+                    cap: toolbox.max_execute_output_bytes(),
+                },
             );
             Ok((format!("{prefix}{text}"), Vec::new()))
         }
@@ -1315,6 +1470,10 @@ async fn run_repl(
                 exec_id.unwrap_or(0),
                 None,
                 None,
+                OutputLimit {
+                    exec_dir: &exec_dir,
+                    cap: toolbox.max_execute_output_bytes(),
+                },
             );
             Ok((format!("{prefix}{text}"), Vec::new()))
         }
@@ -1326,6 +1485,11 @@ enum ExecOutcome {
     TimedOut(u64),
 }
 
+struct OutputLimit<'a> {
+    exec_dir: &'a Path,
+    cap: usize,
+}
+
 fn format_output(
     stdout: &str,
     stderr: &str,
@@ -1333,7 +1497,9 @@ fn format_output(
     exec_id: u64,
     vars: Option<&str>,
     rss: Option<u64>,
+    limits: OutputLimit<'_>,
 ) -> String {
+    let OutputLimit { exec_dir, cap } = limits;
     let stderr_part = match outcome {
         ExecOutcome::Exit(code) if code != 0 => tail_lines(stderr, TRACE_TAIL_LINES),
         _ => stderr.to_string(),
@@ -1344,6 +1510,24 @@ fn format_output(
             text.push('\n');
         }
         text.push_str(&stderr_part);
+    }
+    if text.len() > cap {
+        let path = exec_dir.join(format!("{exec_id}.out"));
+        let spill = capped_spill(&text);
+        let written = fs::create_dir_all(exec_dir).and_then(|_| fs::write(&path, spill.as_bytes()));
+        let notice = match written {
+            Ok(()) => format!(
+                "\n... [output truncated: {} bytes; full output at {}; use tools.read({:?}, offset=..., limit=...)] ...\n",
+                text.len(),
+                path.display(),
+                path
+            ),
+            Err(err) => format!(
+                "\n... [output truncated: {} bytes; full output could not be written: {err}] ...\n",
+                text.len()
+            ),
+        };
+        text = head_tail_preview(&text, &notice, cap);
     }
     let tag = match outcome {
         ExecOutcome::TimedOut(secs) => format!("[timed out after {secs}s; saved exec #{exec_id}]"),
@@ -1368,6 +1552,68 @@ fn format_output(
     }
     text.push_str(&footers.join("\n"));
     text
+}
+
+fn capped_spill(body: &str) -> std::borrow::Cow<'_, str> {
+    if body.len() <= MAX_SPILL_BYTES {
+        return std::borrow::Cow::Borrowed(body);
+    }
+    let marker = "\n... [spill truncated at 8 MiB] ...\n";
+    let end = floor_char_boundary(body, MAX_SPILL_BYTES.saturating_sub(marker.len()));
+    let mut capped = String::with_capacity(end + marker.len());
+    capped.push_str(&body[..end]);
+    capped.push_str(marker);
+    std::borrow::Cow::Owned(capped)
+}
+
+fn floor_char_boundary(s: &str, mut index: usize) -> usize {
+    index = index.min(s.len());
+    while index > 0 && !s.is_char_boundary(index) {
+        index -= 1;
+    }
+    index
+}
+
+fn head_tail_preview(body: &str, notice: &str, cap: usize) -> String {
+    if cap == 0 {
+        return String::new();
+    }
+    if notice.len() > cap {
+        let end = floor_char_boundary(body, cap);
+        return body[..end].to_string();
+    }
+    let content_budget = cap - notice.len();
+    if content_budget == 0 {
+        return notice.to_string();
+    }
+    let head_budget = content_budget / 2;
+    let tail_budget = content_budget - head_budget;
+    let head_limit = floor_char_boundary(body, head_budget);
+    let mut head_end = match body[..head_limit].rfind('\n') {
+        Some(index) => index + 1,
+        None => head_limit,
+    };
+    let mut tail_start = body.len().saturating_sub(tail_budget);
+    while tail_start < body.len() && !body.is_char_boundary(tail_start) {
+        tail_start += 1;
+    }
+    if tail_start != 0 && !body[..tail_start].ends_with('\n') {
+        if let Some(index) = body[tail_start..].find('\n') {
+            tail_start += index + 1;
+        }
+    }
+    if head_end > tail_start {
+        head_end = tail_start;
+    }
+    let mut preview = String::with_capacity(head_end + notice.len() + body.len() - tail_start);
+    preview.push_str(&body[..head_end]);
+    preview.push_str(notice);
+    preview.push_str(&body[tail_start..]);
+    if preview.len() > cap {
+        let end = floor_char_boundary(&preview, cap);
+        preview.truncate(end);
+    }
+    preview
 }
 
 pub fn output_indicates_failure(text: &str) -> bool {
@@ -1430,7 +1676,28 @@ fn mcp_stub(listing: &McpListing) -> Value {
     json!({"specs": specs, "servers": servers, "aliases": aliases, "pending": pending})
 }
 
-fn build_tools_py(sock_path: &Path, mcp_json: &str, exec_path: &Path) -> String {
+fn builtins_stub(toolbox: &Toolbox) -> Value {
+    let mut specs = Map::new();
+    for entry in wick_core::toolset::bridge().filter(|entry| toolbox.tool_available(entry.name)) {
+        specs.insert(
+            entry.name.to_string(),
+            json!({
+                "sig": entry.python_signature(),
+                "desc": entry.summary,
+                "returns": entry.returns,
+                "fields": entry.data_fields,
+            }),
+        );
+    }
+    Value::Object(specs)
+}
+
+fn build_tools_py(
+    sock_path: &Path,
+    mcp_json: &str,
+    builtins_json: &str,
+    exec_path: &Path,
+) -> String {
     let sock_json = serde_json::to_string(&sock_path.to_string_lossy().to_string())
         .unwrap_or_else(|_| "\"\"".to_string());
     let exec_path_json = serde_json::to_string(&exec_path.to_string_lossy().to_string())
@@ -1439,6 +1706,7 @@ fn build_tools_py(sock_path: &Path, mcp_json: &str, exec_path: &Path) -> String 
         .replace("__SOCKET_PATH__", &sock_json)
         .replace("__EXEC_PATH__", &exec_path_json)
         .replace("__MCP__", mcp_json)
+        .replace("__BUILTINS__", builtins_json)
 }
 
 const TOOLS_PY: &str = r#"import json as _json
@@ -1498,29 +1766,13 @@ _lock = _threading.Lock()
 _tls = _threading.local()
 _run_depth = 0
 
-_BASE_SPECS = {
-    "read": {"sig": "read(path, limit, offset)", "desc": "Read a file, directory, URL or skill path. A goldfish reads only the Project, the skill roots and its own Session directory."},
-    "grep": {"sig": "grep(pattern, case_insensitive, context, glob, max_results, output_mode, path)", "desc": "Search files with regex."},
-    "edit": {"sig": "edit(input)", "desc": "Apply line-anchored hashline edits. A skill changes through its root-named wick://skills path."},
-    "write": {"sig": "write(path, content)", "desc": "Write a whole file, creating parent directories. ~ expands from HOME. A skill is written through its root-named wick://skills path."},
-    "bash": {"sig": "bash(command, background, timeout)", "desc": "Run a shell command in the project root."},
-    "background": {"sig": "background(action, id, offset, timeout, after_secs, note)", "desc": "Manage background commands and wake timers."},
-    "find": {"sig": "find(query, grep_keywords, limit, mode, path)", "desc": "Semantic/lexical code finder with modes."},
-    "websearch": {"sig": "websearch(query, count, domains, fresh, freshness, provider)", "desc": "Search the web."},
-    "spawn": {"sig": "spawn(role, text, title, tier, ticketPath, startingPoint, persona, batch)", "desc": "Start a Worker, Scout or one-shot Goldfish (persona), or start/reuse a Spec, Standards or Design reviewer."},
-    "steer": {"sig": "steer(id, text, tier, ticketPath, startingPoint)", "desc": "Continue an existing subagent Session."},
-    "stop": {"sig": "stop(id)", "desc": "Stop a subagent without deleting its conversation."},
-    "result": {"sig": "result(id)", "desc": "Retrieve all reports from a subagent."},
-    "submit": {"sig": "submit(status, report, summary)", "desc": "Send a new report to the parent Session."},
-    "retry_call": {"sig": "retry_call(id, set, patches)", "desc": "Retry failed call #id with field overrides or string patches."},
-    "skill_search": {"sig": "skill_search(query, limit)", "desc": "Rank skills by one or more words."},
-}
+_BUILTINS = __BUILTINS__
+_BUILTIN_NAMES = frozenset(_BUILTINS)
 _INTERNAL_SPECS = {
     "build": {"sig": "build(spec, end)", "desc": "Link this Session to the spec it builds; end ends the link."},
 }
 _MCP = __MCP__
-_SPECS = dict(_BASE_SPECS)
-_SPECS.update(_MCP.get("specs", {}))
+_SPECS = {**_BUILTINS, **_MCP.get("specs", {})}
 
 def _begin_call(exec_id, exec_path, mcp):
     global _call_count, _EXEC_ID, _EXEC_PATH, _MCP, _SPECS
@@ -1529,8 +1781,7 @@ def _begin_call(exec_id, exec_path, mcp):
     _EXEC_ID = int(exec_id)
     _EXEC_PATH = exec_path or ""
     _MCP = mcp
-    _SPECS = dict(_BASE_SPECS)
-    _SPECS.update(_MCP.get("specs", {}))
+    _SPECS = {**_BUILTINS, **_MCP.get("specs", {})}
 
 def _next():
     global _next_id
@@ -1579,7 +1830,6 @@ def _exchange(payload):
     try:
         sock.sendall(data)
     except OSError:
-        # The peer may have died between calls: reconnect once, then never retry a sent request.
         _reset_socket()
         sock, reader = _connect()
         sock.sendall(data)
@@ -1594,14 +1844,259 @@ def _exchange(payload):
     resp = _json.loads(line)
     if resp.get("error"):
         raise ToolError(_re.sub(r" \(os error \d+\)", "", resp["error"]))
-    return resp.get("result", "")
+    return resp
+
+def _op(op, args):
+    return _exchange({"op": op, "args": args}).get("result", "")
+
+class AttrDict(dict):
+    def __getattr__(self, name):
+        try:
+            return self[name]
+        except KeyError:
+            raise AttributeError(name)
+    def __str__(self):
+        text = getattr(self, "_text", None)
+        return text if text is not None else dict.__repr__(self)
+
+def _wrap(value):
+    if isinstance(value, AttrDict):
+        return value
+    if isinstance(value, dict):
+        obj = AttrDict()
+        for key, item in value.items():
+            dict.__setitem__(obj, key, _wrap(item))
+        return obj
+    if isinstance(value, list):
+        return [_wrap(item) for item in value]
+    return value
+
+def _new_dict(cls, data, text=None):
+    obj = cls()
+    for key, value in (data or {}).items():
+        dict.__setitem__(obj, key, _wrap(value))
+    object.__setattr__(obj, "_text", text)
+    return obj
+
+def _file_render(values, result):
+    if result is not None:
+        return result
+    if values["kind"] == "image":
+        return "[image %s]" % values["mime"]
+    if values["plain"]:
+        return values["content"]
+    if values["kind"] == "file":
+        tag = values["tag"]
+        lines = values["content"].splitlines()
+        if values["end_line"] >= values["offset"]:
+            first, last = values["offset"], values["end_line"]
+        else:
+            first, last = 0, 0
+        out = "[%s#%s] (lines %d-%d)\n" % (values["path"], tag, first, last)
+        for index, line in enumerate(lines):
+            out += "%6d\u2192%s\n" % (values["offset"] + index, line)
+        return out
+    return values["content"]
+
+class FileView(str):
+    _FIELDS = ("kind", "path", "tag", "content", "offset", "end_line",
+               "total_lines", "truncated", "plain", "entries", "mime")
+    def __new__(cls, data, result=None):
+        values = dict(data or {})
+        if "entries" not in values:
+            values["entries"] = []
+        values.setdefault("kind", "")
+        values.setdefault("path", "")
+        values.setdefault("tag", None)
+        values.setdefault("content", "")
+        values.setdefault("offset", 0)
+        values.setdefault("end_line", 0)
+        values.setdefault("total_lines", 0)
+        values.setdefault("truncated", False)
+        values.setdefault("plain", False)
+        values.setdefault("mime", None)
+        obj = str.__new__(cls, _file_render(values, result))
+        for key in cls._FIELDS:
+            object.__setattr__(obj, key, values[key])
+        object.__setattr__(obj, "_result_text", result)
+        return obj
+    @property
+    def lines(self):
+        return self.content.splitlines()
+    def __str__(self):
+        values = {key: getattr(self, key) for key in self._FIELDS}
+        return _file_render(values, getattr(self, "_result_text", None))
+    def __format__(self, spec):
+        return format(str(self), spec)
+    def edit(self, ops):
+        if self.tag is None:
+            raise ToolError("%s is a plain or non-file view and has no tag to edit" % self.path)
+        result = edit(path=self.path, ops=ops, tag=self.tag)
+        files = result.get("files") or []
+        new_tag = files[0].get("tag") if files else None
+        if new_tag is None:
+            new_tag = (result.get("tags") or {}).get(self.path)
+        if new_tag is not None:
+            object.__setattr__(self, "tag", new_tag)
+        return result
+
+class BashResult(dict):
+    def __init__(self, data, result=None, timeout=120):
+        super().__init__(data or {})
+        object.__setattr__(self, "_text", result)
+        object.__setattr__(self, "_timeout", timeout)
+    def __getattr__(self, name):
+        try:
+            return self[name]
+        except KeyError:
+            raise AttributeError(name)
+    @property
+    def output(self):
+        return (self.get("stdout") or "") + (self.get("stderr") or "")
+    def check(self, allow_truncated=False):
+        if not self.get("ok") or (self.get("stdout_truncated") and not allow_truncated):
+            raise ToolError(str(self))
+        return self
+    def __str__(self):
+        text = getattr(self, "_text", None)
+        if text is not None:
+            return text
+        out = ""
+        if self.get("timed_out"):
+            out += "timeout after %ss (process group killed)\n" % getattr(self, "_timeout", 120)
+        else:
+            signal = self.get("signal")
+            label = ("terminated by signal %s" % signal) if signal is not None else str(self.get("code"))
+            out += "exit code: %s\n" % label
+        out += self.get("stdout") or ""
+        if self.get("stdout_truncated"):
+            out += "\n[stdout truncated]\n"
+        if (self.get("stderr") or "") or self.get("stderr_truncated"):
+            out += "\nstderr:\n" + (self.get("stderr") or "")
+            if self.get("stderr_truncated"):
+                out += "\n[stderr truncated]\n"
+        return out
+
+class GrepResult(list):
+    def __init__(self, data, text=None):
+        super().__init__(_wrap(match) for match in (data.get("matches") or []))
+        self._files = _wrap(data.get("files") or [])
+        self._tags = _wrap(data.get("tags") or {})
+        self._truncated = bool(data.get("truncated"))
+        self._text = text
+    @property
+    def matches(self):
+        return self
+    @property
+    def files(self):
+        return self._files
+    @property
+    def tags(self):
+        return self._tags
+    @property
+    def truncated(self):
+        return self._truncated
+    def __str__(self):
+        return self._text if self._text is not None else ""
+
+class FindResult(list):
+    def __init__(self, data, text=None):
+        super().__init__(_wrap(hit) for hit in (data.get("hits") or []))
+        self._mode = data.get("mode")
+        self._paths = _wrap(data.get("paths") or [])
+        graph = data.get("graph")
+        if isinstance(graph, str):
+            try:
+                graph = _json.loads(graph)
+            except ValueError:
+                graph = None
+        self._graph = _wrap(graph) if graph is not None else None
+        self._text = text
+    @property
+    def mode(self):
+        return self._mode
+    @property
+    def hits(self):
+        return self
+    @property
+    def paths(self):
+        return self._paths
+    @property
+    def graph(self):
+        return self._graph
+    def __str__(self):
+        return self._text if self._text is not None else ""
+
+class WebSearchResult(list):
+    def __init__(self, data, text=None):
+        super().__init__(_wrap(item) for item in (data.get("items") or []))
+        self._provider = data.get("provider")
+        self._text = text
+    @property
+    def items(self):
+        return self
+    @property
+    def provider(self):
+        return self._provider
+    def __str__(self):
+        return self._text if self._text is not None else ""
+
+class SkillSearchResult(list):
+    def __init__(self, data, text=None):
+        super().__init__(_wrap(match) for match in (data.get("matches") or []))
+        self._text = text
+    @property
+    def matches(self):
+        return self
+    def __str__(self):
+        return self._text if self._text is not None else ""
+
+class EditResult(AttrDict):
+    pass
+
+class WriteResult(AttrDict):
+    pass
+
+class BackgroundResult(AttrDict):
+    pass
+
+def _hydrate(tool, result, data, args=None):
+    if data is None:
+        return result if result is not None else ""
+    if tool == "read":
+        return FileView(data, result)
+    if tool == "bash":
+        timeout = 120
+        if args and args.get("timeout") is not None:
+            try:
+                timeout = max(1, min(int(args.get("timeout")), 600))
+            except (TypeError, ValueError):
+                timeout = 120
+        return BashResult(data, result, timeout)
+    if tool == "background":
+        return _new_dict(BackgroundResult, data, result)
+    if tool == "grep":
+        return GrepResult(data, result)
+    if tool == "find":
+        return FindResult(data, result)
+    if tool == "websearch":
+        return WebSearchResult(data, result)
+    if tool == "skill_search":
+        return SkillSearchResult(data, result)
+    if tool == "edit":
+        return _new_dict(EditResult, data, result)
+    if tool == "write":
+        return _new_dict(WriteResult, data, result)
+    if tool in ("spawn", "steer", "stop", "result"):
+        return _new_dict(AttrDict, data, result)
+    return result if result is not None else ""
 
 def _call(tool, args):
     _count_call()
-    return _exchange({"tool": tool, "args": args})
-
-def _op(op, args):
-    return _exchange({"op": op, "args": args})
+    if tool in ("edit", "write") and getattr(_tls, "in_parallel", False):
+        raise ToolError("%s is refused inside tools.parallel: two writes can race on one file" % tool)
+    resp = _exchange({"tool": tool, "args": args})
+    return _hydrate(tool, resp.get("result"), resp.get("data"), args)
 
 def call(tool, **kwargs):
     return _call(tool, kwargs)
@@ -1614,9 +2109,101 @@ def grep(pattern=None, **kwargs):
     if pattern is not None: kwargs["pattern"] = pattern
     return _call("grep", kwargs)
 
-def edit(input=None, **kwargs):
-    if input is not None: kwargs["input"] = input
-    return _call("edit", kwargs)
+def _edit_int(value, name):
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError("%s must be a positive integer" % name)
+    return value
+
+def _edit_pair(start, end):
+    start = _edit_int(start, "start")
+    end = _edit_int(end, "end")
+    if start > end:
+        raise ValueError("start must not exceed end")
+    return start, end
+
+def _edit_body(command, text):
+    if not isinstance(text, str):
+        raise ValueError("edit text must be a string")
+    body = "\n".join("+" + line for line in text.splitlines())
+    return command + ("\n" + body if body else "")
+
+def _require_edit_keys(op, expected, kind):
+    if set(op) != expected:
+        raise ValueError(kind + " needs exactly " + ", ".join(sorted(expected)))
+
+def _render_edit_op(op):
+    if isinstance(op, tuple):
+        if len(op) == 2:
+            line, text = op
+            line = _edit_int(line, "line")
+            if text is None:
+                return "CUT %d" % line
+            return _edit_body("PUT %d.=%d:" % (line, line), text)
+        if len(op) == 3:
+            start, end = _edit_pair(op[0], op[1])
+            text = op[2]
+            if text is None:
+                return "CUT %d.=%d" % (start, end)
+            return _edit_body("PUT %d.=%d:" % (start, end), text)
+        raise ValueError("edit tuple must have 2 or 3 items")
+    if not isinstance(op, dict):
+        raise ValueError("edit op must be a dict or tuple")
+    kind = op.get("op")
+    if kind == "put":
+        _require_edit_keys(op, {"op", "start", "end", "text"}, "put")
+        start, end = _edit_pair(op["start"], op["end"])
+        return _edit_body("PUT %d.=%d:" % (start, end), op["text"])
+    if kind == "cut":
+        _require_edit_keys(op, {"op", "start", "end"}, "cut")
+        start, end = _edit_pair(op["start"], op["end"])
+        return "CUT %d.=%d" % (start, end)
+    if kind == "insert_before":
+        _require_edit_keys(op, {"op", "line", "text"}, "insert_before")
+        line = _edit_int(op["line"], "line")
+        return _edit_body("PUT <%d:" % line, op["text"])
+    if kind == "insert_after":
+        _require_edit_keys(op, {"op", "line", "text"}, "insert_after")
+        line = _edit_int(op["line"], "line")
+        return _edit_body("PUT >%d:" % line, op["text"])
+    if kind == "append":
+        _require_edit_keys(op, {"op", "text"}, "append")
+        return _edit_body("PUT >$:", op["text"])
+    raise ValueError("unknown edit op %r" % (kind,))
+
+def _render_edit_dsl(path, tag, ops):
+    if not isinstance(path, str) or not path.strip():
+        raise ValueError("edit path must be a non-empty string")
+    if not isinstance(tag, str) or not tag:
+        raise ValueError("edit tag must be a non-empty string")
+    if not isinstance(ops, (list, tuple)):
+        raise ValueError("edit ops must be a list")
+    lines = [_render_edit_op(op) for op in ops]
+    section = "[%s#%s]\n" % (path, tag)
+    if lines:
+        section += "\n".join(lines) + "\n"
+    return section
+
+def edit(input=None, *, path=None, ops=None, tag=None, edits=None):
+    if input is not None:
+        if any(value is not None for value in (path, ops, tag, edits)):
+            raise ValueError("edit input cannot combine with path, ops, tag or edits")
+        return _call("edit", {"input": input})
+    if edits is not None:
+        if any(value is not None for value in (path, ops, tag)):
+            raise ValueError("edit edits cannot combine with path, ops or tag")
+        if not isinstance(edits, list) or not edits:
+            raise ValueError("edit edits must be a non-empty list")
+        dsl = ""
+        for item in edits:
+            if not isinstance(item, dict):
+                raise ValueError("each edit must be an object")
+            if item.get("path") is None or item.get("tag") is None or item.get("ops") is None:
+                raise ValueError("each edit needs path, tag and ops")
+            dsl += _render_edit_dsl(item["path"], item["tag"], item["ops"])
+        return _call("edit", {"input": dsl})
+    if path is None or ops is None or tag is None:
+        raise ValueError("edit needs input, edits, or path/ops/tag")
+    return _call("edit", {"input": _render_edit_dsl(path, tag, ops)})
 
 def write(path=None, content=None, **kwargs):
     if path is not None: kwargs["path"] = path
@@ -1627,14 +2214,11 @@ def bash(command=None, **kwargs):
     if command is not None: kwargs["command"] = command
     return _call("bash", kwargs)
 
-def sh(cmd, timeout=None):
+def sh(cmd, timeout=None, raw=False, allow_truncated=False):
     args = {"command": cmd}
     if timeout is not None: args["timeout"] = timeout
-    text = _call("bash", args)
-    header, _, body = text.partition("\n")
-    if header != "exit code: 0":
-        raise ToolError(text)
-    return body
+    if raw: args["raw"] = True
+    return _call("bash", args).check(allow_truncated=allow_truncated).stdout
 
 def background(action=None, **kwargs):
     if action is not None: kwargs["action"] = action
@@ -1648,26 +2232,73 @@ def websearch(query=None, **kwargs):
     if query is not None: kwargs["query"] = query
     return _call("websearch", kwargs)
 
+def skill_search(query=None, **kwargs):
+    if query is not None: kwargs["query"] = query
+    return _call("skill_search", kwargs)
+
+def spawn(role=None, text=None, **kwargs):
+    if role is not None: kwargs["role"] = role
+    if text is not None: kwargs["text"] = text
+    return _call("spawn", kwargs)
+
+def steer(id=None, text=None, **kwargs):
+    if id is not None: kwargs["id"] = id
+    if text is not None: kwargs["text"] = text
+    return _call("steer", kwargs)
+
+def stop(id=None, **kwargs):
+    if id is not None: kwargs["id"] = id
+    return _call("stop", kwargs)
+
+def result(id=None, **kwargs):
+    if id is not None: kwargs["id"] = id
+    return _call("result", kwargs)
+
+def _in_parallel(fn):
+    previous = getattr(_tls, "in_parallel", False)
+    _tls.in_parallel = True
+    try:
+        return fn()
+    finally:
+        _tls.in_parallel = previous
+
 def parallel(calls, max_workers=4, strict=False):
-    items = [(c[0], c[1] if len(c) > 1 else {}) for c in calls]
+    calls = list(calls)
+    if not calls:
+        return []
+    workers = max(1, min(int(max_workers or 4), 16, len(calls)))
+    def invoke(call):
+        if isinstance(call, tuple):
+            name = call[0]
+            kwargs = call[1] if len(call) > 1 else {}
+            return _call(name, kwargs)
+        if callable(call):
+            return call()
+        raise TypeError("parallel call must be a (name, kwargs) tuple or a zero-arg callable")
+    def one(call):
+        try:
+            return _in_parallel(lambda: invoke(call))
+        except ToolError as error:
+            if strict:
+                raise
+            return error
+    with _ThreadPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(one, calls))
+
+def map(fn, items, max_workers=4, strict=True):
+    items = list(items)
     if not items:
         return []
     workers = max(1, min(int(max_workers or 4), 16, len(items)))
     def one(item):
-        name, kwargs = item
-        if name in ("edit", "write", "multiedit", "str_replace"):
-            return ToolError("%s is refused inside tools.parallel: two writes can race on one file" % name)
         try:
-            return _call(name, kwargs)
-        except ToolError as e:
-            return e
+            return _in_parallel(lambda: fn(item))
+        except ToolError as error:
+            if strict:
+                raise
+            return error
     with _ThreadPoolExecutor(max_workers=workers) as pool:
-        results = list(pool.map(one, items))
-    if strict:
-        for result in results:
-            if isinstance(result, ToolError):
-                raise result
-    return results
+        return list(pool.map(one, items))
 
 def store(key, value):
     return _op("store", {"key": key, "value": value})
@@ -1739,7 +2370,7 @@ def help(name):
     if spec is None:
         return "unknown tool %r; available: %s" % (name, ", ".join(sorted(_SPECS)))
     text = spec["desc"]
-    if name in _BASE_SPECS:
+    if name in _BUILTIN_NAMES:
         try:
             text = _op("describe", {"name": name})
         except ToolError:
@@ -1806,7 +2437,7 @@ mod tests {
         );
         let out = run(
             tb,
-            &json!({"code": "import tools\nprint(callable(tools.retry_call), callable(tools.skill_search))"}),
+            &json!({"code": "import tools\nprint(callable(tools.read), callable(tools.skill_search))"}),
         )
         .await
         .unwrap();
@@ -1838,7 +2469,7 @@ mod tests {
         let mcp_json = serde_json::to_string(&mcp_stub(&listing)).unwrap();
         fs::write(
             dir.path().join("tools.py"),
-            build_tools_py(&dir.path().join("sock"), &mcp_json, Path::new("")),
+            build_tools_py(&dir.path().join("sock"), &mcp_json, "{}", Path::new("")),
         )
         .unwrap();
         let script = r#"import json, tools
@@ -2028,7 +2659,7 @@ print(json.dumps(out))
     }
 
     #[tokio::test]
-    async fn a_failed_edit_inside_a_script_has_no_retry_call_hint() {
+    async fn a_failed_edit_inside_a_script_reports_only_the_edit_error() {
         let dir = tempfile::tempdir().unwrap();
         let spill = tempfile::tempdir().unwrap();
         let tb = Arc::new(
@@ -2041,7 +2672,7 @@ print(json.dumps(out))
         .await
         .unwrap();
         assert!(out.contains("missing header"), "got: {out}");
-        assert!(!out.contains("retry_call"), "got: {out}");
+        assert!(!out.contains("Retry with"), "got: {out}");
     }
 
     async fn failing_script(code: &str) -> String {
@@ -2166,15 +2797,23 @@ print(json.dumps(out))
     }
 
     #[tokio::test]
-    async fn help_prints_the_full_description_of_a_built_in_tool() {
-        let out =
-            failing_script("import tools\nprint(tools.help('edit'))\nprint(tools.help('nope'))")
-                .await;
+    async fn help_and_search_read_injected_builtins() {
+        let out = failing_script(
+            "import tools\nprint(tools.help('read'))\nprint(tools.help('nope'))\nprint(tools.search('grep'))",
+        )
+        .await;
         assert!(
-            out.contains("edit(input):\nApply a hashline patch"),
+            out.contains("read(path, offset=None, limit=None, plain=False):\n"),
             "got: {out}"
         );
-        assert!(out.contains("PUT N.=M:"), "got: {out}");
+        assert!(
+            out.contains("Plain text only, 2 MiB cap, numbered lines."),
+            "got: {out}"
+        );
+        assert!(
+            out.contains("grep(pattern, path=None, glob=None, case_insensitive=False, context=0, max_results=None, output_mode=\"content\"):"),
+            "got: {out}"
+        );
         assert!(out.contains("unknown tool 'nope'"), "got: {out}");
     }
 
@@ -2645,7 +3284,7 @@ print(json.dumps(out))
         let out = run(
             Arc::clone(&tb),
             &json!({
-                "code": "import inspect\nprint(tools.read('a.txt').strip())\nprint('hello' in tools.grep('hello'))\nprint(tools.bash('echo hi').strip())\ntools.write('b.txt', 'written')\nprint(open('b.txt').read().strip())\ntag = tools.read('a.txt').split('#')[1][:4]\ntools.edit(f'[a.txt#{tag}]\\nPUT 1.=1:\\n+world\\n')\nprint(open('a.txt').read().strip())\nprint('a.txt' in tools.find('hello', grep_keywords=['hello']))\nprint([list(inspect.signature(f).parameters)[0] for f in (tools.read, tools.grep, tools.edit, tools.write, tools.bash, tools.background, tools.find, tools.websearch)])\nprint(tools.parallel([], max_workers=0))\nprint(len(tools.parallel([('read', {'path': 'a.txt'})], max_workers=17)))\ntry:\n    tools.parallel([('read', {'path': 'missing'})], strict=True)\nexcept tools.ToolError as e:\n    print('strict', 'missing' in str(e))\nprint(type(tools.parallel([('write', {'path': 'c', 'content': 'x'})])[0]).__name__)"
+                "code": "import inspect\nprint(str(tools.read('a.txt')).strip())\nprint('hello' in str(tools.grep('hello')))\nprint(str(tools.bash('echo hi')).strip())\ntools.write('b.txt', 'written')\nprint(open('b.txt').read().strip())\ntag = str(tools.read('a.txt')).split('#')[1][:4]\ntools.edit(f'[a.txt#{tag}]\\nPUT 1.=1:\\n+world\\n')\nprint(open('a.txt').read().strip())\nprint('a.txt' in str(tools.find('hello', grep_keywords=['hello'])))\nprint([list(inspect.signature(f).parameters)[0] for f in (tools.read, tools.grep, tools.edit, tools.write, tools.bash, tools.background, tools.find, tools.websearch)])\nprint(tools.parallel([], max_workers=0))\nprint(len(tools.parallel([('read', {'path': 'a.txt'})], max_workers=17)))\ntry:\n    tools.parallel([('read', {'path': 'missing'})], strict=True)\nexcept tools.ToolError as e:\n    print('strict', 'missing' in str(e))\nprint(type(tools.parallel([('write', {'path': 'c', 'content': 'x'})])[0]).__name__)"
             }),
         )
         .await
@@ -2856,5 +3495,778 @@ print(json.dumps(out))
         .await
         .unwrap();
         assert!(out.contains("hello"), "got: {out}");
+    }
+    fn serve_once(body: &'static str, content_type: &'static str) -> String {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 4096];
+            let _ = stream.read(&mut request);
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+        });
+        format!("http://{addr}")
+    }
+
+    fn serve_json_sequence(responses: Vec<&'static str>) -> String {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for body in responses {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = [0u8; 4096];
+                let _ = stream.read(&mut request);
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                stream.write_all(response.as_bytes()).unwrap();
+            }
+        });
+        format!("http://{addr}")
+    }
+
+    #[tokio::test]
+    async fn python_wrappers_expose_every_bridge_data_field() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        let tb = basic_toolbox(dir.path(), spill.path());
+        let fields = wick_core::toolset::bridge()
+            .map(|entry| format!("{:?}: {:?}", entry.name, entry.data_fields))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let script = format!(
+            r##"
+import tools
+samples = {{
+    "read": {{"kind": "file", "path": "a.txt", "tag": "abcd", "content": "hello", "offset": 1, "end_line": 1, "total_lines": 1, "truncated": False, "plain": False, "entries": [], "mime": None}},
+    "grep": {{"matches": [{{"path": "a.txt", "tag": "abcd", "line": 1, "text": "hello"}}], "files": ["a.txt"], "tags": {{"a.txt": "abcd"}}, "truncated": False}},
+    "edit": {{"files": [{{"path": "a.txt", "tag": "abcd", "changed_lines": 1, "rebased": False, "warning": None}}], "tags": {{"a.txt": "abcd"}}}},
+    "write": {{"path": "a.txt", "tag": "abcd", "lines": 1}},
+    "bash": {{"code": 0, "ok": True, "timed_out": False, "signal": None, "stdout": "out", "stderr": "", "stdout_truncated": False, "stderr_truncated": False, "bg_id": None}},
+    "background": {{"action": "list", "id": None, "status": None, "running": False, "done": False, "exit_code": None, "output": "", "next_offset": 0, "jobs": [], "timers": []}},
+    "find": {{"mode": "search", "hits": [{{"path": "a.txt", "symbol": None, "kind": "file", "line": 1, "snippet": "hello"}}], "paths": [], "graph": None}},
+    "websearch": {{"items": [{{"title": "T", "url": "https://example.com", "snippet": "S", "published": ""}}], "provider": "brave"}},
+    "skill_search": {{"matches": [{{"name": "demo", "module": "demo", "description": "d", "path": "p", "uri": "u"}}]}},
+    "spawn": {{"id": "ses_1", "role": "reviewer", "tier": "high"}},
+    "steer": {{"id": "ses_1", "status": "steered"}},
+    "stop": {{"id": "ses_1", "status": "stopped"}},
+    "result": {{"id": "ses_1", "status": "done", "reports": []}},
+}}
+fields = {{{fields}}}
+assert set(samples) == set(fields), "bridge samples mismatch"
+for name, names in fields.items():
+    obj = tools._hydrate(name, "fallback", samples[name])
+    for field in names:
+        try:
+            getattr(obj, field)
+        except AttributeError:
+            raise AssertionError(name + " wrapper has no " + field)
+print("fields-ok", len(fields))
+"##
+        );
+        let out = run(tb, &json!({"code": script})).await.unwrap();
+        assert!(out.contains("fields-ok 13"), "got: {out}");
+    }
+
+    #[tokio::test]
+    async fn bridge_omits_result_for_file_reads_and_foreground_bash() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("notes.txt"), "alpha\nbeta\ngamma\n").unwrap();
+        let tb = basic_toolbox(dir.path(), spill.path());
+        let (state, _) = BridgeState::create(tb.spill_dir(), "print(1)", false).unwrap();
+        let cases = [
+            ("read", json!({"path": "notes.txt"}), Some("file")),
+            (
+                "read",
+                json!({"path": "notes.txt", "plain": true}),
+                Some("file"),
+            ),
+            ("bash", json!({"command": "printf hi"}), None),
+        ];
+        for (tool, args, kind) in cases {
+            let resp = serve_one(
+                &tb,
+                &state,
+                BridgeRequest {
+                    id: 1,
+                    exec_id: state.exec_id,
+                    tool: tool.to_string(),
+                    op: String::new(),
+                    args,
+                },
+            )
+            .await;
+            assert!(resp.error.is_none(), "{tool}: {:?}", resp.error);
+            assert!(
+                resp.result.is_none(),
+                "{tool} result present: {:?}",
+                resp.result
+            );
+            let data = resp.data.as_ref().expect("data");
+            assert_eq!(data.get("kind").and_then(Value::as_str), kind, "{tool}");
+        }
+        let doc = serve_one(
+            &tb,
+            &state,
+            BridgeRequest {
+                id: 2,
+                exec_id: state.exec_id,
+                tool: "read".to_string(),
+                op: String::new(),
+                args: json!({"path": "wick://docs"}),
+            },
+        )
+        .await;
+        assert!(doc.error.is_none(), "{:?}", doc.error);
+        assert!(doc.result.is_some(), "doc result omitted");
+        assert_eq!(
+            doc.data
+                .as_ref()
+                .and_then(|data| data.get("kind"))
+                .and_then(Value::as_str),
+            Some("doc")
+        );
+    }
+    #[tokio::test]
+    async fn python_file_views_render_all_kinds_and_edit_updates_tag() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("notes.txt"), "alpha\nbeta\ngamma\n").unwrap();
+        fs::write(dir.path().join("plain.txt"), "p1\np2").unwrap();
+        fs::write(dir.path().join("one.txt"), "only\n").unwrap();
+        fs::write(dir.path().join("pic.png"), b"PNG").unwrap();
+        let skill = dir.path().join(".agents/skills/demo");
+        fs::create_dir_all(&skill).unwrap();
+        fs::write(
+            skill.join("SKILL.md"),
+            "---\nname: demo\ndescription: demo skill\nmetadata:\n  origin: agent\n---\n# Demo\nBody\n",
+        )
+        .unwrap();
+        let tb = basic_toolbox(dir.path(), spill.path());
+        let url = serve_once("hello url\n", "text/plain");
+        let script = r##"
+import tools
+from tools import ToolError
+def bad(fn):
+    try:
+        fn()
+    except ToolError:
+        return
+    raise AssertionError('expected ToolError')
+v = tools.read('notes.txt')
+assert type(v).__name__ == 'FileView'
+assert v.kind == 'file' and v.path.endswith('notes.txt') and len(v.tag) == 4
+assert v.content == 'alpha\nbeta\ngamma' and v.lines == ['alpha', 'beta', 'gamma']
+assert (v.offset, v.end_line, v.total_lines, v.truncated, v.plain, v.entries, v.mime) == (1, 3, 3, False, False, [], None)
+expected = '[%s#%s] (lines 1-3)\n%s' % (v.path, v.tag, ''.join('%6d\u2192%s\n' % (i, line) for i, line in enumerate(v.lines, 1)))
+assert str(v) == expected, (str(v), expected)
+old_tag = v.tag
+result = v.edit([(2, 'BETA')])
+assert type(result).__name__ == 'EditResult'
+assert result.files[0].path.endswith('notes.txt') and result.files[0].changed_lines == 1
+assert isinstance(result.tags, tools.AttrDict)
+fresh = tools.read('notes.txt')
+assert fresh.content == 'alpha\nBETA\ngamma'
+assert v.tag == fresh.tag and v.tag != old_tag
+plain = tools.read('plain.txt', plain=True)
+assert plain.tag is None and plain.plain is True and plain.kind == 'file'
+assert plain.content == 'p1\np2' and str(plain) == 'p1\np2' and plain.lines == ['p1', 'p2']
+dirv = tools.read('.')
+assert dirv.kind == 'dir' and dirv.tag is None and any(e.startswith('one.txt') for e in dirv.entries)
+assert str(dirv).startswith('[') and 'entries' in str(dirv)
+doc = tools.read('wick://docs')
+assert doc.kind == 'doc' and doc.tag is None and len(doc.content) > 0 and len(str(doc)) > 0
+skill = tools.read('wick://skills/demo')
+assert skill.kind == 'skill' and skill.tag is None and '# Demo' in skill.content
+urlv = tools.read('__URL__')
+assert urlv.kind == 'url' and urlv.tag is None and urlv.content == 'hello url'
+assert urlv.mime.startswith('text/plain') and 'hello url' in str(urlv)
+img = tools.read('pic.png')
+assert img.kind == 'image' and img.tag is None and img.mime == 'image/png'
+assert img.content == '' and img.lines == [] and str(img) == '[image image/png]'
+for view in (plain, dirv, doc, skill, urlv, img):
+    bad(lambda view=view: view.edit([]))
+print('file-views ok')
+"##.replace("__URL__", &format!("{url}/article"));
+        std::env::set_var("WICK_EL_URL_ALLOW_LOOPBACK", "1");
+        let result = run(tb, &json!({"code": script})).await;
+        std::env::remove_var("WICK_EL_URL_ALLOW_LOOPBACK");
+        let out = result.unwrap();
+        assert!(out.contains("file-views ok"), "got: {out}");
+    }
+
+    #[tokio::test]
+    async fn python_structured_edits_validate_render_and_record_children() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("ops.txt"), "one\ntwo\nthree\nfour\n").unwrap();
+        fs::write(dir.path().join("ma.txt"), "a\n").unwrap();
+        fs::write(dir.path().join("mb.txt"), "b\n").unwrap();
+        let tb = basic_toolbox(dir.path(), spill.path());
+        let script = r##"
+import tools
+from tools import ToolError
+def value_error(fn):
+    try:
+        fn()
+    except ValueError:
+        return
+    raise AssertionError('expected ValueError')
+def edit(ops):
+    tag = tools.read('ops.txt').tag
+    return tools.edit(path='ops.txt', tag=tag, ops=ops)
+edit([{'op': 'put', 'start': 1, 'end': 1, 'text': 'ONE'}, (2, 'TWO'), (3, None)])
+assert tools.read('ops.txt').content == 'ONE\nTWO\nfour'
+edit([{'op': 'insert_before', 'line': 1, 'text': 'first'}])
+assert tools.read('ops.txt').content == 'first\nONE\nTWO\nfour'
+edit([{'op': 'insert_after', 'line': 2, 'text': 'middle'}])
+assert tools.read('ops.txt').content == 'first\nONE\nmiddle\nTWO\nfour'
+edit([(1, 2, 'range')])
+assert tools.read('ops.txt').content == 'range\nmiddle\nTWO\nfour'
+edit([{'op': 'cut', 'start': 1, 'end': 1}])
+assert tools.read('ops.txt').content == 'middle\nTWO\nfour'
+edit([(2, 3, None)])
+assert tools.read('ops.txt').content == 'middle'
+edit([{'op': 'append', 'text': 'tail\nmore'}])
+assert tools.read('ops.txt').content == 'middle\ntail\nmore'
+tag = tools.read('ops.txt').tag
+tools.edit(f'[ops.txt#{tag}]\nPUT 1.=1:\n+RAW\n')
+assert tools.read('ops.txt').content == 'RAW\ntail\nmore'
+before = tools.read('ops.txt')
+tag = before.tag
+bad_cases = [
+    lambda: tools.edit(path='ops.txt', tag=tag, ops=[(3, 2, 'x')]),
+    lambda: tools.edit(path='ops.txt', tag=tag, ops=[(3, 2, None)]),
+    lambda: tools.edit(path='ops.txt', tag=tag, ops=[{'op': 'put', 'start': 3, 'end': 2, 'text': 'x'}]),
+    lambda: tools.edit(path='ops.txt', tag=tag, ops=[{'op': 'cut', 'start': 3, 'end': 2}]),
+    lambda: tools.edit(path='ops.txt', tag=tag, ops=[(True, 'x')]),
+    lambda: tools.edit(path='ops.txt', tag=tag, ops=[(0, 'x')]),
+    lambda: tools.edit(path='ops.txt', tag=tag, ops=[('1', 'x')]),
+    lambda: tools.edit(path='ops.txt', tag=tag, ops=[(1, 123)]),
+    lambda: tools.edit(path='ops.txt', tag=tag, ops=[(1,)]),
+    lambda: tools.edit(path='ops.txt', tag=tag, ops=[(1, 2, 3, 'x')]),
+    lambda: tools.edit(path='ops.txt', tag=tag, ops=[{'op': 'nope'}]),
+    lambda: tools.edit(path='ops.txt', tag=tag, ops=[{'op': 'put', 'start': 1, 'end': 1, 'text': 'x', 'extra': 1}]),
+    lambda: tools.edit(path='ops.txt', tag=tag, ops=[{'op': 'cut', 'start': 1, 'end': 1, 'text': 'x'}]),
+    lambda: tools.edit('x', path='ops.txt', ops=[], tag=tag),
+    lambda: tools.edit(edits=[]),
+    lambda: tools.edit(edits=[{'path': 'ops.txt', 'tag': tag}]),
+    lambda: tools.edit(path='ops.txt'),
+    lambda: tools.edit(edits=[{'path': 'ops.txt', 'tag': tag, 'ops': []}], path='ops.txt'),
+]
+for fn in bad_cases:
+    value_error(fn)
+after = tools.read('ops.txt')
+assert after.content == before.content and after.tag == before.tag
+ta = tools.read('ma.txt').tag
+tb = tools.read('mb.txt').tag
+result = tools.edit(edits=[
+    {'path': 'ma.txt', 'tag': ta, 'ops': [(1, 'A')]},
+    {'path': 'mb.txt', 'tag': tb, 'ops': [(1, 'b\nB')]},
+])
+assert len(result.files) == 2 and result.tags[result.files[0].path] == result.files[0].tag
+assert tools.read('ma.txt').content == 'A' and tools.read('mb.txt').content == 'b\nB'
+ma = tools.read('ma.txt')
+try:
+    tools.edit(edits=[
+        {'path': 'ma.txt', 'tag': ma.tag, 'ops': [(1, 'Z')]},
+        {'path': 'missing.txt', 'tag': 'abcd', 'ops': [(1, 'X')]},
+    ])
+except ToolError:
+    pass
+else:
+    raise AssertionError('multi-file failure must raise ToolError')
+unchanged = tools.read('ma.txt')
+assert unchanged.content == 'A' and unchanged.tag == ma.tag
+print('structured-edits ok')
+"##;
+        let out = run(tb, &json!({"code": script})).await.unwrap();
+        assert!(out.contains("structured-edits ok"), "got: {out}");
+        let raw = fs::read_to_string(spill.path().join("exec/1.children.json")).unwrap();
+        let children: Vec<Value> = serde_json::from_str(&raw).unwrap();
+        let multi = children
+            .iter()
+            .find(|child| {
+                child["files"]
+                    .as_array()
+                    .is_some_and(|files| files.len() == 2)
+            })
+            .expect("two-file edit child");
+        let files = multi["files"].as_array().unwrap();
+        let ma_file = files.iter().find(|f| f["path"] == "ma.txt").unwrap();
+        assert_eq!(ma_file["status"], "M");
+        assert_eq!(ma_file["added"], 1);
+        assert_eq!(ma_file["removed"], 1);
+        let mb_file = files.iter().find(|f| f["path"] == "mb.txt").unwrap();
+        assert_eq!(mb_file["status"], "M");
+        assert_eq!(mb_file["added"], 1);
+        assert_eq!(mb_file["removed"], 0);
+    }
+    #[tokio::test]
+    async fn python_bash_result_sh_and_truncation_follow_contract() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        let tb = basic_toolbox(dir.path(), spill.path());
+        let script = r##"
+import tools
+from tools import ToolError
+def bad(fn):
+    try:
+        fn()
+    except ToolError:
+        return
+    raise AssertionError('expected ToolError')
+r = tools.bash('printf out; printf err >&2', raw=True)
+assert type(r).__name__ == 'BashResult'
+assert (r.code, r.ok, r.timed_out, r.signal, r.stdout, r.stderr, r.stdout_truncated, r.stderr_truncated, r.bg_id) == (0, True, False, None, 'out', 'err', False, False, None)
+assert r.output == 'outerr' and r.check() is r
+assert str(r) == 'exit code: 0\nout\nstderr:\nerr', repr(str(r))
+assert tools.sh('printf out; printf err >&2', raw=True) == 'out'
+bad(lambda: tools.sh('printf bad; exit 7', raw=True))
+failed = tools.bash('printf bad; exit 7', raw=True)
+assert not failed.ok and failed.code == 7 and str(failed) == 'exit code: 7\nbad'
+bad(lambda: failed.check())
+timed = tools.bash('sleep 2', timeout=1, raw=True)
+assert timed.timed_out and not timed.ok and timed.code == -1
+assert str(timed).startswith('timeout after 1s (process group killed)\n'), repr(str(timed))
+bad(lambda: tools.sh('sleep 2', timeout=1, raw=True))
+print('bash ok')
+"##;
+        let out = run(tb, &json!({"code": script})).await.unwrap();
+        assert!(out.contains("bash ok"), "got: {out}");
+
+        let config = ToolConfig {
+            max_output_bytes: 5,
+            ..ToolConfig::new(dir.path(), spill.path().join("spill"))
+        };
+        let capped = Arc::new(Toolbox::new(config).unwrap());
+        let script = r##"
+import tools
+from tools import ToolError
+def bad(fn):
+    try:
+        fn()
+    except ToolError:
+        return
+    raise AssertionError('expected ToolError')
+r = tools.bash('printf 123456789', raw=True)
+assert r.stdout == '12345' and r.stdout_truncated and not r.stderr_truncated
+assert str(r) == 'exit code: 0\n12345\n[stdout truncated]\n', repr(str(r))
+bad(lambda: r.check())
+assert r.check(allow_truncated=True) is r
+bad(lambda: tools.sh('printf 123456789', raw=True))
+assert tools.sh('printf 123456789', raw=True, allow_truncated=True) == '12345'
+r = tools.bash('printf 123456789 >&2', raw=True)
+assert r.code == 0 and r.ok and r.stdout == '' and r.stderr == '12345'
+assert r.stderr_truncated and not r.stdout_truncated
+assert r.check() is r
+assert str(r) == 'exit code: 0\n\nstderr:\n12345\n[stderr truncated]\n', repr(str(r))
+assert tools.sh('printf 123456789 >&2', raw=True) == ''
+print('truncation ok')
+"##;
+        let out = run(capped, &json!({"code": script})).await.unwrap();
+        assert!(out.contains("truncation ok"), "got: {out}");
+    }
+
+    #[tokio::test]
+    async fn python_collections_subagents_and_websearch_wrappers_follow_contract() {
+        use sha2::{Digest, Sha256};
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("note.txt"), "alpha beta\n").unwrap();
+        let skill = dir.path().join(".agents/skills/demo");
+        fs::create_dir_all(&skill).unwrap();
+        fs::write(
+            skill.join("SKILL.md"),
+            "---\nname: demo\ndescription: demo skill\nmetadata:\n  origin: agent\n---\n# Demo\nBody\n",
+        )
+        .unwrap();
+        let tb = basic_toolbox(dir.path(), spill.path());
+        let digest = Sha256::digest(format!("rust cache\0{}\0\0\0auto", 10).as_bytes());
+        fs::create_dir_all(tb.spill_dir()).unwrap();
+        fs::write(
+            tb.spill_dir().join(format!("websearch-{}.json", hex::encode(digest))),
+            r#"{"text":"cached text","data":{"items":[{"title":"T","url":"https://example.com","snippet":"S","published":""}],"provider":"brave"}}"#,
+        )
+        .unwrap();
+        let script = r##"
+import tools
+from tools import ToolError
+d = tools.AttrDict({'items': 'shadow', 'keys': 'shadow-key', 'text': 'payload'})
+assert callable(d.items) and callable(d.keys)
+assert d['items'] == 'shadow' and d['text'] == 'payload' and d.text == 'payload'
+assert 'items' in d.keys()
+wrapped = tools._wrap({'nested': {'x': 1}})
+assert isinstance(wrapped, tools.AttrDict) and wrapped.nested.x == 1
+obj = tools._new_dict(tools.AttrDict, {'items': 'k'}, 'payload')
+assert str(obj) == 'payload' and obj['items'] == 'k' and list(obj.items()) == [('items', 'k')]
+g = tools.grep('alpha')
+assert type(g).__name__ == 'GrepResult' and g.matches is g and len(g) == 1
+m = g[0]
+assert isinstance(m, tools.AttrDict) and m.path.endswith('note.txt') and m.line >= 1 and 'alpha' in m.text
+assert isinstance(g.files, list) and isinstance(g.tags, tools.AttrDict) and g.truncated is False
+assert 'alpha' in str(g)
+f = tools.find('alpha', path='.')
+assert type(f).__name__ == 'FindResult' and f.hits is f and f.mode == 'search' and len(f) >= 1
+assert isinstance(f[0], tools.AttrDict) and f[0].path.endswith('note.txt') and isinstance(f.paths, list)
+syn = tools._hydrate('find', 'find text', {'hits': [], 'mode': 'graph', 'paths': ['note.txt'], 'graph': '{"nodes": [{"id": "a"}]}'})
+assert isinstance(syn.graph, tools.AttrDict) and syn.graph.nodes[0].id == 'a' and str(syn) == 'find text'
+skills = tools.skill_search('demo')
+assert type(skills).__name__ == 'SkillSearchResult' and skills.matches is skills and len(skills) >= 1
+skill = skills[0]
+assert isinstance(skill, tools.AttrDict) and skill.name == 'demo' and skill.uri.endswith('demo/SKILL.md')
+assert 'demo' in str(skills)
+ws = tools.websearch('rust   cache')
+assert type(ws).__name__ == 'WebSearchResult' and ws.items is ws and ws.provider == 'brave'
+assert len(ws) == 1 and isinstance(ws[0], tools.AttrDict) and ws[0].title == 'T'
+assert ws[0].url == 'https://example.com' and ws[0].snippet == 'S' and ws[0].published == ''
+assert str(ws) == 'cached text\n[cached]'
+bg = tools.background('list')
+assert type(bg).__name__ == 'BackgroundResult' and bg.action == 'list'
+assert isinstance(bg.jobs, list) and isinstance(bg.timers, list)
+assert callable(bg.items) and 'jobs' in bg and 'timers' in bg and 'action' in dict(bg.items())
+wr = tools.write('written.txt', 'one\ntwo\n')
+assert type(wr).__name__ == 'WriteResult'
+assert wr.path.endswith('written.txt') and wr.lines == 2 and len(wr.tag) == 4
+assert tools.read('written.txt').content == 'one\ntwo' and len(str(wr)) > 0
+assert tools._hydrate('spawn', 'plain', None) == 'plain'
+print('collections ok')
+"##;
+        let out = run(tb, &json!({"code": script})).await.unwrap();
+        assert!(out.contains("collections ok"), "got: {out}");
+
+        let base = serve_json_sequence(vec![
+            r#"{"id":"ses_1","role":"reviewer","tier":"high"}"#,
+            r#"{"id":"ses_1","status":"steered"}"#,
+            r#"{"id":"ses_1","status":"stopped"}"#,
+            r#"{"id":"ses_1","status":"done","reports":[{"role":"reviewer","report":"ok"}]}"#,
+        ]);
+        let config = ToolConfig {
+            session_url: Some(base),
+            ..ToolConfig::new(dir.path(), spill.path().join("spill"))
+        };
+        let subagents = Arc::new(Toolbox::new(config).unwrap());
+        let script = r##"
+import tools
+sp = tools.spawn(role='reviewer', text='check', title='review')
+assert isinstance(sp, tools.AttrDict) and sp.id == 'ses_1' and sp.role == 'reviewer' and sp.tier == 'high'
+st = tools.steer(id='ses_1', text='more')
+assert isinstance(st, tools.AttrDict) and st.id == 'ses_1' and st.status == 'steered'
+so = tools.stop(id='ses_1')
+assert isinstance(so, tools.AttrDict) and so.id == 'ses_1' and so.status == 'stopped'
+rs = tools.result(id='ses_1')
+assert isinstance(rs, tools.AttrDict) and rs.id == 'ses_1' and rs.status == 'done'
+assert isinstance(rs.reports, list) and isinstance(rs.reports[0], tools.AttrDict)
+assert rs.reports[0].role == 'reviewer' and rs.reports[0].report == 'ok'
+print('subagents ok')
+"##;
+        let out = run(subagents, &json!({"code": script})).await.unwrap();
+        assert!(out.contains("subagents ok"), "got: {out}");
+    }
+
+    #[tokio::test]
+    async fn python_map_parallel_and_in_parallel_guards_follow_contract() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("note.txt"), "alpha beta\n").unwrap();
+        let tb = basic_toolbox(dir.path(), spill.path());
+        let script = r##"
+import tools
+from tools import ToolError
+def expect(fn, kind):
+    try:
+        fn()
+    except kind:
+        return
+    raise AssertionError('expected ' + kind.__name__)
+assert tools.map(lambda x: x * 2, [1, 2, 3]) == [2, 4, 6]
+assert tools.map(lambda x: x, []) == [] and tools.parallel([]) == []
+assert tools.map(lambda x: x, [1, 2], max_workers=0) == [1, 2]
+assert tools.map(lambda x: x, [1, 2], max_workers=17) == [1, 2]
+assert tools.parallel([('read', {'path': 'note.txt'})], max_workers=0)[0].kind == 'file'
+def flaky(i):
+    if i == 1:
+        raise ToolError('boom')
+    return i
+expect(lambda: tools.map(flaky, [0, 1, 2]), ToolError)
+res = tools.map(flaky, [0, 1, 2], strict=False)
+assert res[0] == 0 and res[2] == 2 and isinstance(res[1], ToolError)
+def boom():
+    raise ToolError('boom')
+expect(lambda: tools.parallel([boom], strict=True), ToolError)
+res = tools.parallel([boom, lambda: 7], strict=False)
+assert isinstance(res[0], ToolError) and res[1] == 7
+for strict in (True, False):
+    expect(lambda strict=strict: tools.map(lambda item: item['missing'], [{}], strict=strict), KeyError)
+    expect(lambda strict=strict: tools.map(lambda item: len(item), [5], strict=strict), TypeError)
+    expect(lambda strict=strict: tools.parallel([lambda: 1 / 0], strict=strict), ZeroDivisionError)
+    expect(lambda strict=strict: tools.parallel([lambda: {}['missing']], strict=strict), KeyError)
+pair = tools.parallel([('read', {'path': 'note.txt'}), lambda: tools.read('note.txt')])
+assert len(pair) == 2 and pair[0].kind == 'file' and str(pair[0]) == str(pair[1])
+tag = tools.read('note.txt').tag
+edit_dsl = '[note.txt#%s]\nPUT 1.=1:\n+alpha beta\n' % tag
+res = tools.parallel([('write', {'path': 'out.txt', 'content': 'x'})], strict=False)
+assert isinstance(res[0], ToolError) and 'refused' in str(res[0])
+res = tools.parallel([('edit', {'input': edit_dsl})], strict=False)
+assert isinstance(res[0], ToolError) and 'refused' in str(res[0])
+res = tools.parallel([lambda: tools.write('out2.txt', 'x'), lambda: tools.edit(edit_dsl)], strict=False)
+assert len(res) == 2 and all(isinstance(item, ToolError) and 'refused' in str(item) for item in res)
+expect(lambda: tools.parallel([lambda: tools.write('out3.txt', 'x')], strict=True), ToolError)
+def missing(path):
+    try:
+        tools.read(path)
+    except ToolError:
+        return True
+    return False
+assert missing('out.txt') and missing('out2.txt') and missing('out3.txt')
+assert tools.read('note.txt').content == 'alpha beta'
+tools._tls.in_parallel = True
+try:
+    expect(lambda: tools.write('still.txt', 'x'), ToolError)
+    expect(lambda: tools.edit(edit_dsl), ToolError)
+finally:
+    tools._tls.in_parallel = False
+assert missing('still.txt') and tools.read('note.txt').content == 'alpha beta'
+print('parallel ok')
+"##;
+        let out = run(tb, &json!({"code": script})).await.unwrap();
+        assert!(out.contains("parallel ok"), "got: {out}");
+    }
+    #[test]
+    fn head_tail_preview_caps_on_utf8_and_newline_boundaries() {
+        let body = format!("HEAD\n{}TAIL\n", "é🙂 line\n".repeat(200));
+        let path = "/tmp/session/exec/1.out";
+        let notice = format!(
+            "\n... [output truncated: {} bytes; full output at {path}; use tools.read({path:?}, offset=..., limit=...)] ...\n",
+            body.len()
+        );
+        let cap = 512;
+        let preview = head_tail_preview(&body, &notice, cap);
+        assert!(preview.len() <= cap, "{} > {cap}", preview.len());
+        assert!(preview.starts_with("HEAD\n"), "{preview:?}");
+        assert!(preview.ends_with("TAIL\n"), "{preview:?}");
+        assert!(!preview.contains('\u{fffd}'));
+        let (head, tail) = preview.split_once(&notice).expect("notice");
+        assert!(head.ends_with('\n'), "head not a line: {head:?}");
+        assert!(tail.ends_with('\n'), "tail not a line: {tail:?}");
+        assert!(
+            head.lines()
+                .all(|line| line == "HEAD" || line == "é🙂 line"),
+            "{head:?}"
+        );
+        assert!(
+            tail.lines()
+                .all(|line| line == "é🙂 line" || line == "TAIL"),
+            "{tail:?}"
+        );
+        let tiny = head_tail_preview(&body, &notice, 40);
+        assert!(tiny.len() <= 40);
+        assert!(std::str::from_utf8(tiny.as_bytes()).is_ok());
+        let single = "é".repeat(1000);
+        let line = head_tail_preview(&single, &notice, 512);
+        assert!(line.len() <= 512);
+        assert!(line.starts_with('é') && line.ends_with('é'));
+        assert!(line.contains("output truncated:"));
+    }
+
+    #[test]
+    fn format_output_at_cap_passes_through_without_spill() {
+        let dir = tempfile::tempdir().unwrap();
+        let exec_dir = dir.path().join("exec");
+        let text = format_output(
+            "out\n",
+            "err",
+            ExecOutcome::Exit(0),
+            12,
+            None,
+            None,
+            OutputLimit {
+                exec_dir: &exec_dir,
+                cap: "out\nerr".len(),
+            },
+        );
+        assert_eq!(text, "out\nerr\n[saved exec #12]");
+        assert!(!exec_dir.join("12.out").exists());
+    }
+
+    #[test]
+    fn format_output_spills_over_cap_and_caps_at_eight_mib() {
+        let dir = tempfile::tempdir().unwrap();
+        let exec_dir = dir.path().join("exec");
+        fs::create_dir_all(&exec_dir).unwrap();
+        let body = format!("HEAD\n{}\nTAIL\n", "é🙂 line\n".repeat(200));
+        let cap = 512;
+        let text = format_output(
+            &body,
+            "",
+            ExecOutcome::Exit(0),
+            3,
+            None,
+            None,
+            OutputLimit {
+                exec_dir: &exec_dir,
+                cap,
+            },
+        );
+        let preview = text.strip_suffix("[saved exec #3]").expect("tag");
+        assert!(preview.len() <= cap, "{} > {cap}", preview.len());
+        assert!(preview.starts_with("HEAD\n"));
+        assert!(preview.ends_with("TAIL\n"));
+        let path = exec_dir.join("3.out");
+        assert_eq!(fs::read_to_string(&path).unwrap(), body);
+        assert!(
+            preview.contains(&format!(
+                "[output truncated: {} bytes; full output at {}; use tools.read({:?}, offset=..., limit=...)]",
+                body.len(),
+                path.display(),
+                path,
+            )),
+            "{preview}"
+        );
+
+        let exec_big = dir.path().join("exec-big");
+        fs::create_dir_all(&exec_big).unwrap();
+        let big = format!("HEAD\n{}\nTAIL\n", "é".repeat(MAX_SPILL_BYTES / 2 + 64));
+        assert!(big.len() > MAX_SPILL_BYTES);
+        let text = format_output(
+            &big,
+            "",
+            ExecOutcome::Exit(0),
+            4,
+            None,
+            None,
+            OutputLimit {
+                exec_dir: &exec_big,
+                cap: 1024,
+            },
+        );
+        assert!(text.starts_with("HEAD\n"));
+        assert!(
+            text.ends_with("\nTAIL\n[saved exec #4]"),
+            "{:?}",
+            &text[text.len().saturating_sub(80)..]
+        );
+        let preview = text.strip_suffix("[saved exec #4]").unwrap();
+        assert!(preview.len() <= 1024, "{}", preview.len());
+        assert!(preview.contains("output truncated:"));
+        let spilled = fs::read(exec_big.join("4.out")).unwrap();
+        assert!(spilled.len() <= MAX_SPILL_BYTES, "{}", spilled.len());
+        let spilled = std::str::from_utf8(&spilled).expect("valid UTF-8 spill");
+        assert!(spilled.starts_with("HEAD\n"));
+        assert!(
+            spilled.contains("spill truncated at 8 MiB"),
+            "{:?}",
+            &spilled[spilled.len().saturating_sub(80)..]
+        );
+        assert!(!spilled.contains('\u{fffd}'));
+    }
+
+    #[tokio::test]
+    async fn execute_output_at_cap_spills_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        let config = ToolConfig {
+            max_execute_output_bytes: 512,
+            ..ToolConfig::new(dir.path(), spill.path().join("spill"))
+        };
+        let tb = Arc::new(Toolbox::new(config).unwrap());
+        let script = "import sys\nprint('small')\nprint('err', file=sys.stderr)\n";
+        let out = run(tb, &json!({"code": script})).await.unwrap();
+        assert_eq!(out, "small\nerr\n[saved exec #1]");
+        assert!(!spill.path().join("exec/1.out").exists());
+    }
+
+    #[tokio::test]
+    async fn execute_spills_oversized_output_and_reads_it_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        let config = ToolConfig {
+            max_execute_output_bytes: 512,
+            ..ToolConfig::new(dir.path(), spill.path().join("spill"))
+        };
+        let tb = Arc::new(Toolbox::new(config).unwrap());
+        let script = r##"
+import sys
+print('HEAD_START')
+print('é🙂' * 400)
+print('OUT_MIDDLE')
+print('ERR_START', file=sys.stderr)
+print('🙂' * 300, file=sys.stderr)
+print('TAIL_END', file=sys.stderr)
+"##;
+        let out = run(Arc::clone(&tb), &json!({"code": script}))
+            .await
+            .unwrap();
+        let path = spill.path().join("exec/1.out");
+        let spilled = fs::read_to_string(&path).unwrap();
+        assert!(spilled.starts_with("HEAD_START\n"));
+        assert!(spilled.contains("OUT_MIDDLE") && spilled.contains("ERR_START"));
+        assert!(spilled.ends_with("TAIL_END\n"));
+        assert!(spilled.len() > 512);
+        assert!(
+            out.contains(&format!(
+                "[output truncated: {} bytes; full output at {}",
+                spilled.len(),
+                path.display()
+            )),
+            "{out}"
+        );
+        assert!(
+            out.contains("HEAD_START") && out.contains("TAIL_END"),
+            "{out}"
+        );
+        let read_back = format!(
+            "import tools\nv = tools.read({})\nassert v.content.startswith('HEAD_START')\nassert 'OUT_MIDDLE' in v.content and 'TAIL_END' in v.content\nprint('readback ok')\n",
+            json!(path.to_string_lossy())
+        );
+        let out = run(tb, &json!({"code": read_back})).await.unwrap();
+        assert!(out.contains("readback ok"), "{out}");
+    }
+
+    #[tokio::test]
+    async fn goldfish_reads_its_spilled_execute_output() {
+        let session = tempfile::tempdir().unwrap();
+        let base = fs::canonicalize(session.path()).unwrap();
+        let project = base.join("project");
+        fs::create_dir_all(&project).unwrap();
+        let config = ToolConfig {
+            subagent_role: Some("goldfish".into()),
+            max_execute_output_bytes: 512,
+            ..ToolConfig::new(&project, base.join("spill"))
+        };
+        let tb = Arc::new(Toolbox::new(config).unwrap());
+        let script = r##"
+import sys
+print('HEAD_START')
+print('é🙂' * 200)
+print('OUT_MIDDLE')
+print('ERR_START', file=sys.stderr)
+print('🙂' * 200, file=sys.stderr)
+print('TAIL_END', file=sys.stderr)
+"##;
+        let out = run(Arc::clone(&tb), &json!({"code": script}))
+            .await
+            .unwrap();
+        let path = base.join("exec/1.out");
+        assert!(path.exists(), "{out}");
+        assert!(out.contains("output truncated:"), "{out}");
+        assert!(
+            out.contains("HEAD_START") && out.contains("TAIL_END"),
+            "{out}"
+        );
+        let read_back = format!(
+            "import tools\nv = tools.read({})\nassert v.content.startswith('HEAD_START')\nassert 'OUT_MIDDLE' in v.content and 'TAIL_END' in v.content\nprint('goldfish readback ok')\n",
+            json!(path.to_string_lossy())
+        );
+        let out = run(tb, &json!({"code": read_back})).await.unwrap();
+        assert!(out.contains("goldfish readback ok"), "{out}");
     }
 }

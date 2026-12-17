@@ -29,6 +29,9 @@ utoipa = { workspace = true }
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = { workspace = true }
+
 [dev-dependencies]
 tempfile = { workspace = true }
 axum = { workspace = true }

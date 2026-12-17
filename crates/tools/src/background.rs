@@ -8,11 +8,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 use tokio::process::Child;
 use tokio::sync::Mutex;
 
-use crate::{ToolError, ToolResult};
+use crate::{ToolError, ToolOutput, ToolResult};
 
 const READ_CHUNK: u64 = 64 * 1024;
 const DEFAULT_WAIT_SECS: u64 = 60;
@@ -77,6 +77,81 @@ pub struct BackgroundManager {
     notices: Mutex<Vec<String>>,
 }
 
+pub struct Spawned {
+    pub id: String,
+    pub text: String,
+}
+
+impl std::fmt::Display for Spawned {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl std::ops::Deref for Spawned {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
+impl AsRef<str> for Spawned {
+    fn as_ref(&self) -> &str {
+        &self.text
+    }
+}
+
+#[derive(Default)]
+struct BackgroundReply<'a> {
+    action: &'a str,
+    id: Option<&'a str>,
+    status: Option<&'a str>,
+    running: Option<bool>,
+    done: Option<bool>,
+    exit_code: Option<i32>,
+    output: Option<&'a str>,
+    next_offset: Option<u64>,
+    jobs: Vec<Value>,
+    timers: Vec<Value>,
+}
+
+fn background_output(text: String, reply: BackgroundReply<'_>) -> ToolOutput {
+    let BackgroundReply {
+        action,
+        id,
+        status,
+        running,
+        done,
+        exit_code,
+        output,
+        next_offset,
+        jobs,
+        timers,
+    } = reply;
+    ToolOutput::structured(
+        text,
+        json!({
+            "action": action,
+            "id": id,
+            "status": status,
+            "running": running,
+            "done": done,
+            "exit_code": exit_code,
+            "output": output,
+            "next_offset": next_offset,
+            "jobs": jobs,
+            "timers": timers,
+        }),
+    )
+}
+
+fn code_from_status(status: &str) -> Option<i32> {
+    let tail = status.split("exited").nth(1)?;
+    let inner = tail.trim_start().strip_prefix('(')?;
+    inner.split(')').next()?.trim().parse().ok()
+}
+
 impl BackgroundManager {
     pub fn new(dir: impl Into<PathBuf>, root: impl Into<PathBuf>) -> Self {
         let dir = dir.into();
@@ -90,7 +165,7 @@ impl BackgroundManager {
         }
     }
 
-    pub async fn spawn(&self, command: &str, prelude: &str) -> ToolResult<String> {
+    pub async fn spawn(&self, command: &str, prelude: &str) -> ToolResult<Spawned> {
         self.spawn_with(None, |log, exit| {
             let tmp = shell_quote(&exit_tmp_path(exit));
             let exit = shell_quote(exit);
@@ -115,7 +190,7 @@ impl BackgroundManager {
         &self,
         keepalive: Option<Box<dyn Any + Send>>,
         build: impl FnOnce(File, &Path) -> ToolResult<tokio::process::Command>,
-    ) -> ToolResult<String> {
+    ) -> ToolResult<Spawned> {
         fs::create_dir_all(&self.dir)?;
         let id = self.next_id();
         let log = self.dir.join(format!("{id}.log"));
@@ -155,11 +230,14 @@ impl BackgroundManager {
         );
         tokio::time::sleep(FIRST_OUTPUT_WAIT).await;
         let first = read_log(&log, 0)?;
-        Ok(format!(
-            "started background command {id} (pid {pid})\nlog: {}\n{}",
-            log.display(),
-            first.chunk
-        ))
+        Ok(Spawned {
+            text: format!(
+                "started background command {id} (pid {pid})\nlog: {}\n{}",
+                log.display(),
+                first.chunk
+            ),
+            id,
+        })
     }
 
     /// Exit notices discovered at startup. Draining the list is the exactly-once
@@ -168,12 +246,12 @@ impl BackgroundManager {
         std::mem::take(&mut *self.notices.lock().await)
     }
 
-    pub async fn run(&self, args: &Value) -> ToolResult<String> {
+    pub async fn run(&self, args: &Value) -> ToolResult<ToolOutput> {
         self.run_capped(args, MAX_WAIT_SECS).await
     }
 
     /// `max_wait_secs` caps a `wait`: [`MAX_WAIT_SECS`], lowered to the harness cap.
-    pub async fn run_capped(&self, args: &Value, max_wait_secs: u64) -> ToolResult<String> {
+    pub async fn run_capped(&self, args: &Value, max_wait_secs: u64) -> ToolResult<ToolOutput> {
         let args: BackgroundArgs = serde_json::from_value(args.clone())?;
         match args.action.as_str() {
             "list" => self.list().await,
@@ -190,15 +268,23 @@ impl BackgroundManager {
         }
     }
 
-    async fn list(&self) -> ToolResult<String> {
+    async fn list(&self) -> ToolResult<ToolOutput> {
         let timers = read_timers(&self.dir);
         let mut entries = self.entries.lock().await;
         if entries.is_empty() && timers.is_empty() {
-            return Ok("no background commands\n".to_string());
+            return Ok(background_output(
+                "no background commands\n".to_string(),
+                BackgroundReply {
+                    action: "list",
+                    output: Some(""),
+                    ..Default::default()
+                },
+            ));
         }
         let mut ids: Vec<String> = entries.keys().cloned().collect();
         ids.sort();
         let mut out = String::new();
+        let mut jobs = Vec::new();
         for id in ids {
             if let Some(entry) = entries.get_mut(&id) {
                 let status = refresh_status(entry, &self.dir, &id);
@@ -207,9 +293,16 @@ impl BackgroundManager {
                     entry.pid,
                     entry.log.display()
                 ));
+                jobs.push(json!({
+                    "id": id,
+                    "status": status,
+                    "pid": entry.pid,
+                    "log": entry.log.display().to_string(),
+                }));
             }
         }
         let now = now_ms();
+        let mut timer_values = Vec::new();
         for timer in timers {
             let rem = timer.due_ms.saturating_sub(now).div_ceil(1000);
             let fires = if rem == 0 {
@@ -223,15 +316,39 @@ impl BackgroundManager {
                 format!("\t{}", timer.note)
             };
             out.push_str(&format!("{}\ttimer\t{fires}{note}\n", timer.id));
+            timer_values.push(json!({
+                "id": timer.id,
+                "due_ms": timer.due_ms,
+                "note": timer.note,
+                "fires_in": rem,
+            }));
         }
-        Ok(out)
+        Ok(background_output(
+            out,
+            BackgroundReply {
+                action: "list",
+                output: Some(""),
+                jobs,
+                timers: timer_values,
+                ..Default::default()
+            },
+        ))
     }
 
-    fn read(&self, id: Option<&str>, offset: u64) -> ToolResult<String> {
+    fn read(&self, id: Option<&str>, offset: u64) -> ToolResult<ToolOutput> {
         let id = id.ok_or_else(|| ToolError::msg("background read needs an id"))?;
         let path = self.entry_path(id)?;
         let chunk = read_log(&path, offset)?;
-        Ok(format!("{}\n[next offset: {}]\n", chunk.chunk, chunk.next))
+        Ok(background_output(
+            format!("{}\n[next offset: {}]\n", chunk.chunk, chunk.next),
+            BackgroundReply {
+                action: "read",
+                id: Some(id),
+                output: Some(&chunk.chunk),
+                next_offset: Some(chunk.next),
+                ..Default::default()
+            },
+        ))
     }
 
     #[allow(clippy::disallowed_methods)]
@@ -240,7 +357,7 @@ impl BackgroundManager {
         id: Option<&str>,
         timeout: Option<u64>,
         max_wait_secs: u64,
-    ) -> ToolResult<String> {
+    ) -> ToolResult<ToolOutput> {
         let id = id.ok_or_else(|| ToolError::msg("background wait needs an id"))?;
         let secs = timeout.unwrap_or(DEFAULT_WAIT_SECS).clamp(1, max_wait_secs);
         let mut entries = self.entries.lock().await;
@@ -248,7 +365,19 @@ impl BackgroundManager {
             .get_mut(id)
             .ok_or_else(|| ToolError::msg(format!("unknown background id {id:?}")))?;
         if entry.lost {
-            return Ok(format!("lost (pid {})\n", entry.pid));
+            let text = format!("lost (pid {})\n", entry.pid);
+            return Ok(background_output(
+                text,
+                BackgroundReply {
+                    action: "wait",
+                    id: Some(id),
+                    status: Some("lost"),
+                    running: Some(false),
+                    done: Some(true),
+                    output: Some(""),
+                    ..Default::default()
+                },
+            ));
         }
         if entry.adopted {
             let pid = entry.pid;
@@ -261,26 +390,79 @@ impl BackgroundManager {
             })
             .await;
             if finished.is_err() {
-                return Ok(format!("timeout after {secs}s\n"));
+                let text = format!("timeout after {secs}s\n");
+                return Ok(background_output(
+                    text,
+                    BackgroundReply {
+                        action: "wait",
+                        id: Some(id),
+                        status: Some("timeout"),
+                        running: Some(true),
+                        done: Some(false),
+                        output: Some(""),
+                        ..Default::default()
+                    },
+                ));
             }
             if !identity_matches(pid, &entry_start, &entry_boot) {
                 entry.lost = true;
                 entry.status = Some("lost".to_string());
                 remove_meta(&self.dir, id);
-                return Ok(format!("lost (pid {pid})\n"));
+                let text = format!("lost (pid {pid})\n");
+                return Ok(background_output(
+                    text,
+                    BackgroundReply {
+                        action: "wait",
+                        id: Some(id),
+                        status: Some("lost"),
+                        running: Some(false),
+                        done: Some(true),
+                        output: Some(""),
+                        ..Default::default()
+                    },
+                ));
             }
             entry.adopted = false;
             let label = exit_status_label(&self.dir, id);
             entry.status = Some(label.clone());
             remove_meta(&self.dir, id);
-            return Ok(exit_reply(&self.entry_path(id)?, &label));
+            let path = self.entry_path(id)?;
+            let tail = log_tail(&path);
+            let status = wait_reply(&label);
+            let text = exit_reply(&path, &label);
+            return Ok(background_output(
+                text,
+                BackgroundReply {
+                    action: "wait",
+                    id: Some(id),
+                    status: Some(&status),
+                    running: Some(false),
+                    done: Some(true),
+                    exit_code: code_from_status(&label),
+                    output: Some(&tail),
+                    ..Default::default()
+                },
+            ));
         }
         let Some(child) = entry.child.as_mut() else {
             let label =
                 cached_exit_label(&self.dir, id, entry.status.as_deref().unwrap_or("exited"));
-            return Ok(format!(
-                "already {}",
-                exit_reply(&self.entry_path(id)?, &label)
+            let path = self.entry_path(id)?;
+            let tail = log_tail(&path);
+            let status = format!("already {}", wait_reply(&label));
+            let text = format!("already {}", exit_reply(&path, &label));
+            return Ok(background_output(
+                text,
+                BackgroundReply {
+                    action: "wait",
+                    id: Some(id),
+                    status: Some(&status),
+                    running: Some(false),
+                    done: Some(true),
+                    exit_code: code_from_status(&label),
+                    output: Some(&tail),
+                    ..Default::default()
+                },
             ));
         };
         match tokio::time::timeout(Duration::from_secs(secs), child.wait()).await {
@@ -290,26 +472,80 @@ impl BackgroundManager {
                 entry.keepalive = None;
                 entry.status = Some(label.clone());
                 mark_notice_emitted(&self.dir, id);
-                Ok(exit_reply(&self.entry_path(id)?, &label))
+                let path = self.entry_path(id)?;
+                let tail = log_tail(&path);
+                let status = wait_reply(&label);
+                let text = exit_reply(&path, &label);
+                Ok(background_output(
+                    text,
+                    BackgroundReply {
+                        action: "wait",
+                        id: Some(id),
+                        status: Some(&status),
+                        running: Some(false),
+                        done: Some(true),
+                        exit_code: code_from_status(&label),
+                        output: Some(&tail),
+                        ..Default::default()
+                    },
+                ))
             }
             Ok(Err(e)) => Err(ToolError::msg(format!("wait {id:?}: {e}"))),
-            Err(_) => Ok(format!("timeout after {secs}s\n")),
+            Err(_) => {
+                let text = format!("timeout after {secs}s\n");
+                Ok(background_output(
+                    text,
+                    BackgroundReply {
+                        action: "wait",
+                        id: Some(id),
+                        status: Some("timeout"),
+                        running: Some(true),
+                        done: Some(false),
+                        output: Some(""),
+                        ..Default::default()
+                    },
+                ))
+            }
         }
     }
 
-    async fn stop(&self, id: Option<&str>) -> ToolResult<String> {
+    async fn stop(&self, id: Option<&str>) -> ToolResult<ToolOutput> {
         let id = id.ok_or_else(|| ToolError::msg("background stop needs an id"))?;
         if valid_id(id).is_ok() && fs::remove_file(timer_path(&self.dir, id)).is_ok() {
-            return Ok(format!("cancelled timer {id}\n"));
+            let text = format!("cancelled timer {id}\n");
+            return Ok(background_output(
+                text,
+                BackgroundReply {
+                    action: "stop",
+                    id: Some(id),
+                    status: Some("cancelled"),
+                    running: Some(false),
+                    done: Some(true),
+                    output: Some(""),
+                    ..Default::default()
+                },
+            ));
         }
         let mut entries = self.entries.lock().await;
         let entry = entries
             .get_mut(id)
             .ok_or_else(|| ToolError::msg(format!("unknown background id {id:?}")))?;
         if entry.lost {
-            return Ok(format!(
+            let text = format!(
                 "lost (pid {}): process identity does not match; not killed\n",
                 entry.pid
+            );
+            return Ok(background_output(
+                text,
+                BackgroundReply {
+                    action: "stop",
+                    id: Some(id),
+                    status: Some("lost"),
+                    running: Some(false),
+                    done: Some(true),
+                    output: Some(""),
+                    ..Default::default()
+                },
             ));
         }
         if entry.adopted {
@@ -317,9 +553,21 @@ impl BackgroundManager {
                 entry.lost = true;
                 entry.status = Some("lost".to_string());
                 remove_meta(&self.dir, id);
-                return Ok(format!(
+                let text = format!(
                     "lost (pid {}): process identity does not match; not killed\n",
                     entry.pid
+                );
+                return Ok(background_output(
+                    text,
+                    BackgroundReply {
+                        action: "stop",
+                        id: Some(id),
+                        status: Some("lost"),
+                        running: Some(false),
+                        done: Some(true),
+                        output: Some(""),
+                        ..Default::default()
+                    },
                 ));
             }
             if !process_alive(entry.pid) {
@@ -327,27 +575,78 @@ impl BackgroundManager {
                 let label = exit_status_label(&self.dir, id);
                 entry.status = Some(label.clone());
                 remove_meta(&self.dir, id);
-                return Ok(format!("already {}\n", wait_reply(&label)));
+                let status = format!("already {}", wait_reply(&label));
+                let text = format!("already {}\n", wait_reply(&label));
+                return Ok(background_output(
+                    text,
+                    BackgroundReply {
+                        action: "stop",
+                        id: Some(id),
+                        status: Some(&status),
+                        running: Some(false),
+                        done: Some(true),
+                        exit_code: code_from_status(&label),
+                        output: Some(""),
+                        ..Default::default()
+                    },
+                ));
             }
             crate::bash::kill_group(entry.pid);
             entry.adopted = false;
             entry.status = Some("stopped".to_string());
             remove_meta(&self.dir, id);
-            return Ok(format!("stopped (pid {})\n", entry.pid));
+            let text = format!("stopped (pid {})\n", entry.pid);
+            return Ok(background_output(
+                text,
+                BackgroundReply {
+                    action: "stop",
+                    id: Some(id),
+                    status: Some("stopped"),
+                    running: Some(false),
+                    done: Some(true),
+                    output: Some(""),
+                    ..Default::default()
+                },
+            ));
         }
         let Some(mut child) = entry.child.take() else {
             let label =
                 cached_exit_label(&self.dir, id, entry.status.as_deref().unwrap_or("unknown"));
-            let reply = format!("already {}\n", wait_reply(&label));
+            let status = format!("already {}", wait_reply(&label));
+            let text = format!("already {}\n", wait_reply(&label));
             remove_meta(&self.dir, id);
-            return Ok(reply);
+            return Ok(background_output(
+                text,
+                BackgroundReply {
+                    action: "stop",
+                    id: Some(id),
+                    status: Some(&status),
+                    running: Some(false),
+                    done: Some(true),
+                    exit_code: code_from_status(&label),
+                    output: Some(""),
+                    ..Default::default()
+                },
+            ));
         };
         entry.keepalive = None;
         crate::bash::kill_group(entry.pid);
         let _ = child.wait().await;
         entry.status = Some("stopped".to_string());
         remove_meta(&self.dir, id);
-        Ok(format!("stopped (pid {})\n", entry.pid))
+        let text = format!("stopped (pid {})\n", entry.pid);
+        Ok(background_output(
+            text,
+            BackgroundReply {
+                action: "stop",
+                id: Some(id),
+                status: Some("stopped"),
+                running: Some(false),
+                done: Some(true),
+                output: Some(""),
+                ..Default::default()
+            },
+        ))
     }
 
     fn entry_path(&self, id: &str) -> ToolResult<PathBuf> {
@@ -368,7 +667,7 @@ impl BackgroundManager {
         format!("{prefix}_{millis:x}_{seq:02x}")
     }
 
-    fn wake(&self, after_secs: Option<u64>, note: Option<&str>) -> ToolResult<String> {
+    fn wake(&self, after_secs: Option<u64>, note: Option<&str>) -> ToolResult<ToolOutput> {
         let after_secs = after_secs.ok_or_else(|| {
             ToolError::msg(
                 "background wake needs after_secs, the seconds until the wakeup (1 to 86400)",
@@ -382,11 +681,12 @@ impl BackgroundManager {
         fs::create_dir_all(&self.dir)?;
         let id = self.next_id_with("bg_t");
         let note = note.unwrap_or("").trim().to_string();
+        let due_ms = now_ms().saturating_add(after_secs.saturating_mul(1000));
         write_timer(
             &self.dir,
             &Timer {
                 id: id.clone(),
-                due_ms: now_ms().saturating_add(after_secs.saturating_mul(1000)),
+                due_ms,
                 note: note.clone(),
             },
         )?;
@@ -394,7 +694,25 @@ impl BackgroundManager {
         if !note.is_empty() {
             reply.push_str(&format!("note: {note}\n"));
         }
-        Ok(reply)
+        let timer = json!({
+            "id": id,
+            "due_ms": due_ms,
+            "note": note,
+            "fires_in": after_secs,
+        });
+        Ok(background_output(
+            reply,
+            BackgroundReply {
+                action: "wake",
+                id: Some(&id),
+                status: Some("scheduled"),
+                running: Some(false),
+                done: Some(false),
+                output: Some(""),
+                timers: vec![timer],
+                ..Default::default()
+            },
+        ))
     }
 }
 

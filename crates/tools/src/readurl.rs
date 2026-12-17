@@ -5,10 +5,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use omp_web::reader::{Options, Output, Page, Purpose, Reader, Request, Response, Retry, Step};
 use omp_web::remote::{Backend, Kind};
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::tag::lines_of;
-use crate::{ToolError, ToolResult, Toolbox};
+use crate::{ToolError, ToolOutput, ToolResult, Toolbox};
 
 const DEFAULT_TIMEOUT_SECS: u64 = 20;
 const MAX_REDIRECTS: usize = 10;
@@ -32,7 +32,7 @@ pub fn is_url_target(raw: &str) -> bool {
         || lower.starts_with("https:/")
 }
 
-pub async fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<String> {
+pub async fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<ToolOutput> {
     let args: ReadUrlArgs = serde_json::from_value(args.clone())?;
     read_url(toolbox, &args.url, args.offset, args.limit).await
 }
@@ -42,7 +42,7 @@ pub async fn read_url(
     raw_target: &str,
     offset: usize,
     limit: usize,
-) -> ToolResult<String> {
+) -> ToolResult<ToolOutput> {
     let (normalized, raw_mode) = split_url_modifiers(raw_target);
     check_host_allowed(&normalized)?;
     let client = reqwest::Client::builder()
@@ -71,7 +71,7 @@ pub async fn read_url(
         ..Options::default()
     };
     let output = drive(options, &normalized, |request| send(&client, request)).await;
-    let (body, content_type, strategy, notes) = shape(output, &normalized)?;
+    let (body, content_type, strategy, notes, page_truncated) = shape(output, &normalized)?;
     let limit = if raw_mode {
         limit
     } else if limit == 0 {
@@ -99,7 +99,16 @@ pub async fn read_url(
         out.push_str(line);
         out.push('\n');
     }
-    Ok(out)
+    let content = selected.join("\n");
+    Ok(ToolOutput::structured(
+        out,
+        json!({
+            "kind": "url", "path": normalized, "tag": Value::Null, "content": content,
+            "offset": start + 1, "end_line": end, "total_lines": lines.len(),
+            "truncated": page_truncated, "plain": false, "entries": [],
+            "mime": content_type,
+        }),
+    ))
 }
 
 fn split_url_modifiers(raw: &str) -> (String, bool) {
@@ -308,7 +317,7 @@ async fn once(client: &reqwest::Client, request: &Request) -> Response {
     }
 }
 
-fn shape(output: Output, url: &str) -> ToolResult<(String, String, String, Vec<String>)> {
+fn shape(output: Output, url: &str) -> ToolResult<(String, String, String, Vec<String>, bool)> {
     match output {
         Output::Page(page) => Ok(page_text(page)),
         Output::Blob { mime, .. } => Err(ToolError::msg(format!(
@@ -334,8 +343,9 @@ fn shape(output: Output, url: &str) -> ToolResult<(String, String, String, Vec<S
     }
 }
 
-fn page_text(page: Page) -> (String, String, String, Vec<String>) {
+fn page_text(page: Page) -> (String, String, String, Vec<String>, bool) {
     let mut notes = page.notes;
+    let truncated = page.truncated;
     if page.verdict != "ok" {
         notes.push(format!("verdict: {}", page.verdict));
     }
@@ -349,7 +359,7 @@ fn page_text(page: Page) -> (String, String, String, Vec<String>) {
     } else {
         page.content
     };
-    (content, page.content_type, page.strategy, notes)
+    (content, page.content_type, page.strategy, notes, truncated)
 }
 
 #[cfg(test)]
@@ -407,7 +417,7 @@ mod tests {
             }
         })
         .await;
-        let (md, _, strategy, _) = shape(output, "https://x.test/q").unwrap();
+        let (md, _, strategy, _, _) = shape(output, "https://x.test/q").unwrap();
         assert_eq!(strategy, "jina");
         assert!(md.contains("Neural networks"), "got: {md}");
     }

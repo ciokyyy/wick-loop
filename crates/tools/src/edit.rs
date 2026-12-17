@@ -5,11 +5,11 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{json, Map, Value};
 
 use crate::skillpath;
 use crate::tag::{content_hash, content_tag, line_count, lines_of};
-use crate::{ToolError, ToolResult, Toolbox};
+use crate::{ToolError, ToolOutput, ToolResult, Toolbox};
 
 const CONTEXT_LINES: usize = 3;
 const DELETION_WARN_NET: isize = 10;
@@ -58,7 +58,7 @@ fn loose_header_regex() -> &'static Regex {
     })
 }
 
-pub fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<String> {
+pub fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<ToolOutput> {
     let args: EditArgs = serde_json::from_value(args.clone())?;
     if args.input.trim().is_empty() {
         return Err(ToolError::msg("input is required"));
@@ -182,7 +182,7 @@ fn prepare(
 }
 
 /// Phase 2: write every entry, rolling already-written ones back on a failure.
-fn commit_all(toolbox: &Toolbox, prepared: Vec<PreparedEdit>) -> ToolResult<String> {
+fn commit_all(toolbox: &Toolbox, prepared: Vec<PreparedEdit>) -> ToolResult<ToolOutput> {
     let mut written: Vec<usize> = Vec::new();
     for (index, entry) in prepared.iter().enumerate() {
         let outcome = ensure_unchanged(&entry.path, &entry.actual_hash).and_then(|()| {
@@ -206,6 +206,8 @@ fn commit_all(toolbox: &Toolbox, prepared: Vec<PreparedEdit>) -> ToolResult<Stri
         }
     }
     let mut replies = Vec::with_capacity(prepared.len());
+    let mut files = Vec::with_capacity(prepared.len());
+    let mut tags = Map::new();
     for entry in &prepared {
         toolbox.seen().record_with_content(
             &entry.key,
@@ -222,8 +224,24 @@ fn commit_all(toolbox: &Toolbox, prepared: Vec<PreparedEdit>) -> ToolResult<Stri
             &entry.ops,
             entry.rebase_warning.as_deref(),
         ));
+        tags.insert(entry.label.clone(), json!(entry.new_tag));
+        let net = deletion_net(&entry.ops);
+        let warning = entry.rebase_warning.clone().or_else(|| {
+            (net >= DELETION_WARN_NET)
+                .then(|| format!("this patch deletes {net} more lines than it adds"))
+        });
+        files.push(json!({
+            "path": entry.label,
+            "tag": entry.new_tag,
+            "changed_lines": entry.applied.changed.len(),
+            "rebased": entry.rebase_warning.is_some(),
+            "warning": warning,
+        }));
     }
-    Ok(replies.join("\n\n"))
+    Ok(ToolOutput::structured(
+        replies.join("\n\n"),
+        json!({"files": files, "tags": tags}),
+    ))
 }
 
 /// Restore entries 0..failed only where nothing else touched them since.

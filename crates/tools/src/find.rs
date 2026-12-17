@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use crate::mcpclient::WithinError;
 use crate::tag::{content_hash, lines_of};
-use crate::{ToolError, ToolResult, Toolbox};
+use crate::{ToolError, ToolOutput, ToolResult, Toolbox};
 
 const DEFAULT_HITS: usize = 12;
 const MAX_HITS: usize = 50;
@@ -94,7 +94,7 @@ struct SearchHit {
     ranges: Vec<PassageRange>,
 }
 
-pub async fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<String> {
+pub async fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<ToolOutput> {
     let args: FindArgs = serde_json::from_value(args.clone())?;
     let mode = args
         .mode
@@ -113,16 +113,54 @@ pub async fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<String> {
     }
 }
 
-fn search_mode(toolbox: &Toolbox, args: &FindArgs) -> ToolResult<String> {
+fn find_output(
+    mode: &str,
+    text: String,
+    hits: Vec<Value>,
+    paths: Vec<String>,
+    graph: Value,
+) -> ToolOutput {
+    ToolOutput::structured(
+        text,
+        json!({"mode": mode, "hits": hits, "paths": paths, "graph": graph}),
+    )
+}
+
+fn search_hits(hits: &[SearchHit], args: &FindArgs) -> (Vec<Value>, Vec<String>) {
+    let mut items = Vec::new();
+    let mut paths: Vec<String> = Vec::new();
+    for hit in hits {
+        if !paths.contains(&hit.display_path) {
+            paths.push(hit.display_path.clone());
+        }
+        for range in &hit.ranges {
+            let snippet = preview_line(&range.snippet, &args.grep_keywords);
+            let symbol = snippet
+                .split(|c: char| !c.is_alphanumeric() && c != '_')
+                .find(|part| !part.is_empty())
+                .unwrap_or("");
+            items.push(json!({
+                "path": hit.display_path, "symbol": symbol, "kind": "grep",
+                "line": range.start_line, "snippet": snippet,
+            }));
+        }
+    }
+    (items, paths)
+}
+
+fn search_mode(toolbox: &Toolbox, args: &FindArgs) -> ToolResult<ToolOutput> {
     if args.query.trim().is_empty() && args.grep_keywords.is_empty() {
         return Err(ToolError::msg("query cannot be empty"));
     }
     let base = resolve_base(toolbox, args.path.as_deref())?;
     let terms = extract_terms(&args.query, &args.grep_keywords);
     if terms.is_empty() {
-        return Ok(format!(
-            "no hits for {:?} (\u{03c4} {THRESHOLD:.2})",
-            args.query
+        return Ok(find_output(
+            "search",
+            format!("no hits for {:?} (\u{03c4} {THRESHOLD:.2})", args.query),
+            Vec::new(),
+            Vec::new(),
+            Value::Null,
         ));
     }
     let files = collect_candidates(&base)?;
@@ -141,7 +179,14 @@ fn search_mode(toolbox: &Toolbox, args: &FindArgs) -> ToolResult<String> {
             .then_with(|| a.display_path.cmp(&b.display_path))
     });
     record_hits_seen(toolbox, &hits);
-    Ok(render_hits(&hits, args))
+    let (items, paths) = search_hits(&hits, args);
+    Ok(find_output(
+        "search",
+        render_hits(&hits, args),
+        items,
+        paths,
+        Value::Null,
+    ))
 }
 
 fn resolve_base(toolbox: &Toolbox, raw: Option<&str>) -> ToolResult<PathBuf> {
@@ -480,7 +525,7 @@ fn preview_line(snippet: &str, keywords: &[String]) -> String {
     first
 }
 
-fn outline_mode(toolbox: &Toolbox, args: &FindArgs) -> ToolResult<String> {
+fn outline_mode(toolbox: &Toolbox, args: &FindArgs) -> ToolResult<ToolOutput> {
     let raw = args
         .path
         .as_deref()
@@ -492,15 +537,27 @@ fn outline_mode(toolbox: &Toolbox, args: &FindArgs) -> ToolResult<String> {
     let display = path
         .strip_prefix(toolbox.root())
         .unwrap_or(&path)
-        .to_string_lossy();
+        .to_string_lossy()
+        .to_string();
     let mut out = format!("[{display}] outline\n");
+    let mut hits = Vec::new();
     for (idx, line) in text.lines().enumerate() {
         let trimmed = line.trim();
         if is_outline_decl(trimmed) {
             out.push_str(&format!("{:>6}\u{2192}{trimmed}\n", idx + 1));
+            let symbol = trimmed
+                .split(|c: char| !c.is_alphanumeric() && c != '_')
+                .filter(|part| !part.is_empty())
+                .nth(1)
+                .unwrap_or(trimmed);
+            hits.push(json!({
+                "path": display, "symbol": symbol, "kind": "outline",
+                "line": idx + 1, "snippet": trimmed,
+            }));
         }
     }
-    Ok(out)
+    let paths = vec![display];
+    Ok(find_output("outline", out, hits, paths, Value::Null))
 }
 
 fn is_outline_decl(trimmed: &str) -> bool {
@@ -537,29 +594,44 @@ fn is_outline_decl(trimmed: &str) -> bool {
     DECLS.iter().any(|p| trimmed.starts_with(p))
 }
 
-async fn architecture_mode(toolbox: &Toolbox, args: &FindArgs) -> ToolResult<String> {
+async fn architecture_mode(toolbox: &Toolbox, args: &FindArgs) -> ToolResult<ToolOutput> {
     let request = json!({"format": "json", "limit": GRAPH_LIMIT});
-    if let Some(answer) = graph_answer(toolbox, "get_architecture", request).await {
-        return Ok(answer);
+    if let Some((answer, graph)) = graph_answer(toolbox, "get_architecture", request).await {
+        return Ok(find_output(
+            "architecture",
+            answer,
+            Vec::new(),
+            Vec::new(),
+            graph,
+        ));
     }
     architecture_mode_local(toolbox, args)
 }
 
-fn architecture_mode_local(toolbox: &Toolbox, args: &FindArgs) -> ToolResult<String> {
+fn architecture_mode_local(toolbox: &Toolbox, args: &FindArgs) -> ToolResult<ToolOutput> {
     let base = resolve_base(toolbox, args.path.as_deref())?;
     let files = collect_candidates(&base)?;
     let mut out = format!("architecture summary ({} files):\n", files.len());
+    let mut paths = Vec::new();
     for file in files.iter().take(100) {
         let rel = file
             .strip_prefix(toolbox.root())
             .unwrap_or(file)
-            .to_string_lossy();
+            .to_string_lossy()
+            .to_string();
         out.push_str(&format!("  {rel}\n"));
+        paths.push(rel);
     }
-    Ok(out)
+    Ok(find_output(
+        "architecture",
+        out,
+        Vec::new(),
+        paths,
+        Value::Null,
+    ))
 }
 
-async fn trace_mode(toolbox: &Toolbox, args: &FindArgs) -> ToolResult<String> {
+async fn trace_mode(toolbox: &Toolbox, args: &FindArgs) -> ToolResult<ToolOutput> {
     let symbol = args.query.trim();
     if symbol.is_empty() {
         return Err(ToolError::msg("trace mode requires query naming a symbol"));
@@ -581,13 +653,13 @@ async fn trace_mode(toolbox: &Toolbox, args: &FindArgs) -> ToolResult<String> {
         "format": "json",
         "limit": GRAPH_LIMIT,
     });
-    if let Some(answer) = graph_answer(toolbox, "trace_path", request).await {
-        return Ok(answer);
+    if let Some((answer, graph)) = graph_answer(toolbox, "trace_path", request).await {
+        return Ok(find_output("trace", answer, Vec::new(), Vec::new(), graph));
     }
     trace_mode_local(toolbox, args)
 }
 
-fn trace_mode_local(toolbox: &Toolbox, args: &FindArgs) -> ToolResult<String> {
+fn trace_mode_local(toolbox: &Toolbox, args: &FindArgs) -> ToolResult<ToolOutput> {
     let symbol = args.query.trim();
     let search_args = FindArgs {
         query: symbol.to_string(),
@@ -598,12 +670,16 @@ fn trace_mode_local(toolbox: &Toolbox, args: &FindArgs) -> ToolResult<String> {
         direction: None,
         depth: None,
     };
-    search_mode(toolbox, &search_args)
+    let mut out = search_mode(toolbox, &search_args)?;
+    if let Some(data) = out.data.as_mut() {
+        data["mode"] = json!("trace");
+    }
+    Ok(out)
 }
 
 /// Calls one graph tool when it is worth trying, and turns a failure into `None` with the
 /// reason logged: `find` never fails because the graph is cold, stale or broken.
-async fn graph_answer(toolbox: &Toolbox, tool: &str, request: Value) -> Option<String> {
+async fn graph_answer(toolbox: &Toolbox, tool: &str, request: Value) -> Option<(String, Value)> {
     if let Some(reason) = graph_skip_reason(toolbox) {
         tracing::info!(mode = tool, reason, "find.graph.fallback");
         return None;
@@ -635,7 +711,7 @@ fn graph_result(
     toolbox: &Toolbox,
     tool: &str,
     result: Result<String, WithinError>,
-) -> Option<String> {
+) -> Option<(String, Value)> {
     let error = match result {
         Ok(text) => return graph_hit(tool, &text),
         Err(error) => error,
@@ -643,7 +719,7 @@ fn graph_result(
     graph_failure(toolbox, tool, error)
 }
 
-fn graph_failure(toolbox: &Toolbox, tool: &str, error: WithinError) -> Option<String> {
+fn graph_failure(toolbox: &Toolbox, tool: &str, error: WithinError) -> Option<(String, Value)> {
     match error {
         WithinError::Warming => graph_fallback(tool, "connecting"),
         WithinError::Timeout => {
@@ -658,12 +734,12 @@ fn graph_failure(toolbox: &Toolbox, tool: &str, error: WithinError) -> Option<St
     }
 }
 
-fn graph_fallback(tool: &str, reason: &'static str) -> Option<String> {
+fn graph_fallback(tool: &str, reason: &'static str) -> Option<(String, Value)> {
     tracing::info!(mode = tool, reason, "find.graph.fallback");
     None
 }
 
-fn graph_hit(tool: &str, text: &str) -> Option<String> {
+fn graph_hit(tool: &str, text: &str) -> Option<(String, Value)> {
     let answer = match compact_graph(text) {
         Ok(answer) => answer,
         Err(reason) => return graph_fallback(tool, reason),
@@ -673,7 +749,7 @@ fn graph_hit(tool: &str, text: &str) -> Option<String> {
 }
 
 /// The graph's JSON when it parses and carries something; otherwise why it is unusable.
-fn compact_graph(text: &str) -> Result<String, &'static str> {
+fn compact_graph(text: &str) -> Result<(String, Value), &'static str> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return Err("empty");
@@ -688,9 +764,8 @@ fn compact_graph(text: &str) -> Result<String, &'static str> {
     if graph_empty(&parsed) {
         return Err("empty");
     }
-    Ok(format!("[graph] {parsed}"))
+    Ok((format!("[graph] {parsed}"), parsed))
 }
-
 fn graph_empty(value: &Value) -> bool {
     match value {
         Value::Null => true,

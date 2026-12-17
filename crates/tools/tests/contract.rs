@@ -8,7 +8,7 @@ use std::sync::Arc;
 use rmcp::model::Tool;
 use serde_json::{Map, Value};
 use tools::{McpServer, ToolConfig, Toolbox};
-use wick_core::toolset::{self, Advertise, Availability, Entry, Role, Surface};
+use wick_core::toolset::{self, Availability, Entry, Role, Surface};
 
 /// The descriptions the daemon hands the server: every `tool.<name>.description` id.
 fn prompt_descriptions() -> HashMap<String, String> {
@@ -33,13 +33,14 @@ fn advertised() -> Vec<Tool> {
     server().with_descriptions(prompt_descriptions()).tools()
 }
 
-/// A Goldfish Session has no `execute`, so it keeps `find` at the top level.
+/// A Goldfish Session advertises execute and a subagent submit alone.
 fn goldfish_advertised() -> Vec<Tool> {
     let dir = tempfile::tempdir().expect("tempdir");
     let root = dir.path().join("project");
     std::fs::create_dir(&root).expect("root");
     let config = ToolConfig {
         subagent_role: Some("goldfish".into()),
+        session_url: Some("http://127.0.0.1:1".into()),
         ..ToolConfig::new(&root, dir.path().join("spill"))
     };
     let toolbox = Toolbox::new(config).expect("toolbox");
@@ -50,20 +51,41 @@ fn goldfish_advertised() -> Vec<Tool> {
 
 fn catalogue_tools() -> Vec<Tool> {
     toolset::mcp()
+        .chain(toolset::bridge())
         .map(|entry| {
             let description = prompts::default_text(entry.prompt).to_string();
             let schema = toolset::schema_json(entry.name)
-                .expect("MCP catalogue entry schema")
-                .as_object()
-                .expect("object schema")
-                .clone();
+                .and_then(|value| value.as_object().cloned())
+                .unwrap_or_else(|| {
+                    let properties = entry
+                        .params
+                        .iter()
+                        .map(|param| (param.name.to_string(), Value::Object(Map::new())))
+                        .collect::<Map<_, _>>();
+                    let mut schema = Map::new();
+                    schema.insert("type".to_string(), Value::String("object".to_string()));
+                    schema.insert("properties".to_string(), Value::Object(properties));
+                    schema
+                });
             Tool::new(entry.name, description, Arc::new(schema))
         })
         .collect()
 }
 
+fn schema_tools() -> Vec<Tool> {
+    catalogue_tools()
+        .into_iter()
+        .filter(|tool| {
+            matches!(
+                toolset::get(&tool.name).map(|entry| entry.surface),
+                Some(Surface::Mcp) | Some(Surface::Proxy)
+            )
+        })
+        .collect()
+}
+
 #[test]
-fn find_is_top_level_only_without_execute() {
+fn goldfish_advertises_execute_and_submit_without_top_level_find() {
     let standard: BTreeSet<String> = advertised()
         .into_iter()
         .map(|tool| tool.name.to_string())
@@ -74,8 +96,9 @@ fn find_is_top_level_only_without_execute() {
         .into_iter()
         .map(|tool| tool.name.to_string())
         .collect();
-    assert!(goldfish.contains("find"), "{goldfish:?}");
-    assert!(!goldfish.contains("execute"), "{goldfish:?}");
+    assert!(goldfish.contains("execute"), "{goldfish:?}");
+    assert!(goldfish.contains("submit"), "{goldfish:?}");
+    assert!(!goldfish.contains("find"), "{goldfish:?}");
 }
 
 fn schema(tool: &Tool) -> Value {
@@ -162,8 +185,11 @@ fn every_advertised_tool_has_a_prompt_store_description() {
 
 #[test]
 fn backticked_words_in_tool_text_are_real_parameters_values_or_tools() {
-    let tools = catalogue_tools();
-    let tool_names: BTreeSet<String> = tools.iter().map(|t| t.name.to_string()).collect();
+    let tools = schema_tools();
+    let tool_names: BTreeSet<String> = toolset::ALL
+        .iter()
+        .map(|entry| entry.name.to_string())
+        .collect();
     let mut failures = Vec::new();
     for tool in &tools {
         let schema = schema(tool);
@@ -187,7 +213,7 @@ fn backticked_words_in_tool_text_are_real_parameters_values_or_tools() {
 #[test]
 fn every_top_level_parameter_is_named_in_its_tool_text() {
     let mut failures = Vec::new();
-    for tool in catalogue_tools() {
+    for tool in schema_tools() {
         let schema = schema(&tool);
         let text = description(&tool);
         for name in schema
@@ -211,22 +237,14 @@ fn every_top_level_parameter_is_named_in_its_tool_text() {
 fn every_timeout_states_its_unit_in_seconds() {
     let mut failures = Vec::new();
     for tool in catalogue_tools() {
-        let mut props = Vec::new();
-        properties(&schema(&tool), &mut props);
-        for (name, prop) in props {
-            if name != "timeout" {
-                continue;
-            }
-            let described = prop
-                .get("description")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            if !described.to_ascii_lowercase().contains("second") {
-                failures.push(format!(
-                    "{}: timeout has no unit in its description",
-                    tool.name
-                ));
-            }
+        if schema(&tool)["properties"].get("timeout").is_none() {
+            continue;
+        }
+        if !description(&tool).to_ascii_lowercase().contains("second") {
+            failures.push(format!(
+                "{}: timeout has no unit in its description",
+                tool.name
+            ));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -253,24 +271,24 @@ fn a_bare_server_advertises_the_prompt_store_defaults() {
         }
     }
 }
-
 #[test]
 fn read_path_names_every_form_read_accepts() {
     let tools = catalogue_tools();
     let read = tools.iter().find(|tool| tool.name == "read").expect("read");
-    let path = schema(read)["properties"]["path"]["description"]
-        .as_str()
-        .unwrap_or_default()
-        .to_string();
-    for form in ["directory", "URL", "wick://skills", "wick://docs"] {
-        assert!(path.contains(form), "read path text lacks {form}: {path}");
+    assert!(
+        schema(read)["properties"]["path"].is_object(),
+        "read has no path parameter"
+    );
+    let text = description(read);
+    for form in ["file", "URL", "wick://skills", "wick://docs"] {
+        assert!(text.contains(form), "read prompt lacks {form}: {text}");
     }
 }
 
 #[test]
 fn every_enum_value_is_named_in_its_tool_text() {
     let mut failures = Vec::new();
-    for tool in catalogue_tools() {
+    for tool in schema_tools() {
         let mut values = BTreeSet::new();
         enum_values(&schema(&tool), &mut values);
         let spans = code_spans(&description(&tool));
@@ -337,44 +355,42 @@ fn the_no_rewrite_rule_lives_only_in_the_policy() {
 }
 
 #[test]
-fn the_spawn_schema_advertises_a_goldfish_with_a_persona() {
+fn the_spawn_contract_advertises_a_goldfish_with_a_persona() {
+    let spawn = toolset::get("spawn").expect("spawn");
+    for name in ["role", "persona", "batch"] {
+        assert!(
+            spawn.params.iter().any(|param| param.name == name),
+            "spawn has no {name} parameter"
+        );
+    }
     let tools = catalogue_tools();
     let spawn = tools
         .iter()
         .find(|tool| tool.name == "spawn")
         .expect("spawn");
-    let schema = schema(spawn);
-    let mut values = BTreeSet::new();
-    enum_values(&schema, &mut values);
-    assert!(values.contains("goldfish"), "{values:?}");
-    assert!(
-        schema["properties"]["persona"].is_object(),
-        "spawn has no persona property: {schema}"
-    );
-    assert_eq!(
-        schema["properties"]["batch"]["type"], "string",
-        "spawn has no batch property: {schema}"
-    );
+    let text = description(spawn);
+    for word in ["`goldfish`", "`persona`", "`batch`", "`worker`", "`scout`"] {
+        assert!(text.contains(word), "spawn prompt lacks {word}: {text}");
+    }
 }
 
 /// Every catalogue row, in table order; the role test below asserts the set.
-const CATALOGUE: [&str; 21] = [
-    "spawn",
-    "steer",
-    "stop",
-    "result",
+const CATALOGUE: [&str; 20] = [
+    "execute",
     "submit",
     "read",
     "grep",
     "edit",
+    "write",
     "bash",
     "background",
-    "write",
     "find",
     "websearch",
     "skill_search",
-    "retry_call",
-    "execute",
+    "spawn",
+    "steer",
+    "stop",
+    "result",
     "compress",
     "decompress",
     "search_context",
@@ -382,9 +398,9 @@ const CATALOGUE: [&str; 21] = [
     "build",
 ];
 
-/// Captured from `Toolbox::denied_reason` (5 roles × 21 names) before the catalogue replaced it.
+/// Captured role denials: Elephant has no submit, and Goldfish only executes.
 const LEGACY_DENIED: [(Role, &[&str]); 5] = [
-    (Role::Elephant, &[]),
+    (Role::Elephant, &["submit"]),
     (
         Role::Reviewer,
         &["spawn", "steer", "stop", "result", "edit", "build"],
@@ -406,8 +422,6 @@ const LEGACY_DENIED: [(Role, &[&str]); 5] = [
             "background",
             "write",
             "skill_search",
-            "retry_call",
-            "execute",
             "compress",
             "decompress",
             "search_context",
@@ -422,22 +436,8 @@ fn names(tools: &[Tool]) -> BTreeSet<String> {
 }
 
 fn expected_advertised(state: Availability) -> BTreeSet<String> {
-    if toolset::available("execute", state) {
-        let mut advertised = BTreeSet::from(["execute".to_string()]);
-        if matches!(state.role, Role::Reviewer | Role::Scout | Role::Worker)
-            && toolset::available("submit", state)
-        {
-            advertised.insert("submit".to_string());
-        }
-        return advertised;
-    }
     toolset::mcp()
         .filter(|entry| toolset::available(entry.name, state))
-        .filter(|entry| match entry.advertise {
-            Advertise::Always => true,
-            Advertise::Never => false,
-            Advertise::WhenMissing(other) => !toolset::available(other, state),
-        })
         .map(|entry| entry.name.to_string())
         .collect()
 }
@@ -460,7 +460,6 @@ fn every_catalogue_entry_has_a_prompt_id() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
-
 #[test]
 fn the_catalogue_role_mask_matches_the_legacy_deny_table() {
     let mut failures = Vec::new();
@@ -498,20 +497,17 @@ fn every_catalogue_schema_parses_and_advertises_under_its_rule() {
     };
     let standard = names(&advertised());
     assert_eq!(standard, expected_advertised(plain));
-    assert!(
-        !standard.contains("find"),
-        "find hides while execute is there"
-    );
+    assert_eq!(standard, BTreeSet::from(["execute".to_string()]));
 
     let goldfish = names(&goldfish_advertised());
     let goldfish_state = Availability {
         role: Role::Goldfish,
-        ..plain
+        session: true,
     };
     assert_eq!(goldfish, expected_advertised(goldfish_state));
-    assert!(
-        goldfish.contains("find"),
-        "a goldfish has no execute: {goldfish:?}"
+    assert_eq!(
+        goldfish,
+        BTreeSet::from(["execute".to_string(), "submit".to_string()])
     );
 }
 
@@ -519,7 +515,6 @@ fn every_catalogue_schema_parses_and_advertises_under_its_rule() {
 async fn build_is_never_advertised() {
     let build: &Entry = toolset::get("build").expect("build is a catalogue row");
     assert_eq!(build.surface, Surface::Internal);
-    assert_eq!(build.advertise, Advertise::Never);
     assert!(!names(&advertised()).contains("build"));
     assert!(!toolset::proxy().any(|entry| entry.name == "build"));
 
@@ -547,20 +542,20 @@ async fn a_switched_off_tool_is_refused_on_every_path() {
         ..ToolConfig::new(&root, dir.path().join("spill"))
     };
     let toolbox = Toolbox::new(config).expect("toolbox");
-    let args = serde_json::json!({"code": "print(1)"});
+    let args = serde_json::json!({"command": "true"});
     for error in [
         toolbox
-            .call("execute", &args)
+            .call("bash", &args)
             .await
-            .expect_err("goldfish lacks execute"),
+            .expect_err("goldfish lacks bash"),
         toolbox
-            .call_inner("execute", &args)
+            .call_inner("bash", &args)
             .await
-            .expect_err("goldfish lacks execute"),
+            .expect_err("goldfish lacks bash"),
     ] {
         assert_eq!(
             error.to_string(),
-            "execute is unavailable to goldfish Sessions"
+            "bash is unavailable to goldfish Sessions"
         );
     }
 }
@@ -575,12 +570,11 @@ fn no_crate_keeps_a_second_tool_table() {
     );
 }
 
-fn execute_only(subagent_role: Option<&str>) -> Vec<Tool> {
+fn advertised_with_session(subagent_role: Option<&str>) -> Vec<Tool> {
     let dir = tempfile::tempdir().expect("tempdir");
     let root = dir.path().join("project");
     std::fs::create_dir(&root).expect("root");
     let config = ToolConfig {
-        project_env: [(concat!("EL_EXECUTE", "_ONLY").to_string(), "0".to_string())].into(),
         subagent_role: subagent_role.map(str::to_string),
         session_url: Some("http://127.0.0.1:1".to_string()),
         ..ToolConfig::new(&root, dir.path().join("spill"))
@@ -592,30 +586,26 @@ fn execute_only(subagent_role: Option<&str>) -> Vec<Tool> {
 }
 
 #[test]
-fn execute_only_declares_execute_and_a_subagent_submit_alone() {
-    let main = execute_only(None);
+fn advertises_execute_and_subagent_submit_alone() {
+    let main = advertised_with_session(None);
     assert_eq!(names(&main), BTreeSet::from(["execute".to_string()]));
     let text = description(&main[0]);
     assert!(text.contains("tools.help"), "{text}");
     assert!(text.contains("tools.edit"), "{text}");
 
-    let worker = execute_only(Some("worker"));
-    assert_eq!(
-        names(&worker),
-        BTreeSet::from(["execute".to_string(), "submit".to_string()])
-    );
-
-    let goldfish = execute_only(Some("goldfish"));
-    let goldfish_names = names(&goldfish);
-    for tool in ["read", "grep", "find"] {
-        assert!(goldfish_names.contains(tool), "{tool}: {goldfish_names:?}");
+    for role in ["worker", "scout", "reviewer", "goldfish"] {
+        let tools = advertised_with_session(Some(role));
+        assert_eq!(
+            names(&tools),
+            BTreeSet::from(["execute".to_string(), "submit".to_string()]),
+            "{role}"
+        );
     }
-    assert!(!goldfish_names.contains("execute"), "{goldfish_names:?}");
 }
 
 #[test]
 fn execute_demands_an_intent_comment_as_the_first_line() {
-    for tools in [advertised(), execute_only(None)] {
+    for tools in [advertised(), advertised_with_session(None)] {
         let execute = tools
             .iter()
             .find(|tool| tool.name == "execute")
@@ -629,8 +619,8 @@ fn execute_demands_an_intent_comment_as_the_first_line() {
 }
 
 #[test]
-fn execute_only_names_native_proxy_tools_as_direct_calls() {
-    let main = execute_only(None);
+fn execute_stubs_name_native_proxy_tools_as_direct_calls() {
+    let main = advertised_with_session(None);
     let text = description(&main[0]);
     assert!(
         text.contains(
@@ -643,28 +633,16 @@ fn execute_only_names_native_proxy_tools_as_direct_calls() {
 }
 
 #[test]
-fn background_advertises_a_wake_timer() {
-    let tools = catalogue_tools();
-    let background = tools
-        .iter()
-        .find(|tool| tool.name == "background")
-        .expect("background");
-    let background_schema = schema(background);
-    let mut values = BTreeSet::new();
-    enum_values(&background_schema, &mut values);
-    assert!(values.contains("wake"), "{values:?}");
-    for name in ["after_secs", "note"] {
+fn background_contract_promises_a_wake_timer() {
+    let background = toolset::get("background").expect("background");
+    for name in ["action", "after_secs", "note"] {
         assert!(
-            background_schema["properties"][name].is_object(),
-            "{name}: {background_schema}"
+            background.params.iter().any(|param| param.name == name),
+            "background has no {name} parameter"
         );
     }
-    let seconds = background_schema["properties"]["after_secs"]["description"]
-        .as_str()
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    assert!(seconds.contains("second"), "{background_schema}");
-    let text = description(background);
+    let text = prompts::default_text(background.prompt);
+    assert!(text.to_ascii_lowercase().contains("second"), "{text}");
     for word in ["`wake`", "`after_secs`", "`note`"] {
         assert!(text.contains(word), "{text}");
     }

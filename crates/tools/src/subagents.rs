@@ -1,7 +1,7 @@
-use crate::{ToolError, ToolResult};
-use serde_json::Value;
+use crate::{ToolError, ToolOutput, ToolResult};
+use serde_json::{json, Value};
 
-pub async fn run(session_url: &str, name: &str, args: &Value) -> ToolResult<String> {
+pub async fn run(session_url: &str, name: &str, args: &Value) -> ToolResult<ToolOutput> {
     let mut body = args
         .as_object()
         .cloned()
@@ -13,7 +13,30 @@ pub async fn run(session_url: &str, name: &str, args: &Value) -> ToolResult<Stri
     if !status.is_success() {
         return Err(ToolError::msg(format!("{status}: {text}")));
     }
-    Ok(text)
+    Ok(match serde_json::from_str::<Value>(&text) {
+        Ok(Value::Object(object)) => {
+            let data = match name {
+                "spawn" => json!({
+                    "id": object.get("id").cloned().unwrap_or(Value::Null),
+                    "role": object.get("role").cloned().unwrap_or(Value::Null),
+                    "tier": object.get("tier").cloned().unwrap_or(Value::Null),
+                }),
+                "steer" | "stop" => json!({
+                    "id": object.get("id").cloned().unwrap_or(Value::Null),
+                    "status": object.get("status").cloned().unwrap_or(Value::Null),
+                }),
+                "result" => json!({
+                    "id": object.get("id").cloned().unwrap_or(Value::Null),
+                    "status": object.get("status").cloned().unwrap_or(Value::Null),
+                    "reports": object.get("reports").cloned().unwrap_or_else(|| json!([])),
+                }),
+                _ => Value::Object(object),
+            };
+            ToolOutput::structured(text, data)
+        }
+        Ok(value) => ToolOutput::structured(text, value),
+        Err(_) => ToolOutput::text(text),
+    })
 }
 
 /// POST a JSON body to one route of the Session's own server. `run` and `build` share it, so

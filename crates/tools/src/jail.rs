@@ -48,14 +48,26 @@ impl ProjectJail {
     /// `resolve` plus `session`, a goldfish's own Session directory: the allowlist of its `read`.
     pub fn resolve_goldfish(&self, raw: &str, session: &Path) -> ToolResult<PathBuf> {
         let resolved = self.resolve_any(raw)?;
-        let own = fs::canonicalize(session).ok();
-        if self.allows(&resolved) || own.is_some_and(|own| resolved.starts_with(own)) {
+        if self
+            .goldfish_read_roots(Some(session))
+            .iter()
+            .any(|root| resolved.starts_with(root))
+        {
             return Ok(resolved);
         }
         Err(ToolError::msg(format!(
             "{} is outside the project root, the skill roots and this Session",
             resolved.display()
         )))
+    }
+
+    pub fn goldfish_read_roots(&self, session_dir: Option<&Path>) -> Vec<PathBuf> {
+        let mut roots = vec![self.root.clone()];
+        roots.extend(self.skill_roots());
+        if let Some(session) = session_dir.and_then(|path| fs::canonicalize(path).ok()) {
+            roots.push(session);
+        }
+        roots
     }
 
     pub fn resolve_any(&self, raw: &str) -> ToolResult<PathBuf> {

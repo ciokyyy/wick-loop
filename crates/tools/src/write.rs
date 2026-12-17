@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use crate::skillpath;
 use crate::tag::{content_hash, content_tag, line_count, lines_of};
-use crate::{ToolError, ToolResult, Toolbox};
+use crate::{ToolError, ToolOutput, ToolResult, Toolbox};
 
 #[derive(Deserialize)]
 struct WriteArgs {
@@ -13,7 +13,7 @@ struct WriteArgs {
     content: String,
 }
 
-pub fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<String> {
+pub fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<ToolOutput> {
     let args: WriteArgs = serde_json::from_value(args.clone())?;
     if args.path.trim().is_empty() {
         return Err(ToolError::msg("write requires a non-empty path"));
@@ -36,9 +36,10 @@ pub fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<String> {
     toolbox
         .seen()
         .record_with_content(&path, &hash, owned_lines, 1..=count.max(1) as u32, true);
-    Ok(format!(
-        "[{}#{tag}] written ({count} lines)",
-        path.display()
+    let path_text = path.display().to_string();
+    Ok(ToolOutput::structured(
+        format!("[{}#{tag}] written ({count} lines)", path.display()),
+        serde_json::json!({"path": path_text, "tag": tag, "lines": count}),
     ))
 }
 
@@ -47,7 +48,7 @@ fn write_skill(
     toolbox: &Toolbox,
     resolved: &skillpath::Resolved,
     content: &str,
-) -> ToolResult<String> {
+) -> ToolResult<ToolOutput> {
     let op = skillpath::check_write(toolbox, resolved, content)?;
     if resolved.path.is_file() {
         skillpath::require_seen(toolbox, resolved)?;
@@ -65,10 +66,11 @@ fn write_skill(
         1..=count.max(1) as u32,
         true,
     );
-    Ok(format!(
-        "[{}#{}] written ({count} lines)",
-        skillpath::display(resolved),
-        content_tag(&written),
+    let path_text = skillpath::display(resolved);
+    let tag = content_tag(&written);
+    Ok(ToolOutput::structured(
+        format!("[{path_text}#{tag}] written ({count} lines)"),
+        serde_json::json!({"path": path_text, "tag": tag, "lines": count}),
     ))
 }
 

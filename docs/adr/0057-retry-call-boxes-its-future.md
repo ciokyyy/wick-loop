@@ -1,5 +1,5 @@
-# retry_call boxes its future
+# retry_call boxes its future (removed)
 
-`retry_call` re-enters `Toolbox::call`, so its future is boxed to break the async `Send`-checking recursion.
+Superseded: the execute-only catalogue removed `retry_call` and `crates/tools/src/failedcalls.rs`. `Toolbox::call` no longer re-enters itself through `retry_call`, so there is no recursive future to box.
 
-Modules: crates/tools/src/failedcalls.rs
+Modules: none

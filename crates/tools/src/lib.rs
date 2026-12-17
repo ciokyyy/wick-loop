@@ -8,7 +8,6 @@ pub mod craft;
 pub mod docs;
 pub mod edit;
 pub mod execute;
-pub mod failedcalls;
 pub mod figcraft;
 pub mod find;
 pub mod grep;
@@ -23,6 +22,7 @@ pub mod orphans;
 pub mod personas;
 pub mod read;
 pub mod readurl;
+pub mod sandbox;
 pub mod seen;
 pub mod skillpath;
 pub mod skills;
@@ -33,7 +33,7 @@ pub mod subagents;
 pub mod tag;
 pub mod websearch;
 pub mod write;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -49,6 +49,75 @@ pub use jail::ProjectJail;
 pub use mcp::McpServer;
 pub use mcpclient::{McpListing, McpTool, Unlisted};
 pub use seen::SeenLines;
+
+#[derive(Clone, Debug, Default)]
+pub struct ToolOutput {
+    pub text: String,
+    pub data: Option<Value>,
+}
+
+impl ToolOutput {
+    pub fn text(text: String) -> Self {
+        Self { text, data: None }
+    }
+
+    pub fn structured(text: String, data: Value) -> Self {
+        Self {
+            text,
+            data: Some(data),
+        }
+    }
+}
+
+impl std::fmt::Display for ToolOutput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl std::ops::Deref for ToolOutput {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
+impl AsRef<str> for ToolOutput {
+    fn as_ref(&self) -> &str {
+        &self.text
+    }
+}
+
+impl PartialEq<str> for ToolOutput {
+    fn eq(&self, other: &str) -> bool {
+        self.text == other
+    }
+}
+
+impl PartialEq<&str> for ToolOutput {
+    fn eq(&self, other: &&str) -> bool {
+        self.text == *other
+    }
+}
+
+impl PartialEq<String> for ToolOutput {
+    fn eq(&self, other: &String) -> bool {
+        &self.text == other
+    }
+}
+
+impl PartialEq<ToolOutput> for &str {
+    fn eq(&self, other: &ToolOutput) -> bool {
+        *self == other.text
+    }
+}
+
+impl PartialEq<ToolOutput> for String {
+    fn eq(&self, other: &ToolOutput) -> bool {
+        self == &other.text
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum ToolError {
@@ -77,6 +146,8 @@ pub struct ToolConfig {
     pub spill_dir: PathBuf,
     pub max_read_bytes: usize,
     pub max_output_bytes: usize,
+    /// Combined stdout/stderr cap for `execute`; overflow spills to `<session_dir>/exec/<exec_id>.out`.
+    pub max_execute_output_bytes: usize,
     /// Sourced by every shell, so a new `PATH` entry applies to the next command without a
     /// rebuild or a daemon restart. Tool keys do not live here.
     pub env_file: Option<PathBuf>,
@@ -102,8 +173,6 @@ pub struct ToolConfig {
     /// Record MCP tool results into `spill_dir/mcp_outputs/` for harnesses (like agy) that drop
     /// live tool outputs on the wire.
     pub capture_mcp_output: bool,
-    /// Tool names whose failures persist under `spill_dir/failed_calls/` for `retry_call`.
-    pub retry_allowlist: BTreeSet<String>,
     /// A persistent `execute` interpreter above this RSS warns; `None` disables the report-only check.
     pub repl_rss_warn_bytes: Option<u64>,
 }
@@ -114,6 +183,7 @@ impl ToolConfig {
             spill_dir: spill_dir.into(),
             max_read_bytes: 2 * 1024 * 1024,
             max_output_bytes: 1024 * 1024,
+            max_execute_output_bytes: 32 * 1024,
             env_file: default_env_file(),
             project_env: BTreeMap::new(),
             tool_keys_file: None,
@@ -129,10 +199,6 @@ impl ToolConfig {
             max_call_secs: None,
             image_input: true,
             capture_mcp_output: false,
-            retry_allowlist: ["spawn", "steer", "write", "edit"]
-                .into_iter()
-                .map(str::to_string)
-                .collect(),
             repl_rss_warn_bytes: Some(512 * 1024 * 1024),
         }
     }
@@ -155,7 +221,6 @@ pub struct Toolbox {
     seen: Arc<SeenLines>,
     background: Arc<background::BackgroundManager>,
     mcp: Arc<mcpclient::McpRegistry>,
-    failed_calls: failedcalls::FailedCallStore,
     /// A graph RPC failure spends the rest of the 60s cooldown, so `find` goes local first.
     graph_unhealthy_until: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
     repl: Option<Arc<execute::ReplRuntime>>,
@@ -187,7 +252,6 @@ impl SubagentKind {
 impl Toolbox {
     pub fn new(config: ToolConfig) -> io::Result<Self> {
         let spill_dir = config.spill_dir.clone();
-        let failed_calls = failedcalls::FailedCallStore::new(&spill_dir);
         let seen_dir = spill_dir
             .parent()
             .map(|session| session.join("seen"))
@@ -214,7 +278,6 @@ impl Toolbox {
             jail,
             seen: Arc::new(SeenLines::open(seen_dir)),
             mcp,
-            failed_calls,
             graph_unhealthy_until: Arc::new(std::sync::Mutex::new(None)),
             repl: Some(Arc::new(execute::ReplRuntime::new())),
         })
@@ -309,9 +372,6 @@ impl Toolbox {
 
     pub fn background(&self) -> &background::BackgroundManager {
         &self.background
-    }
-    pub fn failed_calls(&self) -> &failedcalls::FailedCallStore {
-        &self.failed_calls
     }
 
     pub(crate) fn mcp(&self) -> &mcpclient::McpRegistry {
@@ -414,6 +474,10 @@ impl Toolbox {
         self.config.max_output_bytes
     }
 
+    pub fn max_execute_output_bytes(&self) -> usize {
+        self.config.max_execute_output_bytes
+    }
+
     pub async fn call(&self, name: &str, args: &Value) -> ToolResult<String> {
         self.call_parts(name, args).await.map(|(text, _)| text)
     }
@@ -429,14 +493,11 @@ impl Toolbox {
             return Err(ToolError::msg(reason));
         }
         match name {
-            "execute" => {
-                let result = execute::run_parts(Arc::new(self.clone()), args).await;
-                self.wrap_retry_error(name, args, result)
-            }
+            "execute" => execute::run_parts(Arc::new(self.clone()), args).await,
             other => self
-                .call_inner(other, args)
+                .dispatch_output(other, args)
                 .await
-                .map(|text| (text, Vec::new())),
+                .map(|output| (output.text, Vec::new())),
         }
     }
     fn subagent_kind(&self) -> SubagentKind {
@@ -465,8 +526,11 @@ impl Toolbox {
             return self.jail.resolve_any(raw);
         }
         let spill = &self.config.spill_dir;
-        self.jail
-            .resolve_goldfish(raw, spill.parent().unwrap_or(spill))
+        let session = spill
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+            .unwrap_or(spill);
+        self.jail.resolve_goldfish(raw, session)
     }
 
     fn denied_reason(&self, name: &str) -> Option<String> {
@@ -503,23 +567,23 @@ impl Toolbox {
         wick_core::toolset::available(name, self.availability())
     }
 
-    pub(crate) fn execute_only(&self) -> bool {
-        self.tool_available("execute")
-    }
-
-    pub(crate) fn is_subagent(&self) -> bool {
-        self.subagent_kind() != SubagentKind::None
-    }
-
     pub async fn call_inner(&self, name: &str, args: &Value) -> ToolResult<String> {
+        self.call_output(name, args).await.map(|output| output.text)
+    }
+
+    pub async fn call_output(&self, name: &str, args: &Value) -> ToolResult<ToolOutput> {
         if let Some(reason) = self.denied_reason(name) {
             return Err(ToolError::msg(reason));
         }
-        let result = self.dispatch_inner(name, args).await;
-        self.wrap_retry_error(name, args, result)
+        if name == "execute" {
+            return execute::run_parts(Arc::new(self.clone()), args)
+                .await
+                .map(|(text, _)| ToolOutput::text(text));
+        }
+        self.dispatch_output(name, args).await
     }
 
-    async fn dispatch_inner(&self, name: &str, args: &Value) -> ToolResult<String> {
+    async fn dispatch_output(&self, name: &str, args: &Value) -> ToolResult<ToolOutput> {
         match name {
             "read" => {
                 if args
@@ -544,7 +608,6 @@ impl Toolbox {
                     .await
             }
             "websearch" => websearch::run(self, args).await,
-            "retry_call" => failedcalls::run_retry(self, args).await,
             "build" => {
                 let url = self
                     .config
@@ -561,41 +624,8 @@ impl Toolbox {
                     .ok_or_else(|| ToolError::msg("Subagent tools require a daemon Session"))?;
                 subagents::run(url, name, args).await
             }
-            other if other.contains('.') => self.mcp.call(other, args).await,
+            other if other.contains('.') => self.mcp.call(other, args).await.map(ToolOutput::text),
             other => Err(ToolError::msg(format!("unknown tool {other:?}"))),
-        }
-    }
-    fn offers_retry(&self, name: &str) -> bool {
-        let in_script_fix = IN_SCRIPT.try_with(|_| ()).is_ok() && matches!(name, "edit" | "write");
-        name != "retry_call" && self.config.retry_allowlist.contains(name) && !in_script_fix
-    }
-    fn wrap_retry_error<T>(
-        &self,
-        name: &str,
-        args: &Value,
-        result: ToolResult<T>,
-    ) -> ToolResult<T> {
-        let Err(error) = result else {
-            return result;
-        };
-        if !self.offers_retry(name) {
-            return Err(error);
-        }
-        match self.failed_calls.record(name, args) {
-            Ok(Some(id)) => Err(ToolError::msg(format!(
-                "{error}\n\n[failed call #{id}] Retry with retry_call(id={id}, ...)"
-            ))),
-            Ok(None) => {
-                tracing::debug!(
-                    tool = name,
-                    "failed call payload over 128 KiB; not recorded"
-                );
-                Err(error)
-            }
-            Err(record_err) => {
-                tracing::warn!(tool = name, error = %record_err, "failed to record failed call for retry");
-                Err(error)
-            }
         }
     }
 }
