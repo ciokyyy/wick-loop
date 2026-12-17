@@ -15,7 +15,7 @@ const FAMILIES = {
   steer: ['steer', 'tell'],
   stop: ['stop'],
   cancel: ['cancel'],
-  retry: ['retry_call'],
+  retry: ['retry_call'], // historical archive labels only; retry_call is not a live tool
   submit: ['submit', 'finish'],
   execute: ['execute'],
   compress: ['compress', 'fold'],
