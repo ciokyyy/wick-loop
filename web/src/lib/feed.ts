@@ -24,6 +24,8 @@ export interface FeedItem {
   finished?: boolean;
   route?: SteerRoute;
   retry?: 'retrying' | 'finished';
+  retryProgress?: string;
+  detail?: string;
   report?: SubagentReport;
   optimistic?: boolean;
 }
@@ -250,19 +252,44 @@ function deliver(items: FeedItem[], event: SessionEvent, kind: 'steer' | 'notice
   return next;
 }
 
-/** A harness retry banner is one row: each notice replaces the attempt it followed in place, and a
- *  cycle the feed has moved past starts a row of its own at the tail. */
+function retryProgressOf(value: string): string {
+  const match = value.match(/attempt (\d+)\/(\d+), waiting (\d+)s/);
+  return match ? `${match[1]}/${match[2]} · ${match[3]}s` : '';
+}
+
+function retryDetailOf(value: string): string {
+  return value.replace(/^stream was interrupted:\s*/i, '').trim();
+}
+
+/** A retry banner joins the interrupted error and updates in place, even after a tool event. */
 function retryRow(state: FeedState, data: Record<string, unknown>): FeedState {
-  const item: FeedItem = {
-    id: `retry-${state.items.length}`,
+  const retry = data.state === 'finished' ? 'finished' : 'retrying';
+  const incoming = text(data.text);
+  const progress = retryProgressOf(incoming);
+  const items = state.items;
+  const lastIndex = items.length - 1;
+  const last = items[lastIndex];
+  const activeIndex = items.findLastIndex((item) => item.route === 'retry' && item.retry === 'retrying');
+  const merge = (base: FeedItem): FeedItem => ({
+    ...base,
     kind: 'notice',
-    text: text(data.text),
+    text: incoming,
     route: 'retry',
-    retry: data.state === 'finished' ? 'finished' : 'retrying'
-  };
-  const last = state.items.at(-1);
-  if (last?.route === 'retry') return { ...state, items: [...state.items.slice(0, -1), { ...item, id: last.id }] };
-  return { ...state, items: [...state.items, item] };
+    retry,
+    retryProgress: progress || base.retryProgress,
+    detail: base.detail
+  });
+  const replaceAt = (index: number, item: FeedItem): FeedState => ({
+    ...state,
+    items: [...items.slice(0, index), item, ...items.slice(index + 1)]
+  });
+  if (last?.route === 'retry') return replaceAt(lastIndex, merge(last));
+  if (activeIndex !== -1) return replaceAt(activeIndex, merge(items[activeIndex]));
+  if (last?.kind === 'error') {
+    const detail = retryDetailOf(last.text ?? '') || last.detail;
+    return replaceAt(lastIndex, merge({ ...last, kind: 'notice', route: 'retry', detail }));
+  }
+  return { ...state, items: [...items, merge({ id: `retry-${items.length}`, kind: 'notice' } as FeedItem)] };
 }
 
 function appendChunk(state: FeedState, kind: 'assistant' | 'thinking', chunk: string, at?: number): FeedState {
@@ -459,14 +486,19 @@ export function applyEvent(state: FeedState, event: SessionEvent): FeedState {
         }
       };
 
-    case 'error':
+    case 'error': {
+      const message = text(data.message ?? data.text);
+      const retryIndex = state.items.findLastIndex((item) => item.route === 'retry' && item.retry === 'retrying');
+      if (retryIndex !== -1) {
+        const items = [...state.items];
+        items[retryIndex] = { ...items[retryIndex], detail: retryDetailOf(message) || message };
+        return { ...state, items };
+      }
       return {
         ...state,
-        items: [
-          ...state.items,
-          { id: nextId('error'), kind: 'error', text: text(data.message ?? data.text) }
-        ]
+        items: [...state.items, { id: nextId('error'), kind: 'error', text: message }]
       };
+    }
 
     default:
       return state;

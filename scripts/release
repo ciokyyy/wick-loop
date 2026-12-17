@@ -6,17 +6,153 @@ cd "$root"
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
 publish=0
+full=0
+force_web=0
+web_only=0
 args=()
 for arg in "$@"; do
-    if [ "$arg" = "--publish" ]; then publish=1; else args+=("$arg"); fi
+    case "$arg" in
+        --publish) publish=1 ;;
+        --full) full=1 ;;
+        --force-web) force_web=1 ;;
+        --web-only) web_only=1 ;;
+        *) args+=("$arg") ;;
+    esac
 done
 
 data_root="${WICK_HOME:-$HOME/.local/share/wick-loop}"
-version="${WICK_VERSION:-$("$data_root/current/wick" update --next-version "${args[@]}")}"
+mkdir -p target
+
+now_ms() { echo $(( $(date +%s%N) / 1000000 )); }
+fmt_s() {
+    local ms="$1"
+    printf '%d.%01ds' "$((ms / 1000))" "$(((ms % 1000) / 100))"
+}
+
+web_sources() {
+    printf '%s\n' web/src web/static web/package.json web/tsconfig.json web/vite.config.ts
+}
+
+web_inputs() {
+    {
+        web_sources | while read -r path; do
+            if [ -d "$path" ]; then
+                find "$path" -type f
+            elif [ -e "$path" ]; then
+                echo "$path"
+            fi
+        done
+        printf '%s\n' web/bun.lock web/tsconfig.json
+    } | sort | xargs -r sha256sum | sha256sum | cut -d' ' -f1
+}
+
+web_stale() {
+    local changed
+    changed="$(find $(web_sources) -newer web/build/index.html -print -quit 2>/dev/null || true)"
+    [ -n "$changed" ]
+}
+
+web_install_if_needed() {
+    local lock_hash
+    lock_hash="$(sha256sum web/bun.lock | cut -d' ' -f1)"
+    if [ ! -d web/node_modules ] || [ "$(cat target/web-bun-lock.sha 2>/dev/null || true)" != "$lock_hash" ]; then
+        (cd web && bun install --frozen-lockfile)
+        printf '%s\n' "$lock_hash" > target/web-bun-lock.sha
+    fi
+}
+
+build_web() {
+    web_install_if_needed
+    (cd web && bun run build)
+    web_inputs > target/web-build.sha
+}
+
+total_began=$(now_ms)
+web_ms=0
+cargo_ms=0
+
+if [ "$web_only" = 1 ]; then
+    if [ ! -e "$data_root/current" ]; then
+        echo "cannot swap web: $data_root/current does not exist" >&2
+        exit 1
+    fi
+    web_began=$(now_ms)
+    build_web
+    web_hash="$(cat target/web-build.sha)"
+    short_hash="${web_hash:0:12}"
+    real_current="$(readlink -f "$data_root/current")"
+    if [ ! -d "$real_current" ]; then
+        echo "cannot swap web: $data_root/current does not resolve to a directory" >&2
+        exit 1
+    fi
+    stage="$real_current/.web.$short_hash.$$"
+    dest="$real_current/web.$short_hash"
+    rm -rf "$stage"
+    mkdir -p "$stage"
+    cp -a web/build/. "$stage/"
+    if [ -d "$dest" ]; then
+        old="$real_current/.web.old.$$"
+        rm -rf "$old"
+        mv "$dest" "$old"
+        mv "$stage" "$dest"
+        rm -rf "$old"
+    else
+        mv "$stage" "$dest"
+    fi
+    if [ -d "$real_current/web" ] && [ ! -L "$real_current/web" ]; then
+        legacy="$real_current/.web.legacy.$$"
+        rm -rf "$legacy"
+        mv "$real_current/web" "$legacy"
+    fi
+    link_tmp="$real_current/web.tmp.$$"
+    ln -sfn "web.$short_hash" "$link_tmp"
+    mv -Tf "$link_tmp" "$real_current/web"
+    rm -rf "$real_current/.web.legacy."* 2>/dev/null || true
+    for old in "$real_current"/web.*; do
+        [ -e "$old" ] || continue
+        [ "$old" = "$dest" ] && continue
+        rm -rf "$old"
+    done
+    web_ms=$(( $(now_ms) - web_began ))
+    total_ms=$(( $(now_ms) - total_began ))
+    echo "web-only $short_hash -> $data_root/current/web"
+    echo "timings: web $(fmt_s "$web_ms") cargo $(fmt_s 0) total $(fmt_s "$total_ms")"
+    exit 0
+fi
+
+version="${WICK_VERSION:-$("$data_root/current/wick" update --next-version ${args[@]+"${args[@]}"})}"
 triple="$(rustc -vV | awk '/^host:/ {print $2}')"
 
-(cd web && bun install --frozen-lockfile && bun run build)
-WICK_BUILD_VERSION="$version" cargo build --release -p wick-daemon
+web_hash="$(web_inputs)"
+need_web=0
+if [ "$force_web" = 1 ]; then
+    need_web=1
+elif { [ "$(cat target/web-build.sha 2>/dev/null || true)" = "$web_hash" ] || [ "$(cat target/web-inputs.sha 2>/dev/null || true)" = "$web_hash" ]; } && [ -f web/build/index.html ] && ! web_stale; then
+    need_web=0
+else
+    need_web=1
+fi
+
+if [ "$need_web" = 1 ]; then
+    web_began=$(now_ms)
+    build_web
+    web_ms=$(( $(now_ms) - web_began ))
+    echo "web built (${web_hash:0:12})"
+else
+    echo "web unchanged (${web_hash:0:12}); skipped"
+fi
+
+cargo_began=$(now_ms)
+if [ "$publish" = 1 ] || [ "$full" = 1 ]; then
+    WICK_BUILD_VERSION="$version" cargo build --release -p wick
+else
+    WICK_BUILD_VERSION="$version" cargo build --profile release-fast -p wick
+    mkdir -p target/release
+    cp -f target/release-fast/wick target/release/wick.tmp
+    mv -f target/release/wick.tmp target/release/wick
+fi
+cargo_ms=$(( $(now_ms) - cargo_began ))
+
 reported=$(target/release/wick --version | awk '{print $NF}')
 if [ "$reported" != "$version" ]; then
     echo "built binary reports $reported, expected $version" >&2
@@ -31,7 +167,9 @@ sum=$(sha256sum "$dist/$asset" | awk '{print $1}')
 url="https://github.com/ciokyyy/wick-loop/releases/download/v$version/$asset"
 printf '{"version":"%s","targets":{"%s":{"url":"%s","sha256":"%s"}}}\n' \
     "$version" "$triple" "$url" "$sum" > "$dist/latest.json"
+total_ms=$(( $(now_ms) - total_began ))
 echo "release $version ($triple) written to $dist"
+echo "timings: web $(fmt_s "$web_ms") cargo $(fmt_s "$cargo_ms") total $(fmt_s "$total_ms")"
 
 if [ "$publish" = 1 ]; then
     gh release create "v$version" "$dist/$asset" "$dist/latest.json" \

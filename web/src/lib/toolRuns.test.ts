@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FeedItem } from './feed';
-import { runOf, segments } from './toolRuns';
+import { runOf, segments, turnFilesFor } from './toolRuns';
 
 const tool = (id: string, extra: Partial<FeedItem> = {}): FeedItem => ({
   id,
@@ -34,5 +34,33 @@ describe('segments', () => {
   it('maps a tool item to a run and marks thinking', () => {
     expect(runOf(tool('t', { elapsedMs: 1200 }))).toMatchObject({ name: 'read', elapsedMs: 1200, status: 'completed' });
     expect(runOf({ id: 'x', kind: 'thinking', text: 'why' })).toMatchObject({ thinking: true, output: 'why' });
+  });
+
+  it('returns modified files from execute children for the final assistant message of a turn only', () => {
+    const items: FeedItem[] = [
+      { id: 'u', kind: 'user', text: 'go' },
+      tool('t1', {
+        tool: 'execute',
+        display: { children: [{ name: 'edit', target: 'a.ts', ms: 5, status: 'completed', files: [{ path: 'a.ts', status: 'M', added: 3, removed: 1 }] }] }
+      }),
+      tool('t2', {
+        tool: 'execute',
+        display: { children: [{ name: 'write', target: 'a.ts', ms: 5, status: 'completed', files: [{ path: 'a.ts', status: 'M', added: 2, removed: 0 }] }, { name: 'write', target: 'b.ts', ms: 5, status: 'completed', files: [{ path: 'b.ts', status: 'A', added: 4, removed: 0 }] }] }
+      }),
+      { id: 'mid', kind: 'assistant', text: 'working' },
+      { id: 'final', kind: 'assistant', text: 'done' },
+      { id: 'u2', kind: 'user', text: 'next' },
+      tool('t3', {
+        tool: 'execute',
+        display: { children: [{ name: 'edit', target: 'c.ts', ms: 5, status: 'completed', files: [{ path: 'c.ts', status: 'M', added: 1, removed: 0 }] }] }
+      }),
+      { id: 'final2', kind: 'assistant', text: 'next done' }
+    ];
+    expect(turnFilesFor(items, 'mid')).toEqual([]);
+    expect(turnFilesFor(items, 'final')).toEqual([
+      { path: 'a.ts', status: 'M', added: 5, removed: 1 },
+      { path: 'b.ts', status: 'A', added: 4, removed: 0 }
+    ]);
+    expect(turnFilesFor(items, 'final2')).toEqual([{ path: 'c.ts', status: 'M', added: 1, removed: 0 }]);
   });
 });

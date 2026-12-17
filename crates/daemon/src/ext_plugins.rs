@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{anyhow, Context as _};
 use api::plugins::{
-    ActivityTracker, ExternalPluginSummary, ExternalProxyTarget, PluginApiError, PluginStatusDto,
-    PluginUpdateRequest,
+    ActivityTracker, ExternalPluginSummary, ExternalProxyTarget, PluginApiError, PluginIdentity,
+    PluginStatusDto, PluginUpdateRequest,
 };
 use regex::Regex;
 use reqwest::Client;
@@ -89,6 +89,8 @@ struct RawManifest {
     #[serde(default)]
     version: String,
     #[serde(default)]
+    capabilities: Vec<String>,
+    #[serde(default)]
     server: Option<RawServer>,
     #[serde(default)]
     mcp: Option<RawMcp>,
@@ -129,9 +131,26 @@ struct Manifest {
     id: String,
     title: String,
     version: String,
+    capabilities: Vec<String>,
     server: Option<ServerConfig>,
     mcp: Option<McpConfig>,
     ui: Option<Value>,
+}
+
+fn manifest_summary(manifest: &Manifest) -> ExternalPluginSummary {
+    ExternalPluginSummary {
+        title: manifest.title.clone(),
+        version: manifest.version.clone(),
+        capabilities: manifest.capabilities.clone(),
+        has_server: manifest.server.is_some(),
+        has_dev_url: manifest
+            .server
+            .as_ref()
+            .and_then(|server| server.dev_url.as_ref())
+            .is_some(),
+        has_mcp: manifest.mcp.is_some(),
+        ui: manifest.ui.clone(),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -152,7 +171,13 @@ struct McpConfig {
     env: BTreeMap<String, String>,
 }
 
-const SERVER_PLACEHOLDERS: &[&str] = &["WICK_PLUGIN_PORT", "WICK_PLUGIN_DIR", "WICK_CONFIG_ROOT"];
+const ALLOWED_CAPABILITIES: &[&str] = &["projects.read"];
+const SERVER_PLACEHOLDERS: &[&str] = &[
+    "WICK_PLUGIN_PORT",
+    "WICK_PLUGIN_DIR",
+    "WICK_CONFIG_ROOT",
+    "WICK_HOST_API",
+];
 const MCP_PLACEHOLDERS: &[&str] = &["WICK_PLUGIN_DIR", "WICK_CONFIG_ROOT", "PROJECT_ROOT"];
 const DEFAULT_IDLE_TIMEOUT_MS: u64 = 900_000;
 const DEFAULT_MAX_WS_BYTES: usize = 16 * 1024 * 1024;
@@ -222,6 +247,11 @@ fn validate_manifest(raw: RawManifest) -> Result<Manifest, String> {
             raw.id
         ));
     }
+    for capability in &raw.capabilities {
+        if !ALLOWED_CAPABILITIES.contains(&capability.as_str()) {
+            return Err(format!("unknown capability '{capability}'"));
+        }
+    }
     if raw.server.is_none() && raw.mcp.is_none() {
         return Err("plugin.json must define at least one of server or mcp".into());
     }
@@ -275,6 +305,7 @@ fn validate_manifest(raw: RawManifest) -> Result<Manifest, String> {
         id: raw.id,
         title,
         version: raw.version,
+        capabilities: raw.capabilities,
         server,
         mcp,
         ui: raw.ui,
@@ -314,7 +345,13 @@ fn substitute(text: &str, values: &[(&str, &str)]) -> String {
     out
 }
 
-fn expand_server_value(value: &str, port: u16, plugin_dir: &Path, config_root: &Path) -> String {
+fn expand_server_value(
+    value: &str,
+    port: u16,
+    plugin_dir: &Path,
+    config_root: &Path,
+    host_api: &str,
+) -> String {
     let port = port.to_string();
     let dir = plugin_dir.to_string_lossy();
     let root = config_root.to_string_lossy();
@@ -324,6 +361,7 @@ fn expand_server_value(value: &str, port: u16, plugin_dir: &Path, config_root: &
             ("WICK_PLUGIN_PORT", &port),
             ("WICK_PLUGIN_DIR", &dir),
             ("WICK_CONFIG_ROOT", &root),
+            ("WICK_HOST_API", host_api),
         ],
     )
 }
@@ -433,6 +471,7 @@ struct Status {
     generation: u64,
     error: Option<String>,
     child: Option<ManagedChild>,
+    live_token: Option<String>,
     crash_times: Vec<u64>,
 }
 
@@ -449,6 +488,7 @@ struct PluginRuntime {
     tracker: Arc<ActivityTracker>,
     events: Arc<EventBus>,
     config_root: PathBuf,
+    host_api_port: Arc<OnceLock<u16>>,
     orphan_dir: PathBuf,
 }
 
@@ -515,18 +555,7 @@ impl PluginRuntime {
 
     fn dto(&self) -> PluginStatusDto {
         let manifest = self.manifest();
-        let manifest_summary = ExternalPluginSummary {
-            title: manifest.title.clone(),
-            version: manifest.version.clone(),
-            has_server: manifest.server.is_some(),
-            has_dev_url: manifest
-                .server
-                .as_ref()
-                .and_then(|server| server.dev_url.as_ref())
-                .is_some(),
-            has_mcp: manifest.mcp.is_some(),
-            ui: manifest.ui.clone(),
-        };
+        let summary = manifest_summary(&manifest);
         let st = self.status();
         PluginStatusDto {
             id: self.id.clone(),
@@ -537,7 +566,7 @@ impl PluginRuntime {
             state: st.state.as_str().into(),
             generation: st.generation,
             error: st.error.clone(),
-            manifest: Some(manifest_summary),
+            manifest: Some(summary),
         }
     }
 }
@@ -552,6 +581,7 @@ pub struct ExternalPluginHost {
     file: Arc<Mutex<PluginsFile>>,
     plugins: Mutex<HashMap<String, Arc<PluginRuntime>>>,
     ops: AsyncMutex<()>,
+    host_api_port: Arc<OnceLock<u16>>,
 }
 
 impl ExternalPluginHost {
@@ -572,10 +602,89 @@ impl ExternalPluginHost {
             file,
             plugins: Mutex::new(HashMap::new()),
             ops: AsyncMutex::new(()),
+            host_api_port: Arc::new(OnceLock::new()),
         });
         host.discover()?;
         host.spawn_reaper();
         Ok(host)
+    }
+
+    pub(crate) fn set_bound_port(&self, port: u16) -> anyhow::Result<()> {
+        match self.host_api_port.set(port) {
+            Ok(()) => {
+                self.start_eager();
+                Ok(())
+            }
+            Err(_) => match self.host_api_port.get().copied() {
+                Some(existing) if existing == port => Ok(()),
+                Some(existing) => Err(anyhow!(
+                    "host API port already bound to {existing}, refusing {port}"
+                )),
+                None => Err(anyhow!("could not set host API port {port}")),
+            },
+        }
+    }
+
+    pub(crate) fn authenticate_plugin_token(&self, token: &str) -> Option<PluginIdentity> {
+        if token.is_empty() {
+            return None;
+        }
+        let runtimes: Vec<Arc<PluginRuntime>> = self
+            .plugins
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .values()
+            .cloned()
+            .collect();
+        let mut matched = None;
+        for runtime in runtimes {
+            let candidate = {
+                let status = runtime.status();
+                if status.enabled {
+                    status.live_token.clone()
+                } else {
+                    None
+                }
+            };
+            let Some(candidate) = candidate else {
+                continue;
+            };
+            if Self::tokens_match(&candidate, token) {
+                let manifest = runtime.manifest();
+                matched = Some(PluginIdentity {
+                    id: runtime.id.clone(),
+                    capabilities: manifest.capabilities,
+                });
+            }
+        }
+        matched
+    }
+
+    fn tokens_match(a: &str, b: &str) -> bool {
+        let a_bytes = a.as_bytes();
+        let b_bytes = b.as_bytes();
+        let mut diff = a_bytes.len() ^ b_bytes.len();
+        let len = a_bytes.len().max(b_bytes.len());
+        for index in 0..len {
+            let left = a_bytes.get(index).copied().unwrap_or(0);
+            let right = b_bytes.get(index).copied().unwrap_or(0);
+            diff |= usize::from(left ^ right);
+        }
+        diff == 0
+    }
+
+    fn start_eager(&self) {
+        let eager: Vec<Arc<PluginRuntime>> = self
+            .plugins
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .values()
+            .filter(|runtime| runtime.status().state == State::Starting)
+            .cloned()
+            .collect();
+        for runtime in eager {
+            spawn_background(runtime);
+        }
     }
 
     fn spawn_reaper(self: &Arc<Self>) {
@@ -638,6 +747,7 @@ impl ExternalPluginHost {
                 generation: 0,
                 error: None,
                 child: None,
+                live_token: None,
                 crash_times: Vec::new(),
             }),
             startup: AsyncMutex::new(()),
@@ -646,6 +756,7 @@ impl ExternalPluginHost {
             tracker: Arc::new(ActivityTracker::new()),
             events: Arc::clone(&self.events),
             config_root: self.config_root.clone(),
+            host_api_port: Arc::clone(&self.host_api_port),
             orphan_dir: self.data_root.join("ext-plugins"),
         })
     }
@@ -720,20 +831,12 @@ impl ExternalPluginHost {
             );
             runtimes.insert(runtime.id.clone(), runtime);
         }
-        let eager: Vec<Arc<PluginRuntime>> = runtimes
-            .values()
-            .filter(|runtime| runtime.status().state == State::Starting)
-            .cloned()
-            .collect();
         {
             let mut plugins = self
                 .plugins
                 .lock()
                 .unwrap_or_else(|poison| poison.into_inner());
             *plugins = runtimes;
-        }
-        for runtime in eager {
-            spawn_background(runtime);
         }
         Ok(())
     }
@@ -957,6 +1060,7 @@ impl ExternalPluginHost {
             status.dev_mode = new_dev;
             status.state = state;
             status.child = None;
+            status.live_token = None;
             status.error = None;
             status.crash_times.clear();
             status.generation += 1;
@@ -1152,6 +1256,7 @@ impl ExternalPluginHost {
         {
             let mut status = runtime.status();
             status.child = None;
+            status.live_token = None;
             status.error = None;
             status.crash_times.clear();
             if !enabled {
@@ -1298,6 +1403,7 @@ impl ExternalPluginHost {
                 let mut status = runtime.status();
                 status.state = State::Idle;
                 status.child = None;
+                status.live_token = None;
                 status.error = None;
             }
         }
@@ -1376,6 +1482,7 @@ fn record_crash(runtime: &Arc<PluginRuntime>, error: &str) -> (bool, usize, Opti
     if count >= 3 {
         status.state = State::Crashed;
         status.child = None;
+        status.live_token = None;
         status.generation += 1;
         (true, count, Some(status.generation))
     } else {
@@ -1400,6 +1507,9 @@ fn schedule_restart(runtime: Arc<PluginRuntime>, delay: u64) {
 }
 
 fn spawn_background(runtime: Arc<PluginRuntime>) {
+    if runtime.host_api_port.get().is_none() {
+        return;
+    }
     tokio::spawn(async move {
         let _ = ensure_managed_running(&runtime).await;
     });
@@ -1412,6 +1522,7 @@ fn path_alive(pid: u32) -> bool {
 async fn stop_child(runtime: &Arc<PluginRuntime>) {
     let child = {
         let mut status = runtime.status();
+        status.live_token = None;
         status.child.take()
     };
     let Some(child) = child else {
@@ -1458,14 +1569,33 @@ async fn ensure_managed_running(runtime: &Arc<PluginRuntime>) -> Result<(), Plug
     let Some(server) = manifest.server.as_ref() else {
         return Ok(());
     };
+    let Some(host_port) = runtime.host_api_port.get().copied() else {
+        return Err(PluginApiError::Unavailable(
+            "host API port is not bound".into(),
+        ));
+    };
     let mut last_error = String::new();
     for attempt in 0..2 {
-        match spawn_and_health(runtime, &manifest, server).await {
+        let token: String = crate::random_secret()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        {
+            let mut status = runtime.status();
+            if !status.enabled || status.dev_mode {
+                return Err(PluginApiError::Unavailable(
+                    "plugin state changed while starting".into(),
+                ));
+            }
+            status.live_token = Some(token.clone());
+        }
+        match spawn_and_health(runtime, &manifest, server, host_port, &token).await {
             Ok((child, exit_rx)) => {
                 let pid = child.pid;
                 {
                     let mut status = runtime.status();
                     if !status.enabled || status.dev_mode {
+                        status.live_token = None;
                         drop(status);
                         runtime.remove_orphan();
                         tools::orphans::terminate_group(pid);
@@ -1482,6 +1612,7 @@ async fn ensure_managed_running(runtime: &Arc<PluginRuntime>) -> Result<(), Plug
             }
             Err(error) => {
                 last_error = error.clone();
+                runtime.status().live_token = None;
                 let (crashed, count, generation) = record_crash(runtime, &error);
                 if crashed {
                     if let Some(generation) = generation {
@@ -1530,6 +1661,7 @@ async fn handle_unexpected_exit(runtime: Arc<PluginRuntime>, pid: u32, error: St
             return;
         }
         status.child = None;
+        status.live_token = None;
         if status.state != State::Running {
             return;
         }
@@ -1598,16 +1730,23 @@ async fn spawn_and_health(
     runtime: &Arc<PluginRuntime>,
     manifest: &Manifest,
     server: &ServerConfig,
+    host_port: u16,
+    token: &str,
 ) -> Result<(ManagedChild, watch::Receiver<Option<String>>), String> {
     let port = pick_port()?;
-    let token: String = crate::random_secret()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let host_api = format!("http://127.0.0.1:{host_port}/plugin-host/v1");
     let command: Vec<String> = server
         .command
         .iter()
-        .map(|arg| expand_server_value(arg, port, &runtime.manifest_dir, &runtime.config_root))
+        .map(|arg| {
+            expand_server_value(
+                arg,
+                port,
+                &runtime.manifest_dir,
+                &runtime.config_root,
+                &host_api,
+            )
+        })
         .collect();
     let mut process = Command::new(&command[0]);
     process.args(&command[1..]);
@@ -1617,18 +1756,26 @@ async fn spawn_and_health(
             port,
             &runtime.manifest_dir,
             &runtime.config_root,
+            &host_api,
         ));
     }
     for (key, value) in &server.env {
         process.env(
             key,
-            expand_server_value(value, port, &runtime.manifest_dir, &runtime.config_root),
+            expand_server_value(
+                value,
+                port,
+                &runtime.manifest_dir,
+                &runtime.config_root,
+                &host_api,
+            ),
         );
     }
     process.env("WICK_PLUGIN_PORT", port.to_string());
     process.env("WICK_PLUGIN_DIR", &runtime.manifest_dir);
     process.env("WICK_CONFIG_ROOT", &runtime.config_root);
-    process.env("WICK_PLUGIN_TOKEN", &token);
+    process.env("WICK_PLUGIN_TOKEN", token);
+    process.env("WICK_HOST_API", &host_api);
     process.stdin(std::process::Stdio::null());
     process.stdout(std::process::Stdio::null());
     process.stderr(std::process::Stdio::piped());
@@ -1689,9 +1836,93 @@ async fn spawn_and_health(
         ManagedChild {
             pid,
             port,
-            token,
+            token: token.to_string(),
             started_at_ms: now_ms(),
         },
         exit_rx,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn manifest(value: Value) -> Result<Manifest, String> {
+        let raw: RawManifest = serde_json::from_value(value).map_err(|error| error.to_string())?;
+        validate_manifest(raw)
+    }
+
+    #[test]
+    fn capabilities_are_allowlisted_and_listed_in_summary() {
+        let allowed = manifest(json!({
+            "schemaVersion": 1,
+            "id": "cap-plugin",
+            "capabilities": ["projects.read"],
+            "mcp": {"command": ["true"]}
+        }))
+        .unwrap();
+        assert_eq!(allowed.capabilities, vec!["projects.read"]);
+        assert_eq!(
+            manifest_summary(&allowed).capabilities,
+            vec!["projects.read"]
+        );
+
+        let error = manifest(json!({
+            "schemaVersion": 1,
+            "id": "bad-cap-plugin",
+            "capabilities": ["nope"],
+            "mcp": {"command": ["true"]}
+        }))
+        .unwrap_err();
+        assert!(error.contains("capability"), "{error}");
+        assert!(error.contains("nope"), "{error}");
+    }
+
+    #[test]
+    fn manifest_without_capabilities_stays_valid() {
+        let old = manifest(json!({
+            "schemaVersion": 1,
+            "id": "old-plugin",
+            "mcp": {"command": ["true"]}
+        }))
+        .unwrap();
+        assert!(old.capabilities.is_empty());
+        assert!(manifest_summary(&old).capabilities.is_empty());
+    }
+
+    #[test]
+    fn host_api_placeholder_expands_and_unknown_names_stay_rejected() {
+        let parsed = manifest(json!({
+            "schemaVersion": 1,
+            "id": "host-plugin",
+            "server": {
+                "command": ["node", "${WICK_HOST_API}/script.js"],
+                "env": {"API": "${WICK_HOST_API}"}
+            }
+        }))
+        .unwrap();
+        let server = parsed.server.unwrap();
+        let host_api = "http://127.0.0.1:41234/plugin-host/v1";
+        let dir = Path::new("/tmp/plugin");
+        let root = Path::new("/tmp/config");
+        assert_eq!(
+            expand_server_value(&server.command[1], 9999, dir, root, host_api),
+            format!("{host_api}/script.js")
+        );
+        assert_eq!(
+            expand_server_value(&server.env["API"], 9999, dir, root, host_api),
+            host_api
+        );
+
+        let error = manifest(json!({
+            "schemaVersion": 1,
+            "id": "bad-host-plugin",
+            "server": {
+                "command": ["node"],
+                "env": {"API": "${WICK_HOST_API_TYPO}"}
+            }
+        }))
+        .unwrap_err();
+        assert!(error.contains("placeholder"), "{error}");
+    }
 }

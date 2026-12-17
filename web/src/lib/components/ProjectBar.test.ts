@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { expect, it, vi } from 'vitest';
 import ProjectBar from './ProjectBar.svelte';
 
@@ -41,10 +41,10 @@ it('opens the Settings popover with the Project and Global groups', async () => 
     projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
     projectId: 'p'
   });
-  expect(screen.queryByRole('button', { name: 'Usage' })).toBeNull();
+  expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull();
   const open = () => fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
   await open();
-  expect(screen.getAllByRole('menuitem').map((item) => item.textContent?.trim())).toEqual([
+  expect(within(screen.getByRole('navigation', { name: 'Menu' })).getAllByRole('button').map((item) => item.textContent?.replace('›', '').trim())).toEqual([
     'Project settings',
     'Settings',
     'Providers',
@@ -54,7 +54,7 @@ it('opens the Settings popover with the Project and Global groups', async () => 
   expect(screen.getByText('Project · P')).toBeTruthy();
   expect(screen.getByText('Global')).toBeTruthy();
   await fireEvent.keyDown(window, { key: 'Escape' });
-  expect(screen.queryByRole('menu')).toBeNull();
+  expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull();
   for (const [name, call] of [
     ['Project settings', onproject],
     ['Settings', onsettings],
@@ -62,10 +62,10 @@ it('opens the Settings popover with the Project and Global groups', async () => 
     ['Usage', onusage],
     ['Status', onstatus]
   ] as const) {
-    if (!screen.queryByRole('menu')) await open();
-    await fireEvent.click(screen.getByRole('menuitem', { name }));
+    if (!screen.queryByRole('navigation', { name: 'Menu' })) await open();
+    await fireEvent.click(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('button', { name }));
     expect(call).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull();
   }
 });
 
@@ -78,8 +78,8 @@ it('marks the Project settings row while a Project tab is open', async () => {
     projectId: 'p'
   });
   await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-  expect(screen.getByRole('menuitem', { name: 'Project settings' }).className).toContain('bg-surface-1');
-  expect(screen.getByRole('menuitem', { name: 'Settings' }).className).not.toContain('bg-surface-1');
+  expect(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('button', { name: 'Project settings' }).className).toContain('bg-surface-1');
+  expect(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('button', { name: 'Settings' }).className).not.toContain('bg-surface-1');
 });
 
 it('tells Projects with the same name apart by root in the switcher', async () => {
@@ -140,6 +140,6 @@ it('offers the command palette from its menu when the header has no magnifier', 
     projectId: 'p'
   });
   await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-  await fireEvent.click(screen.getByRole('menuitem', { name: 'Commands' }));
+  await fireEvent.click(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('button', { name: 'Commands' }));
   expect(onpalette).toHaveBeenCalledTimes(1);
 });

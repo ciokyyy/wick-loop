@@ -340,7 +340,16 @@ async fn acceptance_8_background_process_is_adopted_after_restart() {
 #[tokio::test]
 async fn spa_routes_fall_back_to_the_embedded_index() {
     let env = harness(None).await;
-    let app = env.daemon.router();
+    let app = env
+        .daemon
+        .with_embedded_assets(Some(|path| {
+            (path == "index.html").then(|| {
+                std::borrow::Cow::Borrowed(
+                    b"<!doctype html><html><body>wick</body></html>".as_slice(),
+                )
+            })
+        }))
+        .router();
     let response = app
         .clone()
         .oneshot(

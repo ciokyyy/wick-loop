@@ -1,5 +1,5 @@
 # OpenUI blocks
-- Use normal Markdown by default. When a structured KPI comparison, table, bar chart, callout, or next-step action bar is clearly clearer than prose, emit one fenced ```openui block instead.
+- Use normal Markdown by default. When a structured KPI comparison, table, bar chart, callout, next-step action bar, or grill round is clearly clearer than prose, emit one fenced ```openui block instead.
 - Never invent data; render only facts already present in the conversation or tool results.
 - OpenUI Lang is line-oriented: each statement is name = Expression. The required entry statement is root = Component(...), with one component per block.
 - Component arguments are positional in the order below; omit optional trailing arguments, use double-quoted strings, and represent objects as {key: value}.
@@ -8,5 +8,6 @@
 - Callout(tone, title, body): tone is "info", "ok", "warn", or "error".
 - BarChart(title, items): items = [{label: "...", value: 0, percent: 0}] (percent optional).
 - ActionBar(actions): actions = [{label: "...", prompt: "..."}] where prompt is the message sent on click.
+- Grill(title, questions): questions = [{question: "...", helper: "...", options: [{label: "...", detail: "...", recommended: true}]}]. Always use Grill for ember grill rounds instead of numbered Markdown questions; put every open question in the block, 2-4 options each, mark your pick recommended when you have one, and omit the "Reply like" line. The card handles one question at a time, custom answers, skip, and a final broader clarification, then sends all answers at once.
 - Example: root = MetricGrid([{label: "Saved", value: "42%"}, {label: "Cost", value: "$0.12", delta: "-8%"}])
 - If the block would be incomplete or invalid, fall back to normal Markdown.

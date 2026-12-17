@@ -1,7 +1,3 @@
-//! Live skills: one real `claude` turn against the daemon. Ignored: needs a logged-in claude CLI.
-//!
-//! The daemon runs in this process, so its proxy router carries the turn. Its own binary serves
-//! the MCP tools with `--global-skills`, the way a Session's wiring does.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 use std::path::{Path, PathBuf};
@@ -16,8 +12,6 @@ use serde_json::{json, Value};
 use tower::ServiceExt;
 use wick_daemon::{Config, Daemon};
 
-/// A claude config dir that is logged in. Its `.credentials.json` and `.claude.json` are copied
-/// into the config dir the harness gives the Session, and nothing else is read.
 fn login_home() -> PathBuf {
     PathBuf::from(
         std::env::var("WICK_LIVE_CLAUDE_HOME")
@@ -38,7 +32,6 @@ async fn post(daemon: &Daemon, path: &str, body: Value) -> Value {
     serde_json::from_slice(&bytes).unwrap()
 }
 
-/// The turn's assistant text and the names of the tools it started, up to the turn's end.
 async fn turn(events: &mut harness::EventStream) -> (String, Vec<String>) {
     let mut text = String::new();
     let mut tools = Vec::new();

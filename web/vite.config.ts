@@ -29,6 +29,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.ts"],
+    isolate: false,
     setupFiles: ["src/test-setup.ts"],
     css: true,
     // Threads instead of the default forked processes: the suite is Svelte compile, and a fork per

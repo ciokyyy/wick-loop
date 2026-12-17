@@ -1,11 +1,6 @@
-//! The SPA is baked into the binary by `rust-embed` at compile time, from a `web/build/` that git
-//! ignores. A release built without a fresh bundle ships the old UI, so a stale bundle is a test
-//! failure rather than something a User finds after an update.
-
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-/// newest walks `path` and returns the latest modification time it holds.
 fn newest(path: &Path) -> Option<SystemTime> {
     let meta = std::fs::metadata(path).ok()?;
     if meta.is_file() {
@@ -48,9 +43,6 @@ fn the_embedded_web_bundle_is_newer_than_its_sources() {
     );
 }
 
-/// The install and push files live in `web/static/`, which the adapter copies into the build. A
-/// manifest missing from the bundle is an app that cannot be installed, and a missing worker is one
-/// that never receives a push.
 #[test]
 fn the_bundle_ships_the_manifest_and_the_push_worker() {
     for name in [

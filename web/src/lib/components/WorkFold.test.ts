@@ -66,3 +66,12 @@ it('renders a single duration summary without a duplicate tools line', () => {
   expect(text).not.toContain('tools');
   expect(text.match(/Worked for/g)).toHaveLength(1);
 });
+
+it('renders flush full-width rows with no rail or preview verb badge', () => {
+  const runs = [run('execute', { code: '# Inspect archive\nimport tools' }, { status: 'completed', elapsedMs: 3000 })];
+  const view = render(WorkFold, { runs, live: false, open: true, ontoggle: () => {} });
+  const trigger = view.getByTestId('work-fold');
+  expect(trigger.querySelector('[data-tool-icon]')).toBeNull();
+  expect(trigger.textContent).not.toContain('EXEC');
+  expect(view.container.querySelectorAll('.border-l').length).toBe(0);
+});

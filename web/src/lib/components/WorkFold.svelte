@@ -3,7 +3,6 @@
   import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import { intentSwap, MOTION_CLASS } from '$lib/motion';
   import { foldLabel, liveLine } from '$lib/workFold';
-  import { bareName, family } from '$lib/toolfeed';
   import type { ToolRun } from '$lib/toolRuns';
   import ToolFeed from './ToolFeed.svelte';
 
@@ -35,9 +34,9 @@
   });
   const failed = $derived(line.failed || fold.failed);
   const rowClass =
-    'group/row flex min-h-[44px] w-full items-center gap-2.5 overflow-hidden rounded-xl px-2 py-1.5 text-left select-none transition-colors hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]';
+    'group/row flex min-h-[44px] w-full items-center gap-2 overflow-hidden rounded-xl px-2.5 py-1.5 text-left select-none transition-colors hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]';
   const cardClass = $derived(
-    `w-full rounded-2xl border bg-[#11141D] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-colors duration-200 ${
+    `w-full overflow-hidden rounded-2xl border bg-[#11141D] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-colors duration-200 ${
       live && !line.failed
         ? 'border-[#FF7A3D]/35'
         : failed
@@ -45,28 +44,6 @@
           : 'border-white/[0.08] hover:border-white/[0.14]'
     }`
   );
-  const VERBS: Record<string, [string, string]> = {
-    execute: ['EXEC', 'bg-[#1B2030] text-[#C6CCE0]'],
-    read: ['READ', 'bg-[#60A5FA]/12 text-[#7BB8FF]'],
-    bash: ['BASH', 'bg-[#3ECF8E]/12 text-[#5CE0A4]'],
-    background: ['BASH', 'bg-[#3ECF8E]/12 text-[#5CE0A4]'],
-    edit: ['EDIT', 'bg-[#FBBF24]/15 text-[#FCD34D]'],
-    write: ['EDIT', 'bg-[#FBBF24]/15 text-[#FCD34D]'],
-    grep: ['GREP', 'bg-[#C792EA]/14 text-[#D8B4FE]'],
-    find: ['GREP', 'bg-[#C792EA]/14 text-[#D8B4FE]'],
-    websearch: ['WEB', 'bg-[#56D4DD]/14 text-[#67E8F9]'],
-    fetch: ['WEB', 'bg-[#56D4DD]/14 text-[#67E8F9]'],
-    compress: ['FOLD', 'bg-[#9D8CFF]/15 text-[#C4B5FD]'],
-    decompress: ['RESTORE', 'bg-[#9D8CFF]/15 text-[#C4B5FD]'],
-    submit: ['AGENT', 'bg-[#B392F0]/14 text-[#C4B5FD]']
-  };
-  const preview = $derived.by(() => {
-    const run = [...runs].reverse().find((item) => !item.thinking);
-    if (!run) return { label: 'THINK', tone: 'bg-[#B392F0]/14 text-[#C4B5FD]' };
-    const kind = family(run.name, run.input);
-    const [label, tone] = VERBS[kind] ?? ['AGENT', 'bg-[#B392F0]/14 text-[#C4B5FD]'];
-    return { label, tone };
-  });
 
   let panelWrap = $state<HTMLDivElement | null>(null);
   let triggerWrap = $state<HTMLDivElement | null>(null);
@@ -134,24 +111,22 @@
   {#if earlier.length > 0}
     <div bind:this={panelWrap}>
       <CollapsiblePanel>
-        <div class="border-t border-white/[0.06] px-2.5 pt-2 pb-2.5">
-          <div class="relative ml-2 flex flex-col border-l border-white/[0.1] pl-3">
-            <ToolFeed runs={earlier} {liveThinking} />
-          </div>
-        </div>
+        <ToolFeed runs={earlier} {liveThinking} />
       </CollapsiblePanel>
     </div>
   {/if}
 
   {#if live && activeRun}
-    <div class="relative ml-2 border-l border-white/[0.1] pl-3">
+    <div class={earlier.length > 0 && open ? 'border-t border-white/[0.06]' : ''}>
       <ToolFeed runs={[activeRun]} {liveThinking} />
     </div>
   {/if}
 
   <div bind:this={triggerWrap}>
     <CollapsibleTrigger
-      class="{rowClass} {open ? 'sticky bottom-0 z-10 bg-[#11141D]' : ''}"
+      class="{rowClass} {open || (live && activeRun) ? 'border-t border-white/[0.06]' : ''} {open
+        ? 'sticky bottom-0 z-10 bg-[#11141D]'
+        : ''}"
       data-testid={live ? 'live-line' : 'work-fold'}
     >
       {#if live}
@@ -203,9 +178,6 @@
             : 'bg-[#3ECF8E] shadow-[0_0_8px_rgba(62,207,142,0.5)]'}"
           aria-hidden="true"
         ></span>
-        <span
-          class="inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.04em] {preview.tone}"
-        >{preview.label}</span>
         <span class="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
           {#if line.intent && line.intent !== fold.text}
             <span

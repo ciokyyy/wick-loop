@@ -1,12 +1,13 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 #![recursion_limit = "256"]
 //! Daemon composition root: stores, prompts, API, proxy, tools and the agy
-//! harness. The binary in `main.rs` is a thin CLI over this module.
+//! harness. The `wick` binary crate is a thin CLI over this module.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::Read;
 use std::net::IpAddr;
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -15,14 +16,13 @@ use axum::body::Body;
 use axum::http::{header, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use harness::HarnessRouter;
 use harness_agy::AgyHarness;
 use harness_claude::ClaudeHarness;
 use harness_pi::PiHarness;
 use prompts::{PromptStore, PromptWatcher};
 use proxy::{ProxyConfig, ProxyState};
-use rust_embed::RustEmbed;
 use store::{DataRoot, ProjectsStore, SessionsStore};
 use tools::{mcp_host::McpHost, McpServer, ToolConfig, Toolbox};
 use wick_core::events::{EventBus, EventKind, SessionEvent};
@@ -235,10 +235,6 @@ fn load_pi_costs(path: &std::path::Path) -> HashMap<String, api::models::ModelCo
     costs
 }
 
-#[derive(RustEmbed)]
-#[folder = "../../web/build"]
-struct Assets;
-
 #[derive(Clone, Debug)]
 pub struct Config {
     pub port: u16,
@@ -367,11 +363,7 @@ fn is_loopback(host: &str) -> bool {
 }
 
 #[derive(Debug, Parser)]
-#[command(
-    name = "wick",
-    version = crate::update::VERSION,
-    about = "wick-loop daemon"
-)]
+#[command(name = "wick", about = "wick-loop daemon")]
 pub struct Cli {
     #[arg(long)]
     pub port: Option<u16>,
@@ -391,6 +383,8 @@ pub struct Cli {
     /// Minutes a Session may sit idle before its harness is closed; it resumes on its next message.
     #[arg(long)]
     pub idle_timeout_minutes: Option<u64>,
+    #[arg(long, env = "WICK_WEB_DIR")]
+    pub web_dir: Option<PathBuf>,
     #[command(subcommand)]
     pub command: Option<Command>,
 }
@@ -452,6 +446,14 @@ pub enum Command {
     },
 }
 
+pub type EmbeddedAssetFn = fn(&str) -> Option<Cow<'static, [u8]>>;
+
+#[derive(Clone)]
+struct WebAssetSource {
+    explicit_dir: Option<PathBuf>,
+    embedded: Option<EmbeddedAssetFn>,
+}
+
 pub struct Daemon {
     config: Config,
     pub data_root: DataRoot,
@@ -464,6 +466,7 @@ pub struct Daemon {
     harness: Arc<HarnessRouter>,
     _plugins: Arc<plugins::PluginManager>,
     _watcher: PromptWatcher,
+    web_assets: WebAssetSource,
     resume: Vec<(Arc<runner::SessionRunner>, String, String)>,
 }
 
@@ -540,7 +543,8 @@ impl Daemon {
         .with_mcp_host(Arc::clone(&mcp_host))
         .with_global_skills(config.global_skills.clone())
         .with_groq_keys(keys_file.clone(), api::transcribe::GROQ_URL)
-        .with_binaries(Arc::new(binaries::BinariesChecker::new(&config.data_root)));
+        .with_binaries(Arc::new(binaries::BinariesChecker::new(&config.data_root)))
+        .with_build_version(crate::update::VERSION);
         seed_base_url(&config, &app_state).await?;
 
         let updated = announce_update(&app_state, &events, &data_root).await;
@@ -650,6 +654,10 @@ impl Daemon {
             harness,
             _plugins: plugin_manager,
             _watcher: watcher,
+            web_assets: WebAssetSource {
+                explicit_dir: None,
+                embedded: None,
+            },
             resume,
         })
     }
@@ -660,6 +668,25 @@ impl Daemon {
 
     pub fn plugins(&self) -> Arc<plugins::PluginManager> {
         Arc::clone(&self._plugins)
+    }
+
+    pub fn with_build_version(mut self, version: impl Into<String>) -> Self {
+        self.app_state.build_version = version.into();
+        self
+    }
+
+    pub fn with_web_dir(mut self, dir: Option<PathBuf>) -> Self {
+        self.web_assets.explicit_dir = dir;
+        self
+    }
+
+    pub fn with_embedded_assets(mut self, assets: Option<EmbeddedAssetFn>) -> Self {
+        self.web_assets.embedded = assets;
+        self
+    }
+
+    pub fn set_bound_port(&self, port: u16) -> anyhow::Result<()> {
+        self._plugins.set_bound_port(port)
     }
 
     pub fn prompts(&self) -> Arc<PromptStore> {
@@ -705,12 +732,17 @@ impl Daemon {
                 axum::routing::any(api::ext_proxy::proxy),
             )
             .with_state(self.app_state.clone());
+        let web_assets = self.web_assets.clone();
         api::build_router(self.app_state.clone())
             .merge(figcraft)
             .merge(craft)
             .merge(ext)
+            .merge(api::plugin_host::router(self.app_state.clone()))
             .merge(proxy::router(self.proxy_state.clone()))
-            .fallback(static_asset)
+            .fallback(move |uri: Uri| {
+                let web_assets = web_assets.clone();
+                async move { static_asset(web_assets, uri).await }
+            })
     }
 
     /// The one launch value both adapters use: the harness wiring and the Toolbox.
@@ -770,6 +802,8 @@ impl Daemon {
         };
         let app = self.router();
         let listener = listen(&self.config).await?;
+        self._plugins
+            .set_bound_port(listener.local_addr()?.port())?;
         warn_if_remote(&self.config);
         let recovery = self.app_state.clone();
         tokio::spawn(async move {
@@ -981,27 +1015,130 @@ pub(crate) fn random_secret() -> Vec<u8> {
     seed.bytes().cycle().take(bytes.len()).collect()
 }
 
-async fn static_asset(uri: Uri) -> Response {
+fn active_web_dir(source: &WebAssetSource) -> Option<PathBuf> {
+    if let Some(dir) = &source.explicit_dir {
+        return Some(dir.clone());
+    }
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?.join("web");
+    dir.join("index.html").is_file().then_some(dir)
+}
+
+fn hex_digit(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn percent_decode(input: &str) -> Option<String> {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            if index + 2 >= bytes.len() {
+                return None;
+            }
+            let high = hex_digit(bytes[index + 1])?;
+            let low = hex_digit(bytes[index + 2])?;
+            out.push(high * 16 + low);
+            index += 3;
+        } else {
+            out.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+fn safe_relative_path(raw: &str) -> Option<String> {
+    let decoded = percent_decode(raw)?;
+    if decoded.contains('\0') || decoded.contains('\\') || decoded.starts_with('/') {
+        return None;
+    }
+    for segment in decoded.split('/') {
+        if segment.is_empty() || segment == "." || segment == ".." {
+            return None;
+        }
+    }
+    let path = Path::new(&decoded);
+    if path
+        .components()
+        .any(|component| !matches!(component, Component::Normal(_)))
+    {
+        return None;
+    }
+    Some(decoded)
+}
+
+fn asset_response(bytes: Vec<u8>, served: &str) -> Response {
+    match Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, content_type(served))
+        .body(Body::from(bytes))
+    {
+        Ok(response) => response,
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn disk_asset(root: &Path, requested: &str) -> Response {
+    let Ok(canon_root) = root.canonicalize() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Some(relative) = safe_relative_path(requested) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let candidate = canon_root.join(&relative);
+    if let Ok(canon_file) = candidate.canonicalize() {
+        if !canon_file.starts_with(&canon_root) || !canon_file.is_file() {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        return match tokio::fs::read(&canon_file).await {
+            Ok(bytes) => asset_response(bytes, &relative),
+            Err(_) => StatusCode::NOT_FOUND.into_response(),
+        };
+    }
+    let index = canon_root.join("index.html");
+    let Ok(canon_index) = index.canonicalize() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if !canon_index.starts_with(&canon_root) || !canon_index.is_file() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    match tokio::fs::read(&canon_index).await {
+        Ok(bytes) => asset_response(bytes, "index.html"),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+fn embedded_asset_response(assets: EmbeddedAssetFn, requested: &str) -> Response {
+    let served = if assets(requested).is_some() {
+        requested
+    } else {
+        "index.html"
+    };
+    let Some(asset) = assets(served) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    asset_response(asset.into_owned(), served)
+}
+
+async fn static_asset(source: WebAssetSource, uri: Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
     if path.starts_with("api/") {
         return StatusCode::NOT_FOUND.into_response();
     }
     let requested = if path.is_empty() { "index.html" } else { path };
-    let served = if Assets::get(requested).is_some() {
-        requested
-    } else {
-        "index.html"
-    };
-    let Some(asset) = Assets::get(served) else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    match Response::builder()
-        .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, content_type(served))
-        .body(Body::from(asset.data.into_owned()))
-    {
-        Ok(response) => response,
-        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    if let Some(dir) = active_web_dir(&source) {
+        return disk_asset(&dir, requested).await;
+    }
+    match source.embedded {
+        Some(assets) => embedded_asset_response(assets, requested),
+        None => StatusCode::NOT_FOUND.into_response(),
     }
 }
 
@@ -1076,6 +1213,7 @@ pub struct UpdateRequest {
     pub file: Option<PathBuf>,
     pub major: bool,
     pub next_version: bool,
+    pub current_version: String,
 }
 
 /// run_update installs the newest release under `releases/` and switches `current` to it. Inside
@@ -1096,7 +1234,8 @@ pub async fn run_update(request: UpdateRequest) -> anyhow::Result<()> {
         .map(|found| found.data_root.clone())
         .unwrap_or_else(|| request.data_root.clone());
     if request.next_version {
-        let base = update::current_version(&root).unwrap_or_else(|| update::VERSION.to_string());
+        let base =
+            update::current_version(&root).unwrap_or_else(|| request.current_version.clone());
         println!("{}", update::next_version(&base, request.major));
         return Ok(());
     }
@@ -1112,9 +1251,9 @@ pub async fn run_update(request: UpdateRequest) -> anyhow::Result<()> {
         check_update(&request).await;
         return Ok(());
     }
-    let latest = update::fetch(&request.manifest_url).await?;
-    if !update::is_newer(&latest.version, update::VERSION) {
-        println!("wick {} is up to date", update::VERSION);
+    let latest = update::fetch(&request.manifest_url, &request.current_version).await?;
+    if !update::is_newer(&latest.version, &request.current_version) {
+        println!("wick {} is up to date", request.current_version);
         return Ok(());
     }
     let artifact = latest.artifact().ok_or_else(|| {
@@ -1138,7 +1277,7 @@ pub async fn run_update(request: UpdateRequest) -> anyhow::Result<()> {
     )?;
     println!(
         "{}",
-        update::installed_message(update::VERSION, &latest.version, inside.is_some())
+        update::installed_message(&request.current_version, &latest.version, inside.is_some())
     );
     Ok(())
 }
@@ -1146,18 +1285,16 @@ pub async fn run_update(request: UpdateRequest) -> anyhow::Result<()> {
 /// `update --check` reports the daemon and every external binary, even when the manifest fetch
 /// fails or the daemon is current.
 async fn check_update(request: &UpdateRequest) {
-    match update::fetch(&request.manifest_url).await {
-        Ok(latest) if update::is_newer(&latest.version, update::VERSION) => {
+    match update::fetch(&request.manifest_url, &request.current_version).await {
+        Ok(latest) if update::is_newer(&latest.version, &request.current_version) => {
             match latest.artifact() {
                 Some(artifact) => println!(
                     "{} -> {} available: {}",
-                    update::VERSION,
-                    latest.version,
-                    artifact.url
+                    request.current_version, latest.version, artifact.url
                 ),
                 None => println!(
                     "{} -> {} available (no artifact for {})",
-                    update::VERSION,
+                    request.current_version,
                     latest.version,
                     update::target()
                 ),
@@ -1165,10 +1302,12 @@ async fn check_update(request: &UpdateRequest) {
         }
         Ok(latest) => println!(
             "wick {} is up to date (latest {})",
-            update::VERSION,
-            latest.version
+            request.current_version, latest.version
         ),
-        Err(error) => println!("wick {}: update check failed: {error}", update::VERSION),
+        Err(error) => println!(
+            "wick {}: update check failed: {error}",
+            request.current_version
+        ),
     }
     let checker = binaries::BinariesChecker::new(&request.data_root);
     let status = checker.status(true).await;
@@ -1177,7 +1316,7 @@ async fn check_update(request: &UpdateRequest) {
 
 /// install_local_update queues a local build for the running daemon, which installs it and
 /// restarts into it once idle. No manifest and no download: the build names its own version
-/// (`WICK_BUILD_VERSION`).
+/// (`wick --version`).
 fn install_local_update(
     request: &UpdateRequest,
     root: &std::path::Path,
@@ -1185,7 +1324,7 @@ fn install_local_update(
     file: &std::path::Path,
     inside: Option<&update::InSession>,
 ) -> anyhow::Result<()> {
-    let base = update::current_version(root).unwrap_or_else(|| update::VERSION.to_string());
+    let base = update::current_version(root).unwrap_or_else(|| request.current_version.clone());
     let session = request
         .session
         .clone()
@@ -1196,6 +1335,86 @@ fn install_local_update(
         update::installed_message(&base, &version, inside.is_some())
     );
     Ok(())
+}
+
+pub fn parse_cli(build_version: &'static str) -> Cli {
+    let matches = <Cli as CommandFactory>::command()
+        .version(build_version)
+        .get_matches();
+    <Cli as FromArgMatches>::from_arg_matches(&matches).unwrap_or_else(|error| error.exit())
+}
+
+pub async fn run_cli(
+    cli: Cli,
+    build_version: &'static str,
+    embedded_assets: EmbeddedAssetFn,
+) -> anyhow::Result<()> {
+    update::set_runtime_version(build_version);
+    let command = cli.command.clone();
+    let web_dir = cli.web_dir.clone();
+    let config = Config::from_cli(&cli);
+    match command {
+        Some(Command::Mcp {
+            root,
+            spill,
+            global_skills,
+            project_tools,
+        }) => {
+            run_mcp(
+                root,
+                spill,
+                config.config_root.clone(),
+                global_skills,
+                project_tools,
+            )
+            .await
+        }
+        Some(Command::Digest {
+            since,
+            limit,
+            session,
+            out,
+        }) => digest::run(
+            &config,
+            digest::DigestArgs {
+                since,
+                limit,
+                session,
+                out,
+            },
+        ),
+        Some(Command::Update {
+            manifest,
+            session,
+            check,
+            rollback,
+            file,
+            major,
+            next_version,
+        }) => {
+            run_update(UpdateRequest {
+                manifest_url: manifest.unwrap_or_else(update::default_manifest_url),
+                session,
+                check,
+                rollback,
+                data_root: config.data_root.clone(),
+                file,
+                major,
+                next_version,
+                current_version: build_version.to_string(),
+            })
+            .await
+        }
+        None => {
+            Daemon::open(config)
+                .await?
+                .with_build_version(build_version)
+                .with_web_dir(web_dir)
+                .with_embedded_assets(Some(embedded_assets))
+                .serve()
+                .await
+        }
+    }
 }
 
 #[cfg(test)]

@@ -18,6 +18,8 @@ struct Harness {
     config_root: PathBuf,
     data_root: PathBuf,
     daemon: Daemon,
+    port: u16,
+    _listener: std::net::TcpListener,
 }
 
 fn config(dir: &Path, config_root: PathBuf) -> Config {
@@ -38,14 +40,19 @@ async fn harness() -> Harness {
     let dir = tempfile::tempdir().unwrap();
     let config_root = dir.path().join("config");
     let data_root = dir.path().join("data");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
     let daemon = Daemon::open(config(dir.path(), config_root.clone()))
         .await
         .unwrap();
+    daemon.set_bound_port(port).unwrap();
     Harness {
         dir,
         config_root,
         data_root,
         daemon,
+        port,
+        _listener: listener,
     }
 }
 
@@ -63,6 +70,10 @@ pid_file = os.environ.get("PID_FILE")
 if pid_file:
     with open(pid_file, "a") as f:
         f.write(str(os.getpid()) + "\n")
+capture = os.environ.get("CAPTURE_FILE")
+if capture:
+    with open(capture, "w") as f:
+        f.write(os.environ.get("WICK_HOST_API", "") + "\n" + os.environ.get("CAPTURED_API", ""))
 delay = float(os.environ.get("START_DELAY", "0"))
 if delay > 0:
     time.sleep(delay)
@@ -1303,4 +1314,175 @@ async fn update_rolls_back_mcp_when_plugins_save_fails() {
         read_mcp(&mcp_path)["mcpServers"]["plugin.rollback-plugin"]["enabled"],
         true
     );
+}
+
+#[tokio::test]
+async fn child_receives_host_api_for_bound_listener_port() {
+    let h = harness().await;
+    let app = h.daemon.router();
+    let script = mock_script(h.dir.path());
+    let capture = h.dir.path().join("host-api.txt");
+    let plugin_dir = write_plugin(
+        &h.dir.path().join("host-api"),
+        &server_manifest(
+            "host-api-plugin",
+            &script,
+            true,
+            json!({
+                "CAPTURE_FILE": capture.display().to_string(),
+                "CAPTURED_API": "${WICK_HOST_API}"
+            }),
+        ),
+    );
+    let (status, body) = add_external(&app, &plugin_dir).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let target = h
+        .daemon
+        .app_state
+        .plugins
+        .resolve_external_target("host-api-plugin")
+        .await
+        .unwrap();
+    drop(target);
+    let expected = format!("http://127.0.0.1:{}/plugin-host/v1", h.port);
+    assert_eq!(
+        std::fs::read_to_string(&capture)
+            .unwrap()
+            .lines()
+            .collect::<Vec<_>>(),
+        vec![expected.as_str(), expected.as_str()]
+    );
+}
+
+#[tokio::test]
+async fn eager_plugin_waits_for_bound_port_and_port_is_set_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let config_root = dir.path().join("config");
+    let script = mock_script(dir.path());
+    let pid_file = dir.path().join("deferred.pids");
+    let capture = dir.path().join("host-api.txt");
+    let mut manifest = server_manifest(
+        "deferred-plugin",
+        &script,
+        false,
+        json!({
+            "PID_FILE": pid_file.display().to_string(),
+            "CAPTURE_FILE": capture.display().to_string()
+        }),
+    );
+    manifest["capabilities"] = json!(["projects.read"]);
+    let plugin_dir = write_plugin(&dir.path().join("deferred"), &manifest);
+    std::fs::create_dir_all(&config_root).unwrap();
+    std::fs::write(
+        config_root.join("plugins.json"),
+        json!({
+            "version": 1,
+            "disabled": [],
+            "external": [{"path": plugin_dir.display().to_string(), "devMode": false}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let daemon = Daemon::open(config(dir.path(), config_root)).await.unwrap();
+    let app = daemon.router();
+    let before = plugin_status(&app, "deferred-plugin").await;
+    assert_eq!(before["state"], "starting");
+    assert!(before["error"].is_null());
+    assert_eq!(before["manifest"]["capabilities"], json!(["projects.read"]));
+    assert!(!pid_file.exists(), "child started before host port was set");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    daemon.set_bound_port(port).unwrap();
+    assert!(daemon.set_bound_port(port).is_ok());
+    let second = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let second_port = second.local_addr().unwrap().port();
+    assert_ne!(port, second_port);
+    let error = daemon.set_bound_port(second_port).unwrap_err();
+    assert!(error.to_string().contains("already bound"), "{error}");
+    wait_for_state(&app, "deferred-plugin", "running", Duration::from_secs(5)).await;
+    let pids = read_pids(&pid_file);
+    assert_eq!(pids.len(), 1);
+    assert!(alive(pids[0]));
+    let expected = format!("http://127.0.0.1:{port}/plugin-host/v1");
+    assert_eq!(
+        std::fs::read_to_string(&capture).unwrap().lines().next(),
+        Some(expected.as_str())
+    );
+    let (status, text) = send(
+        &app,
+        Method::DELETE,
+        "/api/plugins/external/deferred-plugin",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+}
+
+#[tokio::test]
+async fn unbound_host_port_rejects_resolution_without_crashing_plugin() {
+    let dir = tempfile::tempdir().unwrap();
+    let config_root = dir.path().join("config");
+    let script = mock_script(dir.path());
+    let capture = dir.path().join("unbound-api.txt");
+    let plugin_dir = write_plugin(
+        &dir.path().join("unbound"),
+        &server_manifest(
+            "unbound-plugin",
+            &script,
+            true,
+            json!({"CAPTURE_FILE": capture.display().to_string()}),
+        ),
+    );
+    std::fs::create_dir_all(&config_root).unwrap();
+    std::fs::write(
+        config_root.join("plugins.json"),
+        json!({
+            "version": 1,
+            "disabled": [],
+            "external": [{"path": plugin_dir.display().to_string(), "devMode": false}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let daemon = Daemon::open(config(dir.path(), config_root)).await.unwrap();
+    let app = daemon.router();
+    let error = daemon
+        .app_state
+        .plugins
+        .resolve_external_target("unbound-plugin")
+        .await
+        .err()
+        .unwrap();
+    match error {
+        PluginApiError::Unavailable(message) => {
+            assert!(message.contains("host API port is not bound"), "{message}");
+        }
+        other => panic!("expected Unavailable, got {other:?}"),
+    }
+    let after = plugin_status(&app, "unbound-plugin").await;
+    assert_eq!(after["state"], "idle");
+    assert!(after["error"].is_null());
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    daemon.set_bound_port(port).unwrap();
+    let target = daemon
+        .app_state
+        .plugins
+        .resolve_external_target("unbound-plugin")
+        .await
+        .unwrap();
+    drop(target);
+    let expected = format!("http://127.0.0.1:{port}/plugin-host/v1");
+    assert_eq!(
+        std::fs::read_to_string(&capture).unwrap().lines().next(),
+        Some(expected.as_str())
+    );
+    let (status, text) = send(
+        &app,
+        Method::DELETE,
+        "/api/plugins/external/unbound-plugin",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
 }

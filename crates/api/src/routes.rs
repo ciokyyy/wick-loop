@@ -1912,11 +1912,9 @@ pub struct VersionDto {
     path = "/api/version",
     responses((status = 200, description = "Version", body = VersionDto))
 )]
-pub async fn version() -> Json<VersionDto> {
+pub async fn version(State(state): State<AppState>) -> Json<VersionDto> {
     Json(VersionDto {
-        version: option_env!("WICK_BUILD_VERSION")
-            .unwrap_or(env!("CARGO_PKG_VERSION"))
-            .to_owned(),
+        version: state.build_version.clone(),
     })
 }
 
@@ -2225,7 +2223,7 @@ mod prompt_routes_tests {
     }
 
     #[tokio::test]
-    async fn version_reports_the_build_version() {
+    async fn version_reports_the_package_version() {
         let response = app()
             .await
             .oneshot(
@@ -2237,10 +2235,45 @@ mod prompt_routes_tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(
-            json(response).await["version"],
-            option_env!("WICK_BUILD_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))
-        );
+        assert_eq!(json(response).await["version"], env!("CARGO_PKG_VERSION"));
+    }
+
+    #[tokio::test]
+    async fn build_version_is_injected_through_app_state() {
+        let dir = tempdir().unwrap();
+        let data_root = DataRoot::new(dir.path());
+        let projects = ProjectsStore::load(data_root.projects_file())
+            .await
+            .unwrap();
+        let sessions = SessionsStore::load(data_root.clone()).await.unwrap();
+        let state = AppState::new(data_root, projects, sessions, Arc::new(EventBus::default()))
+            .with_build_version("9.9.9");
+        let router = build_router(state);
+
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/version")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(json(response).await["version"], "9.9.9");
+
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/status/system")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(json(response).await["host"]["version"], "9.9.9");
     }
 
     #[tokio::test]

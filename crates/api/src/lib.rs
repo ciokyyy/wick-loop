@@ -12,6 +12,7 @@ pub mod mcp_oauth;
 pub mod models;
 pub mod persist;
 pub mod personas;
+pub mod plugin_host;
 pub mod plugins;
 pub mod project_clone;
 pub mod providers;

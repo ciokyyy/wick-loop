@@ -1,5 +1,12 @@
 import type { FeedItem } from './feed';
 
+export interface TurnFile {
+  path: string;
+  status: string;
+  added: number;
+  removed: number;
+}
+
 export interface ToolRun {
   name: string;
   input: string;
@@ -12,6 +19,7 @@ export interface ToolRun {
   startedAt?: number;
   target?: string;
   children?: ToolRun[];
+  files?: TurnFile[];
 }
 
 type Segment =
@@ -25,6 +33,17 @@ function displayChildrenOf(display?: Record<string, unknown>): ToolRun[] | undef
     .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
     .map((c) => {
       const target = typeof c.target === 'string' ? c.target : '';
+      const files = Array.isArray(c.files)
+        ? c.files
+            .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === 'object'))
+            .map((f) => ({
+              path: typeof f.path === 'string' ? f.path : '',
+              status: typeof f.status === 'string' ? f.status : 'M',
+              added: typeof f.added === 'number' ? f.added : 0,
+              removed: typeof f.removed === 'number' ? f.removed : 0
+            }))
+            .filter((f) => f.path)
+        : [];
       return {
         name: typeof c.name === 'string' ? c.name : 'tool',
         input: typeof c.input === 'string' ? c.input : target ? JSON.stringify({ target, path: target, command: target, pattern: target, query: target }) : '',
@@ -33,10 +52,42 @@ function displayChildrenOf(display?: Record<string, unknown>): ToolRun[] | undef
         elapsedMs: typeof c.ms === 'number' ? c.ms : typeof c.elapsedMs === 'number' ? c.elapsedMs : 0,
         target,
         display: c.display && typeof c.display === 'object' ? (c.display as Record<string, unknown>) : undefined,
+        ...(files.length ? { files } : {})
       };
     });
 }
 
+export function turnFilesFor(items: FeedItem[], assistantId: string): TurnFile[] {
+  const index = items.findIndex((item) => item.id === assistantId);
+  if (index < 0) return [];
+  for (let i = index + 1; i < items.length; i += 1) {
+    if (items[i]?.kind === 'user') break;
+    if (items[i]?.kind === 'assistant') return [];
+  }
+  const files = new Map<string, TurnFile>();
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const item = items[i];
+    if (!item || item.kind === 'user') break;
+    if (item.kind !== 'tool') continue;
+    for (const child of runOf(item).children ?? []) {
+      for (const file of child.files ?? []) {
+        const existing = files.get(file.path);
+        files.set(
+          file.path,
+          existing
+            ? {
+                path: file.path,
+                status: file.status,
+                added: existing.added + file.added,
+                removed: existing.removed + file.removed
+              }
+            : { ...file }
+        );
+      }
+    }
+  }
+  return [...files.values()];
+}
 export function runOf(item: FeedItem): ToolRun {
   if (item.kind === 'thinking') {
     return {

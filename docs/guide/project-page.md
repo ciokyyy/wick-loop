@@ -10,7 +10,11 @@ Project settings button that opens this screen, and the Settings menu.
 
 Pick a Project in the header's switcher. The screen opens on Sessions: rows show
 the title, how long ago it ran and its model, with Working, Failed or Goldfish on
-the right. Inside a Session, the back arrow in its header returns here.
+the right. Inside a Session, the back arrow in its header returns here. On phones
+the header shows one Session menu button beside the back arrow; it opens a sheet
+with the Project card, search, Session pages (Session, Context, Files, Spec,
+Cache, Editor), Project pages (Prompts, Skills, Plugins), settings links and New
+session. The Session panel on desktop opens with the same menu.
 
 The header's Settings menu opens Usage, Providers, Status and Settings.
 

@@ -3367,11 +3367,18 @@
         "required": [
           "title",
           "version",
+          "capabilities",
           "hasServer",
           "hasDevUrl",
           "hasMcp"
         ],
         "properties": {
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "hasDevUrl": {
             "type": "boolean"
           },

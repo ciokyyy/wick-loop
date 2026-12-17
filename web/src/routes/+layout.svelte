@@ -193,8 +193,16 @@
   );
   const sidebarCollapsed = $derived(autoCollapse || !sidebarOpen);
   function toggleRightPanel() {
-    if (!rightPanelOpen && !activeRightPanelId) activeRightPanelId = rightPanels[0]?.id ?? 'core.context';
+    if (!rightPanelOpen && !activeRightPanelId) activeRightPanelId = 'core.hub';
     rightPanelOpen = !rightPanelOpen;
+  }
+  function toggleSessionMenu() {
+    if (rightPanelOpen && activeRightPanelId === 'core.hub') {
+      rightPanelOpen = false;
+      return;
+    }
+    activeRightPanelId = 'core.hub';
+    rightPanelOpen = true;
   }
   $effect(() => {
     if (!scope) return;
@@ -980,6 +988,20 @@
       {/if}
 
       <div class="ml-auto flex shrink-0 items-center gap-1.5">
+        {#if view === 'session' && current}
+          <button
+            type="button"
+            aria-label="Open session menu"
+            aria-expanded={rightPanelOpen && activeRightPanelId === 'core.hub'}
+            class="ui-press grid size-11 shrink-0 place-items-center rounded-xl border transition-colors sm:hidden {rightPanelOpen && activeRightPanelId === 'core.hub'
+              ? 'border-[#FF7A3D]/35 bg-[#1E2334] text-[#FFB37A]'
+              : 'border-white/[0.08] bg-[#131620] text-fg-4'}"
+            onclick={toggleSessionMenu}
+          >
+            <PanelRight class="size-4" />
+          </button>
+        {/if}
+        <div class="flex items-center gap-1.5 {view === 'session' ? 'max-sm:hidden' : ''}">
         {#if view === 'session'}
           <div class="hidden sm:block">
             <QuotaLine provider={quotaProvider(currentModel)} {working} />
@@ -1052,6 +1074,7 @@
             />
           </div>
         {/if}
+        </div>
       </div>
     </header>
     {#if view === 'session'}
@@ -1172,6 +1195,7 @@
         panels={rightPanels}
         sessionId={current.id}
         projectId={current.projectId}
+        projectName={projectOf?.name ?? activeProject?.name ?? ''}
         status={statuses[current.id] ?? 'idle'}
         {working}
         used={feed.usage?.used ?? null}
@@ -1181,6 +1205,10 @@
         onreload={(id) => { void reloadPlugin(id).catch((cause) => fail(cause)); }}
         onaddcontext={addComposerContext}
         onremovecontext={removeComposerContext}
+        onnavigate={(next) => { void goto(viewPath(current.projectId, next)); }}
+        onproject={() => { void goto(projectPath(current.projectId, 'general')); }}
+        onnew={() => { void goto(newPath(current.projectId)); }}
+        onpalette={() => { paletteOpen = true; }}
       >
         <Feed {feed} projectId={current.projectId} sessionId={current.id} {liveThinking} {hasMore} {loadingMore} {findJump} onloadmore={loadEarlier} />
         {#key selected}

@@ -1,12 +1,13 @@
 import type { PluginStatusDto } from '$lib/api/types';
 import { pluginPath } from '$lib/route';
 import { clearPluginSlots, registerSlotItem } from './slots.svelte';
-import type {
-  ActionSlotItem,
-  IconName,
-  RightPanelItem,
-  SidebarNavItem,
-  TabSlotItem
+import {
+  parsePanelPercent,
+  type ActionSlotItem,
+  type IconName,
+  type RightPanelItem,
+  type SidebarNavItem,
+  type TabSlotItem
 } from './types';
 
 const sidebar: SidebarNavItem[] = [
@@ -46,7 +47,8 @@ type UiSlotDeclaration = {
   title?: string;
   icon?: string;
   order?: number;
-  defaultWidth?: number;
+  defaultWidth?: unknown;
+  mobile?: unknown;
   group?: string;
   hint?: string;
 };
@@ -76,6 +78,11 @@ function eventRunner(pluginId: string, declId: string): () => void {
   return () => window.dispatchEvent(new CustomEvent('wick:plugin-action', { detail: { pluginId, id: declId } }));
 }
 
+function panelDefaultWidth(value: unknown): RightPanelItem['defaultWidth'] | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  return parsePanelPercent(value) !== null ? (value as RightPanelItem['defaultWidth']) : undefined;
+}
+
 function registerExternalDecl(
   plugin: PluginStatusDto,
   ui: PluginUi,
@@ -93,7 +100,8 @@ function registerExternalDecl(
     registerSlotItem('page.view', { ...shared, view: decl.id, title: label, externalPluginId: pluginId, entry: ui.entry, css: ui.css });
   } else if (decl.slot === 'session.rightPanel') {
     registerSlotItem('session.rightPanel', {
-      ...shared, title: label, icon, defaultWidth: decl.defaultWidth,
+      ...shared, title: label, icon, defaultWidth: panelDefaultWidth(decl.defaultWidth),
+      mobile: decl.mobile === 'tab' ? 'tab' : undefined,
       externalPluginId: pluginId, entry: ui.entry, css: ui.css
     });
   } else if (decl.slot === 'session.header.actions') {

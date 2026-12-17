@@ -19,14 +19,28 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-/// The version this build reports: `WICK_BUILD_VERSION` when the builder set one, otherwise
-/// the crate version. `build.rs` bakes it in.
-pub const VERSION: &str = env!("WICK_BUILD_VERSION");
+/// Package version fallback; the `wick` binary injects the real build version at runtime.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+static RUNTIME_VERSION: OnceLock<String> = OnceLock::new();
+
+pub fn set_runtime_version(version: &str) {
+    let _ = RUNTIME_VERSION.set(version.to_string());
+}
+
+pub fn runtime_version() -> &'static str {
+    RUNTIME_VERSION.get().map_or(VERSION, String::as_str)
+}
+
+pub fn user_agent(version: &str) -> String {
+    format!("wick/{version}")
+}
 
 const DEFAULT_TIMEOUT_SECS: u64 = 120;
 
@@ -93,23 +107,32 @@ pub fn default_manifest_url() -> String {
     })
 }
 
-pub async fn fetch(manifest_url: &str) -> anyhow::Result<Latest> {
-    let bytes = get_bytes(manifest_url).await?;
+pub async fn fetch(manifest_url: &str, current_version: &str) -> anyhow::Result<Latest> {
+    let bytes = get_bytes(manifest_url, current_version).await?;
     Ok(serde_json::from_slice(&bytes)?)
 }
 
-async fn get_bytes(url: &str) -> anyhow::Result<Vec<u8>> {
+async fn get_bytes(url: &str, current_version: &str) -> anyhow::Result<Vec<u8>> {
     let gh = std::env::var_os("WICK_GH").map_or_else(|| PathBuf::from("gh"), PathBuf::from);
-    get_bytes_with(url, &gh).await
+    get_bytes_with(url, &gh, current_version).await
 }
 
-async fn get_bytes_with(url: &str, gh: &Path) -> anyhow::Result<Vec<u8>> {
-    get_bytes_with_github(url, url, gh).await
+async fn get_bytes_with(url: &str, gh: &Path, current_version: &str) -> anyhow::Result<Vec<u8>> {
+    get_bytes_with_github(url, url, gh, current_version).await
 }
 
-async fn get_bytes_with_github(url: &str, github_url: &str, gh: &Path) -> anyhow::Result<Vec<u8>> {
+async fn get_bytes_with_github(
+    url: &str,
+    github_url: &str,
+    gh: &Path,
+    current_version: &str,
+) -> anyhow::Result<Vec<u8>> {
     let http = async {
-        let response = client()?.get(url).send().await?.error_for_status()?;
+        let response = client(current_version)?
+            .get(url)
+            .send()
+            .await?
+            .error_for_status()?;
         Ok::<_, anyhow::Error>(response.bytes().await?.to_vec())
     }
     .await;
@@ -153,24 +176,33 @@ fn gh_download_args(url: &str) -> Option<Vec<String>> {
     Some(args)
 }
 
-fn client() -> anyhow::Result<reqwest::Client> {
-    client_with_timeout(DEFAULT_TIMEOUT_SECS)
+fn client(current_version: &str) -> anyhow::Result<reqwest::Client> {
+    client_with_version(DEFAULT_TIMEOUT_SECS, current_version)
+}
+
+fn client_with_version(seconds: u64, current_version: &str) -> anyhow::Result<reqwest::Client> {
+    Ok(reqwest::Client::builder()
+        .timeout(Duration::from_secs(seconds))
+        .user_agent(user_agent(current_version))
+        .build()?)
 }
 
 /// Same user agent, shorter cap for a version check that must not stall a CLI.
 pub(crate) fn client_with_timeout(seconds: u64) -> anyhow::Result<reqwest::Client> {
-    Ok(reqwest::Client::builder()
-        .timeout(Duration::from_secs(seconds))
-        .user_agent(format!("wick/{VERSION}"))
-        .build()?)
+    client_with_version(seconds, runtime_version())
 }
 
 const BINARY: &str = "wick";
 
 /// install downloads `artifact`, checks its sum and keeps it as `releases/<version>/` under
 /// `root`. Nothing running is touched; `activate` switches to it.
-pub async fn install(artifact: &Artifact, version: &str, root: &Path) -> anyhow::Result<()> {
-    let bytes = get_bytes(&artifact.url).await?;
+pub async fn install(
+    artifact: &Artifact,
+    version: &str,
+    root: &Path,
+    current_version: &str,
+) -> anyhow::Result<()> {
+    let bytes = get_bytes(&artifact.url, current_version).await?;
     let sum = hex::encode(Sha256::digest(&bytes));
     anyhow::ensure!(
         sum == artifact.sha256.to_ascii_lowercase(),
@@ -468,19 +500,28 @@ pub async fn apply_request(
     data_root: &Path,
     also: Vec<String>,
 ) -> anyhow::Result<Option<PendingUpdate>> {
+    apply_request_for(root, data_root, also, runtime_version()).await
+}
+
+pub async fn apply_request_for(
+    root: &Path,
+    data_root: &Path,
+    also: Vec<String>,
+    current_version: &str,
+) -> anyhow::Result<Option<PendingUpdate>> {
     let Some(request) = read_request(data_root) else {
         return Ok(None);
     };
     let _ = std::fs::remove_file(request_path(data_root));
     match (&request.artifact, &request.file) {
         (_, Some(file)) => install_local(file, &request.to, root)?,
-        (Some(artifact), None) => install(artifact, &request.to, root).await?,
+        (Some(artifact), None) => install(artifact, &request.to, root, current_version).await?,
         (None, None) => anyhow::bail!("update request for {} names nothing to install", request.to),
     }
     activate(root, &request.to)?;
     prune(root, 3)?;
     let pending = PendingUpdate {
-        from: VERSION.to_string(),
+        from: current_version.to_string(),
         to: request.to,
         session: request.session,
         also,
@@ -638,13 +679,17 @@ mod tests {
         std::fs::write(&gh, "#!/bin/sh\nprintf 'via-gh %s' \"$*\"\n").unwrap();
         std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
         let url = format!("http://127.0.0.1:{port}/releases/download/v1/x");
-        let bytes = get_bytes_with(&url, &gh).await;
+        let bytes = get_bytes_with(&url, &gh, "0.0.1").await;
         // Not a GitHub URL: the HTTP error stands and gh is not consulted.
         assert!(bytes.is_err());
-        let bytes =
-            get_bytes_with_github(&url, "https://github.com/o/r/releases/download/v1/x", &gh)
-                .await
-                .unwrap();
+        let bytes = get_bytes_with_github(
+            &url,
+            "https://github.com/o/r/releases/download/v1/x",
+            &gh,
+            "0.0.1",
+        )
+        .await
+        .unwrap();
         assert!(String::from_utf8(bytes)
             .unwrap()
             .starts_with("via-gh release download v1"));
@@ -849,10 +894,11 @@ mod tests {
             },
         )
         .unwrap();
-        let applied = apply_request(root.path(), data.path(), vec!["ses_2".into()])
+        let applied = apply_request_for(root.path(), data.path(), vec!["ses_2".into()], "0.0.3")
             .await
             .unwrap()
             .unwrap();
+        assert_eq!(applied.from, "0.0.3");
         assert_eq!(applied.to, "0.0.8");
         assert_eq!(applied.also, vec!["ses_2".to_string()]);
         assert_eq!(
@@ -868,10 +914,11 @@ mod tests {
         let sum = hex::encode(Sha256::digest(b"nine"));
         let url = serve_bytes(b"nine").await;
         write_request(data.path(), &request_for(url, sum)).unwrap();
-        let applied = apply_request(root.path(), data.path(), vec![])
+        let applied = apply_request_for(root.path(), data.path(), vec![], "0.0.3")
             .await
             .unwrap()
             .unwrap();
+        assert_eq!(applied.from, "0.0.3");
         assert_eq!(applied.to, "0.0.9");
         assert_eq!(current_version(root.path()).as_deref(), Some("0.0.9"));
         assert_eq!(std::fs::read(current_binary(root.path())).unwrap(), b"nine");

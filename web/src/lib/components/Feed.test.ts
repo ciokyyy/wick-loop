@@ -108,11 +108,22 @@ it('renders Scout sub-agent reports in the feed', () => {
   expect(view.getByText('Found 3 callers')).toBeTruthy();
 });
 
-it('renders a harness retry notice as a muted status row, not a bubble', () => {
-  const item: FeedItem = { id: 'retry', kind: 'notice', route: 'retry', retry: 'retrying', text: 'Retrying (attempt 1/3, waiting 2s)' };
+it('renders a combined recovery card for a retry notice, not a bubble', () => {
+  const item: FeedItem = {
+    id: 'retry',
+    kind: 'notice',
+    route: 'retry',
+    retry: 'retrying',
+    text: 'Retrying (attempt 1/3, waiting 2s)',
+    retryProgress: '1/3 · 2s',
+    detail: 'upstream error: error decoding response body'
+  };
   const view = render(Feed, { feed: state([item]) });
   const row = view.getByTestId('retry-row');
   expect(row.getAttribute('data-state')).toBe('retrying');
+  expect(row.textContent).toContain('Stream interrupted');
+  expect(row.textContent).toContain('upstream error: error decoding response body');
+  expect(row.textContent).toContain('Retrying 1/3 · 2s');
   expect(row.parentElement?.className ?? '').not.toContain('rounded-xl');
 });
 
@@ -137,10 +148,10 @@ describe('background notices', () => {
     route
   });
 
-  it('formats a finished background job as a quiet row with its log path, not a card', () => {
+  it('renders a finished background job as a feed block with its log path', () => {
     const view = render(Feed, { feed: state([note()]) });
     const row = view.getByTestId('background-notice');
-    expect(row.className).not.toContain('rounded-xl');
+    expect(row.className).toContain('rounded-2xl');
     expect(view.getByText('background bg_1a2b exited (0)')).toBeTruthy();
     expect(view.getByTestId('background-notice-log').textContent).toContain('bg_1a2b.log');
     expect(view.queryByText('injected')).toBeNull();
@@ -360,14 +371,15 @@ describe('OpenUI blocks in assistant turns', () => {
     expect(view.getByRole('button', { name: 'Copy message' })).toBeTruthy();
   });
 
-  it('progressively renders a live streaming openui fence', () => {
+  it('progressively renders a live streaming openui fence without generic chrome', () => {
     const text = 'Checking metrics...\n\n```openui\nroot = MetricGrid([{label: "Saved", value: "42%"}])';
     const feed = { items: [{ id: 'live', kind: 'assistant', text, live: true }], status: 'working' } as unknown as FeedState;
     const view = render(Feed, { feed });
     expect(view.getByTestId('openui-block')).toBeTruthy();
     expect(view.getByText('Saved')).toBeTruthy();
     expect(view.getByText('42%')).toBeTruthy();
-    expect(view.getByText('streaming')).toBeTruthy();
+    expect(view.queryByText('OPENUI')).toBeNull();
+    expect(view.queryByText('streaming')).toBeNull();
   });
 
   it('shows a streaming shimmer for an unparseable in-progress openui fence', () => {

@@ -50,6 +50,7 @@ async fn running() -> Running {
     let app = daemon.router();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
+    daemon.set_bound_port(addr.port()).unwrap();
     let served = app.clone();
     let server = tokio::spawn(async move {
         let _ = axum::serve(listener, served).await;

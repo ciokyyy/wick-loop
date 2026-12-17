@@ -293,12 +293,16 @@ pub async fn get_system_status(
 ) -> Json<SystemStatusDto> {
     let runtime = summarize_runtime(&state).await;
     let root = state.data_root.root().to_path_buf();
+    let version = state.build_version.clone();
     let force_refresh = query.refresh;
+    let fallback_root = root.clone();
+    let fallback_version = version.clone();
 
-    let status =
-        tokio::task::spawn_blocking(move || build_system_status(&root, runtime, force_refresh))
-            .await
-            .unwrap_or_else(|_| empty_system_status(state.data_root.root()));
+    let status = tokio::task::spawn_blocking(move || {
+        build_system_status(&root, runtime, force_refresh, &version)
+    })
+    .await
+    .unwrap_or_else(|_| empty_system_status(&fallback_root, &fallback_version));
 
     Json(status)
 }
@@ -459,10 +463,8 @@ fn build_system_status(
     root: &Path,
     runtime: RuntimeSummaryDto,
     force_refresh: bool,
+    version: &str,
 ) -> SystemStatusDto {
-    let version = option_env!("WICK_BUILD_VERSION")
-        .unwrap_or(env!("CARGO_PKG_VERSION"))
-        .to_string();
     let cores = std::thread::available_parallelism()
         .map(std::num::NonZeroUsize::get)
         .unwrap_or(1);
@@ -471,14 +473,14 @@ fn build_system_status(
     let memory = read_memory_stats();
     let disk = read_disk_stats(root);
     let storage = compute_storage(root, disk.total_bytes, force_refresh);
-    let processes = collect_processes(&version, &runtime);
+    let processes = collect_processes(version, &runtime);
 
     SystemStatusDto {
         sampled_at: current_time_ms(),
         host: HostInfoDto {
             hostname: read_hostname(),
             os: read_os_label(),
-            version,
+            version: version.to_string(),
             uptime_seconds: read_uptime_secs(),
         },
         cpu: CpuStatsDto {
@@ -496,13 +498,13 @@ fn build_system_status(
     }
 }
 
-fn empty_system_status(root: &Path) -> SystemStatusDto {
+fn empty_system_status(root: &Path, version: &str) -> SystemStatusDto {
     SystemStatusDto {
         sampled_at: current_time_ms(),
         host: HostInfoDto {
             hostname: "localhost".into(),
             os: std::env::consts::OS.into(),
-            version: env!("CARGO_PKG_VERSION").into(),
+            version: version.into(),
             uptime_seconds: 0,
         },
         cpu: CpuStatsDto {

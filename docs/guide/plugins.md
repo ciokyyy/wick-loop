@@ -57,6 +57,7 @@ External plugins live in `<config_root>/plugins/*/plugin.json` (directory discov
   "id": "my-plugin",
   "title": "My Plugin",
   "version": "0.1.0",
+  "capabilities": ["projects.read"],
   "server": {
     "command": ["node", "${WICK_PLUGIN_DIR}/server.js"],
     "cwd": "${WICK_PLUGIN_DIR}",
@@ -75,11 +76,48 @@ External plugins live in `<config_root>/plugins/*/plugin.json` (directory discov
 }
 ```
 
-`schemaVersion` must be `1` and `id` must match `^[a-z0-9][a-z0-9-]{0,63}$`. A manifest must define `server`, `mcp`, or both. Commands are argv arrays and never pass through a shell. `server` defaults: `healthPath` `/health`, `lazy` true, `idleTimeoutMs` 900000 (`0` disables idle reaping), `maxWsBytes` 16 MiB capped at 64 MiB. `server.devUrl` must be an `http` or `https` loopback URL (`127.0.0.1`, `::1`, or `localhost`); it is used only when the plugin's `devMode` is true. Server command, `cwd`, and `env` expand `${WICK_PLUGIN_PORT}`, `${WICK_PLUGIN_DIR}`, and `${WICK_CONFIG_ROOT}`; `mcp` expands `${WICK_PLUGIN_DIR}` and `${WICK_CONFIG_ROOT}` and rewrites `${PROJECT_ROOT}` to `{root}` for Session-root expansion. Unknown `${...}` placeholders are rejected. `ui` is preserved verbatim on the plugin status summary.
+`schemaVersion` must be `1` and `id` must match `^[a-z0-9][a-z0-9-]{0,63}$`. A manifest must define `server`, `mcp`, or both. `capabilities` is an optional string list; only `projects.read` is allowed and any other name rejects the manifest, and the accepted list appears in the plugin status summary. Commands are argv arrays and never pass through a shell. `server` defaults: `healthPath` `/health`, `lazy` true, `idleTimeoutMs` 900000 (`0` disables idle reaping), `maxWsBytes` 16 MiB capped at 64 MiB. `server.devUrl` must be an `http` or `https` loopback URL (`127.0.0.1`, `::1`, or `localhost`); it is used only when the plugin's `devMode` is true. Server command, `cwd`, and `env` expand `${WICK_PLUGIN_PORT}`, `${WICK_PLUGIN_DIR}`, `${WICK_CONFIG_ROOT}`, and `${WICK_HOST_API}`; `mcp` expands `${WICK_PLUGIN_DIR}` and `${WICK_CONFIG_ROOT}` and rewrites `${PROJECT_ROOT}` to `{root}` for Session-root expansion. Unknown `${...}` placeholders are rejected. `ui` is preserved verbatim on the plugin status summary.
+
+### Example: wickslate
+
+The `wickslate` plugin (a view-only board canvas, `<config_root>/plugins/wickslate/`) is a native server plus a Session right-panel tab. It reads the Session Project root through the host API (`projects.read`) and never takes a path from the browser. Its Rust server serves its own `/ui/*` assets through `/ext/wickslate/*`; the board canvas runs in a `sandbox="allow-scripts"` iframe.
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "wickslate",
+  "title": "Wickslate",
+  "version": "0.1.0",
+  "capabilities": [
+    "projects.read"
+  ],
+  "server": {
+    "command": [
+      "${WICK_PLUGIN_DIR}/bin/wickslate-server"
+    ],
+    "healthPath": "/health",
+    "lazy": true,
+    "idleTimeoutMs": 600000
+  },
+  "ui": {
+    "entry": "ui/entry.js",
+    "css": "ui/ui.css",
+    "slots": [
+      {
+        "slot": "session.rightPanel",
+        "id": "wickslate",
+        "label": "Editor",
+        "icon": "layout",
+        "defaultWidth": "50%"
+      }
+    ]
+  }
+}
+```
 
 ## External lifecycle
 
-`lazy: true` plugins start in `state: "idle"` and spawn on first target resolution (bound to an ephemeral loopback port with a 256-bit `WICK_PLUGIN_TOKEN`, health-checked for up to 5 seconds, with one early-exit retry). `lazy: false` plugins start asynchronously at boot, registration, or enable, reporting `state: "starting"` until healthy. `devMode` stops the managed child and reports `state: "dev"` (`active: true`); leaving `devMode` returns to `idle` or starts a non-lazy child. Unexpected exits retry with 1s/2s/4s backoff and latch `state: "crashed"` after three crashes within 60 seconds; target resolution then answers `503`, and `reload` or disable-then-enable clears the crash window. Idle reaping runs every 60 seconds and skips plugins with in-flight requests. Process-group records live in `<data_root>/ext-plugins/` and are adopted and cleaned at daemon startup. MCP-only plugins (`server` omitted) report `state: "running"` with `active: true` once synced and have no HTTP target.
+`lazy: true` plugins start in `state: "idle"` and spawn on first target resolution (bound to an ephemeral loopback port with a 256-bit `WICK_PLUGIN_TOKEN`, health-checked for up to 5 seconds, with one early-exit retry). `lazy: false` plugins start asynchronously at boot, registration, or enable, reporting `state: "starting"` until healthy. `devMode` stops the managed child and reports `state: "dev"` (`active: true`); leaving `devMode` returns to `idle` or starts a non-lazy child. Unexpected exits retry with 1s/2s/4s backoff and latch `state: "crashed"` after three crashes within 60 seconds; target resolution then answers `503`, and `reload` or disable-then-enable clears the crash window. Idle reaping runs every 60 seconds and skips plugins with in-flight requests. Process-group records live in `<data_root>/ext-plugins/` and are adopted and cleaned at daemon startup. MCP-only plugins (`server` omitted) report `state: "running"` with `active: true` once synced and have no HTTP target. Managed children receive `WICK_HOST_API=http://127.0.0.1:<bound daemon port>/plugin-host/v1`, the base URL of the read-only plugin host API, and `${WICK_HOST_API}` expands in server command, `cwd`, and env values.
 
 ## `/ext/<id>/*` HTTP and WebSocket proxy
 
@@ -91,11 +129,15 @@ SSE and other streaming responses pass through without buffering, and WebSocket 
 
 The manifest `ui` field is preserved for tools and status today; Wave 2 adds Native ESM `ui` assets served through this proxy inside a shadow-root Workbench slot. See [ADR 0084](../adr/0084-external-plugins-local-trust-and-ext-proxy.md).
 
+## Plugin host API
+
+Managed plugin children with a `WICK_PLUGIN_TOKEN` call the daemon's read-only host capability API at `WICK_HOST_API` (`http://127.0.0.1:<bound daemon port>/plugin-host/v1`). `GET /plugin-host/v1/projects/{id}` with `Authorization: Bearer <WICK_PLUGIN_TOKEN>` resolves a Project to `{ "id", "name", "root" }` when the plugin's manifest declares `capabilities: ["projects.read"]`. Errors are JSON `{"error": "<text>"}`: `401` for a missing, malformed, or unknown token, `403` when the authenticated plugin lacks `projects.read`, and `404` for an unknown Project id. A token authenticates the plugin as soon as its child is live, including during the startup health check, and stops working when the child stops. In `devMode` the daemon starts no child and sends no token, so the host API is unavailable; develop with the normal lazy start instead. The capability gate bounds the plugin server only: plugin UI runs on the Wick origin and shares the local-trust boundary of ADR 0084. The route is excluded from `openapi.json`; see [ADR 0085](../adr/0085-plugin-host-capability-api.md).
+
 ## HTTP API
 
 The management endpoints are:
 
-- `GET /api/plugins`: list every plugin as `PluginStatusDto` (`id`, `kind`, `enabled`, `active`, `state`, `generation`, `error`, `manifest`, `devMode`). Built-ins report `kind: "builtin"`, `manifest: null`, `state: "running"` when enabled or `"disabled"` when not, and a `generation` that starts at `0` at boot and increments on each toggle. External entries report `kind: "external"` and a manifest summary (`title`, `version`, `hasServer`, `hasDevUrl`, `hasMcp`, `ui`).
+- `GET /api/plugins`: list every plugin as `PluginStatusDto` (`id`, `kind`, `enabled`, `active`, `state`, `generation`, `error`, `manifest`, `devMode`). Built-ins report `kind: "builtin"`, `manifest: null`, `state: "running"` when enabled or `"disabled"` when not, and a `generation` that starts at `0` at boot and increments on each toggle. External entries report `kind: "external"` and a manifest summary (`title`, `version`, `capabilities`, `hasServer`, `hasDevUrl`, `hasMcp`, `ui`).
 - `PUT /api/plugins/{id}`: update a plugin with `{ "enabled": bool }` or `{ "devMode": bool }` (at least one field is required; an empty body is `400`, an unknown id is `404`). Built-ins reject `devMode` with `400`; `devMode` is valid only for external plugins declaring `server.devUrl`.
 - `POST /api/plugins/external`: register an external plugin directory with `{ "path": "/absolute/path" }` and return `201`; relative or missing paths are `400`, duplicate IDs are `409`.
 - `DELETE /api/plugins/external/{id}`: remove an explicit external plugin (`204`). Directory-discovered plugins return `400`; remove their directory or disable them instead.
@@ -141,7 +183,7 @@ Add `ui` to `plugin.json`:
         "id": "demo-panel.inspector",
         "label": "Demo Inspector",
         "icon": "panel-right",
-        "defaultWidth": 420
+        "defaultWidth": "50%"
       }
     ]
   }
@@ -150,14 +192,14 @@ Add `ui` to `plugin.json`:
 
 `ui.entry` and `ui.css` are paths relative to the plugin's `/ext/<id>/` proxy prefix. The daemon's `/ext` proxy sets `X-Content-Type-Options: nosniff`, so your server MUST return `Content-Type: text/javascript; charset=utf-8` for the entry module (`.mjs`/`.js`) and `Content-Type: text/css; charset=utf-8` for the stylesheet. The stylesheet is fetched with `?v=<generation>` and applied synchronously before `mount` runs.
 
-Slot declarations in `ui.slots` use `{ slot, id, label, title?, icon?, order?, defaultWidth?, group?, hint? }`. Icons come from the host allow-map (`chart-column`, `key`, `activity`, `folder`, `settings`, `plug`, `panel-right`, `layers`, `sparkles`, `code`, `layout`, `terminal`, `file-text`, `eye`, `wrench`) and fall back to `plug`. Enabled external plugins are synced into the Workbench immediately; disabling a plugin removes its slots and clears its composer context.
+Slot declarations in `ui.slots` use `{ slot, id, label, title?, icon?, order?, defaultWidth?, mobile?, group?, hint? }`. `defaultWidth` is a pixel number or a percentage string such as `"50%"`; percentages resolve against the panel container, re-derive on container resize until the user drags, and clamp to 320px minimum and 60% maximum. Malformed or out-of-range values are ignored and the 420px default applies. `mobile` accepts `"tab"` on `session.rightPanel` to opt into the compact segmented view; other values are ignored. Icons come from the host allow-map (`chart-column`, `key`, `activity`, `folder`, `settings`, `plug`, `panel-right`, `layers`, `sparkles`, `code`, `layout`, `terminal`, `file-text`, `eye`, `wrench`) and fall back to `plug`. Enabled external plugins are synced into the Workbench immediately; disabling a plugin removes its slots and clears its composer context.
 
 The complete Workbench slot set is:
 
 - `sidebar.nav`: navigation item; `href` routes to the plugin page.
 - `page.view`: full page view that mounts the plugin's `ui.entry` by `view` id.
 - `session.header.actions`: action button; dispatches `wick:plugin-action` on `window` with `{ detail: { pluginId, id } }`.
-- `session.rightPanel`: collapsible/resizable Session side panel; supports `defaultWidth` and mounts `ui.entry`/`ui.css`.
+- `session.rightPanel`: collapsible/resizable Session side panel; supports `defaultWidth` (px or percent), `mobile: "tab"` for a compact segmented-tab layout, and mounts `ui.entry`/`ui.css`.
 - `session.composer.actions`: Composer toolbar action.
 - `session.composer.context`: reactive composer context chip store.
 - `project.tabs`: Project settings tab.
@@ -236,7 +278,7 @@ Use the `:root` tokens defined in `web/src/app.css`: `--surface-0` to `--surface
 
 ### Session right panel and Composer context
 
-A `session.rightPanel` plugin mounts beside the Session feed. The header shows the panel title, a panel switcher when multiple panels are available, `Reload`, and `Close`; drag the separator or use `ArrowLeft`/`ArrowRight` to resize between 320px and 60% of the container, persisted in `localStorage` under `wick:right-panel-width`. On viewports at or below 900px the panel becomes a slide-over drawer; `Escape` or the backdrop closes it. The `Reload` button calls `POST /api/plugins/{id}/reload` and the SSE `plugins_changed` event bumps the generation, remounting the plugin with fresh assets.
+A `session.rightPanel` plugin mounts beside the Session feed. The header shows the panel title, a panel switcher when multiple panels are available, `Reload`, and `Close`; drag the separator or use `ArrowLeft`/`ArrowRight` to resize between 320px and 60% of the container, persisted in `localStorage` under `wick:right-panel-width`. A `defaultWidth` string such as `"50%"` resolves against the container and re-derives on resize until the user resizes; a pixel number keeps its pixel width. On viewports at or below 900px the panel becomes a slide-over drawer; `Escape` or the backdrop closes it. With `"mobile": "tab"` in the slot declaration, viewports at or below 900px instead show a segmented `Session`/panel bar: both sides stay mounted, the hidden side uses `visibility: hidden` with `inert`, switching preserves the feed scroll position and plugin state, and Close, Escape or `hostApi.panel.close()` returns to Session. Flagged panels stay out of the overlay tab list while core tabs keep the overlay; changing `projectId` remounts the plugin. The `Reload` button calls `POST /api/plugins/{id}/reload` and the SSE `plugins_changed` event bumps the generation, remounting the plugin with fresh assets.
 
 Chips added through `hostApi.composer.addContext` appear above the Composer input with a remove button. On submit, Wick prepends each chip as:
 
@@ -260,3 +302,7 @@ WICK_DEV_API=http://127.0.0.1:3000 bun run dev --prefix web
 
 The committed end-to-end fixture is `web/src/lib/plugins/__fixtures__/demo-panel/`: `plugin.json`, a loopback `server.mjs` serving `/health`, `/ui/panel.mjs` (`text/javascript; charset=utf-8`), and `/ui/panel.css` (`text/css; charset=utf-8`), plus `panel.mjs` and `panel.css` with a `?fail=1` throw-on-mount switch. `web/src/lib/plugins/integration.test.ts` covers list -> slot sync -> right panel -> Shadow Root mount -> composer chip -> submit -> generation hot reload -> sibling error boundary -> disable cleanup.
 
+
+## New subsystems and views: prefer external plugins
+
+Build new optional subsystems, views and panels as out-of-tree external plugins (`ext-plugins`) rather than adding them to the core daemon and embedded web bundle. An external plugin lives under `<config root>/plugins/<id>/` with its own `plugin.json`, managed server and UI assets; it hot-reloads through `POST /api/plugins/<id>/reload` without a core daemon release, rebuild or restart. Add a field to the core daemon only when it needs trusted core capabilities or process access that the plugin host does not expose; see `crates/daemon/src/ext_plugins.rs` and `crates/api/src/ext_proxy.rs`.

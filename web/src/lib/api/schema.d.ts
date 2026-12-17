@@ -1209,6 +1209,7 @@ export interface components {
             path: string;
         };
         ExternalPluginSummary: {
+            capabilities: string[];
             hasDevUrl: boolean;
             hasMcp: boolean;
             hasServer: boolean;

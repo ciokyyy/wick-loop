@@ -13,6 +13,7 @@ members = [
     "crates/harness-claude",
     "crates/api",
     "crates/daemon",
+    "crates/wick",
 ]
 [workspace.package]
 version = "0.0.40"
@@ -33,6 +34,7 @@ prompts = { path = "crates/prompts" }
 proxy = { path = "crates/proxy" }
 api = { path = "crates/api" }
 daemon = { path = "crates/daemon" }
+wick-daemon = { path = "crates/daemon" }
 
 tokio = { version = "1.40", features = ["full"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
@@ -85,3 +87,12 @@ debug = 0
 
 [profile.test]
 debug = 0
+
+[profile.release]
+strip = "symbols"
+
+[profile.release-fast]
+inherits = "release"
+opt-level = 1
+incremental = true
+codegen-units = 64

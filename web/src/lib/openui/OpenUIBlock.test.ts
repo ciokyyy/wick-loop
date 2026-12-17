@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { toast } from '@ui-sdk/svelte/toast';
 import OpenUIBlock from './OpenUIBlock.svelte';
 import { splitOpenUIBlocks } from './parser';
 
@@ -111,55 +110,77 @@ describe('OpenUIBlock component rendering', () => {
   });
 });
 
-describe('OpenUIBlock controls and fallbacks', () => {
-  it('toggles between Rendered and Raw source views', async () => {
-    const view = render(OpenUIBlock, { source: metricSource, closed: true });
-    expect(view.queryByTestId('openui-raw')).toBeNull();
-    await fireEvent.click(screen.getByRole('button', { name: 'Raw' }));
-    const raw = view.getByTestId('openui-raw');
-    expect(raw.textContent).toContain(metricSource);
-    expect(raw.textContent).toContain('Raw view');
-    await fireEvent.click(screen.getByRole('button', { name: 'Rendered' }));
-    expect(view.queryByTestId('openui-raw')).toBeNull();
-    expect(screen.getByText('42%')).toBeTruthy();
+describe('OpenUIBlock Grill flow', () => {
+  const grillSource = 'root = Grill("Round 1", [{question: "Where should cards live?", helper: "Pick a home", options: [{label: "Inline feed", detail: "In the feed", recommended: true}, {label: "Composer", detail: "Bottom"}]}, {question: "After sending?", options: [{label: "Collapse", recommended: true}, {label: "Keep open"}]}])';
+
+  it('renders a Grill card without the generic OPENUI header and marks the recommendation', () => {
+    const view = render(OpenUIBlock, { source: grillSource, closed: true });
+    expect(view.getByTestId('grill')).toBeTruthy();
+    expect(view.queryByText('OPENUI')).toBeNull();
+    expect(screen.getByText('✦ Recommended')).toBeTruthy();
+    expect(screen.getByText('Question 1 of 2')).toBeTruthy();
+    expect(screen.getByText('Pick a home')).toBeTruthy();
   });
 
-  it('copies raw source and shows Copied toast', async () => {
-    const writeText = vi.fn(async () => {});
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    const success = vi.spyOn(toast, 'success');
-    render(OpenUIBlock, { source: metricSource, closed: true });
-    await fireEvent.click(screen.getByRole('button', { name: 'Copy raw' }));
-    expect(writeText).toHaveBeenCalledWith(metricSource);
-    expect(success).toHaveBeenCalledWith('Copied');
-    success.mockRestore();
+  it('advances through custom and skipped answers, adds broader clarification and sends all answers once', async () => {
+    const onaction = vi.fn();
+    render(OpenUIBlock, { source: grillSource, closed: true, onaction });
+    await fireEvent.input(screen.getByLabelText('Custom answer'), { target: { value: 'Use a dropdown' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Send answer' }));
+    expect(screen.getByText('Question 2 of 2')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+
+    const textarea = screen.getByLabelText('Anything else to clarify?');
+    await fireEvent.input(textarea, { target: { value: 'Keep it short please' } });
+    expect(onaction).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('button', { name: 'Send all answers' }));
+    expect(onaction).toHaveBeenCalledTimes(1);
+    const prompt = onaction.mock.calls[0]?.[0] as string;
+    expect(prompt).toContain('1. Where should cards live?: custom answer — Use a dropdown');
+    expect(prompt).toContain('2. After sending?: skipped');
+    expect(prompt).toContain('Broader clarification: Keep it short please');
+  });
+});
+
+describe('OpenUIBlock direct rendering and fallbacks', () => {
+  it('renders blocks directly without generic OPENUI header or raw controls', () => {
+    const view = render(OpenUIBlock, { source: metricSource, closed: true });
+    expect(view.queryByText('OPENUI')).toBeNull();
+    expect(view.queryByRole('button', { name: 'Raw' })).toBeNull();
+    expect(view.queryByRole('button', { name: 'Rendered' })).toBeNull();
+    expect(view.queryByRole('button', { name: 'Copy raw' })).toBeNull();
+    expect(view.queryByTestId('openui-raw')).toBeNull();
+    expect(view.getByTestId('openui-block').className).not.toContain('rounded-2xl');
+    expect(screen.getByText('42%')).toBeTruthy();
   });
 
   it('falls back to raw source when a closed block is malformed or incomplete', () => {
     const source = 'root = MetricGrid([{label: "Broken", value: "1"';
     const view = render(OpenUIBlock, { source, closed: true });
-    expect(view.getByTestId('openui-raw')).toBeTruthy();
-    expect(screen.getByText('Raw view')).toBeTruthy();
-    expect(screen.getByText('Could not render structured block')).toBeTruthy();
-    expect(view.getByTestId('openui-raw').textContent).toContain(source);
+    const raw = view.getByTestId('openui-raw');
+    expect(raw.getAttribute('aria-label')).toBe('Raw OpenUI source');
+    expect(raw.textContent).toContain(source);
+    expect(view.queryByText('Raw view')).toBeNull();
   });
 
   it('falls back to raw source for an unknown component without throwing', () => {
     const source = 'root = UnknownWidget("nope")';
     const view = render(OpenUIBlock, { source, closed: true });
     expect(view.getByTestId('openui-raw').textContent).toContain(source);
-    expect(view.container.textContent).toContain('Raw view');
+    expect(view.queryByText('OPENUI')).toBeNull();
   });
 
   it('shows a shimmer while streaming before a parseable root exists', () => {
     const view = render(OpenUIBlock, { source: 'root = ', closed: false });
     expect(view.getByTestId('openui-streaming')).toBeTruthy();
     expect(view.getByTestId('openui-streaming').textContent).toContain('Streaming OpenUI block');
+    expect(view.queryByText('OPENUI')).toBeNull();
   });
 
-  it('progressively renders a valid streaming block and keeps its streaming status', () => {
+  it('progressively renders a valid streaming block without chrome', () => {
     render(OpenUIBlock, { source: metricSource, closed: false });
     expect(screen.getByText('42%')).toBeTruthy();
-    expect(screen.getByText('streaming')).toBeTruthy();
+    expect(screen.queryByText('streaming')).toBeNull();
+    expect(screen.queryByText('OPENUI')).toBeNull();
   });
 });

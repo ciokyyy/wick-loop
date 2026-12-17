@@ -168,9 +168,6 @@ fn collect_session_files(
                     .and_then(Value::as_str)
                     .filter(|name| !name.is_empty())
                     .unwrap_or(&previous.0);
-                if !is_write_tool(name) {
-                    continue;
-                }
                 let status = event
                     .data
                     .get("status")
@@ -179,44 +176,75 @@ fn collect_session_files(
                 if matches!(status, "failed" | "error") {
                     continue;
                 }
-                let input = match event.data.get("input") {
-                    Some(value) if !value.is_null() => value,
-                    _ => &previous.1,
-                };
-                let diff = event
-                    .data
-                    .get("display")
-                    .and_then(|display| display.get("diff"))
-                    .and_then(Value::as_str)
-                    .unwrap_or_default();
-                let raw_path = extract_target_path(input).or_else(|| path_from_diff(diff));
-                let Some(raw_path) = raw_path else {
-                    continue;
-                };
-                let Some(path) = project_relative(root, &raw_path) else {
-                    continue;
-                };
-                let (added, removed, entry_status) = diff_stats(diff);
-                let index = *by_path.entry(path.clone()).or_insert_with(|| {
-                    entries.push(Acc {
-                        path: path.clone(),
-                        status: "M".to_string(),
-                        added: 0,
-                        removed: 0,
-                        diffs: Vec::new(),
-                    });
-                    entries.len() - 1
-                });
-                let acc = &mut entries[index];
-                acc.added = acc.added.saturating_add(added);
-                acc.removed = acc.removed.saturating_add(removed);
-                if entry_status == "D" {
-                    acc.status = "D".to_string();
-                } else if acc.status != "A" && entry_status == "A" {
-                    acc.status = "A".to_string();
+                let display = event.data.get("display");
+                if is_write_tool(name) {
+                    let input = match event.data.get("input") {
+                        Some(value) if !value.is_null() => value,
+                        _ => &previous.1,
+                    };
+                    let diff = display
+                        .and_then(|display| display.get("diff"))
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    if let Some(raw_path) =
+                        extract_target_path(input).or_else(|| path_from_diff(diff))
+                    {
+                        let (added, removed, entry_status) = diff_stats(diff);
+                        add_file_entry(
+                            &mut entries,
+                            &mut by_path,
+                            root,
+                            &raw_path,
+                            entry_status,
+                            added,
+                            removed,
+                            diff,
+                        );
+                    }
                 }
-                if !diff.trim().is_empty() {
-                    acc.diffs.push(diff.to_string());
+                if let Some(children) = display
+                    .and_then(|display| display.get("children"))
+                    .and_then(Value::as_array)
+                {
+                    for child in children {
+                        let child_status = child
+                            .get("status")
+                            .and_then(Value::as_str)
+                            .unwrap_or("completed");
+                        if matches!(child_status, "failed" | "error") {
+                            continue;
+                        }
+                        let Some(files) = child.get("files").and_then(Value::as_array) else {
+                            continue;
+                        };
+                        for file in files {
+                            let Some(raw_path) = file.get("path").and_then(Value::as_str) else {
+                                continue;
+                            };
+                            let entry_status =
+                                file.get("status").and_then(Value::as_str).unwrap_or("M");
+                            let added = file
+                                .get("added")
+                                .and_then(Value::as_u64)
+                                .and_then(|value| u32::try_from(value).ok())
+                                .unwrap_or(0);
+                            let removed = file
+                                .get("removed")
+                                .and_then(Value::as_u64)
+                                .and_then(|value| u32::try_from(value).ok())
+                                .unwrap_or(0);
+                            add_file_entry(
+                                &mut entries,
+                                &mut by_path,
+                                root,
+                                raw_path,
+                                entry_status,
+                                added,
+                                removed,
+                                "",
+                            );
+                        }
+                    }
                 }
             }
             _ => {}
@@ -241,6 +269,42 @@ fn collect_session_files(
             }
         })
         .collect()
+}
+#[allow(clippy::too_many_arguments)]
+fn add_file_entry(
+    entries: &mut Vec<Acc>,
+    by_path: &mut HashMap<String, usize>,
+    root: Option<&FsPath>,
+    raw_path: &str,
+    entry_status: &str,
+    added: u32,
+    removed: u32,
+    diff: &str,
+) {
+    let Some(path) = project_relative(root, raw_path) else {
+        return;
+    };
+    let index = *by_path.entry(path.clone()).or_insert_with(|| {
+        entries.push(Acc {
+            path: path.clone(),
+            status: "M".to_string(),
+            added: 0,
+            removed: 0,
+            diffs: Vec::new(),
+        });
+        entries.len() - 1
+    });
+    let acc = &mut entries[index];
+    acc.added = acc.added.saturating_add(added);
+    acc.removed = acc.removed.saturating_add(removed);
+    if entry_status == "D" {
+        acc.status = "D".to_string();
+    } else if acc.status != "A" && entry_status == "A" {
+        acc.status = "A".to_string();
+    }
+    if !diff.trim().is_empty() {
+        acc.diffs.push(diff.to_string());
+    }
 }
 
 fn is_write_tool(name: &str) -> bool {
@@ -613,4 +677,52 @@ async fn working_tree_files(root: &FsPath) -> Option<Vec<SessionFileEntryDto>> {
         files.push(working_tree_entry(root, path, status, &counts).await);
     }
     Some(files)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn execute_child_files_are_listed_for_the_session() {
+        let events = vec![
+            SessionEvent::new(
+                "s",
+                1,
+                EventKind::ToolStarted,
+                json!({"id": "e1", "name": "mcp__wick__execute", "input": {"code": "x"}}),
+            ),
+            SessionEvent::new(
+                "s",
+                2,
+                EventKind::ToolFinished,
+                json!({
+                    "id": "e1",
+                    "name": "mcp__wick__execute",
+                    "status": "completed",
+                    "display": {"children": [
+                        {"name": "edit", "target": "web/src/a.ts", "status": "completed",
+                         "files": [{"path": "web/src/a.ts", "status": "M", "added": 3, "removed": 1}]},
+                        {"name": "write", "target": "web/src/b.ts", "status": "completed",
+                         "files": [{"path": "web/src/b.ts", "status": "A", "added": 4, "removed": 0}]},
+                        {"name": "write", "target": "web/src/bad.ts", "status": "failed",
+                         "files": [{"path": "web/src/bad.ts", "status": "A", "added": 9, "removed": 0}]}
+                    ]}
+                }),
+            ),
+        ];
+        let files = collect_session_files(&events, Some(FsPath::new("/repo")));
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[0].path, "web/src/a.ts");
+        assert_eq!(
+            (files[0].status.as_str(), files[0].added, files[0].removed),
+            ("M", 3, 1)
+        );
+        assert_eq!(
+            (files[1].status.as_str(), files[1].added, files[1].removed),
+            ("A", 4, 0)
+        );
+    }
 }

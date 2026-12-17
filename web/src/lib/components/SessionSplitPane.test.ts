@@ -1,9 +1,12 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import RetryRow from './RetryRow.svelte';
 import SessionSplitPane from './SessionSplitPane.svelte';
 import type { RightPanelItem } from '$lib/plugins/types';
+
+const runtimeMocks = vi.hoisted(() => ({ mountExternalPlugin: vi.fn() }));
+vi.mock('$lib/plugins/runtime', () => ({ mountExternalPlugin: runtimeMocks.mountExternalPlugin }));
 
 const panel: RightPanelItem = {
   id: 'demo.inspector',
@@ -21,6 +24,17 @@ const second: RightPanelItem = {
   title: 'Second Panel',
   icon: 'panel-right',
   component: RetryRow
+};
+
+const mobilePlugin: RightPanelItem = {
+  id: 'mobile.editor',
+  pluginId: 'demo-panel',
+  externalPluginId: 'demo-panel',
+  entry: 'ui/panel.mjs',
+  order: 15,
+  title: 'Editor',
+  icon: 'layout',
+  mobile: 'tab'
 };
 
 const children = createRawSnippet(() => ({ render: () => '<p>main session</p>' }));
@@ -44,8 +58,8 @@ function panelPct(el: HTMLElement) {
   return parseFloat(m?.[1] ?? 'NaN');
 }
 
-function setup(extra: Record<string, unknown> = {}) {
-  Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1000 });
+function setup(extra: Record<string, unknown> = {}, width = 1000) {
+  Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: width });
   return render(SessionSplitPane, {
     open: true,
     panels: [panel],
@@ -55,8 +69,43 @@ function setup(extra: Record<string, unknown> = {}) {
   });
 }
 
-afterEach(() => {
+function stubResizeObserver() {
+  const callbacks: ResizeObserverCallback[] = [];
+  class Observer {
+    constructor(callback: ResizeObserverCallback) {
+      callbacks.push(callback);
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  vi.stubGlobal('ResizeObserver', Observer);
+  return {
+    count: () => callbacks.length,
+    trigger: () => {
+      for (const callback of callbacks) callback([], {} as ResizeObserver);
+    }
+  };
+}
+
+function mockPluginMount() {
+  let count = 0;
+  let close: (() => void) | undefined;
+  runtimeMocks.mountExternalPlugin.mockImplementation(async (hostEl: Element, opts: { hostApiOptions?: { panel?: { close?: () => void } } }) => {
+    count += 1;
+    close = opts.hostApiOptions?.panel?.close;
+    const shadow = hostEl.shadowRoot ?? hostEl.attachShadow({ mode: 'open' });
+    shadow.innerHTML = `<span data-testid="plugin-mounted">mounted ${count}</span>`;
+    return { unmount: vi.fn() };
+  });
+  return { count: () => count, close: () => close };
+}
+
+afterEach(async () => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
   localStorage.clear();
+  runtimeMocks.mountExternalPlugin.mockReset();
+  vi.unstubAllGlobals();
 });
 
 describe('SessionSplitPane', () => {
@@ -148,5 +197,193 @@ describe('SessionSplitPane', () => {
     await waitFor(() => expect(panelPct(screen.getByTestId('right-panel') as HTMLElement)).toBeCloseTo(38, 1));
     await fireEvent.click(screen.getByTitle('Reload panel'));
     expect(onreload).toHaveBeenCalledWith('core');
+  });
+
+  it('applies a percent defaultWidth on open', async () => {
+    const resize = stubResizeObserver();
+    const view = setup({ panels: [{ ...panel, defaultWidth: '50%' }] });
+    const container = view.container.querySelector('[data-testid="session-split"]') as HTMLElement;
+    container.getBoundingClientRect = () => rect(1000);
+    await waitFor(() => expect(resize.count()).toBeGreaterThan(0));
+    resize.trigger();
+    await waitFor(() => expect(panelPct(screen.getByTestId('right-panel') as HTMLElement)).toBeCloseTo(50, 1));
+  });
+
+  it('re-derives a percent defaultWidth after container resize while not user-sized', async () => {
+    const resize = stubResizeObserver();
+    const view = setup({ panels: [{ ...panel, defaultWidth: '50%' }] });
+    const container = view.container.querySelector('[data-testid="session-split"]') as HTMLElement;
+    let width = 1000;
+    container.getBoundingClientRect = () => rect(width);
+    await waitFor(() => expect(resize.count()).toBeGreaterThan(0));
+    resize.trigger();
+    await waitFor(() => expect(panelPct(screen.getByTestId('right-panel') as HTMLElement)).toBeCloseTo(50, 1));
+    width = 800;
+    resize.trigger();
+    await waitFor(() => expect(panelPct(screen.getByTestId('right-panel') as HTMLElement)).toBeCloseTo(50, 1));
+  });
+
+  it('ignores a percent defaultWidth after the user resizes the panel', async () => {
+    const resize = stubResizeObserver();
+    const view = setup({ panels: [{ ...panel, defaultWidth: '60%' }] });
+    const container = view.container.querySelector('[data-testid="session-split"]') as HTMLElement;
+    let width = 1000;
+    container.getBoundingClientRect = () => rect(width);
+    await waitFor(() => expect(resize.count()).toBeGreaterThan(0));
+    resize.trigger();
+    const right = screen.getByTestId('right-panel') as HTMLElement;
+    await waitFor(() => expect(panelPct(right)).toBeCloseTo(60, 1));
+    const main = view.container.querySelector('#main') as HTMLElement;
+    const separator = screen.getByRole('separator') as HTMLElement;
+    const panelRect = (left: number, panelWidth: number) =>
+      ({ ...rect(panelWidth), left, x: left, right: left + panelWidth }) as DOMRect;
+    main.getBoundingClientRect = () => panelRect(0, 400);
+    right.getBoundingClientRect = () => panelRect(400, 600);
+    separator.getBoundingClientRect = () => ({ ...panelRect(400, 1), height: 800 }) as DOMRect;
+    await fireEvent.pointerDown(separator, {
+      clientX: 400, clientY: 400, button: 0, isPrimary: true, pointerId: 1, pointerType: 'mouse'
+    });
+    await fireEvent.pointerMove(document, { clientX: 600, clientY: 400, buttons: 1, pointerId: 1, pointerType: 'mouse' });
+    await waitFor(() => expect(panelPct(right)).toBeCloseTo(40, 1));
+    await fireEvent.pointerUp(document, { pointerId: 1, pointerType: 'mouse' });
+    await waitFor(() => expect(localStorage.getItem('wick:right-panel-width')).toBe('400'));
+    width = 800;
+    resize.trigger();
+    await waitFor(() => expect(panelPct(right)).toBeCloseTo(50, 1));
+  });
+
+  it('clamps a small percent defaultWidth to the 320px minimum', async () => {
+    const resize = stubResizeObserver();
+    const view = setup({ panels: [{ ...panel, defaultWidth: '10%' }] });
+    const container = view.container.querySelector('[data-testid="session-split"]') as HTMLElement;
+    container.getBoundingClientRect = () => rect(1000);
+    await waitFor(() => expect(resize.count()).toBeGreaterThan(0));
+    resize.trigger();
+    await waitFor(() => expect(panelPct(screen.getByTestId('right-panel') as HTMLElement)).toBeCloseTo(32, 1));
+  });
+
+  it('clamps a large percent defaultWidth to the 60% maximum', async () => {
+    const resize = stubResizeObserver();
+    const view = setup({ panels: [{ ...panel, defaultWidth: '80%' }] });
+    const container = view.container.querySelector('[data-testid="session-split"]') as HTMLElement;
+    container.getBoundingClientRect = () => rect(1000);
+    await waitFor(() => expect(resize.count()).toBeGreaterThan(0));
+    resize.trigger();
+    await waitFor(() => expect(panelPct(screen.getByTestId('right-panel') as HTMLElement)).toBeCloseTo(60, 1));
+  });
+  it('shows the mobile Session and panel bar for flagged panels when compact', () => {
+    const flagged = { ...mobilePlugin, component: RetryRow };
+    setup({ open: false, panels: [flagged], activeId: flagged.id }, 390);
+    expect(screen.getByRole('tablist', { name: 'Session and panels' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Session' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Editor' }).getAttribute('aria-selected')).toBe('false');
+    expect(screen.queryByTestId('right-panel')).toBeNull();
+  });
+
+  it('hides the mobile bar on desktop', () => {
+    const flagged = { ...mobilePlugin, component: RetryRow };
+    setup({ open: false, panels: [flagged], activeId: flagged.id }, 1000);
+    expect(screen.queryByRole('tablist', { name: 'Session and panels' })).toBeNull();
+  });
+
+  it('hides the mobile bar on compact without a flagged panel', () => {
+    setup({ open: false, panels: [panel], activeId: panel.id }, 390);
+    expect(screen.queryByRole('tablist', { name: 'Session and panels' })).toBeNull();
+  });
+
+  it('switches sides while keeping the flagged panel mounted', async () => {
+    const mount = mockPluginMount();
+    setup({ open: false, panels: [mobilePlugin], activeId: mobilePlugin.id, projectId: 'p1' }, 390);
+    const sessionSide = screen.getByTestId('mobile-session-side');
+    const sessionTab = screen.getByRole('tab', { name: 'Session' });
+    const editorTab = screen.getByRole('tab', { name: 'Editor' });
+    expect(sessionSide.style.visibility).toBe('visible');
+    expect(sessionSide.inert).toBe(false);
+    await fireEvent.click(editorTab);
+    await waitFor(() => expect(mount.count()).toBe(1));
+    const panelSide = screen.getByTestId('right-panel');
+    expect(editorTab.getAttribute('aria-selected')).toBe('true');
+    expect(panelSide.style.visibility).toBe('visible');
+    expect(panelSide.classList.contains('absolute')).toBe(true);
+    expect(sessionSide.style.visibility).toBe('hidden');
+    expect(sessionSide.inert).toBe(true);
+    expect(sessionSide.classList.contains('absolute')).toBe(true);
+    await fireEvent.click(sessionTab);
+    expect(sessionTab.getAttribute('aria-selected')).toBe('true');
+    expect(panelSide.style.visibility).toBe('hidden');
+    expect(panelSide.inert).toBe(true);
+    expect(sessionSide.style.visibility).toBe('visible');
+    expect(sessionSide.inert).toBe(false);
+    expect(screen.getByTestId('right-panel')).toBe(panelSide);
+    expect(mount.count()).toBe(1);
+    await fireEvent.click(editorTab);
+    expect(screen.getByTestId('right-panel')).toBe(panelSide);
+    expect(panelSide.style.visibility).toBe('visible');
+    expect(sessionSide.style.visibility).toBe('hidden');
+    expect(mount.count()).toBe(1);
+  });
+
+  it('keeps the feed scroll position across a mobile tab round trip', async () => {
+    mockPluginMount();
+    const feedChildren = createRawSnippet(() => ({
+      render: () => '<div data-testid="feed-scroller" style="height: 200px; overflow-y: auto"><div style="height: 2000px">feed</div></div>'
+    }));
+    setup({ open: false, panels: [mobilePlugin], activeId: mobilePlugin.id, projectId: 'p1', children: feedChildren }, 390);
+    const scroller = screen.getByTestId('feed-scroller');
+    scroller.scrollTop = 137;
+    await fireEvent.click(screen.getByRole('tab', { name: 'Editor' }));
+    await waitFor(() => expect(screen.getByTestId('right-panel').style.visibility).toBe('visible'));
+    expect(scroller.scrollTop).toBe(137);
+    expect(screen.getByTestId('feed-scroller')).toBe(scroller);
+    await fireEvent.click(screen.getByRole('tab', { name: 'Session' }));
+    expect(screen.getByTestId('right-panel').style.visibility).toBe('hidden');
+    expect(screen.getByTestId('feed-scroller')).toBe(scroller);
+    expect(scroller.scrollTop).toBe(137);
+  });
+
+  it('returns to Session on Close, Escape and panel.close', async () => {
+    const mount = mockPluginMount();
+    const onclose = vi.fn();
+    setup({ open: true, panels: [mobilePlugin], activeId: mobilePlugin.id, projectId: 'p1', onclose }, 390);
+    await waitFor(() => expect(mount.count()).toBe(1));
+    const sessionTab = screen.getByRole('tab', { name: 'Session' });
+    const editorTab = screen.getByRole('tab', { name: 'Editor' });
+    await fireEvent.click(screen.getByTitle('Close panel'));
+    expect(sessionTab.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('right-panel').style.visibility).toBe('hidden');
+    expect(onclose).toHaveBeenCalledWith('demo-panel');
+    await fireEvent.click(editorTab);
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    expect(sessionTab.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('right-panel').style.visibility).toBe('hidden');
+    expect(onclose).toHaveBeenCalledTimes(2);
+    await fireEvent.click(editorTab);
+    const close = mount.close();
+    expect(close).toBeTypeOf('function');
+    close?.();
+    await waitFor(() => expect(sessionTab.getAttribute('aria-selected')).toBe('true'));
+    expect(screen.getByTestId('right-panel').style.visibility).toBe('hidden');
+    expect(onclose).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows a Menu page in the overlay and goes back one step at a time', async () => {
+    const mount = mockPluginMount();
+    setup({ open: true, panels: [mobilePlugin], activeId: 'core.hub', sessionId: 's1', projectId: 'p1' }, 390);
+    expect(screen.queryByRole('tablist', { name: 'Right inspector' })).toBeNull();
+    const menu = screen.getByRole('navigation', { name: 'Menu' });
+    await fireEvent.click(within(menu).getByRole('button', { name: /Context/ }));
+    expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('navigation', { name: 'Menu' })).toBeTruthy();
+    expect(mount.count()).toBe(0);
+  });
+
+  it('remounts the plugin when projectId changes', async () => {
+    const mount = mockPluginMount();
+    const view = setup({ open: false, panels: [mobilePlugin], activeId: mobilePlugin.id, projectId: 'p1' }, 390);
+    await fireEvent.click(screen.getByRole('tab', { name: 'Editor' }));
+    await waitFor(() => expect(mount.count()).toBe(1));
+    await view.rerender({ open: true, panels: [mobilePlugin], activeId: mobilePlugin.id, projectId: 'p2', children });
+    await waitFor(() => expect(mount.count()).toBe(2));
   });
 });

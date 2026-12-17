@@ -1,9 +1,18 @@
+import { cleanup } from '@testing-library/svelte';
+import { afterAll, afterEach, vi } from 'vitest';
 
 class ResizeObserverStub {
   observe() {}
   unobserve() {}
   disconnect() {}
 }
+
+const originalResizeObserver = globalThis.ResizeObserver;
+const originalPointerEvent = globalThis.PointerEvent;
+const originalInnerWidth = window.innerWidth;
+const originalInnerHeight = window.innerHeight;
+const originalVisibilityState = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+const originalSetPointerCapture = Object.getOwnPropertyDescriptor(Element.prototype, 'setPointerCapture');
 
 globalThis.ResizeObserver ??= ResizeObserverStub as unknown as typeof ResizeObserver;
 
@@ -57,3 +66,38 @@ Element.prototype.animate ??= function () {
 const popoverStyle = document.createElement('style');
 popoverStyle.textContent = '[popover] { display: block !important; }';
 document.head.append(popoverStyle);
+
+function restoreProperty(target: object, name: string, value: unknown) {
+  const descriptor = Object.getOwnPropertyDescriptor(target, name);
+  if (descriptor?.configurable === false) {
+    if (descriptor.writable) (target as Record<string, unknown>)[name] = value;
+    return;
+  }
+  Object.defineProperty(target, name, { value, configurable: true, writable: true, enumerable: descriptor?.enumerable ?? true });
+}
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+  if (typeof localStorage !== 'undefined') localStorage.clear();
+  if (typeof sessionStorage !== 'undefined') sessionStorage.clear();
+  document.body.innerHTML = '';
+  restoreProperty(globalThis, 'ResizeObserver', originalResizeObserver ?? ResizeObserverStub);
+  restoreProperty(globalThis, 'PointerEvent', originalPointerEvent ?? PointerEventStub);
+  restoreProperty(window, 'innerWidth', originalInnerWidth);
+  restoreProperty(window, 'innerHeight', originalInnerHeight);
+  if (originalVisibilityState) Object.defineProperty(document, 'visibilityState', originalVisibilityState);
+  else Reflect.deleteProperty(document, 'visibilityState');
+  if (originalSetPointerCapture) Object.defineProperty(Element.prototype, 'setPointerCapture', originalSetPointerCapture);
+  else Reflect.deleteProperty(Element.prototype, 'setPointerCapture');
+});
+
+afterAll(() => {
+  for (const style of document.head.querySelectorAll('style')) {
+    if (style !== popoverStyle) style.remove();
+  }
+  vi.resetModules();
+});

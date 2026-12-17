@@ -194,3 +194,17 @@ it('leads each row with the micro-icon of its own tool', () => {
   expect(icons).toContain('edit');
   expect(icons).toContain('execute');
 });
+
+it('renders compact state-dot rows without verb pills or left rails', () => {
+  const view = render(ToolFeed, {
+    runs: [
+      run('bash', { command: 'ls' }, 'ok'),
+      run('execute', { code: '# Scan\nimport tools\ntools.read(path="a.ts")' }, 'ok', { status: 'running', elapsedMs: 0 })
+    ]
+  });
+  const feed = view.getByTestId('tool-feed');
+  expect(feed.textContent).not.toMatch(/\b(?:EXEC|BASH|READ|EDIT|THINK)\b/);
+  expect(feed.querySelector('[data-tool-dot][data-tool-state="completed"]')?.className).toContain('bg-[#3ECF8E]');
+  expect(feed.querySelector('[data-tool-dot][data-tool-state="running"]')?.className).toContain('bg-[#FF7A3D]');
+  expect(feed.querySelectorAll('.border-l').length).toBe(0);
+});

@@ -18,3 +18,4 @@ Cargo workspace containing all library and binary crates for wick-loop.
 - `crates/api/AGENTS.md` — REST API, model/effort and image validation, model catalogue, SSE streaming, OpenAPI schema
 - `crates/tools/AGENTS.md` — MCP tool server: read, grep, hashline edit, bash, background, jail and spill store
 - `crates/daemon/AGENTS.md` — daemon composition root, CLI, embedded SPA, MCP and harness wiring, acceptance tests
+- `crates/wick/AGENTS.md` — leaf `wick` binary crate: embedded web bundle, `WICK_BUILD_VERSION` build stamp, CLI entrypoint

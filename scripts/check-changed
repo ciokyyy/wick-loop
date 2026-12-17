@@ -8,8 +8,50 @@ if [ -f "$HOME/.cargo/env" ]; then
     . "$HOME/.cargo/env"
 fi
 
+base=""
+dry_run=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --base)
+            [ $# -ge 2 ] || { echo "usage: scripts/check-changed [--base <ref>] [--dry-run]" >&2; exit 2; }
+            base=$2
+            shift 2
+            ;;
+        --base=*)
+            base=${1#--base=}
+            shift
+            ;;
+        --dry-run)
+            dry_run=1
+            shift
+            ;;
+        -h|--help)
+            echo "usage: scripts/check-changed [--base <ref>] [--dry-run]"
+            exit 0
+            ;;
+        *)
+            echo "unknown argument: $1" >&2
+            exit 2
+            ;;
+    esac
+done
+
+jobs=1
+if [ -r /proc/meminfo ]; then
+    total_mb=$(awk '/^MemTotal:/ {print int($2 / 1024)}' /proc/meminfo)
+    jobs=$(( (total_mb - 4096) * 2 / 3072 ))
+    cores=$(nproc)
+    [ "$jobs" -lt 1 ] && jobs=1
+    [ "$jobs" -gt "$cores" ] && jobs=$cores
+fi
+export CARGO_BUILD_JOBS="$jobs"
+export jobs
+
 changed="$(
     {
+        if [ -n "$base" ]; then
+            git diff --name-only "$base...HEAD"
+        fi
         git diff --name-only
         git diff --cached --name-only
         git ls-files --others --exclude-standard
@@ -20,32 +62,226 @@ if [ -z "$changed" ]; then
     exit 0
 fi
 
-if printf '%s\n' "$changed" | grep -Eq '(^|/)Cargo\.toml$|^Cargo\.lock$|^scripts/|^\.config/|^clippy\.toml$'; then
+if printf '%s\n' "$changed" | grep -Eq '(^|/)Cargo\.toml$|^Cargo\.lock$|^scripts/check$|^scripts/check-budget\.tsv$|^\.config/|^clippy\.toml$|^deny\.toml$'; then
+    if [ "$dry_run" -eq 1 ]; then
+        echo "==> scopes: full (shared workspace file changed)"
+        echo "  + exec scripts/check"
+        exit 0
+    fi
     echo "==> shared change; running the full check"
     exec scripts/check
 fi
 
-packages="$(printf '%s\n' "$changed" | scripts/changed-packages)"
-if [ -z "$packages" ]; then
-    echo "==> no crate changed; running the full check"
-    exec scripts/check
+packages=""
+if printf '%s\n' "$changed" | grep -Eq '\.(rs|toml)$'; then
+    packages="$(printf '%s\n' "$changed" | scripts/changed-packages)"
+fi
+has_rust=0
+[ -n "$packages" ] && has_rust=1
+
+has_comments=0
+if printf '%s\n' "$changed" | grep -Eq '\.(rs|ts|svelte)$'; then
+    has_comments=1
 fi
 
-args=()
-for package in $packages; do
-    args+=(-p "$package")
-done
-echo "==> changed packages: ${packages//$'\n'/ }"
-
-began=$(date +%s%N)
-cargo fmt --check
-cargo clippy "${args[@]}" --all-targets -- -D warnings
-cargo nextest run "${args[@]}"
-
-spent=$(( ($(date +%s%N) - began) / 1000000 ))
-budget=$(awk -F '\t' '$1 == "loop" { print $2 }' scripts/check-budget.tsv)
-if [ -n "$budget" ] && [ "$spent" -gt $((budget * 1000)) ]; then
-    echo "budget exceeded: loop ${spent}ms > $((budget * 1000))ms" >&2
-    exit 1
+has_openapi=0
+if printf '%s\n' "$changed" | grep -Eq '^crates/(api|core)/|^openapi\.json$'; then
+    has_openapi=1
 fi
-echo "==> check-changed passed in $(( spent / 1000 ))s"
+
+has_icons=0
+if printf '%s\n' "$changed" | grep -Eq '^docs/logo\.png$|^scripts/gen-icons|^web/static/icon'; then
+    has_icons=1
+fi
+
+has_wire=0
+if printf '%s\n' "$changed" | grep -Eq '^scripts/wire-prefix-diff\.ts$'; then
+    has_wire=1
+fi
+
+has_web=0
+if printf '%s\n' "$changed" | grep -Eq '^web/|^openapi\.json$'; then
+    has_web=1
+fi
+
+web_config_changed=0
+if printf '%s\n' "$changed" | grep -Eq '^web/(package\.json|bun\.lock|vite\.config\.ts|tsconfig\.json|src/test-setup\.ts|src/app\.css|src/app\.html)$'; then
+    web_config_changed=1
+fi
+
+web_install=0
+if [ "$has_web" -eq 1 ]; then
+    if [ ! -d web/node_modules ] || printf '%s\n' "$changed" | grep -Eq '^web/(package\.json|bun\.lock)$'; then
+        web_install=1
+    fi
+fi
+
+web_src_changed=()
+if [ "$has_web" -eq 1 ]; then
+    while IFS= read -r path; do
+        if [ -n "$path" ]; then
+            case "$path" in
+                web/src/*) web_src_changed+=("${path#web/}") ;;
+            esac
+        fi
+    done <<< "$changed"
+fi
+
+if [ "$has_rust" -eq 0 ] && [ "$has_comments" -eq 0 ] && [ "$has_openapi" -eq 0 ] && [ "$has_icons" -eq 0 ] && [ "$has_wire" -eq 0 ] && [ "$has_web" -eq 0 ]; then
+    echo "no code checks needed"
+    exit 0
+fi
+
+scopes=()
+if [ "$has_openapi" -eq 1 ]; then scopes+=("openapi"); fi
+if [ "$has_icons" -eq 1 ]; then scopes+=("icons"); fi
+if [ "$has_wire" -eq 1 ]; then scopes+=("wire-diff"); fi
+if [ "$has_comments" -eq 1 ]; then scopes+=("comments"); fi
+if [ "$has_rust" -eq 1 ]; then scopes+=("rust"); fi
+if [ "$has_web" -eq 1 ]; then scopes+=("web"); fi
+if [ "$dry_run" -eq 1 ]; then
+    echo "==> changed files: $(printf '%s\n' "$changed" | wc -l | tr -d ' ')"
+    echo "==> scopes: ${scopes[*]}"
+fi
+
+run() {
+    if [ "$dry_run" -eq 1 ]; then
+        printf '  + %s\n' "$*"
+    else
+        "$@"
+    fi
+}
+
+run_web() {
+    if [ "$dry_run" -eq 1 ]; then
+        printf '  + (cd web && %s)\n' "$*"
+    else
+        (cd web && "$@")
+    fi
+}
+
+web_sources() {
+    printf '%s\n' web/src web/static web/package.json web/tsconfig.json web/vite.config.ts
+}
+
+web_inputs() {
+    {
+        web_sources | while read -r path; do
+            if [ -d "$path" ]; then
+                find "$path" -type f
+            elif [ -e "$path" ]; then
+                echo "$path"
+            fi
+        done
+        printf '%s\n' web/bun.lock web/tsconfig.json
+    } | sort | xargs -r sha256sum | sha256sum | cut -d' ' -f1
+}
+
+started=$(date +%s%N)
+
+if [ "$has_openapi" -eq 1 ]; then
+    echo "==> openapi"
+    if [ "$dry_run" -eq 1 ]; then
+        echo "  + cargo run -p api --bin dump_openapi"
+        echo "  + (cd web && cp -p src/lib/api/schema.d.ts ../target/schema.d.ts.before && bun run generate:api && cmp -s ../target/schema.d.ts.before src/lib/api/schema.d.ts && touch -r ../target/schema.d.ts.before src/lib/api/schema.d.ts)"
+        echo "  + git diff --exit-code -- openapi.json web/src/lib/api/schema.d.ts"
+    else
+        mkdir -p target
+        cargo run -p api --bin dump_openapi
+        (
+            cd web
+            cp -p src/lib/api/schema.d.ts ../target/schema.d.ts.before
+            bun run generate:api
+            if cmp -s ../target/schema.d.ts.before src/lib/api/schema.d.ts; then
+                touch -r ../target/schema.d.ts.before src/lib/api/schema.d.ts
+            fi
+        )
+        git diff --exit-code -- openapi.json web/src/lib/api/schema.d.ts
+    fi
+fi
+
+if [ "$has_icons" -eq 1 ]; then
+    echo "==> icons"
+    run scripts/gen-icons --check
+fi
+
+if [ "$has_wire" -eq 1 ]; then
+    echo "==> wire-diff"
+    run bun scripts/wire-prefix-diff.ts --selftest
+fi
+
+pkg_args=()
+if [ "$has_rust" -eq 1 ]; then
+    echo "==> changed packages: ${packages//$'\n'/ }"
+    while IFS= read -r package; do
+        if [ -n "$package" ]; then
+            pkg_args+=(-p "$package")
+        fi
+    done <<< "$packages"
+    run cargo fmt --check
+fi
+
+if [ "$has_comments" -eq 1 ]; then
+    echo "==> comments"
+    run scripts/check-comments
+fi
+
+if [ "$has_rust" -eq 1 ]; then
+    run cargo clippy "${pkg_args[@]}" --all-targets -- -D warnings
+fi
+
+if [ "$has_web" -eq 1 ]; then
+    echo "==> web"
+    if [ "$web_install" -eq 1 ]; then
+        run_web bun install --frozen-lockfile
+    elif [ "$dry_run" -eq 1 ]; then
+        echo "  (skip bun install: node_modules present and package.json/bun.lock unchanged)"
+    fi
+    run_web bunx svelte-check --tsconfig ./tsconfig.json --incremental
+    run_web bunx fallow health --score --min-score 87.9
+    if [ "$web_config_changed" -eq 1 ]; then
+        echo "==> web tests: full suite (shared web config changed)"
+        run_web bun run test -- --maxWorkers="$jobs"
+    else
+        if [ ${#web_src_changed[@]} -gt 0 ]; then
+            echo "==> web tests: related (${#web_src_changed[@]} changed web/src file(s))"
+            run_web bunx vitest related --run --maxWorkers="$jobs" --passWithNoTests "${web_src_changed[@]}"
+        else
+            echo "==> web tests: related (no web/src changes)"
+            run_web bunx vitest related --run --maxWorkers="$jobs" --passWithNoTests
+        fi
+    fi
+    run_web bun run build
+    if [ "$dry_run" -eq 1 ]; then
+        printf '%s\n' "  + printf '%s\\n' $(web_inputs) > target/web-build.sha"
+        if [ "$web_config_changed" -eq 1 ]; then
+            printf '%s\n' "  + printf '%s\\n' $(web_inputs) > target/web-inputs.sha"
+        fi
+    else
+        mkdir -p target
+        web_hash=$(web_inputs)
+        printf '%s\n' "$web_hash" > target/web-build.sha
+        if [ "$web_config_changed" -eq 1 ]; then
+            printf '%s\n' "$web_hash" > target/web-inputs.sha
+        fi
+    fi
+fi
+
+if [ "$has_rust" -eq 1 ]; then
+    echo "==> nextest (changed packages)"
+    run cargo nextest run "${pkg_args[@]}" --test-threads "$jobs"
+fi
+
+if [ "$dry_run" -eq 1 ]; then
+    exit 0
+fi
+
+elapsed=$(( ($(date +%s%N) - started) / 1000000 ))
+if [ "$has_web" -eq 0 ] && [ "$has_rust" -eq 1 ] && [ "$has_openapi" -eq 0 ] && [ "$has_icons" -eq 0 ] && [ "$has_wire" -eq 0 ]; then
+    budget=$(awk -F '\t' '$1 == "loop" { print $2 }' scripts/check-budget.tsv)
+    if [ -n "$budget" ] && [ "$elapsed" -gt $((budget * 1000)) ]; then
+        echo "budget exceeded: loop ${elapsed}ms > $((budget * 1000))ms" >&2
+        exit 1
+    fi
+fi
+echo "==> check-changed passed in $(( elapsed / 1000 ))s"

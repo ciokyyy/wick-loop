@@ -173,7 +173,8 @@ describe('demo-panel external plugin integration', () => {
       id: 'demo-panel.inspector',
       label: 'Demo Inspector',
       icon: 'panel-right',
-      defaultWidth: 420
+      defaultWidth: '50%',
+      mobile: 'tab'
     });
   });
 
@@ -193,7 +194,8 @@ describe('demo-panel external plugin integration', () => {
       externalPluginId: 'demo-panel',
       entry: 'ui/panel.mjs',
       css: 'ui/panel.css',
-      defaultWidth: 420
+      defaultWidth: '50%',
+      mobile: 'tab'
     });
     const children = createRawSnippet(() => ({ render: () => '<p>main session</p>' }));
     const onaddcontext = (pluginId: string, chip: { id: string; label: string; content: string }) =>

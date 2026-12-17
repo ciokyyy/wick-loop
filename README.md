@@ -102,7 +102,7 @@ Running coding agents directly against providers fragments critical infrastructu
 
 ### 🌐 Embedded Web UI & PWA (`web/`)
 
-- **Live operator console** — Embedded into `wick` via `rust-embed` with live SSE Session streams, collapsible tool/thinking runs, context-ring breakdown, `/cache` prompt-cache analyzer, composer attachments and `/skill` slash expansion, subagent tree/report cards, provider OAuth & API-key settings, usage history, a subscription quota line under the Session header (Claude, Antigravity and Codex models), skills viewer/editor, `/design` FigCraft live viewer, External Binaries status monitor (`agy`, `claude`, `pi`, `rtk`, `figcraft`), and installable PWA Web Push notifications
+- **Live operator console** — Embedded into `wick` via `rust-embed` (or served from a sidecar `web/` directory) with live SSE Session streams, collapsible tool/thinking runs, context-ring breakdown, `/cache` prompt-cache analyzer, composer attachments and `/skill` slash expansion, subagent tree/report cards, provider OAuth & API-key settings, usage history, a subscription quota line under the Session header (Claude, Antigravity and Codex models), skills viewer/editor, `/design` FigCraft live viewer, External Binaries status monitor (`agy`, `claude`, `pi`, `rtk`, `figcraft`), and installable PWA Web Push notifications
 
 ### 🛠️ Tech Stack
 
@@ -355,16 +355,16 @@ cd wick-loop
 
 #### 2. Build the embedded web UI
 
-`wick` embeds `web/build` at compile time via `rust-embed`, so build the frontend first:
+`wick` embeds `web/build` at compile time via `rust-embed`, so build the frontend first (a sidecar `--web-dir` or `<exe dir>/web` overrides the embedded bundle at runtime):
 
 ```bash
 cd web && bun install --frozen-lockfile && bun run build && cd ..
 ```
 
-#### 3. Build the daemon binary
+#### 3. Build the wick binary
 
 ```bash
-cargo build --release -p wick-daemon
+cargo build --release -p wick
 ```
 
 Success produces `target/release/wick`.
@@ -389,6 +389,7 @@ On success it binds `127.0.0.1:3000` quietly; open <http://127.0.0.1:3000> in yo
 | `--host` | `127.0.0.1` | Bind address (non-loopback requires `--allow-remote`) |
 | `--allow-remote` | `false` | Allow binding a non-loopback `--host` |
 | `--base-url` | none (`WICK_BASE_URL`) | Origin a browser reaches the daemon at, for share links and the design view; saved into `settings.json` once |
+| `--web-dir` | none (`WICK_WEB_DIR`) | Serve the web UI from disk instead of the embedded bundle; sibling `<exe dir>/web` is also picked up automatically |
 | `--data-root` | `~/.local/share/wick-loop` | Projects, Sessions, `settings.json`, models, releases, transcripts |
 | `--config-root` | `~/.config/wick-loop` | Provider keys, `tool-keys.json`, `mcp.json`, runtime `env`, prompt overrides |
 | `--upstream` | none | Upstream HTTP proxy for outbound provider requests |
@@ -439,6 +440,7 @@ Environment variables:
 - `WICK_HOME`, `WICK_LAUNCHER`, `WICK_UPDATE_URL` — Override release directory, launcher symlink, and update manifest URL
 - `WICK_PROXY_DUMP` — Directory path to dump incoming, processed, and wire payloads for proxy debugging
 - `WICK_BASE_URL` — Same as `--base-url`; seeds `settings.json` when it holds no `base_url`
+- `WICK_WEB_DIR` — Same as `--web-dir`; serve the web UI from this directory
 
 ---
 
@@ -455,8 +457,10 @@ Releases stage under `<data-root>/releases/<version>/` behind an atomic `current
 To build and stage a release locally:
 
 ```bash
-scripts/release            # build release binary + latest.json in target/release-dist
-scripts/release --publish  # upload binary + latest.json to GitHub Releases
+scripts/release              # fast local build (release-fast) + latest.json in target/release-dist
+scripts/release --publish    # full optimized build and upload to GitHub Releases
+scripts/release --web-only   # rebuild web/ and hot-swap the sidecar web dir; no cargo, no restart
+scripts/release --force-web  # rebuild web/ even when web inputs are unchanged
 ```
 
 ---
@@ -466,7 +470,7 @@ scripts/release --publish  # upload binary + latest.json to GitHub Releases
 Run the daemon against an isolated scratch root while developing:
 
 ```bash
-cargo run -p wick-daemon -- --data-root /tmp/wick-dev
+cargo run -p wick -- --data-root /tmp/wick-dev
 ```
 
 Run the repository verification suite before opening a PR or shipping:
@@ -498,7 +502,7 @@ wick-loop/
 ├── crates/
 │   ├── api/             # REST + SSE routes, subagent recovery/submit, OpenAPI schema
 │   ├── core/            # Context tree, EventBus, IDs, steer queues, provider registry
-│   ├── daemon/          # CLI, composition root, Session runner, digest, self-updater
+│   ├── daemon/          # Composition root library, CLI, Session runner, digest, self-updater
 │   ├── harness/         # Generic Harness & HarnessSession traits
 │   ├── harness-acp/     # Shared ACP session driver
 │   ├── harness-agy/     # Antigravity ACP harness
@@ -507,8 +511,9 @@ wick-loop/
 │   ├── prompts/         # Embedded model-facing texts, overrides, Session pinning
 │   ├── proxy/           # 4-wire proxy, compression, nudge, carry, splices, usage meter
 │   ├── store/           # Project/Session persistence and segmented event logs
-│   └── tools/           # rmcp server, Python execute bridge, jail, spill & persona stores
-├── web/                 # SvelteKit 3 + Svelte 5 + Tailwind v4 + shadcn-svelte embedded PWA
+│   ├── tools/           # rmcp server, Python execute bridge, jail, spill & persona stores
+│   └── wick/            # Leaf wick binary: embedded web bundle + release version stamp
+├── web/                 # SvelteKit 3 + Svelte 5 + Tailwind v4 + shadcn-svelte PWA (embedded or sidecar)
 ├── docs/                # Architecture documentation and brand logo
 ├── specs/               # Design and phase specification documents
 ├── scripts/             # check, check-changed, release, icon & wire-diff scripts

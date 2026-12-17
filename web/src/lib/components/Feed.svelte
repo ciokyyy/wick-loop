@@ -20,7 +20,8 @@
     staggerDelay,
     viewSwap
   } from '$lib/motion';
-  import { segments } from '$lib/toolRuns';
+  import { segments, turnFilesFor } from '$lib/toolRuns';
+  import TurnFiles from './TurnFiles.svelte';
   import { toast } from '@ui-sdk/svelte/toast';
   import Icon from './Icon.svelte';
   import WorkFold from './WorkFold.svelte';
@@ -368,6 +369,7 @@
   {:else if item.kind === 'assistant'}
     {@const parts = splitOpenUIBlocks(item.text ?? '')}
     {@const markdownBase = sessionId ? sessionFileBase(sessionId) : ''}
+    {@const files = item.live ? [] : turnFilesFor(feed.items, item.id)}
     <div class="group/msg my-1.5 min-w-0 w-full" in:arrive|global={{ skip: !arrived.has(item.id), delay: staggerDelay([...arrived].indexOf(item.id)) }}>
       {#each parts as part, partIndex (partIndex)}
         {#if part.kind === 'openui'}
@@ -381,6 +383,7 @@
         {/if}
       {/each}
       {#if item.live && parts.at(-1)?.kind === 'openui'}<span class="stream-beam" aria-hidden="true"></span>{/if}
+      {#if files.length > 0}<TurnFiles {files} />{/if}
       <div
         class="mt-1 flex items-center gap-1 text-[11px] text-fg-4 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100 max-sm:justify-end max-sm:opacity-100"
       >
@@ -401,7 +404,7 @@
     {@render steerBubble(item, isReportSeg(segs[index - 1]) || isReportSeg(segs[index + 1]))}
   {:else if item.kind === 'notice' && item.route === 'retry'}
     <div in:rise|global={{ skip: !arrived.has(item.id) }}>
-      <RetryRow text={item.text} retry={item.retry} />
+      <RetryRow text={item.text} retry={item.retry} detail={item.detail} progress={item.retryProgress} />
     </div>
   {:else if isBackgroundNotice(item)}
     {@render backgroundNoticeRow(item)}
@@ -409,8 +412,7 @@
     {@render noticeRow(item)}
   {:else if item.kind === 'error'}
     <div
-      class="my-2 max-h-28 overflow-y-auto rounded-xl border border-status-failed px-3 py-2 text-[12px] whitespace-pre-wrap [overflow-wrap:anywhere]"
-      style="background:var(--tool-failed-tint);color:var(--failed-fg)"
+      class="my-2 max-h-28 min-w-0 overflow-y-auto rounded-xl border border-[#F87171]/25 bg-[#1B1216] px-2.5 py-2 text-[12px] leading-[1.5] whitespace-pre-wrap text-[#FCA5A5] [overflow-wrap:anywhere]"
       in:rise|global={{ skip: !arrived.has(item.id) }}
     >{item.text}</div>
   {/if}
@@ -547,16 +549,18 @@
 {#snippet backgroundNoticeRow(item: FeedItem)}
   {@const lines = noticeLines(item)}
   <div
-    class="my-1 flex min-h-[32px] flex-wrap items-center gap-x-2 rounded-lg border border-white/[0.08] bg-[#11141D]/90 px-3.5 py-2 text-[13px] text-[#C6CCE0] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+    class="my-1.5 min-w-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11141D] text-[13px] text-[#C6CCE0] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
     data-testid="background-notice"
     transition:popPanel|global={{ skip: !arrived.has(item.id) }}
   >
-    <span class="h-[5px] w-[5px] shrink-0 rounded-full bg-fg-4" aria-hidden="true"></span>
-    <span class="min-w-0">{lines.title}</span>
+    <div class="flex min-h-[40px] items-center gap-2.5 px-3 py-2">
+      <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-fg-4" aria-hidden="true"></span>
+      <span class="min-w-0 flex-1">{lines.title}</span>
+      {#if item.route === 'pending'}<span class="chip shrink-0 text-status-needs">{routeLabel(item.route)}</span>{/if}
+    </div>
     {#if lines.detail}
-      <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-fg-4" data-testid="background-notice-log">{lines.detail}</span>
+      <div class="border-t border-white/[0.06] px-3 py-2 pl-[34px] font-mono text-[11px] leading-4 break-all text-fg-4" data-testid="background-notice-log">{lines.detail}</div>
     {/if}
-    {#if item.route === 'pending'}<span class="chip shrink-0 text-status-needs">{routeLabel(item.route)}</span>{/if}
   </div>
 {/snippet}
 

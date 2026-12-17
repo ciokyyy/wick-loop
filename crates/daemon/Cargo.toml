@@ -5,9 +5,6 @@ edition.workspace = true
 license-file.workspace = true
 publish.workspace = true
 
-[[bin]]
-name = "wick"
-path = "src/main.rs"
 
 [dependencies]
 pi-ai = { git = "https://github.com/ciokyyy/pi-rust", rev = "f56313f44ab78c6ee762d904dbf90d0fa0bffeaf" }
@@ -25,12 +22,10 @@ axum = { workspace = true }
 tower-http = { workspace = true }
 tokio = { workspace = true }
 clap = { workspace = true }
-rust-embed = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 hex = { workspace = true }
 tracing = { workspace = true }
-tracing-subscriber = { workspace = true }
 anyhow = { workspace = true }
 futures = { workspace = true }
 async-trait = { workspace = true }

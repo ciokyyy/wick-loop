@@ -1,9 +1,20 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { pluginStore } from '$lib/plugins/store.svelte';
 import { registerSlotItem } from '$lib/plugins/slots.svelte';
 import Sidebar from './Sidebar.svelte';
+
+function resetPluginStore() {
+  pluginStore.loaded = false;
+  pluginStore.plugins = [];
+  pluginStore.loading = false;
+  pluginStore.error = null;
+  pluginStore.generation = 0;
+}
+
+beforeEach(resetPluginStore);
+afterEach(resetPluginStore);
 
 const projects = [{ id: 'p1', name: 'wick-loop', root: '/root/projects/wick-loop', tools: [] }];
 const sessions = [

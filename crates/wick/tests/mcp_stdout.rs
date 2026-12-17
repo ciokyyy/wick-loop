@@ -2,7 +2,6 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-// The MCP subprocess inherits RUST_LOG; logs on stdout break JSON-RPC framing.
 #[test]
 fn mcp_stdout_carries_only_json_rpc_even_with_rust_log() {
     let dir = tempfile::tempdir().unwrap();

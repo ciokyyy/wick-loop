@@ -254,6 +254,7 @@ pub struct AppState {
     pub mcp_logins: Arc<tools::mcpclient::oauth::Logins>,
     pub archive_db: Option<Arc<ArchiveDb>>,
     pub plugins: Arc<dyn PluginController>,
+    pub build_version: String,
 }
 
 impl AppState {
@@ -314,6 +315,7 @@ impl AppState {
             mcp_logins: Arc::default(),
             archive_db,
             plugins: Arc::new(NoopPluginController),
+            build_version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }
 
@@ -379,6 +381,11 @@ impl AppState {
 
     pub fn with_plugins(mut self, plugins: Arc<dyn PluginController>) -> Self {
         self.plugins = plugins;
+        self
+    }
+
+    pub fn with_build_version(mut self, version: impl Into<String>) -> Self {
+        self.build_version = version.into();
         self
     }
     async fn is_archived_with_archive(&self, session_id: &str) -> bool {

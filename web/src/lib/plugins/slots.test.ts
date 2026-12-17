@@ -1,3 +1,5 @@
+import { render, screen, waitFor } from '@testing-library/svelte';
+import { createRawSnippet } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PluginStatusDto } from '$lib/api/types';
 import LayoutTemplate from '@lucide/svelte/icons/layout-template';
@@ -6,6 +8,7 @@ import { clearPluginSlots, hideSlotItem, registerSlotItem, replaceSlotItem, reso
 import { syncExternalPluginSlots } from './builtins';
 import { pluginStore } from './store.svelte';
 import { resolveIcon } from './types';
+import SessionSplitPane from '$lib/components/SessionSplitPane.svelte';
 
 const entry = (id: string, patch: Partial<PluginStatusDto> = {}): PluginStatusDto => ({
   id,
@@ -148,6 +151,7 @@ describe('slot registry', () => {
       manifest: {
         title: 'Demo Panel',
         version: '1.0.0',
+        capabilities: [],
         hasServer: true,
         hasDevUrl: false,
         hasMcp: false,
@@ -208,5 +212,47 @@ describe('slot registry', () => {
       plugin.id === 'plugin.skills' ? { ...plugin, enabled: false } : plugin
     );
     expect(ids('project.tabs')).not.toContain('core.project.skills');
+  });
+  it('keeps a percent defaultWidth and ignores malformed values', async () => {
+    const demo = entry('width-panel', {
+      kind: 'external',
+      enabled: true,
+      manifest: {
+        title: 'Width Panel',
+        version: '1.0.0',
+        capabilities: [],
+        hasServer: true,
+        hasDevUrl: false,
+        hasMcp: false,
+        ui: {
+          slots: [
+            { slot: 'session.rightPanel', id: 'width.percent', label: 'Percent', defaultWidth: '50%' },
+            { slot: 'session.rightPanel', id: 'width.text', label: 'Text', defaultWidth: 'abc' },
+            { slot: 'session.rightPanel', id: 'width.over', label: 'Over', defaultWidth: '150%' },
+            { slot: 'session.rightPanel', id: 'width.mobile', label: 'Mobile', mobile: 'tab' },
+            { slot: 'session.rightPanel', id: 'width.bad-mobile', label: 'Bad mobile', mobile: 'drawer' }
+          ]
+        }
+      }
+    });
+    pluginStore.plugins = [...pluginStore.plugins, demo];
+    syncExternalPluginSlots(pluginStore.plugins);
+    const slotted = resolveSlot('session.rightPanel').filter((item) => item.pluginId === 'width-panel');
+    expect(slotted.find((item) => item.id === 'width.percent')?.defaultWidth).toBe('50%');
+    expect(slotted.find((item) => item.id === 'width.text')?.defaultWidth).toBeUndefined();
+    expect(slotted.find((item) => item.id === 'width.over')?.defaultWidth).toBeUndefined();
+    expect(slotted.find((item) => item.id === 'width.mobile')?.mobile).toBe('tab');
+    expect(slotted.find((item) => item.id === 'width.bad-mobile')?.mobile).toBeUndefined();
+    const invalid = slotted.find((item) => item.id === 'width.text');
+    if (!invalid) throw new Error('missing malformed panel');
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1000 });
+    const children = createRawSnippet(() => ({ render: () => '<p>main</p>' }));
+    const view = render(SessionSplitPane, { open: true, panels: [invalid], activeId: invalid.id, children });
+    const container = view.container.querySelector('[data-testid="session-split"]') as HTMLElement;
+    container.getBoundingClientRect = () =>
+      ({ width: 1000, height: 800, top: 0, left: 0, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    await waitFor(() => {
+      expect(screen.getByTestId('right-panel').getAttribute('style')).toMatch(/--resizable-panel-size:\s*42(?:\.0+)?%/);
+    });
   });
 });

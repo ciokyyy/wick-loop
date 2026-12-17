@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { PluginStatusDto } from '$lib/api/types';
 import { pluginStore } from '$lib/plugins/store.svelte';
@@ -27,9 +27,9 @@ it('hides Usage and Status when their plugins are disabled', async () => {
   pluginStore.plugins = [entry('plugin.usage', false), entry('plugin.status', false)];
   render(SettingsMenu, props);
   await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-  expect(screen.queryByRole('menuitem', { name: 'Usage' })).toBeNull();
-  expect(screen.queryByRole('menuitem', { name: 'Status' })).toBeNull();
-  expect(screen.getByRole('menuitem', { name: 'Providers' })).toBeTruthy();
+  expect(within(screen.getByRole('navigation', { name: 'Menu' })).queryByRole('button', { name: 'Usage' })).toBeNull();
+  expect(within(screen.getByRole('navigation', { name: 'Menu' })).queryByRole('button', { name: 'Status' })).toBeNull();
+  expect(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('button', { name: 'Providers' })).toBeTruthy();
 });
 
 it('shows Usage and Status when their plugins are enabled', async () => {
@@ -37,6 +37,6 @@ it('shows Usage and Status when their plugins are enabled', async () => {
   pluginStore.plugins = [entry('plugin.usage', true), entry('plugin.status', true)];
   render(SettingsMenu, props);
   await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-  expect(screen.getByRole('menuitem', { name: 'Usage' })).toBeTruthy();
-  expect(screen.getByRole('menuitem', { name: 'Status' })).toBeTruthy();
+  expect(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('button', { name: 'Usage' })).toBeTruthy();
+  expect(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('button', { name: 'Status' })).toBeTruthy();
 });

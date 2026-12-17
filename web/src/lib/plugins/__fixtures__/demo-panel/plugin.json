@@ -17,7 +17,8 @@
         "id": "demo-panel.inspector",
         "label": "Demo Inspector",
         "icon": "panel-right",
-        "defaultWidth": 420
+        "defaultWidth": "50%",
+        "mobile": "tab"
       }
     ]
   }

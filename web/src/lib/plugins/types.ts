@@ -66,6 +66,16 @@ export function resolveIcon(name?: string): Component {
   return ICONS[name as IconName] ?? Plug;
 }
 
+export type PanelDefaultWidth = number | `${number}%`;
+
+export function parsePanelPercent(value: unknown): number | null {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d+(?:\.\d+)?)%$/.exec(value.trim());
+  if (!match) return null;
+  const pct = Number(match[1]);
+  return Number.isFinite(pct) && pct > 0 && pct <= 100 ? pct : null;
+}
+
 export interface SlotItemBase {
   id: string;
   pluginId: string;
@@ -101,7 +111,8 @@ export interface ActionSlotItem extends SlotItemBase {
 export interface RightPanelItem extends SlotItemBase {
   title: string;
   icon: IconName;
-  defaultWidth?: number;
+  defaultWidth?: PanelDefaultWidth;
+  mobile?: 'tab';
   component?: Component<any>;
   externalPluginId?: string;
   entry?: string;

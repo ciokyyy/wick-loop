@@ -115,6 +115,7 @@ impl IntoResponse for PluginApiError {
 pub struct ExternalPluginSummary {
     pub title: String,
     pub version: String,
+    pub capabilities: Vec<String>,
     pub has_server: bool,
     pub has_dev_url: bool,
     pub has_mcp: bool,
@@ -152,6 +153,12 @@ pub struct ExternalPluginRequest {
     pub path: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginIdentity {
+    pub id: String,
+    pub capabilities: Vec<String>,
+}
+
 #[async_trait]
 pub trait PluginController: Send + Sync {
     async fn list(&self) -> Vec<PluginStatusDto>;
@@ -170,6 +177,7 @@ pub trait PluginController: Send + Sync {
         &self,
         id: &str,
     ) -> Result<ExternalProxyTarget, PluginApiError>;
+    fn authenticate_plugin_token(&self, token: &str) -> Option<PluginIdentity>;
 }
 
 #[derive(Debug, Default)]
@@ -220,6 +228,10 @@ impl PluginController for NoopPluginController {
         id: &str,
     ) -> Result<ExternalProxyTarget, PluginApiError> {
         Err(PluginApiError::NotFound(format!("plugin '{id}' not found")))
+    }
+
+    fn authenticate_plugin_token(&self, _token: &str) -> Option<PluginIdentity> {
+        None
     }
 }
 

@@ -4,6 +4,7 @@ import DataTable, { schema as dataTableSchema } from './DataTable.svelte';
 import Callout, { schema as calloutSchema } from './Callout.svelte';
 import BarChart, { schema as barChartSchema } from './BarChart.svelte';
 import ActionBar, { schema as actionBarSchema } from './ActionBar.svelte';
+import Grill, { schema as grillSchema } from './Grill.svelte';
 
 export const openuiLibrary = createLibrary({
   root: 'MetricGrid',
@@ -37,6 +38,12 @@ export const openuiLibrary = createLibrary({
       props: actionBarSchema,
       description: 'Row of safe follow-up action buttons that send a prompt on click',
       component: ActionBar
+    }),
+    defineComponent({
+      name: 'Grill',
+      props: grillSchema,
+      description: 'Interactive grilling round with one question at a time, recommended option, custom answer, skip and final broader clarification; submits all answers at once',
+      component: Grill
     })
   ]
 });

@@ -116,7 +116,7 @@
   }
 </script>
 
-<div class="tool-feed font-sans text-[13px] leading-5 text-fg-2" data-testid="tool-feed" data-card="toolstrip" use:staggerRows>
+<div class="tool-feed divide-y divide-white/[0.06] font-sans text-[13px] leading-5 text-fg-2" data-testid="tool-feed" data-card="toolstrip" use:staggerRows>
   {#each items as item, idx (idx)}
     {#if item.type === 'turn-line'}
       {@render turnLine(item, idx)}
@@ -148,31 +148,25 @@
   {/each}
 </div>
 
-{#snippet micro(kind: string, running: boolean, failed: boolean)}
-  {@const Icon = TOOL_ICONS[kind] ?? Terminal}
-  <span
-    class="flex h-3 w-3 shrink-0 items-center justify-center {failed
-      ? 'text-[#FCA5A5]'
-      : running
-        ? 'text-[#FFB37A]'
-        : ''}"
-    data-tool-icon={kind}
-    aria-hidden="true"
-  >
-    <Icon size={11} strokeWidth={2.2} />
+{#snippet stateDot(running: boolean, failed: boolean)}
+  <span class="flex h-4 w-2 shrink-0 items-center justify-center" aria-hidden="true">
+    <span
+      class="h-2 w-2 rounded-full {failed ? 'bg-[#F87171]' : running ? 'bg-[#FF7A3D]' : 'bg-[#3ECF8E]'}"
+      data-tool-dot
+      data-tool-state={failed ? 'failed' : running ? 'running' : 'completed'}
+    ></span>
   </span>
 {/snippet}
 
-{#snippet badge(kind: string, label: string, tone: string, running = false, failed = false)}
+{#snippet mark(kind: string, running: boolean, failed: boolean)}
+  {@const Icon = TOOL_ICONS[kind] ?? Terminal}
+  {@render stateDot(running, failed)}
   <span
-    class="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.04em] {failed
-      ? 'bg-[#F87171]/15 text-[#FCA5A5]'
-      : running
-        ? 'bg-[#FF7A3D]/15 text-[#FFB37A]'
-        : tone}"
+    class="flex h-4 w-4 shrink-0 items-center justify-center text-[#98A0BA]"
+    data-tool-icon={kind}
+    aria-hidden="true"
   >
-    {@render micro(kind, running, failed)}
-    <span>{label}</span>
+    <Icon size={14} strokeWidth={2} />
   </span>
 {/snippet}
 
@@ -190,11 +184,11 @@
   {@const verb = turnVerb(item)}
   <button
     type="button"
-    class="turn-line group/row flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]"
+    class="turn-line group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]"
     aria-expanded={open}
     onclick={() => toggleRow(`turn-${idx}`, false)}
   >
-    {@render badge(verb.icon, verb.label, verb.tone, false, item.failed)}
+    {@render mark(verb.icon, false, item.failed)}
     {#if item.failed}<span class="sr-only">failed</span>{/if}
     <span class="min-w-0 flex-1 truncate text-[13px] text-fg-3">{item.label}</span>
     {#if item.totalTime}
@@ -204,7 +198,7 @@
   </button>
 
   {#if open}
-    <div class="my-1 ml-2 space-y-0.5 border-l border-white/[0.1] pl-3">
+    <div class="my-1 space-y-0.5 px-2.5">
       {#each compactFeed({ runs }, { ...options, collapsed: false }) as child, cIdx (cIdx)}
         <div class="py-0.5 text-xs text-fg-3">
           {child.title || child.label || child.command || child.path || child.firstSentence || ''}
@@ -217,16 +211,16 @@
 {#snippet exploredGroup(item: any, idx: number)}
   {@const open = isGroupExpanded(idx)}
   {@const verb = groupVerb(item)}
-  <div class="explored-group my-0.5">
+  <div class="explored-group">
     <button
       type="button"
-      class="group-header group/row flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
+      class="group-header group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
         ? 'bg-[#141824]'
         : ''}"
       aria-expanded={open}
       onclick={() => toggleGroup(idx)}
     >
-      {@render badge(verb.icon, verb.label, verb.tone, item.running, item.failed)}
+      {@render mark(verb.icon, item.running, item.failed)}
       {#if item.running}<span class="sr-only">running</span>{/if}
       <span class="min-w-0 flex-1 truncate text-[13px] text-fg-3">{item.title || item.label}</span>
       <span class="sr-only">{item.label}</span>
@@ -237,7 +231,7 @@
     </button>
 
     {#if open}
-      <div transition:collapse|global class="group-children relative my-1 ml-2 space-y-0.5 border-l border-white/[0.1] pl-3">
+      <div transition:collapse|global class="group-children relative my-1 space-y-0.5">
         {#each item.children as child, cIdx (cIdx)}
           {@render groupChild(child, idx, cIdx)}
         {/each}
@@ -256,20 +250,24 @@
     <div class="group-child">
       <button
         type="button"
-        class="group/row flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[28px]"
+        class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[28px]"
         aria-expanded={open}
         onclick={() => toggleRow(key, false)}
       >
-        {@render badge(verb.icon, verb.label, verb.tone, false, false)}
         {#if child.kind === 'read'}
-          <FileIcon path={child.target} />
+          {@render stateDot(false, false)}
+          <span class="flex h-4 w-4 shrink-0 items-center justify-center" data-tool-icon="read" aria-hidden="true">
+            <FileIcon path={child.target} />
+          </span>
+        {:else}
+          {@render mark(verb.icon, false, false)}
         {/if}
         <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-[#C6CCE0]">{child.target}</span>
         {@render chev(open)}
       </button>
 
       {#if open}
-        <div transition:collapse|global class="expanded-box my-1 ml-2 min-w-0 max-w-full">
+        <div transition:collapse|global class="expanded-box my-1 mx-2 min-w-0 max-w-full">
           <ToolBody text={child.run?.output || '(no output)'} path={child.target} />
         </div>
       {/if}
@@ -285,16 +283,16 @@
   {:else}
     {@const key = `ran-${idx}`}
     {@const open = isRowExpanded(key, false)}
-    <div class="{item.running ? 'running-row' : 'ran-row'} my-0.5">
+    <div class="{item.running ? 'running-row' : 'ran-row'}">
       <button
         type="button"
-        class="group/row flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
+        class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
           ? 'bg-[#141824]'
           : ''}"
         aria-expanded={open}
         onclick={() => toggleRow(key, false)}
       >
-        {@render badge('bash', 'BASH', 'bg-[#3ECF8E]/12 text-[#5CE0A4]', item.running, false)}
+        {@render mark('bash', item.running, false)}
         {#if item.running}<span class="sr-only">running</span>{/if}
         <span class="min-w-0 truncate text-[12px] {item.target ? 'shrink-0 text-[#C6CCE0]' : 'flex-1 font-mono text-[#C6CCE0]'}">
           {item.title || item.command}
@@ -312,7 +310,7 @@
 {/snippet}
 
 {#snippet ranExpanded(item: any)}
-  <div transition:collapse|global class="expanded-box my-1 ml-2 min-w-0 max-w-full">
+  <div transition:collapse|global class="expanded-box my-1 mx-2 min-w-0 max-w-full">
     <ToolBody text={item.run?.output || '(no output)'} />
   </div>
 {/snippet}
@@ -333,11 +331,11 @@
   <div class="failed-card my-1 min-w-0 max-w-full rounded-xl border border-[#F87171]/20 bg-[var(--tool-failed-tint)] p-2" data-testid="failed-row">
     <button
       type="button"
-      class="group/row flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-1 py-0.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:outline-none sm:min-h-[28px]"
+      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-0.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:outline-none sm:min-h-[28px]"
       aria-expanded={open}
       onclick={() => toggleRow(key, true)}
     >
-      {@render badge('bash', 'BASH', 'bg-[#3ECF8E]/12 text-[#5CE0A4]', false, true)}
+      {@render mark('bash', false, true)}
       <span class="sr-only">failed, exit {item.exitCode || 1}</span>
       <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-[#F3F4F8]">{item.title || item.command}</span>
       <span class="shrink-0 font-mono text-[11px] font-medium text-status-failed tabular-nums">
@@ -361,17 +359,19 @@
 {#snippet editRow(item: any, idx: number)}
   {@const key = `edit-${idx}`}
   {@const open = isRowExpanded(key, item.failed)}
-  <div class="edit-row my-0.5 {item.failed ? 'rounded-xl bg-[var(--tool-failed-tint)] p-1.5' : ''}">
+  <div class="edit-row {item.failed ? 'rounded-xl bg-[var(--tool-failed-tint)] p-1.5' : ''}">
     <button
       type="button"
-      class="group/row flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
+      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
         ? 'bg-[#141824]'
         : ''}"
       aria-expanded={open}
       onclick={() => toggleRow(key, item.failed)}
     >
-      {@render badge('edit', 'EDIT', 'bg-[#FBBF24]/15 text-[#FCD34D]', item.running, item.failed)}
-      <FileIcon path={item.path} />
+      {@render stateDot(item.running, item.failed)}
+      <span class="flex h-4 w-4 shrink-0 items-center justify-center" data-tool-icon="edit" aria-hidden="true">
+        <FileIcon path={item.path} />
+      </span>
       <span class="min-w-0 truncate text-[12px] {item.target ? 'shrink-0 text-[#F3F4F8]' : 'flex-1 font-mono text-[#F3F4F8]'}">
         {item.title || item.path}
       </span>
@@ -391,7 +391,7 @@
     </button>
 
     {#if open}
-      <div transition:collapse|global class="expanded-box my-1 ml-2 min-w-0 max-w-full">
+      <div transition:collapse|global class="expanded-box my-1 mx-2 min-w-0 max-w-full">
         <ToolBody text={item.run?.display?.diff || item.run?.output || '(no diff)'} path={item.path} language="diff" />
       </div>
     {/if}
@@ -400,15 +400,15 @@
 
 {#snippet thinkingRow(item: any, idx: number)}
   {#if item.empty}
-    <div class="thinking-pulse my-0.5 flex min-h-[44px] items-center gap-2.5 px-2 py-1.5 text-[13px] text-fg-4 sm:min-h-[32px]" data-testid="thinking-pulse">
-      {@render badge('thinking', 'THINK', 'bg-[#B392F0]/14 text-[#C4B5FD]', true, false)}
+    <div class="thinking-pulse flex min-h-[44px] items-center gap-2 px-2.5 py-1.5 text-[13px] text-fg-4 sm:min-h-[32px]" data-testid="thinking-pulse">
+      {@render mark('thinking', true, false)}
       <span>Thinking…</span>
       {#if item.duration}
         <span class="ml-auto shrink-0 font-mono text-[11px] text-status-working tabular-nums">{item.duration}</span>
       {/if}
     </div>
   {:else}
-    {@render thinkingBlock(item, `think-${idx}`, 'my-0.5')}
+    {@render thinkingBlock(item, `think-${idx}`, '')}
   {/if}
 {/snippet}
 
@@ -420,11 +420,11 @@
   <div class="thinking-block {cls}">
     <button
       type="button"
-      class="group/row flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]"
+      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]"
       aria-expanded={open}
       onclick={() => toggleRow(key, Boolean(item.live) && liveThinking)}
     >
-      {@render badge('thinking', 'THINK', 'bg-[#B392F0]/14 text-[#C4B5FD]', Boolean(item.live), false)}
+      {@render mark('thinking', Boolean(item.live), false)}
       <span class="min-w-0 flex-1 truncate text-[13px] text-[#C6CCE0]">{header}</span>
       <span class="ml-auto shrink-0 font-mono text-[11px] text-[#69708A] tabular-nums">
         {#if item.duration}{item.duration} · {/if}{lines} {lines === 1 ? 'line' : 'lines'}
@@ -435,7 +435,7 @@
     {#if open && text}
       <div
         transition:collapse|global
-        class="my-1 ml-2 border-l border-white/[0.1] pr-1 pl-3 text-[13px] leading-5 text-[#C6CCE0] whitespace-pre-wrap [overflow-wrap:anywhere] select-text"
+        class="my-1 px-2.5 pb-1 text-[13px] leading-5 text-[#C6CCE0] whitespace-pre-wrap [overflow-wrap:anywhere] select-text"
       >{text}</div>
     {/if}
   </div>
@@ -444,16 +444,16 @@
 {#snippet simpleRow(item: any, key: string, cls: string, language: string = '')}
   {@const open = isRowExpanded(key, item.failed)}
   {@const verb = rowVerb(cls)}
-  <div class="{cls} my-0.5 {item.failed ? 'rounded-xl bg-[var(--tool-failed-tint)] p-1.5' : ''}">
+  <div class="{cls} {item.failed ? 'rounded-xl bg-[var(--tool-failed-tint)] p-1.5' : ''}">
     <button
       type="button"
-      class="group/row flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
+      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
         ? 'bg-[#141824]'
         : ''}"
       aria-expanded={open}
       onclick={() => toggleRow(key, item.failed)}
     >
-      {@render badge(verb.icon, verb.label, verb.tone, item.running, item.failed)}
+      {@render mark(verb.icon, item.running, item.failed)}
       <span class="min-w-0 truncate text-[12px] {item.target ? 'shrink-0 text-[#C6CCE0]' : 'flex-1 text-[#C6CCE0]'}">
         {item.title}
       </span>
@@ -467,7 +467,7 @@
     </button>
 
     {#if open}
-      <div transition:collapse|global class="expanded-box my-1 ml-2 min-w-0 max-w-full">
+      <div transition:collapse|global class="expanded-box my-1 mx-2 min-w-0 max-w-full">
         <ToolBody text={item.run?.output || '(no output)'} {language} />
       </div>
     {/if}
@@ -480,20 +480,20 @@
   {@const add = item.mutationStats?.reduce((n: number, s: any) => n + s.additions, 0) ?? 0}
   {@const del = item.mutationStats?.reduce((n: number, s: any) => n + s.deletions, 0) ?? 0}
   <div
-    class="execute-row my-0.5 {item.failed
+    class="execute-row {item.failed
       ? 'failed-card rounded-xl border border-[#F87171]/20 bg-[var(--tool-failed-tint)] p-2'
       : ''}"
     data-testid="toolfeed-execute-row"
   >
     <button
       type="button"
-      class="group/row flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
+      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
         ? 'bg-[#141824]'
         : ''}"
       aria-expanded={open}
       onclick={() => toggleRow(key, item.failed)}
     >
-      {@render badge('execute', 'EXEC', 'bg-[#1B2030] text-[#C6CCE0]', item.running, item.failed)}
+      {@render mark('execute', item.running, item.failed)}
       {#if item.running}<span class="sr-only">running</span>{/if}
       <span class="min-w-0 text-[12px] text-fg-2 [overflow-wrap:anywhere] whitespace-pre-line {item.target ? 'flex-1 sm:max-w-[60%] sm:flex-none sm:shrink-0' : 'flex-1'}">
         {item.note || item.title || item.summary || item.command}
@@ -530,7 +530,7 @@
 {/snippet}
 
 {#snippet executeExpanded(item: any)}
-  <div transition:collapse|global class="expanded-box my-1 ml-2 min-w-0 max-w-full overflow-x-auto [overflow-wrap:anywhere] rounded-xl border border-white/[0.09] bg-[#0B0D14] p-2.5">
+  <div transition:collapse|global class="expanded-box mx-2 my-1 min-w-0 max-w-full overflow-x-auto [overflow-wrap:anywhere] rounded-xl border border-white/[0.09] bg-[#0B0D14] p-2.5">
     {#if item.children && item.children.length > 0}
       <div class="mb-2.5 space-y-1">
         <div class="font-mono text-[10px] font-semibold tracking-[0.04em] text-fg-3 uppercase">Calls</div>
@@ -542,7 +542,6 @@
 
     {#if item.code}
       <div class="mt-2">
-        <div class="mb-1 font-mono text-[10px] font-semibold tracking-[0.04em] text-fg-3 uppercase">Code</div>
         <ToolBody text={item.code} language="code" />
       </div>
     {:else if item.run?.input}
@@ -551,18 +550,18 @@
 
     {#if item.run?.output}
       <div class="mt-2 border-t border-white/[0.07] pt-2">
-        <div class="mb-1 font-mono text-[10px] font-semibold tracking-[0.04em] text-fg-3 uppercase">Output</div>
         <ToolBody text={item.run.output} />
       </div>
     {/if}
+
   </div>
 {/snippet}
 
 {#snippet execChild(child: any)}
   {@const verb = verbOf(family(child.name, child.input))}
-  <div class="child-row border-l border-white/[0.1] py-0.5 pl-2 text-xs">
+  <div class="child-row py-0.5 text-xs">
     <div class="flex items-center gap-2 font-mono text-[#C6CCE0]">
-      {@render badge(verb.icon, verb.label, verb.tone, child.status === 'running', child.status === 'failed')}
+      {@render mark(verb.icon, child.status === 'running', child.status === 'failed')}
       <span class="min-w-0 flex-1 truncate text-fg-4">{child.target || child.input}</span>
       {#if child.overlap}
         <span class="rounded bg-[#1B2030] px-1 py-0.5 text-[10px] text-[#C6CCE0]">parallel</span>

@@ -66,6 +66,9 @@ impl PluginController for TestPlugins {
     ) -> Result<ExternalProxyTarget, PluginApiError> {
         Err(PluginApiError::NotFound(id.to_string()))
     }
+    fn authenticate_plugin_token(&self, _token: &str) -> Option<api::plugins::PluginIdentity> {
+        None
+    }
 }
 
 struct TestLogin;

@@ -1,8 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use tempfile::tempdir;
 
-/// `update --check` reports the daemon attempt and all six external binaries even when the
-/// manifest is unreachable, and caches the probe under the explicit data root.
 #[test]
 fn update_check_reports_the_daemon_and_every_external_binary() {
     let dir = tempdir().unwrap();
@@ -34,4 +32,15 @@ fn update_check_reports_the_daemon_and_every_external_binary() {
         );
     }
     assert!(dir.path().join("binaries-cache.json").is_file());
+}
+
+#[test]
+fn version_flag_prints_the_binary_build_version() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_wick"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.starts_with("wick "), "{stdout}");
 }

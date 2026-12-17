@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { ComposerContextInput, HostApiExtras } from '$lib/plugins/hostApi';
-  import type { RightPanelItem } from '$lib/plugins/types';
+  import { parsePanelPercent, resolveIcon, type RightPanelItem } from '$lib/plugins/types';
   import type { ContextBreakdown, SessionStatus } from '$lib/api/types';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import { Resizable, ResizableHandle, ResizablePanel } from '@ui-sdk/svelte/resizable';
@@ -11,6 +11,7 @@
   import SessionFilesPanel from './SessionFilesPanel.svelte';
   import SpecView from './SpecView.svelte';
   import CacheView from './CacheView.svelte';
+  import SessionHub from './SessionHub.svelte';
   import { sheetSlide, viewSwap } from '$lib/motion';
 
   let {
@@ -19,6 +20,7 @@
     activeId = $bindable<string | null>(null),
     sessionId = null,
     projectId = null,
+    projectName = '',
     status = 'idle',
     working = false,
     used = null,
@@ -30,6 +32,10 @@
     onreload,
     onaddcontext,
     onremovecontext,
+    onnavigate,
+    onproject,
+    onnew,
+    onpalette,
     children
   }: {
     open?: boolean;
@@ -37,6 +43,7 @@
     activeId?: string | null;
     sessionId?: string | null;
     projectId?: string | null;
+    projectName?: string;
     status?: SessionStatus;
     working?: boolean;
     used?: number | null;
@@ -48,9 +55,14 @@
     onreload?: (pluginId: string) => void;
     onaddcontext?: (pluginId: string, chip: ComposerContextInput) => void;
     onremovecontext?: (pluginId: string, id: string) => void;
+    onnavigate?: (view: NavView) => void;
+    onproject?: () => void;
+    onnew?: () => void;
+    onpalette?: () => void;
     children: Snippet;
   } = $props();
 
+  type NavView = 'prompts' | 'skills' | 'plugins' | 'settings' | 'providers' | 'usage' | 'status';
   const WIDTH_KEY = 'wick:right-panel-width';
   const MIN_WIDTH = 320;
   const CORE_TABS = [
@@ -62,10 +74,12 @@
   let splitEl = $state<HTMLElement | null>(null);
   const stored = readStoredWidth();
   let width = $state(stored ?? 420);
-  let userSized = stored !== null;
+  let userSized = $state(stored !== null);
   let viewportWidth = $state(typeof window === 'undefined' ? 1200 : window.innerWidth);
+  let containerWidth = $state(0);
   let layout = $state<number[]>([100]);
   let syncedKey = '';
+  let mobileMounted = $state<Record<string, boolean>>({});
 
   function readStoredWidth(): number | null {
     try {
@@ -83,6 +97,7 @@
     return panel.externalPluginId ?? panel.pluginId;
   }
 
+  const HUB = 'core.hub';
   const coreMode = $derived(Boolean(sessionId));
   const tabs = $derived.by(() => {
     if (!coreMode) return panels.map((panel) => ({ id: panel.id, title: panel.title, panel }));
@@ -94,11 +109,22 @@
     for (const panel of panels) list.push({ id: panel.id, title: panel.title, panel });
     return list;
   });
+  const hubTabs = $derived(
+    tabs.map((tab) => ({
+      id: tab.id,
+      title: tab.title,
+      panel: tab.panel
+        ? { icon: resolveIcon(tab.panel.icon), externalPluginId: tab.panel.externalPluginId }
+        : undefined
+    }))
+  );
   const active = $derived(panels.find((panel) => panel.id === activeId) ?? panels[0] ?? null);
-  const activeTab = $derived(
+  const hubTab = { id: HUB, title: 'Menu' };
+  const activeTab = $derived<{ id: string; title: string; panel?: RightPanelItem } | null>(
     coreMode
-      ? tabs.find((tab) => tab.id === activeId) ??
-          (activeId && !activeId.startsWith('core.') ? null : tabs[0] ?? null)
+      ? !activeId || activeId === HUB
+        ? hubTab
+        : tabs.find((tab) => tab.id === activeId) ?? (activeId.startsWith('core.') ? hubTab : null)
       : active
         ? { id: active.id, title: active.title, panel: active }
         : null
@@ -108,12 +134,19 @@
   const activePluginId = $derived(
     coreMode ? (activeTab?.panel ? panelPluginId(activeTab.panel) : 'core') : active ? panelPluginId(active) : ''
   );
-  const generation = $derived(
-    activeExternal?.externalPluginId
-      ? pluginStore.plugins.find((plugin) => plugin.id === activeExternal.externalPluginId)?.generation ?? 0
-      : 0
-  );
+  function panelGeneration(panel?: RightPanelItem) {
+    return panel?.externalPluginId
+      ? pluginStore.plugins.find((plugin) => plugin.id === panel.externalPluginId)?.generation ?? 0
+      : 0;
+  }
+  const generation = $derived(panelGeneration(activeExternal));
   const compact = $derived(viewportWidth <= 900);
+  const totalWidth = $derived(containerWidth || viewportWidth || 1200);
+  const mobilePanels = $derived(panels.filter((panel) => panel.mobile === 'tab'));
+  const mobileTabMode = $derived(compact && mobilePanels.length > 0);
+  const visibleMobilePanel = $derived(
+    mobileTabMode && open && activeId ? mobilePanels.find((panel) => panel.id === activeId) ?? null : null
+  );
 
   function clampPercent(pct: number, total: number) {
     const minPct = (MIN_WIDTH / total) * 100;
@@ -122,14 +155,38 @@
   }
 
   $effect(() => {
+    const el = splitEl;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = (entries?: ResizeObserverEntry[]) => {
+      containerWidth = el.getBoundingClientRect().width || entries?.[0]?.contentRect.width || 0;
+    };
+    const observer = new ResizeObserver((entries) => measure(entries));
+    observer.observe(el);
+    measure();
+    return () => observer.disconnect();
+  });
+
+  $effect(() => {
+    const panel = visibleMobilePanel;
+    if (panel && !mobileMounted[panel.id]) mobileMounted[panel.id] = true;
+  });
+
+  $effect(() => {
     const panel = active;
-    if (panel && !userSized && typeof panel.defaultWidth === 'number') width = panel.defaultWidth;
+    if (!panel || userSized) return;
+    const total = totalWidth;
+    if (typeof panel.defaultWidth === 'number') {
+      width = panel.defaultWidth;
+      return;
+    }
+    const pct = parsePanelPercent(panel.defaultWidth);
+    if (pct !== null) width = (clampPercent(pct, total) / 100) * total;
   });
 
   $effect(() => {
     const showPanel = open && activeTab && !compact;
     const count = showPanel ? 2 : 1;
-    const total = splitEl?.getBoundingClientRect().width || viewportWidth || 1200;
+    const total = totalWidth;
     const key = `${count}:${activeTab?.id ?? ''}:${active?.defaultWidth ?? ''}:${total}`;
     if (key === syncedKey) return;
     syncedKey = key;
@@ -177,8 +234,32 @@
     activeId = next;
   }
 
-  const apiOptions = $derived.by<HostApiExtras>(() => {
-    const pluginId = activePluginId;
+  function back() {
+    if (!activeId || activeId === HUB) closePanel();
+    else activeId = HUB;
+  }
+
+  function navigateTo(view: NavView) {
+    closePanel();
+    onnavigate?.(view);
+  }
+
+  function openProject() {
+    closePanel();
+    onproject?.();
+  }
+
+  function startNew() {
+    closePanel();
+    onnew?.();
+  }
+
+  function openPalette() {
+    closePanel();
+    onpalette?.();
+  }
+
+  function apiOptionsFor(pluginId: string): HostApiExtras {
     return {
       ...hostApiOptions,
       session: hostApiOptions.session ?? { id: sessionId, projectId },
@@ -192,13 +273,32 @@
         close: () => closePanel()
       }
     };
-  });
+  }
+
+  const apiOptions = $derived(apiOptionsFor(activePluginId));
 </script>
 
 <svelte:window onkeydown={onWindowKey} onresize={onResize} />
 
 {#snippet coreTabBody(id: string)}
-  {#if id === 'core.context'}
+  {#if id === HUB}
+    <SessionHub
+      {projectName}
+      tabs={hubTabs}
+      {activeId}
+      {contextSize}
+      usageEnabled={pluginStore.isEnabled('plugin.usage')}
+      statusEnabled={pluginStore.isEnabled('plugin.status')}
+      onselect={(next) => {
+        if (next === 'session') closePanel();
+        else activeId = next;
+      }}
+      onnavigate={navigateTo}
+      onproject={openProject}
+      onnew={startNew}
+      onpalette={openPalette}
+    />
+  {:else if id === 'core.context'}
     <div class="p-3">
       <ContextDetails {used} size={contextSize} {breakdown} sessionId={sessionId ?? ''} {oncache} />
     </div>
@@ -211,64 +311,96 @@
   {/if}
 {/snippet}
 
+{#snippet panelBody(panel: RightPanelItem, panelGeneration: number, options: HostApiExtras)}
+  {#if panel.externalPluginId && panel.entry}
+    {#key projectId}
+      <PluginMount
+        pluginId={panel.externalPluginId}
+        entry={panel.entry}
+        css={panel.css ?? null}
+        generation={panelGeneration}
+        hostApiOptions={options}
+        onReload={() => onreload?.(panelPluginId(panel))}
+      />
+    {/key}
+  {:else if panel.component}
+    {@const PanelComponent = panel.component}
+    <PanelComponent />
+  {:else}
+    <div class="grid h-full place-items-center p-4 text-[12px] text-fg-3">No panel content.</div>
+  {/if}
+{/snippet}
+
+{#snippet mobilePanelContent(panel: RightPanelItem)}
+  <header class="flex h-12 shrink-0 items-center gap-1.5 border-b border-white/[0.07] bg-[#0B0D14] px-2.5">
+    <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-fg-1">{panel.title}</span>
+    <button
+      type="button"
+      class="ui-press inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-[#FFB37A]"
+      title="Reload panel"
+      aria-label="Reload panel"
+      onclick={() => onreload?.(panelPluginId(panel))}
+    ><span class="text-[13px] leading-none">↻</span></button>
+    <button
+      type="button"
+      class="ui-press inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-fg-1"
+      title="Close panel"
+      aria-label="Close panel"
+      onclick={closePanel}
+    ><span class="text-[15px] leading-none">×</span></button>
+  </header>
+  <div class="min-h-0 flex-1 overflow-auto">
+    {@render panelBody(panel, panelGeneration(panel), apiOptionsFor(panelPluginId(panel)))}
+  </div>
+{/snippet}
+
 {#snippet panelContent()}
   {#if activeTab}
-    <header class="flex h-12 shrink-0 items-center gap-1.5 border-b border-white/[0.07] bg-[#0B0D14] px-2.5">
-      {#if !coreMode && panels.length > 1}
-        <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-fg-1">{activeTitle}</span>
-        <Select
-          label="Select panel"
-          value={active?.id ?? ''}
-          class="h-8 max-w-[160px] rounded-lg border border-white/10 bg-[#161A27] px-2 text-[12px]"
-          options={panels.map((panel) => ({ value: panel.id, label: panel.title }))}
-          onchange={choosePanel}
-        />
-      {:else if coreMode}
-        <div role="tablist" aria-label="Right inspector" class="flex min-w-0 flex-1 items-center gap-1 rounded-xl bg-[#131620] p-1">
-          {#each tabs as tab (tab.id)}
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTitle === tab.title}
-              class="ui-press min-w-0 flex-1 truncate rounded-lg px-2 py-1.5 max-sm:min-h-11 font-display text-[11px] font-semibold transition-colors {activeTitle === tab.title ? 'bg-[#1B2030] text-[#FFB37A] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]' : 'text-[#7A819A] hover:text-fg-2'}"
-              onclick={() => (activeId = tab.id)}
-            >{tab.title}</button>
-          {/each}
-        </div>
+    {#if activeTab.id !== HUB}
+    <header class="flex h-12 shrink-0 items-center gap-2 border-b border-white/[0.07] bg-[#0B0D14] px-2.5">
+      {#if coreMode}
+        <button
+          type="button"
+          class="ui-press inline-flex size-9 max-sm:size-11 shrink-0 items-center justify-center rounded-xl bg-[#181C28] text-fg-1 transition-colors hover:text-[#FFB37A]"
+          title="Back"
+          aria-label="Back"
+          onclick={back}
+        ><span class="text-[15px] leading-none">←</span></button>
+        <span class="min-w-0 flex-1 truncate font-display text-[13px] font-semibold text-fg-1">{activeTitle}</span>
       {:else}
         <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-fg-1">{activeTitle}</span>
+        {#if panels.length > 1}
+          <Select
+            label="Select panel"
+            value={active?.id ?? ''}
+            class="h-8 max-w-[160px] rounded-lg border border-white/10 bg-[#161A27] px-2 text-[12px]"
+            options={panels.map((panel) => ({ value: panel.id, label: panel.title }))}
+            onchange={choosePanel}
+          />
+        {/if}
+        <button
+          type="button"
+          class="ui-press inline-flex size-7 max-sm:size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-[#FFB37A]"
+          title="Reload panel"
+          aria-label="Reload panel"
+          onclick={() => onreload?.(activePluginId)}
+        ><span class="text-[13px] leading-none">↻</span></button>
+        <button
+          type="button"
+          class="ui-press inline-flex size-7 max-sm:size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-fg-1"
+          title="Close panel"
+          aria-label="Close panel"
+          onclick={closePanel}
+        ><span class="text-[15px] leading-none">×</span></button>
       {/if}
-      <button
-        type="button"
-        class="ui-press inline-flex size-7 max-sm:size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-[#FFB37A]"
-        title="Reload panel"
-        aria-label="Reload panel"
-        onclick={() => onreload?.(activePluginId)}
-      ><span class="text-[13px] leading-none">↻</span></button>
-      <button
-        type="button"
-        class="ui-press inline-flex size-7 max-sm:size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-fg-1"
-        title="Close panel"
-        aria-label="Close panel"
-        onclick={closePanel}
-      ><span class="text-[15px] leading-none">×</span></button>
     </header>
+    {/if}
     {#key activeTab.id}
-      <div class="min-h-0 flex-1 overflow-auto" in:viewSwap|global>
+      <div class="min-h-0 flex-1 {activeTab.id === HUB ? 'overflow-hidden' : 'overflow-auto'}" in:viewSwap|global>
         {#if coreMode && activeTab.id.startsWith('core.')}
           {@render coreTabBody(activeTab.id)}
-        {:else if activeExternal?.externalPluginId && activeExternal.entry}
-          <PluginMount
-            pluginId={activeExternal.externalPluginId}
-            entry={activeExternal.entry}
-            css={activeExternal.css ?? null}
-            {generation}
-            hostApiOptions={apiOptions}
-            onReload={() => onreload?.(activePluginId)}
-          />
-        {:else if activeExternal?.component}
-          {@const PanelComponent = activeExternal.component}
-          <PanelComponent />
+        {:else if activeExternal}
+          {@render panelBody(activeExternal, generation, apiOptions)}
         {:else}
           <div class="grid h-full place-items-center p-4 text-[12px] text-fg-3">No panel content.</div>
         {/if}
@@ -277,51 +409,97 @@
   {/if}
 {/snippet}
 
-<div bind:this={splitEl} data-testid="session-split" class="flex min-h-0 min-w-0 flex-1">
-  <Resizable
-    bind:layout={layout}
-    step={2}
-    largeStep={10}
-    onLayoutCommit={persistLayout}
-    class="flex min-h-0 min-w-0 flex-1"
-  >
-    <ResizablePanel id="main" class="flex min-h-0 min-w-0 flex-1 flex-col">
-      {@render children()}
-    </ResizablePanel>
-    {#if open && activeTab && !compact}
-      <ResizableHandle
-        aria-label="Resize right panel"
-        class="group relative w-px shrink-0 cursor-col-resize bg-white/8 transition-colors hover:bg-white/14 data-[dragging]:bg-brand/70"
+<div bind:this={splitEl} data-testid="session-split" class="relative flex min-h-0 min-w-0 flex-1 {mobileTabMode ? 'flex-col' : ''}">
+  {#if mobileTabMode}
+    <div class="flex shrink-0 items-center border-b border-white/[0.07] bg-[#0B0D14] p-1.5">
+      <div role="tablist" aria-label="Session and panels" class="flex min-w-0 flex-1 items-center gap-1 rounded-xl bg-[#131620] p-1">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={!visibleMobilePanel}
+          class="ui-press inline-flex min-h-11 min-w-0 flex-1 items-center justify-center truncate rounded-lg px-3 py-2 font-display text-[12px] font-semibold transition-colors {!visibleMobilePanel ? 'bg-[#1B2030] text-[#FFB37A] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]' : 'text-[#7A819A] hover:text-fg-2'}"
+          onclick={() => (open = false)}
+        >Session</button>
+        {#each mobilePanels as panel (panel.id)}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={visibleMobilePanel?.id === panel.id}
+            class="ui-press inline-flex min-h-11 min-w-0 flex-1 items-center justify-center truncate rounded-lg px-3 py-2 font-display text-[12px] font-semibold transition-colors {visibleMobilePanel?.id === panel.id ? 'bg-[#1B2030] text-[#FFB37A] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]' : 'text-[#7A819A] hover:text-fg-2'}"
+            onclick={() => { activeId = panel.id; open = true; }}
+          >{panel.title}</button>
+        {/each}
+      </div>
+    </div>
+    <div class="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+      <div
+        data-testid="mobile-session-side"
+        class="absolute inset-0 flex min-h-0 min-w-0 flex-col"
+        style:visibility={visibleMobilePanel ? 'hidden' : 'visible'}
+        inert={Boolean(visibleMobilePanel)}
       >
-        <span
-          class="pointer-events-none absolute top-1/2 left-1/2 h-8 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/14 transition-all group-hover:bg-fg-3/70 group-data-[dragging]:h-12 group-data-[dragging]:bg-brand group-data-[dragging]:shadow-[0_0_12px_rgba(255,122,61,0.55)]"
-        ></span>
-      </ResizableHandle>
-      <ResizablePanel
-        id="right-panel"
-        defaultSize={`${width}px`}
-        minSize="320px"
-        maxSize="60%"
-        data-testid="right-panel"
-        aria-label={activeTitle}
-        class="flex min-h-0 shrink-0 flex-col border-l border-white/[0.08] bg-[#0B0D14]"
-      >
-        {@render panelContent()}
+        {@render children()}
+      </div>
+      {#each mobilePanels as panel (panel.id)}
+        {#if visibleMobilePanel?.id === panel.id || mobileMounted[panel.id]}
+          <div
+            data-testid="right-panel"
+            data-mobile-panel={panel.id}
+            class="absolute inset-0 flex min-h-0 min-w-0 flex-col border-l border-white/[0.08] bg-[#0B0D14]"
+            style:visibility={visibleMobilePanel?.id === panel.id ? 'visible' : 'hidden'}
+            inert={visibleMobilePanel?.id !== panel.id}
+          >
+            {@render mobilePanelContent(panel)}
+          </div>
+        {/if}
+      {/each}
+    </div>
+  {:else}
+    <Resizable
+      bind:layout={layout}
+      step={2}
+      largeStep={10}
+      onLayoutCommit={persistLayout}
+      class="flex min-h-0 min-w-0 flex-1"
+    >
+      <ResizablePanel id="main" class="flex min-h-0 min-w-0 flex-1 flex-col">
+        {@render children()}
       </ResizablePanel>
-    {/if}
-  </Resizable>
-  {#if open && activeTab && compact}
+      {#if open && activeTab && !compact}
+        <ResizableHandle
+          aria-label="Resize right panel"
+          class="group relative w-px shrink-0 cursor-col-resize bg-white/8 transition-colors hover:bg-white/14 data-[dragging]:bg-brand/70"
+        >
+          <span
+            class="pointer-events-none absolute top-1/2 left-1/2 h-8 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/14 transition-all group-hover:bg-fg-3/70 group-data-[dragging]:h-12 group-data-[dragging]:bg-brand group-data-[dragging]:shadow-[0_0_12px_rgba(255,122,61,0.55)]"
+          ></span>
+        </ResizableHandle>
+        <ResizablePanel
+          id="right-panel"
+          defaultSize={`${width}px`}
+          minSize="320px"
+          maxSize="60%"
+          data-testid="right-panel"
+          aria-label={activeTitle}
+          class="flex min-h-0 shrink-0 flex-col border-l border-white/[0.08] bg-[#0B0D14]"
+        >
+          {@render panelContent()}
+        </ResizablePanel>
+      {/if}
+    </Resizable>
+  {/if}
+  {#if open && activeTab && compact && (!mobileTabMode || activeTab.panel?.mobile !== 'tab')}
     <button
       type="button"
       aria-label="Close panel backdrop"
-      class="fixed inset-0 z-30 bg-black/50"
+      class="absolute inset-0 z-30 bg-black/50"
       onclick={closePanel}
     ></button>
     <aside
       data-testid="right-panel"
-      class="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-white/[0.08] bg-[#0B0D14] shadow-2xl backdrop-blur-xl safe-pt safe-pb safe-pr"
+      class="absolute inset-y-0 right-0 z-40 flex w-full flex-col border-l border-white/[0.08] bg-[#0B0D14] shadow-2xl backdrop-blur-xl safe-pb safe-pr"
       in:sheetSlide|global={{ side: 'right' }}
-      style="width:{Math.min(width, viewportWidth)}px"
+      style="width:{viewportWidth <= 640 ? '100%' : Math.min(width, viewportWidth) + 'px'}"
       aria-label={activeTitle}
     >
       {@render panelContent()}

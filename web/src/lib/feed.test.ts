@@ -180,8 +180,25 @@ describe('feed reducer', () => {
       ev('notice', { text: 'Retrying (attempt 2/3, waiting 4s)', route: 'retry', state: 'retrying' }, 3)
     );
     expect(state.items).toHaveLength(1);
-    expect(state.items[0]).toMatchObject({ kind: 'notice', route: 'retry', retry: 'retrying' });
+    expect(state.items[0]).toMatchObject({ kind: 'notice', route: 'retry', retry: 'retrying', retryProgress: '2/3 · 4s' });
     expect(state.items[0].text).toBe('Retrying (attempt 2/3, waiting 4s)');
+  });
+
+  it('combines an interrupted error with its retry cycle and keeps the tool call separate', () => {
+    const state = run(
+      ev('error', { message: 'stream was interrupted: upstream error: error decoding response body' }, 1),
+      ev('notice', { text: 'Retrying (attempt 1/3, waiting 2s)', route: 'retry', state: 'retrying' }, 2),
+      ev('tool_started', { id: 'c1', name: 'execute', input: {} }, 3),
+      ev('tool_finished', { id: 'c1', status: 'completed', output: 'ok' }, 4),
+      ev('notice', { text: 'Retry finished', route: 'retry', state: 'finished' }, 5)
+    );
+    expect(state.items.map((item) => item.kind)).toEqual(['notice', 'tool']);
+    expect(state.items[0]).toMatchObject({
+      route: 'retry',
+      retry: 'finished',
+      detail: 'upstream error: error decoding response body',
+      retryProgress: '1/3 · 2s'
+    });
   });
 
   it('starts a later retry cycle at the tail, not where the earlier row sat', () => {

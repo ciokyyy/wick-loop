@@ -5048,6 +5048,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "wick"
+version = "0.0.40"
+dependencies = [
+ "anyhow",
+ "axum",
+ "futures",
+ "harness",
+ "harness-claude",
+ "rust-embed",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tower",
+ "tracing-subscriber",
+ "wick-daemon",
+]
+
+[[package]]
 name = "wick-core"
 version = "0.0.40"
 dependencies = [
@@ -5079,7 +5097,6 @@ dependencies = [
  "proxy",
  "regex",
  "reqwest 0.13.5",
- "rust-embed",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -5091,7 +5108,6 @@ dependencies = [
  "tower",
  "tower-http 0.7.1",
  "tracing",
- "tracing-subscriber",
  "wick-core",
 ]
 

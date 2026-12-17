@@ -16,16 +16,18 @@ Web tooling is bun: `bun`, `bunx` and `bun.lock` everywhere, never npm or anothe
 
 ## Check
 
-One command, `scripts/check`, is the repo check and must pass before any change is done. `.github/workflows/ci.yml` runs the same stages on a fresh checkout, except the Fallow complexity check and the time budgets (both are development-host checks). It runs, in order:
+One command, `scripts/check`, is the repo check and must pass before any change is done. `.github/workflows/ci.yml` runs the same stages on a fresh checkout, except the Fallow complexity check and the time budgets (both are development-host checks). It runs:
 
-- `cargo fmt --check`, `cargo deny check` and `cargo machete`, then `cargo clippy --workspace --all-targets -- -D warnings` with the `[workspace.lints]` table (including `cognitive_complexity`, its threshold in `clippy.toml`); beside them `scripts/check-comments` holds each Rust, web and script file to its whole-line `//` comment budget in `scripts/comment-budget.tsv` (absent file: 0). A comment that is a tautology, excuse or stale is deleted; a decision goes to `docs/adr/NNNN-<slug>.md`, see `vendor/ember/ember-comments/SKILL.md`. After deleting comments run `scripts/check-comments --update`, which only lowers budgets;
-- the OpenAPI document is dumped, the TypeScript client regenerated, and `git diff --exit-code` passes; an unchanged client keeps its modification time;
+- `cargo fmt --check`, `cargo deny check`, `cargo machete` and `scripts/check-comments` in parallel, then `cargo clippy --workspace --all-targets -- -D warnings` with the `[workspace.lints]` table (including `cognitive_complexity`, its threshold in `clippy.toml`); `scripts/check-comments` holds each Rust, web and script file to its whole-line `//` comment budget in `scripts/comment-budget.tsv` (absent file: 0). A comment that is a tautology, excuse or stale is deleted; a decision goes to `docs/adr/NNNN-<slug>.md`, see `vendor/ember/ember-comments/SKILL.md`. After deleting comments run `scripts/check-comments --update`, which only lowers budgets;
+- the OpenAPI document is dumped, the TypeScript client regenerated, and `git diff --exit-code` passes; an unchanged client keeps its modification time; `scripts/gen-icons --check` confirms generated icons match `docs/logo.png`;
 - a request-body differ's selftest, `bun scripts/wire-prefix-diff.ts --selftest`, which names the first differing byte and JSON path between two dumped `wire` bodies;
-- in `web/`: `bun install --frozen-lockfile`, `svelte-check --incremental` (which covers `tsc`), a blocking Fallow complexity check with the Go repo's thresholds, the web tests and `bun run build`, because the daemon embeds `web/build/` at compile time and `crates/daemon/tests/web_bundle.rs` fails on a bundle older than `web/src`;
-- `cargo nextest run --workspace` and `cargo test --doc`, after the bundle is built so the staleness test sees a fresh one;
+- when `web/` is stale, `bun run build` (after `bun install --frozen-lockfile` if needed) runs first so `web/build/` is fresh and stamps `target/web-build.sha`, then `svelte-check --incremental` (which covers `tsc`), a blocking Fallow complexity check with the Go repo's thresholds, and the pooled Vitest suite (`isolate: false`, full worker count) run before Rust tests to avoid CPU contention; `crates/wick` embeds `web/build/` at compile time and `crates/wick/tests/web_bundle.rs` fails on a bundle older than `web/src`;
+- `cargo nextest run --workspace` and `cargo test --doc` run with full worker threads;
 - the slowest tests.
 
-The check has a time budget (spec decision O): the loop check 30 s or less, the full check 3 minutes or less. A slow test, a real sleep or a real harness in the check is a defect. No stage is skipped, softened with `|| true`, or guarded by "if the tool exists".
+For a focused local loop, `scripts/check-changed` runs only the affected scopes: Rust packages resolved through `scripts/changed-packages` and their transitive dependents (including plugin crates), Web checks and build (including plugin UI code and fixtures, with related Vitest files or the full suite when shared web config changes), OpenAPI generation when `crates/api`, `crates/core` or `openapi.json` changed, icons, the wire-diff selftest, and the comment budget. `--base <ref>` also diffs `<ref>...HEAD` plus working-tree and untracked files; `--dry-run` prints the detected scopes and exact commands. Shared workspace files (any `Cargo.toml`, `Cargo.lock`, `scripts/check`, `scripts/check-budget.tsv`, `.config/`, `clippy.toml`, `deny.toml`) fall back to the full check.
+
+The check has a time budget (spec decision O): the full check is 3 minutes or less, a Rust-only `scripts/check-changed` loop run is 30 s or less, and runs that include Web checks report elapsed time without enforcing the loop budget. A slow test, a real sleep or a real harness in the check is a defect. No stage is skipped, softened with `|| true`, or guarded by "if the tool exists".
 
 The web stage is skipped when `web/`'s input tree hashes the same as the green run before it, `web/build/` exists and holds no file older than a web source: same inputs, same result. A missing or stale build always runs it. Every other stage always runs.
 
@@ -33,7 +35,7 @@ A threshold is never raised to make a change pass; the function is split instead
 
 ## Release and update
 
-Everyone updates with `wick update`, in a Session or from a terminal: it only queues an orderly restart. Run `scripts/check`, then `scripts/release` to build the next version into `target/release-dist`; `scripts/release --publish` uploads it as the GitHub release `wick update` reads. For a build not yet released, `wick update --file <binary>`. Do not stop the daemon to force the update. See `crates/daemon/AGENTS.md` for the update, resume, and verification contract.
+Everyone updates with `wick update`, in a Session or from a terminal: it only queues an orderly restart. Run `scripts/check`, then `scripts/release` to build the next version into `target/release-dist` (defaulting to the fast `release-fast` profile and cached `web/build`); `scripts/release --full` uses the full `release` profile, `scripts/release --publish` builds `release` and uploads it as the GitHub release `wick update` reads, and `scripts/release --web-only` hot-swaps the sidecar `web/` directory with no Rust compile or daemon restart. For a build not yet released, `wick update --file <binary>`. Do not stop the daemon to force the update. See `crates/daemon/AGENTS.md` for the update, resume, and verification contract.
 
 ## Test-first
 

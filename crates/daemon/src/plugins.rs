@@ -4,7 +4,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use api::plugins::{
-    ExternalProxyTarget, PluginApiError, PluginController, PluginStatusDto, PluginUpdateRequest,
+    ExternalProxyTarget, PluginApiError, PluginController, PluginIdentity, PluginStatusDto,
+    PluginUpdateRequest,
 };
 use async_trait::async_trait;
 use harness::{Harness, HarnessProvider, HarnessRouter};
@@ -310,6 +311,10 @@ impl PluginManager {
         Ok((status, Some(generation)))
     }
 
+    pub fn set_bound_port(&self, port: u16) -> anyhow::Result<()> {
+        self.external.set_bound_port(port)
+    }
+
     pub(crate) fn reconcile_mcp(&self) -> anyhow::Result<()> {
         self.external.reconcile_mcp()
     }
@@ -421,5 +426,9 @@ impl PluginController for PluginManager {
         id: &str,
     ) -> Result<ExternalProxyTarget, PluginApiError> {
         self.external.resolve_external_target(id).await
+    }
+
+    fn authenticate_plugin_token(&self, token: &str) -> Option<PluginIdentity> {
+        self.external.authenticate_plugin_token(token)
     }
 }

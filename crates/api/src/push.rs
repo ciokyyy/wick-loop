@@ -438,6 +438,12 @@ mod tests {
         ) -> Result<ExternalProxyTarget, PluginApiError> {
             Err(PluginApiError::NotFound(id.to_string()))
         }
+        fn authenticate_plugin_token(
+            &self,
+            _token: &str,
+        ) -> Option<crate::plugins::PluginIdentity> {
+            None
+        }
     }
 
     impl Push {

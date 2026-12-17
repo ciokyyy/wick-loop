@@ -48,13 +48,14 @@ fn spawn_guidance_teaches_batch_fan_out() {
 #[test]
 fn openui_guidance_is_concise_and_falls_back_to_markdown() {
     let text = default_text(OPENUI);
-    assert!(text.lines().count() <= 12, "{text}");
+    assert!(text.lines().count() <= 16, "{text}");
     for component in [
         "MetricGrid",
         "DataTable",
         "Callout",
         "BarChart",
         "ActionBar",
+        "Grill",
     ] {
         assert!(text.contains(component), "missing {component}");
     }

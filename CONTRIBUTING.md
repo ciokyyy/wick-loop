@@ -34,9 +34,10 @@ pass unchanged; never weaken a stage to get a change through. Per-stage logs are
 
 Two things that catch people out:
 
-- The daemon embeds `web/build` at compile time, so a fresh checkout needs
+- The `wick` binary embeds `web/build` at compile time, so a fresh checkout needs
   `cd web && bun install --frozen-lockfile && bun run build` before any cargo
-  stage that links the daemon.
+  stage that links the binary. A sidecar `--web-dir` or `<exe dir>/web` serves
+  the UI from disk instead.
 - The `openapi` stage regenerates `openapi.json` and
   `web/src/lib/api/schema.d.ts`; the `generated` stage fails until those two
   files are staged.
@@ -44,7 +45,7 @@ Two things that catch people out:
 To run the daemon locally:
 
 ```bash
-cargo run -p wick-daemon -- --data-root /tmp/wick-dev
+cargo run -p wick -- --data-root /tmp/wick-dev
 ```
 
 It serves <http://127.0.0.1:3000>.

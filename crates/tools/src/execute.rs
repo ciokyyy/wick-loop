@@ -63,6 +63,16 @@ struct ExecChild {
     target: String,
     ms: u64,
     status: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    files: Vec<ExecFile>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct ExecFile {
+    path: String,
+    status: String,
+    added: u32,
+    removed: u32,
 }
 
 /// MIME type and base64 data of an image a script read.
@@ -365,12 +375,13 @@ impl BridgeState {
             let _ = fs::write(self.store_path(), raw);
         }
     }
-    fn record_child(&self, tool: &str, args: &Value, ms: u64, ok: bool) {
+    fn record_child(&self, tool: &str, args: &Value, ms: u64, ok: bool, files: Vec<ExecFile>) {
         let child = ExecChild {
             name: tool.to_string(),
             target: child_target(tool, args),
             ms,
             status: if ok { "completed" } else { "failed" }.to_string(),
+            files,
         };
         let mut list = self.children.lock().unwrap_or_else(|e| e.into_inner());
         list.push(child);
@@ -700,6 +711,7 @@ async fn serve_one(toolbox: &Toolbox, state: &BridgeState, req: BridgeRequest) -
             error: Some("nested execute is not supported inside an execute script".to_string()),
         };
     }
+    let snapshots = child_file_snapshots(toolbox, &req.tool, &req.args);
     let started = std::time::Instant::now();
     let image = (req.tool == "read")
         .then(|| crate::read::image(toolbox, &req.args))
@@ -721,7 +733,134 @@ async fn serve_one(toolbox: &Toolbox, state: &BridgeState, req: BridgeRequest) -
         }
     };
     let ms = started.elapsed().as_millis() as u64;
-    state.record_child(&req.tool, &req.args, ms, res.is_ok());
+    let files = if res.is_ok() {
+        collect_child_files(snapshots)
+    } else {
+        Vec::new()
+    };
+    state.record_child(&req.tool, &req.args, ms, res.is_ok(), files);
+
+    struct ChildFileSnapshot {
+        path: String,
+        full: PathBuf,
+        before: Option<String>,
+    }
+
+    fn child_write_paths(tool: &str, args: &Value) -> Vec<String> {
+        let short = tool.rsplit(['/', ':']).next().unwrap_or(tool);
+        let Some(obj) = args.as_object() else {
+            return Vec::new();
+        };
+        let pick = |keys: &[&str]| -> Option<String> {
+            keys.iter()
+                .find_map(|key| obj.get(*key).and_then(Value::as_str))
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(ToOwned::to_owned)
+        };
+        match short {
+            "write" => pick(&["path", "file_path", "filePath"])
+                .into_iter()
+                .collect(),
+            "edit" => {
+                if let Some(raw) = pick(&["input", "patch", "text"]) {
+                    let mut paths: Vec<String> = crate::edit::headers(&raw)
+                        .into_iter()
+                        .map(|header| {
+                            header
+                                .split('#')
+                                .next()
+                                .unwrap_or(header)
+                                .trim()
+                                .to_string()
+                        })
+                        .filter(|path| !path.is_empty())
+                        .collect();
+                    paths.dedup();
+                    if !paths.is_empty() {
+                        return paths;
+                    }
+                }
+                pick(&["path", "file_path", "filePath"])
+                    .into_iter()
+                    .collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn child_file_snapshots(toolbox: &Toolbox, tool: &str, args: &Value) -> Vec<ChildFileSnapshot> {
+        let root = toolbox.root();
+        child_write_paths(tool, args)
+            .into_iter()
+            .filter_map(|raw| {
+                let full = toolbox.jail().resolve_writable(&raw).ok()?;
+                let path = full
+                    .strip_prefix(root)
+                    .unwrap_or(&full)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let before = fs::read_to_string(&full).ok();
+                Some(ChildFileSnapshot { path, full, before })
+            })
+            .collect()
+    }
+
+    fn collect_child_files(snapshots: Vec<ChildFileSnapshot>) -> Vec<ExecFile> {
+        snapshots
+            .into_iter()
+            .filter_map(|snapshot| {
+                let after = fs::read_to_string(&snapshot.full).ok()?;
+                let before = snapshot.before.as_deref().unwrap_or_default();
+                if snapshot.before.is_some() && before == after {
+                    return None;
+                }
+                let (added, removed) = file_diff_counts(before, &after);
+                Some(ExecFile {
+                    path: snapshot.path,
+                    status: if snapshot.before.is_none() { "A" } else { "M" }.to_string(),
+                    added,
+                    removed,
+                })
+            })
+            .collect()
+    }
+
+    fn file_diff_counts(before: &str, after: &str) -> (u32, u32) {
+        let old: Vec<&str> = before.lines().collect();
+        let new: Vec<&str> = after.lines().collect();
+        if old.is_empty() || new.is_empty() || old.len() * new.len() > 4_000_000 {
+            let added = if old.is_empty() { new.len() } else { 0 };
+            let removed = if new.is_empty() { old.len() } else { 0 };
+            return (added as u32, removed as u32);
+        }
+        let mut lcs = vec![vec![0usize; new.len() + 1]; old.len() + 1];
+        for i in (0..old.len()).rev() {
+            for j in (0..new.len()).rev() {
+                lcs[i][j] = if old[i] == new[j] {
+                    lcs[i + 1][j + 1] + 1
+                } else {
+                    lcs[i + 1][j].max(lcs[i][j + 1])
+                };
+            }
+        }
+        let (mut i, mut j, mut added, mut removed) = (0usize, 0usize, 0u32, 0u32);
+        while i < old.len() && j < new.len() {
+            if old[i] == new[j] {
+                i += 1;
+                j += 1;
+            } else if lcs[i + 1][j] >= lcs[i][j + 1] {
+                removed += 1;
+                i += 1;
+            } else {
+                added += 1;
+                j += 1;
+            }
+        }
+        added += (new.len() - j) as u32;
+        removed += (old.len() - i) as u32;
+        (added, removed)
+    }
     match res {
         Ok(res) => BridgeResponse {
             id: req.id,
@@ -2079,6 +2218,30 @@ print(json.dumps(out))
             }),
         );
         assert_eq!(multi, "a.rs (+2 more)");
+    }
+
+    #[tokio::test]
+    async fn execute_records_modified_files_for_edit_and_write_children() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("notes.txt"), "alpha\nbeta\n").unwrap();
+        let tb = basic_toolbox(dir.path(), spill.path());
+        let script = "import tools\ntools.write(path='new.txt', content='one\\ntwo\\n')\ntag = tools.read(path='notes.txt').split('#')[1][:4]\ntools.edit(input=f'[notes.txt#{tag}]\\nPUT 2.=2:\\n+gamma\\n')";
+        let out = run(Arc::clone(&tb), &json!({ "code": script }))
+            .await
+            .unwrap();
+        assert!(out.contains("[saved exec #1]"), "got: {out}");
+        let raw = fs::read_to_string(spill.path().join("exec/1.children.json")).unwrap();
+        let children: Vec<Value> = serde_json::from_str(&raw).unwrap();
+        let write_files = children[0]["files"].as_array().unwrap();
+        assert_eq!(write_files[0]["path"], "new.txt");
+        assert_eq!(write_files[0]["status"], "A");
+        assert_eq!(write_files[0]["added"], 2);
+        let edit_files = children[2]["files"].as_array().unwrap();
+        assert_eq!(edit_files[0]["path"], "notes.txt");
+        assert_eq!(edit_files[0]["status"], "M");
+        assert_eq!(edit_files[0]["added"], 1);
+        assert_eq!(edit_files[0]["removed"], 1);
     }
 
     fn basic_toolbox(dir: &std::path::Path, spill: &std::path::Path) -> Arc<Toolbox> {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import css from '../app.css?raw';
+import html from '../app.html?raw';
+import manifest from '../../static/manifest.webmanifest?raw';
 
 const theme = css.slice(css.indexOf('@theme inline'), css.indexOf(':root'));
 const root = css.slice(css.indexOf(':root'), css.indexOf('@layer base'));
@@ -47,6 +49,17 @@ describe('design tokens', () => {
     for (const surface of ['--surface-0', '--surface-1', '--sidebar']) {
       expect(contrast(hex('--fg-4'), hex(surface)), surface).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it('paints the installed app edges in the page surface colour', () => {
+    const surface = root.match(/--surface-0:\s*(#[0-9a-f]{6})/)?.[1];
+    expect(surface).toBeTruthy();
+    expect(html).toContain('viewport-fit=cover');
+    expect(html.match(/<meta name="theme-color" content="([^"]+)"\s*\/>/)?.[1]).toBe(surface);
+    expect(html).toContain('name="apple-mobile-web-app-status-bar-style" content="black-translucent"');
+    const app = JSON.parse(manifest) as { theme_color: string; background_color: string };
+    expect(app.theme_color).toBe(surface);
+    expect(app.background_color).toBe(surface);
   });
 
   it('sets tabular figures on chrome and gives prose its proportional ones back', () => {

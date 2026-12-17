@@ -22,6 +22,7 @@ echo "==> concurrency: $jobs build jobs and test workers"
 
 budgets="scripts/check-budget.tsv"
 mkdir -p target
+started=$(date +%s%N)
 
 declare -A spent
 failures=()
@@ -128,19 +129,59 @@ web_stale() {
 
 web_stamp=target/web-inputs.sha
 web_hash="$(web_inputs)"
+need_web=0
 if [ "$(cat "$web_stamp" 2>/dev/null)" = "$web_hash" ] && [ -f web/build/index.html ] && ! web_stale; then
     echo "==> web unchanged (${web_hash:0:12}); skipped"
 else
-    echo "==> web"
-    run_stage web bash -c 'cd web && bun install --frozen-lockfile && bunx svelte-check --tsconfig ./tsconfig.json --incremental && bunx fallow health --score --min-score 87.9 && bun run test -- --maxWorkers="$jobs" && bun run build'
-    wait_stage
-    printf '%s\n' "$web_hash" > "$web_stamp"
+    need_web=1
+fi
+
+if [ "$need_web" -eq 1 ]; then
+    echo "==> web build and checks (workers=$jobs)"
+    rm -f target/web.failed target/web.ms target/web-verify.ms
+    : > target/web.log
+    web_build_began=$(date +%s%N)
+    if ! (
+        cd web
+        if [ ! -d node_modules ] || [ bun.lock -nt node_modules ] || [ package.json -nt node_modules ]; then
+            bun install --frozen-lockfile
+        fi
+        bun run build
+    ) >> target/web.log 2>&1; then
+        touch target/web.failed
+    fi
+    web_build_ms=$(( ($(date +%s%N) - web_build_began) / 1000000 ))
+    if [ -f target/web.failed ]; then
+        spent[web]=$web_build_ms
+        echo "$web_build_ms" > target/web.ms
+        failures+=("web")
+    else
+        printf '%s\n' "$web_hash" > target/web-build.sha
+        web_verify_began=$(date +%s%N)
+        if ! (
+            cd web
+            bunx svelte-check --tsconfig ./tsconfig.json --incremental &&
+            bunx fallow health --score --min-score 87.9 &&
+            bun run test -- --maxWorkers="$jobs"
+        ) >> target/web.log 2>&1; then
+            touch target/web.failed
+        fi
+        web_verify_ms=$(( ($(date +%s%N) - web_verify_began) / 1000000 ))
+        web_total_ms=$(( web_build_ms + web_verify_ms ))
+        spent[web]=$web_total_ms
+        echo "$web_total_ms" > target/web.ms
+        echo "==> web build ${web_build_ms}ms + checks ${web_verify_ms}ms = ${web_total_ms}ms"
+        if [ -f target/web.failed ]; then
+            failures+=("web")
+        else
+            printf '%s\n' "$web_hash" > "$web_stamp"
+        fi
+    fi
 fi
 
 echo "==> nextest"
 run_stage nextest bash -o pipefail -c 'cargo nextest run --workspace --test-threads "$jobs" 2>&1 | tee target/nextest-tests.log'
 wait_stage
-
 echo "==> doc tests"
 run_stage doc cargo test --doc
 wait_stage
@@ -178,4 +219,5 @@ report_failures || exit 1
 if [ "$budget_failures" -ne 0 ]; then
     exit 1
 fi
-echo "==> scripts/check passed cleanly in $(( total / 1000 ))s"
+elapsed=$(( ($(date +%s%N) - started) / 1000000 ))
+echo "==> scripts/check passed cleanly in $(( total / 1000 ))s stage sum, $(( elapsed / 1000 ))s wall"
