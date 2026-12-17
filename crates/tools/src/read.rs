@@ -128,7 +128,10 @@ fn read_skill(
         toolbox,
         &resolved.path,
         &resolved.key,
-        Some(&skillpath::display(&resolved)),
+        Some((
+            &skillpath::display(&resolved),
+            &skillpath::folder(&resolved),
+        )),
         offset,
         page,
         false,
@@ -165,7 +168,7 @@ fn render_file(
     toolbox: &Toolbox,
     path: &Path,
     key: &Path,
-    label: Option<&str>,
+    label: Option<(&str, &Path)>,
     offset: usize,
     limit: usize,
     plain: bool,
@@ -213,9 +216,13 @@ fn render_file(
         (start + 1) as u32..=end as u32,
         false,
     );
-    let name = label.map_or_else(|| path.display().to_string(), str::to_string);
+    let (name, folder) = match label {
+        Some((label, folder)) => (label.to_string(), Some(folder)),
+        None => (path.display().to_string(), None),
+    };
     Ok(render_window(
         &format!("{name}#{tag}"),
+        folder,
         &lines,
         start,
         end,
@@ -262,13 +269,23 @@ fn window(lines: &[&str], offset: usize, limit: usize) -> (usize, usize) {
     (start, end)
 }
 
-fn render_window(label: &str, lines: &[&str], start: usize, end: usize, numbered: bool) -> String {
+fn render_window(
+    label: &str,
+    folder: Option<&Path>,
+    lines: &[&str],
+    start: usize,
+    end: usize,
+    numbered: bool,
+) -> String {
     let (first, last) = if end > start {
         (start + 1, end)
     } else {
         (0, 0)
     };
     let mut out = format!("[{label}] (lines {first}-{last})\n");
+    if let Some(folder) = folder {
+        out.push_str(&format!("Folder: {}\n", folder.display()));
+    }
     for (index, line) in lines[start..end].iter().enumerate() {
         if numbered {
             out.push_str(&format!("{:>6}\u{2192}{line}\n", start + index + 1));

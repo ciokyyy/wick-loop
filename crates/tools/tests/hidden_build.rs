@@ -54,7 +54,7 @@ async fn stub(status: u16, body: &'static str) -> Stub {
 }
 
 #[tokio::test]
-async fn build_is_absent_from_every_tool_list_and_prompt() {
+async fn build_is_hidden_from_mcp_search_and_prompts_but_described_by_help() {
     let dir = tempfile::tempdir().unwrap();
     let toolbox = toolbox_with(
         dir.path(),
@@ -74,19 +74,22 @@ async fn build_is_absent_from_every_tool_list_and_prompt() {
     let out = toolbox
         .call(
             "execute",
-            &json!({"code": "import tools\nprint(tools.search(''))\nprint(tools.help('build'))"}),
+            &json!({"code": "import tools\nprint(tools.search(''))\nprint('===HELP===')\nprint(tools.help('build'))"}),
         )
         .await
         .expect("execute");
-    let (search, help) = out.split_once("\nunknown tool").expect("help line");
+    let (search, help) = out.split_once("\n===HELP===\n").expect("help marker");
     for line in search.lines() {
         let name = line.split('(').next().unwrap_or_default();
         assert_ne!(name, "build", "tools.search lists it: {line}");
     }
-    let available = help.split("available: ").nth(1).expect("available list");
     assert!(
-        !available.split(", ").any(|name| name == "build"),
-        "tools.help lists it: {available}"
+        help.contains("build(spec, end):"),
+        "tools.help should describe build: {help}"
+    );
+    assert!(
+        help.contains("Link this Session to the spec it builds"),
+        "tools.help should include the description: {help}"
     );
 }
 

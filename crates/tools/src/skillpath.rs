@@ -223,6 +223,14 @@ pub fn display(resolved: &Resolved) -> String {
     )
 }
 
+pub fn folder(resolved: &Resolved) -> PathBuf {
+    let mut folder = resolved.key.clone();
+    for _ in Path::new(&resolved.rel).components() {
+        folder.pop();
+    }
+    folder
+}
+
 /// The change a write makes, which also picks the `.usage.jsonl` op.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Op {
@@ -502,6 +510,13 @@ mod tests {
             resolved.key,
             fs::canonicalize(&real).unwrap().join("SKILL.md")
         );
+        assert_eq!(folder(&resolved), fs::canonicalize(&real).unwrap());
+        let nested = resolve(
+            &toolbox,
+            &parse("wick://skills/global/linked/scripts/run.sh").unwrap(),
+        )
+        .unwrap();
+        assert_eq!(folder(&nested), fs::canonicalize(&real).unwrap());
     }
 
     #[test]

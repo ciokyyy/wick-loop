@@ -3111,6 +3111,201 @@ async fn one_compress_call_with_two_ranges_folds_both_on_the_wire() {
 }
 
 #[tokio::test]
+async fn a_successful_compress_records_call_args_verbatim_on_every_wire() {
+    #[derive(Clone)]
+    struct Upstream {
+        wire: WireKind,
+        calls: Arc<AtomicUsize>,
+    }
+    fn verbatim_summary() -> String {
+        "Folded opening turns verbatim; exact paths and error strings stay. ".repeat(3)
+    }
+    async fn answer(
+        AxumState(upstream): AxumState<Upstream>,
+        Json(_body): Json<Value>,
+    ) -> Response {
+        let round = upstream.calls.fetch_add(1, Ordering::SeqCst);
+        let args = json!({"ranges": [{
+            "start": 0, "end": 2, "summary": verbatim_summary(), "topic": "verbatim"
+        }]});
+        let reply = match (upstream.wire, round) {
+            (WireKind::Google, 0) => json!({
+                "response": {"candidates": [{"content": {"role": "model", "parts": [{
+                    "functionCall": {"id": "fc_fold", "name": "compress", "args": args}
+                }]}}]}
+            }),
+            (WireKind::OpenAiChat, 0) => json!({
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": null,
+                        "tool_calls": [{
+                            "id": "call_fold",
+                            "type": "function",
+                            "function": {"name": "compress", "arguments": args.to_string()}
+                        }]
+                    },
+                    "finish_reason": "tool_calls"
+                }]
+            }),
+            (WireKind::OpenAiResponses, 0) => json!({
+                "id": "resp_1",
+                "output": [{
+                    "type": "function_call",
+                    "id": "fc_fold",
+                    "call_id": "call_fold",
+                    "name": "compress",
+                    "arguments": args.to_string()
+                }]
+            }),
+            (WireKind::Anthropic, 0) => json!({
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "content": [{
+                    "type": "tool_use",
+                    "id": "toolu_fold",
+                    "name": "compress",
+                    "input": args
+                }]
+            }),
+            (WireKind::Google, _) => json!({
+                "response": {"candidates": [{
+                    "content": {"role": "model", "parts": [{"text": "done"}]}
+                }]}
+            }),
+            (WireKind::OpenAiChat, _) => json!({
+                "choices": [{
+                    "message": {"role": "assistant", "content": "done"},
+                    "finish_reason": "stop"
+                }]
+            }),
+            (WireKind::OpenAiResponses, _) => json!({
+                "id": "resp_2",
+                "output": [{
+                    "type": "message",
+                    "role": "assistant",
+                    "content": [{"type": "output_text", "text": "done"}]
+                }]
+            }),
+            (WireKind::Anthropic, _) => json!({
+                "id": "msg_2",
+                "type": "message",
+                "role": "assistant",
+                "content": [{"type": "text", "text": "done"}]
+            }),
+        };
+        Json(reply).into_response()
+    }
+
+    for wire in [
+        WireKind::Google,
+        WireKind::OpenAiChat,
+        WireKind::OpenAiResponses,
+        WireKind::Anthropic,
+    ] {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = AxumRouter::new()
+            .route("/v1internal:generateContent", post(answer))
+            .route("/inference/go/openai/v1/chat/completions", post(answer))
+            .route("/inference/go/openai/v1/responses", post(answer))
+            .route("/inference/go/anthropic/v1/messages", post(answer))
+            .with_state(Upstream {
+                wire,
+                calls: calls.clone(),
+            });
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let root = format!("http://{addr}");
+        let fixture = fixture_config(FakeUpstream::new(), |config| {
+            config
+                .with_upstream(root.clone())
+                .with_opencode_upstream(format!("{root}/inference/go"))
+        })
+        .await;
+        let (path, request) = match wire {
+            WireKind::Google => (
+                "v1internal:generateContent",
+                json!({"contents": [
+                    {"role": "user", "parts": [{"text": "one"}]},
+                    {"role": "model", "parts": [{"text": "two"}]},
+                    {"role": "user", "parts": [{"text": "three"}]},
+                    {"role": "model", "parts": [{"text": "four"}]},
+                    {"role": "user", "parts": [{"text": "five"}]}
+                ]}),
+            ),
+            WireKind::OpenAiChat => (
+                "v1/chat/completions",
+                json!({"model": "glm-5", "messages": [
+                    {"role": "user", "content": "one"},
+                    {"role": "assistant", "content": "two"},
+                    {"role": "user", "content": "three"},
+                    {"role": "assistant", "content": "four"},
+                    {"role": "user", "content": "five"}
+                ]}),
+            ),
+            WireKind::OpenAiResponses => (
+                "v1/responses",
+                json!({"model": "gpt-5", "input": [
+                    {"type": "message", "role": "user", "content": [
+                        {"type": "input_text", "text": "one"}
+                    ]},
+                    {"type": "message", "role": "assistant", "content": [
+                        {"type": "output_text", "text": "two"}
+                    ]},
+                    {"type": "message", "role": "user", "content": [
+                        {"type": "input_text", "text": "three"}
+                    ]},
+                    {"type": "message", "role": "assistant", "content": [
+                        {"type": "output_text", "text": "four"}
+                    ]},
+                    {"type": "message", "role": "user", "content": [
+                        {"type": "input_text", "text": "five"}
+                    ]}
+                ]}),
+            ),
+            WireKind::Anthropic => (
+                "v1/v1/messages",
+                json!({"model": "claude-sonnet", "max_tokens": 64, "messages": [
+                    {"role": "user", "content": [{"type": "text", "text": "one"}]},
+                    {"role": "assistant", "content": [{"type": "text", "text": "two"}]},
+                    {"role": "user", "content": [{"type": "text", "text": "three"}]},
+                    {"role": "assistant", "content": [{"type": "text", "text": "four"}]},
+                    {"role": "user", "content": [{"type": "text", "text": "five"}]}
+                ]}),
+            ),
+        };
+        let (status, _) = send(&fixture.state, &fixture.token, path, request).await;
+        assert_eq!(status, StatusCode::OK, "{wire:?}");
+        assert_eq!(calls.load(Ordering::SeqCst), 2, "{wire:?}");
+
+        let splices =
+            std::fs::read_to_string(fixture.data_root.session_splices_file("ses_1")).unwrap();
+        let record: Value = serde_json::from_str(splices.lines().next().unwrap()).unwrap();
+        let recorded = record["turns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|turn| turn["parts"].as_array().cloned().unwrap_or_default())
+            .find_map(|part| {
+                part.get("functionCall")
+                    .and_then(|call| call.get("args"))
+                    .cloned()
+            })
+            .unwrap_or_else(|| panic!("{wire:?}: no recorded compress call: {record}"));
+        let expected = json!({"ranges": [{
+            "start": 0, "end": 2, "summary": verbatim_summary(), "topic": "verbatim"
+        }]});
+        assert_eq!(
+            serde_json::to_string(&recorded).unwrap(),
+            serde_json::to_string(&expected).unwrap(),
+            "{wire:?} recorded compress args changed: {record}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_withdrawn_range_warns_while_the_other_folds_on_the_wire() {
     let final_event = format!(
         "data: {}\n\n",

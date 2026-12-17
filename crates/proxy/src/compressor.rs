@@ -168,9 +168,6 @@ pub trait Compressor: Send + Sync {
     ) -> Result<String, String>;
     fn search_context(&self, query: &str, limit: usize) -> Result<SearchReport, String>;
     fn status(&self) -> CompressorStatus;
-    fn block_of_summary(&self, _summary: &str) -> Option<String> {
-        None
-    }
 
     /// Call ids covered by active folds; their proxy exchanges must not be replayed.
     fn folded_call_ids(&self) -> HashSet<String> {
@@ -694,10 +691,6 @@ impl Compressor for NativeCompressor {
         })
     }
 
-    fn block_of_summary(&self, summary: &str) -> Option<String> {
-        let live = self.live_blocks().filter(|block| block.summary == summary);
-        live.last().map(|block| block.id.clone())
-    }
     fn status(&self) -> CompressorStatus {
         CompressorStatus {
             blocks: self.blocks.len(),

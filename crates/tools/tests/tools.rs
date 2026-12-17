@@ -1905,6 +1905,11 @@ fn read_shows_the_root_named_skill_path() {
         out.contains("[wick://skills/global/ember-flow/SKILL.md#"),
         "got: {out}"
     );
+    let folder = fs::canonicalize(skills.global.join("ember-flow")).expect("skill folder");
+    assert!(
+        out.contains(&format!("Folder: {}\n", folder.display())),
+        "got: {out}"
+    );
 }
 
 #[test]

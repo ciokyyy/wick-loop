@@ -1515,6 +1515,9 @@ _BASE_SPECS = {
     "retry_call": {"sig": "retry_call(id, set, patches)", "desc": "Retry failed call #id with field overrides or string patches."},
     "skill_search": {"sig": "skill_search(query, limit)", "desc": "Rank skills by one or more words."},
 }
+_INTERNAL_SPECS = {
+    "build": {"sig": "build(spec, end)", "desc": "Link this Session to the spec it builds; end ends the link."},
+}
 _MCP = __MCP__
 _SPECS = dict(_BASE_SPECS)
 _SPECS.update(_MCP.get("specs", {}))
@@ -1732,7 +1735,7 @@ def search(query=""):
 
 def help(name):
     name = _MCP["aliases"].get(name, name)
-    spec = _SPECS.get(name)
+    spec = _SPECS.get(name) or _INTERNAL_SPECS.get(name)
     if spec is None:
         return "unknown tool %r; available: %s" % (name, ", ".join(sorted(_SPECS)))
     text = spec["desc"]

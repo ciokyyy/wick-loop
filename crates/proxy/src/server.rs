@@ -1263,28 +1263,6 @@ fn call_arguments(call: &Value) -> Value {
     json!({})
 }
 
-fn hide_folded_summaries(runtime: &SessionRuntime, mut call: ProxyCall, text: &str) -> ProxyCall {
-    if call.name != "compress" || !text.starts_with(marker::TOOL_OK) {
-        return call;
-    }
-    let Ok(history) = runtime.history() else {
-        return call;
-    };
-    let hidden = history.hide_stored_summaries(&call.args);
-    if let Some(function) = call.part.get_mut("functionCall") {
-        let sent_as_text = function.get("arguments").is_some_and(Value::is_string);
-        if sent_as_text {
-            function["arguments"] = Value::String(hidden.to_string());
-        } else if function.get("arguments").is_some() {
-            function["arguments"] = hidden.clone();
-        } else {
-            function["args"] = hidden.clone();
-        }
-    }
-    call.args = hidden;
-    call
-}
-
 /// Run the tool and append its model+user pair to the request. Returns the
 /// stored pair so the caller can persist it.
 #[allow(clippy::too_many_arguments)]
@@ -1314,7 +1292,6 @@ fn run_proxy_tool(
         window,
         compress_guard,
     );
-    let call = hide_folded_summaries(runtime, call, &text);
     let turns = proxy_turns(
         wire,
         assistant,
@@ -2490,7 +2467,6 @@ impl SseState {
             &mut self.compress_guard,
         );
         write_core_contents(self.wire, req_body, &contents);
-        let call = hide_folded_summaries(&self.runtime, call, &text);
         self.completed.push(CompletedCall { call, text });
     }
 }

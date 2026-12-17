@@ -23,7 +23,7 @@ Entering from a handoff note (`.scratch/<slug>/README.md`) or with more than one
 
 1. Link the spec so the sidebar shows it: in `execute`, call `tools.call("build", spec="<slug>")`, also when the spec holds a single ticket, whenever its tickets have frontmatter. An error starting `400:` means the spec has no frontmatter tickets or its path escapes the Project: stop and report it to the user. Any other error gets one line in `build-log.md` (create the file if needed) and the build continues. Call it again once, when the first ticket becomes `in-progress`.
 2. Read the README, `decisions.md` and `design.md`, then run `scripts/tickets .scratch/<slug>/issues` (the script in this skill's folder; `python3 -I <absolute path>`). Disk is the truth for progress.
-3. Create one `todo` list: one item per ticket in order, content `NN <title>`, status from the ticket's `status:` (`todo` is `pending`, `in-progress` and `in-review` are `in_progress`, `done` is `completed`). The user watches this card; it mirrors the files and never replaces them.
+3. If a `todo` tool exists, create one `todo` list: one item per ticket in order, content `NN <title>`, status from the ticket's `status:` (`todo` is `pending`, `in-progress` and `in-review` are `in_progress`, `done` is `completed`). The user watches this card; it mirrors the files and never replaces them.
 4. Create `.scratch/<slug>/build-log.md` when it does not exist.
 
 ## The ticket loop
@@ -57,7 +57,7 @@ A scan of 16 stored builds (`emberloop-rs-session-diagnostics`, `scripts/ember_c
 
 ## The ticket record
 
-Ticket fields live in the frontmatter: wherever this skill or `ember-review` says `Status: x`, it means `status: x` there, and `Status: in progress` means `status: in-progress`. Change a field on each transition and flip the matching `todo` item in the same turn:
+Ticket fields live in the frontmatter: wherever this skill or `ember-review` says `Status: x`, it means `status: x` there, and `Status: in progress` means `status: in-progress`. Change a field on each transition and, if a `todo` tool exists, flip the matching `todo` item in the same turn:
 
 - Start: `status: in-progress` and `starting_point:`.
 - Review: `status: in-review`.
@@ -66,7 +66,7 @@ Ticket fields live in the frontmatter: wherever this skill or `ember-review` say
 A question the spec does not answer, mid-build:
 
 - Mechanical, meaning a wrong guess costs one reversible edit and touches no behaviour the spec states (a name, a file location, an order): decide it and append `NN: <choice>. Why: <reason>.` to `build-log.md`.
-- Real decision: set `status: parked`, add a `## Parked` section to the ticket (question, options, your pick), mark its `todo` item `NN <title> (parked)` and leave it `pending`, then take the next ticket that no parked ticket blocks.
+- Real decision: set `status: parked`, add a `## Parked` section to the ticket (question, options, your pick), and if a `todo` tool exists, mark its `todo` item `NN <title> (parked)` and leave it `pending`, then take the next ticket that no parked ticket blocks.
 - Do not ask the human mid-build. Ask when nothing unblocked is left.
 
 Commits follow the README's `commit:` line. `commit: per ticket` is the user's word: after both reports pass and the check is green, commit with files staged by name. `commit: none` leaves the tree uncommitted and the ticket says so.

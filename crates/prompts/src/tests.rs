@@ -516,6 +516,8 @@ fn status_template_pins_raw_and_renders_per_request() {
 fn superpowers_points_at_the_skill_and_an_override_wins() {
     assert!(PROMPT_IDS.contains(&SUPERPOWERS));
     assert!(default_text(SUPERPOWERS).contains("wick://skills/ember-flow/SKILL.md"));
+    assert!(default_text(SUPERPOWERS).contains(r#"tools.read("wick://skills/<name>/<file>")"#));
+    assert!(default_text(SUPERPOWERS).contains("only a script you run needs its disk path"));
     assert!(!default_text(SUPERPOWERS).contains("EXTREMELY-IMPORTANT"));
 
     let dir = tempdir().unwrap();
@@ -615,6 +617,8 @@ fn deepseek_model_overlay_states_yes_or_no_execute_and_edit_rules() {
         "One screenshot per check",
         "`PUT N.=M:` / `CUT N.=M`",
         "called natively",
+        "call them directly as tool calls, never from execute",
+        r#"tools.parallel([("read", {"path": "a.rs", "offset": 40, "limit": 60}), ("grep", {"pattern": "fn foo", "path": "crates"})])"#,
         "no `>` redirects",
         "Python file I/O",
         "shell sleep loops",
@@ -632,7 +636,15 @@ fn nudge_overlay_matches_deepseek_by_default_and_custom_stems_by_longest_substri
     let addendum = pins
         .nudge_overlay("opencode-go/deepseek-v4.1-flash")
         .unwrap();
-    assert!(addendum.contains("Trust the fold"), "{addendum}");
+    assert!(
+        addendum.contains("Never copy text that is already in a file on disk; give the path."),
+        "{addendum}"
+    );
+    assert!(!addendum.contains("Trust the fold"), "{addendum}");
+    assert!(
+        addendum.contains("Call `decompress` only for a named missing fact."),
+        "{addendum}"
+    );
     assert_eq!(pins.nudge_overlay("claude/sonnet"), None);
     assert_eq!(pins.nudge_overlay(""), None);
 
@@ -650,7 +662,7 @@ fn nudge_overlay_matches_deepseek_by_default_and_custom_stems_by_longest_substri
     );
     assert!(pins
         .nudge_overlay("deepseek/deepseek-chat")
-        .is_some_and(|t| t.contains("Trust the fold")));
+        .is_some_and(|t| t.contains("Never copy text")));
     assert_eq!(pins.nudge_overlay("claude/sonnet"), None);
 }
 

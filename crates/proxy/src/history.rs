@@ -383,35 +383,6 @@ impl History {
         self.compressor.search_context(query, limit)
     }
 
-    /// `args` of a successful compress call with each range's summary replaced by the block that
-    /// stores it: the summary turn is the one carrier, the call keeps only its shape. The
-    /// replacement says what to write, because a model mimicked the old placeholder verbatim.
-    pub(crate) fn hide_stored_summaries(&self, args: &Value) -> Value {
-        let mut hidden = args.clone();
-        if hidden.get("ranges").is_some() {
-            if let Some(ranges) = hidden["ranges"].as_array_mut() {
-                ranges.iter_mut().for_each(|range| self.hide_summary(range));
-            }
-        } else {
-            self.hide_summary(&mut hidden);
-        }
-        hidden
-    }
-
-    fn hide_summary(&self, range: &mut Value) {
-        let Some(summary) = range.get("summary").and_then(Value::as_str) else {
-            return;
-        };
-        let chars = summary.chars().count();
-        if let Some(id) = self.compressor.block_of_summary(summary) {
-            if chars > 100 {
-                let head: String = summary.chars().take(100).collect();
-                range["summary"] = Value::String(format!(
-                    "{head} … [{chars} chars total, stored in block {id}]"
-                ));
-            }
-        }
-    }
     pub(crate) fn status(&self) -> CompressorStatus {
         self.compressor.status()
     }
@@ -1250,77 +1221,6 @@ mod tests {
     }
 
     #[test]
-    fn a_folded_call_keeps_its_shape_and_loses_the_summary_text() {
-        use crate::compressor::{CompressCall, CompressPolicy};
-        let (_dir, mut history) = history();
-        let mut contents: Vec<Value> = (0..4)
-            .map(|index| json!({"role": "model", "parts": [{"text": format!("turn {index}")}]}))
-            .collect();
-        let call = |summary: &str| CompressCall {
-            start: 0,
-            end: 2,
-            summary: summary.into(),
-            topic: Some("t".into()),
-        };
-        history
-            .fold(
-                &mut contents,
-                vec![call("long summary")],
-                &CompressPolicy::default(),
-            )
-            .unwrap();
-        let ranges =
-            json!({"ranges": [{"start": 0, "end": 2, "summary": "long summary", "topic": "t"}]});
-        let hidden = history.hide_stored_summaries(&ranges);
-        assert_eq!(hidden["ranges"][0]["summary"], "long summary");
-        assert_eq!(hidden["ranges"][0]["topic"], "t");
-        let single = json!({"start": 0, "end": 2, "summary": "long summary"});
-        assert_eq!(
-            history.hide_stored_summaries(&single)["summary"],
-            "long summary"
-        );
-        let unknown = json!({"start": 0, "end": 2, "summary": "never stored"});
-        assert_eq!(history.hide_stored_summaries(&unknown), unknown);
-    }
-
-    #[test]
-    fn a_long_summary_keeps_its_head_and_names_the_block_that_stores_it() {
-        use crate::compressor::{CompressCall, CompressPolicy};
-        let (_dir, mut history) = history();
-        let mut contents: Vec<Value> = (0..4)
-            .map(|index| json!({"role": "model", "parts": [{"text": format!("turn {index}")}]}))
-            .collect();
-        let summary = "x".repeat(1000);
-        history
-            .fold(
-                &mut contents,
-                vec![CompressCall {
-                    start: 0,
-                    end: 2,
-                    summary: summary.clone(),
-                    topic: Some("t".into()),
-                }],
-                &CompressPolicy::default(),
-            )
-            .unwrap();
-        let expected = format!(
-            "{} … [1000 chars total, stored in block b1]",
-            "x".repeat(100)
-        );
-        let ranges = json!({"ranges": [{"start": 0, "end": 2, "summary": summary, "topic": "t"}]});
-        assert_eq!(
-            history.hide_stored_summaries(&ranges)["ranges"][0]["summary"],
-            expected
-        );
-        assert_eq!(
-            history.hide_stored_summaries(&ranges)["ranges"][0]["summary"],
-            expected
-        );
-        let single = json!({"start": 0, "end": 2, "summary": summary});
-        assert_eq!(history.hide_stored_summaries(&single)["summary"], expected);
-    }
-
-    #[test]
     fn prepare_injects_model_overlay_only_for_matching_models() {
         let (_dir, mut history) = history();
         let pins = pins();
@@ -1360,12 +1260,12 @@ mod tests {
         let (_dir, mut h) = history();
         let (kind, text) = nudge_text(&mut h, &pins, deepseek, &base, 1_000_000, 200_000);
         assert_eq!(kind, "first");
-        assert!(text.contains("Trust the fold"), "{text}");
+        assert!(text.contains("DeepSeek fold addendum:"), "{text}");
 
         let (_dir, mut h) = history();
         let (kind, text) = nudge_text(&mut h, &pins, deepseek, &base, 1_000_000, 800_000);
         assert_eq!(kind, "pressure");
-        assert!(text.contains("Trust the fold"), "{text}");
+        assert!(text.contains("DeepSeek fold addendum:"), "{text}");
 
         let (_dir, mut h) = history();
         h.commit_gate(fired_gate()).unwrap();
@@ -1375,7 +1275,7 @@ mod tests {
         };
         let (kind, text) = nudge_text(&mut h, &pins, deepseek, &settings, 1_000_000, 200_000);
         assert_eq!(kind, "tier2");
-        assert!(text.contains("Trust the fold"), "{text}");
+        assert!(text.contains("DeepSeek fold addendum:"), "{text}");
     }
 
     #[test]
@@ -1386,7 +1286,7 @@ mod tests {
         let (_dir, mut h) = history();
         let (kind, text) = nudge_text(&mut h, &pins, "claude/sonnet", &base, 1_000_000, 200_000);
         assert_eq!(kind, "first");
-        assert!(!text.contains("Trust the fold"), "{text}");
+        assert!(!text.contains("DeepSeek fold addendum:"), "{text}");
 
         let (_dir, mut h) = history();
         let (kind, text) = nudge_text(
@@ -1398,7 +1298,7 @@ mod tests {
             960_000,
         );
         assert_eq!(kind, "emergency");
-        assert!(!text.contains("Trust the fold"), "{text}");
+        assert!(!text.contains("DeepSeek fold addendum:"), "{text}");
 
         let (_dir, mut h) = history();
         h.commit_gate(fired_gate()).unwrap();
@@ -1416,7 +1316,7 @@ mod tests {
             200_000,
         );
         assert_eq!(kind, "tier3");
-        assert!(!text.contains("Trust the fold"), "{text}");
+        assert!(!text.contains("DeepSeek fold addendum:"), "{text}");
     }
 
     #[test]
@@ -1435,7 +1335,9 @@ mod tests {
             200_000,
         );
         assert_eq!(kind, "first");
-        let addendum = text.find("Trust the fold").expect("addendum present");
+        let addendum = text
+            .find("DeepSeek fold addendum:")
+            .expect("addendum present");
         let notice = text.find("Block b1 did not apply").expect("notice present");
         assert!(addendum < notice, "{text}");
     }
