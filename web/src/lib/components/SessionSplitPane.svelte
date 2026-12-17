@@ -321,6 +321,7 @@
         generation={panelGeneration}
         hostApiOptions={options}
         onReload={() => onreload?.(panelPluginId(panel))}
+        fill={panel.frameless}
       />
     {/key}
   {:else if panel.component}
@@ -332,31 +333,33 @@
 {/snippet}
 
 {#snippet mobilePanelContent(panel: RightPanelItem)}
-  <header class="flex h-12 shrink-0 items-center gap-1.5 border-b border-white/[0.07] bg-[#0B0D14] px-2.5">
-    <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-fg-1">{panel.title}</span>
-    <button
-      type="button"
-      class="ui-press inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-[#FFB37A]"
-      title="Reload panel"
-      aria-label="Reload panel"
-      onclick={() => onreload?.(panelPluginId(panel))}
-    ><span class="text-[13px] leading-none">↻</span></button>
-    <button
-      type="button"
-      class="ui-press inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-fg-1"
-      title="Close panel"
-      aria-label="Close panel"
-      onclick={closePanel}
-    ><span class="text-[15px] leading-none">×</span></button>
-  </header>
-  <div class="min-h-0 flex-1 overflow-auto">
+  {#if !panel.frameless}
+    <header class="flex h-12 shrink-0 items-center gap-1.5 border-b border-white/[0.07] bg-[#0B0D14] px-2.5">
+      <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-fg-1">{panel.title}</span>
+      <button
+        type="button"
+        class="ui-press inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-[#FFB37A]"
+        title="Reload panel"
+        aria-label="Reload panel"
+        onclick={() => onreload?.(panelPluginId(panel))}
+      ><span class="text-[13px] leading-none">↻</span></button>
+      <button
+        type="button"
+        class="ui-press inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-fg-1"
+        title="Close panel"
+        aria-label="Close panel"
+        onclick={closePanel}
+      ><span class="text-[15px] leading-none">×</span></button>
+    </header>
+  {/if}
+  <div class="min-h-0 flex-1 {panel.frameless ? 'overflow-hidden' : 'overflow-auto'}">
     {@render panelBody(panel, panelGeneration(panel), apiOptionsFor(panelPluginId(panel)))}
   </div>
 {/snippet}
 
 {#snippet panelContent()}
   {#if activeTab}
-    {#if activeTab.id !== HUB}
+    {#if activeTab.id !== HUB && !activeTab.panel?.frameless}
     <header class="flex h-12 shrink-0 items-center gap-2 border-b border-white/[0.07] bg-[#0B0D14] px-2.5">
       {#if coreMode}
         <button
@@ -396,7 +399,7 @@
     </header>
     {/if}
     {#key activeTab.id}
-      <div class="min-h-0 flex-1 {activeTab.id === HUB ? 'overflow-hidden' : 'overflow-auto'}" in:viewSwap|global>
+      <div class="min-h-0 flex-1 {activeTab.id === HUB || activeTab.panel?.frameless ? 'overflow-hidden' : 'overflow-auto'}" in:viewSwap|global>
         {#if coreMode && activeTab.id.startsWith('core.')}
           {@render coreTabBody(activeTab.id)}
         {:else if activeExternal}

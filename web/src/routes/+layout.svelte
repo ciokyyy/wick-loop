@@ -197,7 +197,7 @@
     rightPanelOpen = !rightPanelOpen;
   }
   function toggleSessionMenu() {
-    if (rightPanelOpen && activeRightPanelId === 'core.hub') {
+    if (rightPanelOpen) {
       rightPanelOpen = false;
       return;
     }
@@ -226,6 +226,11 @@
     if (view === 'design' && navigation.to && !navigation.willUnload && navigation.to.url.pathname !== page.url.pathname) {
       navigation.cancel();
       window.location.assign(navigation.to.url.href);
+      return;
+    }
+    if (rightPanelOpen) {
+      rightPanelOpen = false;
+      if (navigation.type === 'popstate') navigation.cancel();
     }
   });
   const projectOf = $derived(projects.find((project) => project.id === current?.projectId) ?? null);
@@ -954,7 +959,7 @@
         />
       {:else}
         {#if activeProject}
-          <a class="grid size-9 max-sm:size-11 shrink-0 place-items-center rounded-lg text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg-1 lg:hidden" href={projectPath(activeProject.id, 'sessions')} aria-label="Back to Sessions" title="Sessions"><ChevronLeft size={16} /></a>
+          <a class="grid size-9 max-sm:size-11 shrink-0 place-items-center rounded-lg text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg-1 lg:hidden" href={projectPath(activeProject.id, 'sessions')} aria-label="Back to Sessions" title="Sessions" onclick={(event) => { if (rightPanelOpen) { event.preventDefault(); rightPanelOpen = false; } }}><ChevronLeft size={16} /></a>
         {/if}
         <SessionMenu session={current} project={projectOf} baseUrl={settings.base_url}>
           <h1 class="truncate font-display text-[14.5px] font-semibold tracking-[-0.01em] text-fg-1">
@@ -992,8 +997,8 @@
           <button
             type="button"
             aria-label="Open session menu"
-            aria-expanded={rightPanelOpen && activeRightPanelId === 'core.hub'}
-            class="ui-press grid size-11 shrink-0 place-items-center rounded-xl border transition-colors sm:hidden {rightPanelOpen && activeRightPanelId === 'core.hub'
+            aria-expanded={rightPanelOpen}
+            class="ui-press grid size-11 shrink-0 place-items-center rounded-xl border transition-colors sm:hidden {rightPanelOpen
               ? 'border-[#FF7A3D]/35 bg-[#1E2334] text-[#FFB37A]'
               : 'border-white/[0.08] bg-[#131620] text-fg-4'}"
             onclick={toggleSessionMenu}

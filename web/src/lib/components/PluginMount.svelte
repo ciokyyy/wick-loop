@@ -9,7 +9,8 @@
     css = null,
     generation,
     hostApiOptions = {},
-    onReload
+    onReload,
+    fill = false
   }: {
     pluginId: string;
     entry: string;
@@ -17,6 +18,7 @@
     generation: number;
     hostApiOptions?: HostApiExtras;
     onReload?: () => void;
+    fill?: boolean;
   } = $props();
 
   let host: HTMLDivElement | undefined = $state();
@@ -96,7 +98,7 @@
     </wick-empty-state>
   </div>
 {:else}
-  <div class="relative min-h-[120px] [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)]">
+  <div class="relative {fill ? 'plugin-fill h-full min-h-0' : 'min-h-[120px]'} [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)]">
     <div class="plugin-host" bind:this={host}></div>
     {#if !ready}
       <div class="pointer-events-none absolute inset-0 flex flex-col gap-2 rounded-xl p-2" aria-hidden="true" in:rise={{ amount: 4 }}>
@@ -111,6 +113,10 @@
   .plugin-host {
     display: block;
     min-height: 0;
+  }
+
+  .plugin-fill .plugin-host {
+    height: 100%;
   }
 
   .plugin-recovery :global(wick-empty-state) {

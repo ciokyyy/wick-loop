@@ -113,6 +113,7 @@ export interface RightPanelItem extends SlotItemBase {
   icon: IconName;
   defaultWidth?: PanelDefaultWidth;
   mobile?: 'tab';
+  frameless?: boolean;
   component?: Component<any>;
   externalPluginId?: string;
   entry?: string;

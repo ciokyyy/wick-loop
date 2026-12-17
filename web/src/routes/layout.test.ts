@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from '$lib/api';
@@ -6,6 +6,7 @@ import type { PluginStatusDto } from '$lib/api/types';
 import { pollBuilds } from '$lib/buildPoll';
 import { pluginStore } from '$lib/plugins/store.svelte';
 import Layout from './+layout.svelte';
+import { beforeNavigate } from '$app/navigation';
 
 const pageState = vi.hoisted(() => ({
   page: {
@@ -299,4 +300,60 @@ it('loads the next 10 sessions at offset 10 when the sidebar scrolls near the bo
   await fireEvent.scroll(viewport);
   await waitFor(() => expect(api.listSessionsPage).toHaveBeenCalledWith(expect.objectContaining({ limit: 10, offset: 10 })));
   await waitFor(() => expect(screen.getAllByText('Page B 0').length).toBeGreaterThan(0));
+});
+
+it('closes the right panel on browser back instead of navigating', async () => {
+  setPage('/p/[project]/s/[session]', '/p/p1/s/s1', { project: 'p1', session: 's1' });
+  stubBoot([], [session]);
+  render(Layout, { children: child });
+  await fireEvent.click(await screen.findByLabelText('Toggle session panel'));
+  expect(screen.getByTestId('right-panel')).toBeTruthy();
+  const navigate = vi.mocked(beforeNavigate).mock.calls.at(-1)?.[0];
+  expect(navigate).toBeTypeOf('function');
+  const cancel = vi.fn();
+  navigate?.({ type: 'popstate', to: { url: new URL('http://localhost/p/p1') }, willUnload: false, cancel } as never);
+  expect(cancel).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(screen.queryByTestId('right-panel')).toBeNull());
+  const nextCancel = vi.fn();
+  navigate?.({ type: 'popstate', to: { url: new URL('http://localhost/p/p1') }, willUnload: false, cancel: nextCancel } as never);
+  expect(nextCancel).not.toHaveBeenCalled();
+});
+
+it('closes the right panel when navigating away', async () => {
+  setPage('/p/[project]/s/[session]', '/p/p1/s/s1', { project: 'p1', session: 's1' });
+  stubBoot([], [session]);
+  render(Layout, { children: child });
+  await fireEvent.click(await screen.findByLabelText('Toggle session panel'));
+  expect(screen.getByTestId('right-panel')).toBeTruthy();
+  const navigate = vi.mocked(beforeNavigate).mock.calls.at(-1)?.[0];
+  const cancel = vi.fn();
+  navigate?.({ type: 'goto', to: { url: new URL('http://localhost/p/p1') }, willUnload: false, cancel } as never);
+  expect(cancel).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.queryByTestId('right-panel')).toBeNull());
+});
+
+it('closes any open right panel from the mobile header button', async () => {
+  setPage('/p/[project]/s/[session]', '/p/p1/s/s1', { project: 'p1', session: 's1' });
+  stubBoot([], [session]);
+  render(Layout, { children: child });
+  await fireEvent.click(await screen.findByLabelText('Toggle session panel'));
+  const menu = await screen.findByRole('navigation', { name: 'Menu' });
+  await fireEvent.click(within(menu).getByRole('button', { name: /Context/ }));
+  expect(screen.getByTestId('right-panel').textContent).toContain('Context');
+  const mobileToggle = screen.getByLabelText('Open session menu');
+  expect(mobileToggle.getAttribute('aria-expanded')).toBe('true');
+  await fireEvent.click(mobileToggle);
+  await waitFor(() => expect(screen.queryByTestId('right-panel')).toBeNull());
+});
+
+it('closes the right panel instead of leaving the session from the header back button', async () => {
+  setPage('/p/[project]/s/[session]', '/p/p1/s/s1', { project: 'p1', session: 's1' });
+  stubBoot([], [session]);
+  render(Layout, { children: child });
+  await fireEvent.click(await screen.findByLabelText('Toggle session panel'));
+  expect(screen.getByTestId('right-panel')).toBeTruthy();
+  const back = screen.getByLabelText('Back to Sessions');
+  const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+  expect(back.dispatchEvent(event)).toBe(false);
+  await waitFor(() => expect(screen.queryByTestId('right-panel')).toBeNull());
 });

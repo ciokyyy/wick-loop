@@ -49,6 +49,7 @@ type UiSlotDeclaration = {
   order?: number;
   defaultWidth?: unknown;
   mobile?: unknown;
+  frameless?: unknown;
   group?: string;
   hint?: string;
 };
@@ -102,6 +103,7 @@ function registerExternalDecl(
     registerSlotItem('session.rightPanel', {
       ...shared, title: label, icon, defaultWidth: panelDefaultWidth(decl.defaultWidth),
       mobile: decl.mobile === 'tab' ? 'tab' : undefined,
+      frameless: decl.frameless === true ? true : undefined,
       externalPluginId: pluginId, entry: ui.entry, css: ui.css
     });
   } else if (decl.slot === 'session.header.actions') {

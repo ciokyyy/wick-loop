@@ -37,6 +37,17 @@ const mobilePlugin: RightPanelItem = {
   mobile: 'tab'
 };
 
+const framelessPlugin: RightPanelItem = {
+  id: 'frameless.editor',
+  pluginId: 'demo-panel',
+  externalPluginId: 'demo-panel',
+  entry: 'ui/editor.mjs',
+  order: 16,
+  title: 'Editor',
+  icon: 'layout',
+  frameless: true
+};
+
 const children = createRawSnippet(() => ({ render: () => '<p>main session</p>' }));
 
 function rect(width: number): DOMRect {
@@ -376,6 +387,17 @@ describe('SessionSplitPane', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByRole('navigation', { name: 'Menu' })).toBeTruthy();
     expect(mount.count()).toBe(0);
+  });
+
+  it('renders a frameless plugin without the host panel header', async () => {
+    const mount = mockPluginMount();
+    setup({ panels: [framelessPlugin], activeId: framelessPlugin.id, sessionId: 's1', projectId: 'p1' });
+    const rightPanel = screen.getByTestId('right-panel');
+    expect(rightPanel.querySelector('header')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    expect(screen.queryByTitle('Close panel')).toBeNull();
+    await waitFor(() => expect(mount.count()).toBe(1));
+    expect(rightPanel.querySelector('.plugin-host')).toBeTruthy();
   });
 
   it('remounts the plugin when projectId changes', async () => {

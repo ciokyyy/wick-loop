@@ -230,7 +230,9 @@ describe('slot registry', () => {
             { slot: 'session.rightPanel', id: 'width.text', label: 'Text', defaultWidth: 'abc' },
             { slot: 'session.rightPanel', id: 'width.over', label: 'Over', defaultWidth: '150%' },
             { slot: 'session.rightPanel', id: 'width.mobile', label: 'Mobile', mobile: 'tab' },
-            { slot: 'session.rightPanel', id: 'width.bad-mobile', label: 'Bad mobile', mobile: 'drawer' }
+            { slot: 'session.rightPanel', id: 'width.bad-mobile', label: 'Bad mobile', mobile: 'drawer' },
+            { slot: 'session.rightPanel', id: 'width.frameless', label: 'Frameless', frameless: true },
+            { slot: 'session.rightPanel', id: 'width.false-frameless', label: 'Not frameless', frameless: false }
           ]
         }
       }
@@ -243,6 +245,8 @@ describe('slot registry', () => {
     expect(slotted.find((item) => item.id === 'width.over')?.defaultWidth).toBeUndefined();
     expect(slotted.find((item) => item.id === 'width.mobile')?.mobile).toBe('tab');
     expect(slotted.find((item) => item.id === 'width.bad-mobile')?.mobile).toBeUndefined();
+    expect(slotted.find((item) => item.id === 'width.frameless')?.frameless).toBe(true);
+    expect(slotted.find((item) => item.id === 'width.false-frameless')?.frameless).toBeUndefined();
     const invalid = slotted.find((item) => item.id === 'width.text');
     if (!invalid) throw new Error('missing malformed panel');
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1000 });
