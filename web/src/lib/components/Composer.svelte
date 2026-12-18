@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { expandSlash, resolveComposerAction, shouldSend, slashQuery } from '$lib/composer';
   import { MAX_IMAGES, pickImages, splitAttachments, type ImageAttachment, type RejectReason } from '$lib/images';
   import { api } from '$lib/api';
-  import { insertAt, MAX_AUDIO_BYTES, pickAudioType } from '$lib/voice';
+  import { insertAt } from '$lib/voice';
+  import { createVoiceInput } from '$lib/voiceInput.svelte';
+  import { takeComposerInsert } from '$lib/composerInsert.svelte';
   import { collapse, fadeAt, flip, flipAnimation, flipReady, MOTION_CLASS, popPanel, rise, slideDown, staggerDelay } from '$lib/motion';
   import { cn } from '$lib/utils';
   import ContextRing from './ContextRing.svelte';
@@ -87,20 +89,20 @@
   /** Non-image files: no limit, no preview, saved by the daemon instead of sent to the model. */
   let documents = $state<File[]>([]);
   let errors = $state<string[]>([]);
-  let busy = $state(false);
   let dragging = $state(false);
   let textarea = $state<HTMLTextAreaElement | null>(null);
   let picker = $state<HTMLInputElement | null>(null);
-  let voice = $state<'idle' | 'recording' | 'transcribing' | 'failed'>('idle');
-  let voiceError = $state('');
-  let audio = $state<Blob | null>(null);
-  let elapsed = $state(0);
-  let recorder: MediaRecorder | null = null;
-  let stream: MediaStream | null = null;
-  let chunks: Blob[] = [];
-  const recording = $derived(voice === 'recording');
-  const clock = $derived(`${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`);
   const transcribeEnabled = $derived(pluginStore.loaded && pluginStore.isEnabled('plugin.transcribe'));
+  const voice = createVoiceInput({
+    insert: (spoken) => {
+      const start = textarea?.selectionStart ?? text.length;
+      const end = textarea?.selectionEnd ?? text.length;
+      text = insertAt(text, start, end, spoken);
+    },
+    onError: (message) => { errors = [message]; }
+  });
+  const busy = $derived(voice.busy);
+  const recording = $derived(voice.recording);
 
   const action = $derived(resolveComposerAction(working));
   let modelPickerOpen = $state(false);
@@ -117,6 +119,23 @@
     text = seed;
     seed = null;
     void tick().then(() => textarea?.focus());
+  });
+
+  $effect(() => {
+    if (!sessionId) return;
+    const pending = takeComposerInsert(sessionId);
+    if (!pending) return;
+    const draft = untrack(() => text);
+    const box = textarea;
+    const start = box?.selectionStart ?? draft.length;
+    const end = box?.selectionEnd ?? start;
+    const next = insertAt(draft, start, end, pending);
+    const caret = start + next.length - draft.length + end - start;
+    text = next;
+    void tick().then(() => {
+      textarea?.focus();
+      textarea?.setSelectionRange(caret, caret);
+    });
   });
 
   $effect(() => {
@@ -224,27 +243,6 @@
     textarea.style.height = `${Math.min(textarea.scrollHeight, 200)}px`;
   });
 
-  $effect(() => {
-    if (!recording) return;
-    let lock: WakeLockSentinel | null = null;
-    const request = async () => {
-      try { lock = (await navigator.wakeLock?.request('screen')) ?? null; } catch { lock = null; }
-    };
-    const onVisible = () => { if (document.visibilityState === 'visible' && !lock) void request(); };
-    void request();
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      document.removeEventListener('visibilitychange', onVisible);
-      void lock?.release().catch(() => {});
-    };
-  });
-
-  $effect(() => {
-    if (voice !== 'recording') return;
-    elapsed = 0;
-    const timer = setInterval(() => (elapsed += 1), 1000);
-    return () => clearInterval(timer);
-  });
   const reasonText = (reason: RejectReason) =>
     reason === 'size'
       ? 'is over 10 MB and was not attached.'
@@ -254,7 +252,7 @@
 
   onDestroy(() => {
     clearAttachments();
-    cancelVoice();
+    voice.cancel();
   });
 
   function addFiles(files: Iterable<File>) {
@@ -359,83 +357,6 @@
     addFiles(Array.from(event.dataTransfer?.files ?? []));
   }
 
-  async function toggleVoice() {
-    if (recording) {
-      recorder?.stop();
-      return;
-    }
-    if (voice === 'transcribing') return;
-    discardVoice();
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const type = pickAudioType((candidate) => MediaRecorder.isTypeSupported(candidate));
-      const current = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
-      chunks = [];
-      current.ondataavailable = (event) => {
-        if (event.data.size) chunks.push(event.data);
-      };
-      current.onstop = () => void finishVoice(current.mimeType);
-      current.start();
-      recorder = current;
-      voice = 'recording';
-    } catch (error) {
-      releaseMic();
-      errors = [error instanceof Error ? error.message : String(error)];
-    }
-  }
-
-  async function finishVoice(mimeType: string) {
-    voice = 'idle';
-    releaseMic();
-    const blob = new Blob(chunks, { type: mimeType || 'audio/webm' });
-    chunks = [];
-    if (blob.size > MAX_AUDIO_BYTES) {
-      errors = ['Recording is over 25 MB. Record a shorter note.'];
-      return;
-    }
-    await transcribe(blob);
-  }
-
-  async function transcribe(blob: Blob) {
-    voice = 'transcribing';
-    voiceError = '';
-    busy = true;
-    try {
-      const { text: spoken } = await api.transcribe(blob);
-      if (!spoken) throw new Error('No speech was recognized.');
-      const start = textarea?.selectionStart ?? text.length;
-      const end = textarea?.selectionEnd ?? text.length;
-      text = insertAt(text, start, end, spoken);
-      audio = null;
-      voice = 'idle';
-    } catch (error) {
-      audio = blob;
-      voiceError = error instanceof Error ? error.message : String(error);
-      voice = 'failed';
-    } finally {
-      busy = false;
-    }
-  }
-
-  function discardVoice() {
-    audio = null;
-    voiceError = '';
-    voice = 'idle';
-  }
-
-  function releaseMic() {
-    stream?.getTracks().forEach((track) => track.stop());
-    stream = null;
-  }
-
-  function cancelVoice() {
-    if (recorder?.state === 'recording') {
-      recorder.onstop = null;
-      recorder.stop();
-    }
-    voice = 'idle';
-    releaseMic();
-  }
 </script>
 
 {#snippet modelPillContent()}
@@ -550,21 +471,21 @@
       {#if working}
         <div data-testid="composer-beam" aria-hidden="true" class="composer-beam working pointer-events-none absolute -inset-px rounded-[inherit]"></div>
       {/if}
-      {#if voice !== 'idle'}
+      {#if voice.state !== 'idle'}
         <div class="flex min-w-0 items-center gap-2 px-2 pb-1 pt-2 text-[12px]" role="status" aria-live="polite">
           <span class="relative flex h-2 w-2 shrink-0 items-center justify-center" aria-hidden="true">
-            {#if voice === 'recording'}<span class="{MOTION_CLASS.radarRing} absolute -inset-1 rounded-full border border-status-failed/50"></span>{/if}
-            <span class={cn('h-1.5 w-1.5 rounded-full', voice === 'transcribing' ? 'animate-pulse bg-status-working' : 'bg-status-failed', voice === 'recording' && MOTION_CLASS.radarCore)}></span>
+            {#if voice.state === 'recording'}<span class="{MOTION_CLASS.radarRing} absolute -inset-1 rounded-full border border-status-failed/50"></span>{/if}
+            <span class={cn('h-1.5 w-1.5 rounded-full', voice.state === 'transcribing' ? 'animate-pulse bg-status-working' : 'bg-status-failed', voice.state === 'recording' && MOTION_CLASS.radarCore)}></span>
           </span>
           <span class="shrink-0 text-fg-2">
-            {#if voice === 'recording'}Recording {clock} · tap the mic to stop
-            {:else if voice === 'transcribing'}Transcribing…
+            {#if voice.state === 'recording'}Recording {voice.clock} · tap the mic to stop
+            {:else if voice.state === 'transcribing'}Transcribing…
             {:else}Transcription failed{/if}
           </span>
-          {#if voice === 'failed'}
-            <span class="min-w-0 flex-1 truncate text-fg-3">{voiceError}</span>
-            <button type="button" class="chip ui-press shrink-0 hover:bg-surface-3" onclick={() => audio && void transcribe(audio)}>Retry</button>
-            <button type="button" class="chip ui-press shrink-0 hover:bg-surface-3" onclick={discardVoice}>Discard</button>
+          {#if voice.state === 'failed'}
+            <span class="min-w-0 flex-1 truncate text-fg-3">{voice.error}</span>
+            <button type="button" class="chip ui-press shrink-0 hover:bg-surface-3" onclick={() => void voice.retry()}>Retry</button>
+            <button type="button" class="chip ui-press shrink-0 hover:bg-surface-3" onclick={voice.discard}>Discard</button>
           {/if}
         </div>
       {/if}
@@ -722,9 +643,9 @@
               side="top"
               class={cn('icon-btn h-10 w-10 max-sm:min-h-10 max-sm:min-w-10 sm:h-8 sm:w-8', recording && 'text-status-failed')}
               disabled={disabled || busy}
-              onclick={() => void toggleVoice()}
+              onclick={() => void voice.toggle()}
             >
-              {#if voice === 'transcribing'}<span class="h-4 w-4 animate-spin rounded-full border-2 border-fg-3 border-t-transparent"></span>{:else}<Icon name="mic" size={16} />{/if}
+              {#if voice.state === 'transcribing'}<span class="h-4 w-4 animate-spin rounded-full border-2 border-fg-3 border-t-transparent"></span>{:else}<Icon name="mic" size={16} />{/if}
             </Tooltip>
           {/if}
           <Tooltip

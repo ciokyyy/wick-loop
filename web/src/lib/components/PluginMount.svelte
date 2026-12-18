@@ -10,14 +10,18 @@
     generation,
     hostApiOptions = {},
     onReload,
+    onReady,
+    onUnready,
     fill = false
   }: {
     pluginId: string;
     entry: string;
     css?: string | null;
-    generation: number;
     hostApiOptions?: HostApiExtras;
+    generation: number;
     onReload?: () => void;
+    onReady?: () => void;
+    onUnready?: () => void;
     fill?: boolean;
   } = $props();
 
@@ -71,6 +75,7 @@
         }
         handle = mounted;
         ready = true;
+        onReady?.();
       })
       .catch((cause: unknown) => {
         if (!active || controller.signal.aborted) return;
@@ -84,6 +89,7 @@
         handle.unmount();
         handle = null;
       }
+      onUnready?.();
     };
   });
 </script>

@@ -59,3 +59,7 @@ _Avoid_: hub, gateway, proxy
 **Sharing scope**:
 How widely one running MCP server is shared, set per server in `mcp.json`: `root` (default, one copy per Project root), `global` (one copy for every Session) or `session` (one copy inside the Session's own tool process, for a server with per-client state).
 _Avoid_: mode, isolation level
+
+**Issue**:
+A bug or change the user files in the Issues tab: a folder `.wick/issues/NNN-slug/` in the Project root with `issue.md` and `attachments/`. The user starts the fix; no agent claims it. Not the build tickets `ember-slice` writes under `.scratch/<slug>/issues/`.
+_Avoid_: ticket, bug report

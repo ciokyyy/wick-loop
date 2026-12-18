@@ -7,6 +7,7 @@ pub mod driver;
 pub mod ext_proxy;
 pub mod files;
 pub mod fs;
+pub mod issues;
 pub mod mcp_host;
 pub mod mcp_oauth;
 pub mod models;

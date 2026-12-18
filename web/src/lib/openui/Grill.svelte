@@ -87,7 +87,7 @@
   }
 
   function submit() {
-    const lines = ['Grill answers:'];
+    const lines = [`Grill answers: ${title}`];
     for (let index = 0; index < questions.length; index += 1) lines.push(answerLine(index));
     if (finalText.trim()) lines.push(`Broader clarification: ${finalText.trim()}`);
     submitted = true;

@@ -1,0 +1,37 @@
+{
+  "title": "Issue OpenUI · design",
+  "boards": [
+    {
+      "id": "01-issue-preview",
+      "title": "01 · Issue Preview · all issue components",
+      "file": "01-issue-preview.html",
+      "x": 0,
+      "y": 0,
+      "width": 780
+    },
+    {
+      "id": "02-code-diff",
+      "title": "02 · CodeDiff · proposed changes",
+      "file": "02-code-diff.html",
+      "x": 820,
+      "y": 0,
+      "width": 780
+    },
+    {
+      "id": "03-board",
+      "title": "03 · Board · live wickslate embed",
+      "file": "03-board.html",
+      "x": 1640,
+      "y": 0,
+      "width": 780
+    },
+    {
+      "id": "04-interactions",
+      "title": "04 · Interactions · Grill, ActionBar, Accept",
+      "file": "04-interactions.html",
+      "x": 2460,
+      "y": 0,
+      "width": 780
+    }
+  ]
+}

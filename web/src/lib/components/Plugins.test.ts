@@ -156,7 +156,7 @@ it('shows titles and descriptions for the built-in view, workspace and service p
   expect(screen.getByText('Personas')).toBeTruthy();
   expect(screen.getByText('Goldfish subagent personas.')).toBeTruthy();
   expect(screen.getByText('Voice input')).toBeTruthy();
-  expect(screen.getByText('Speech-to-text voice notes in the Composer.')).toBeTruthy();
+  expect(screen.getByText('Speech-to-text dictation in the Composer and Issue title or description.')).toBeTruthy();
   expect(screen.getByText('Push notifications')).toBeTruthy();
   expect(screen.getByText('Browser notifications for finished turns and errors.')).toBeTruthy();
   expect(screen.getByText('Session titles')).toBeTruthy();

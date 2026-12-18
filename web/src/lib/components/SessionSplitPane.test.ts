@@ -3,6 +3,8 @@ import { createRawSnippet } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import RetryRow from './RetryRow.svelte';
 import SessionSplitPane from './SessionSplitPane.svelte';
+import '$lib/plugins/builtins';
+import { resolveSlot } from '$lib/plugins/slots.svelte';
 import type { RightPanelItem } from '$lib/plugins/types';
 
 const runtimeMocks = vi.hoisted(() => ({ mountExternalPlugin: vi.fn() }));
@@ -389,15 +391,38 @@ describe('SessionSplitPane', () => {
     expect(mount.count()).toBe(0);
   });
 
-  it('renders a frameless plugin without the host panel header', async () => {
+  it('renders a frameless plugin without the host header but with a desktop Close pill', async () => {
     const mount = mockPluginMount();
-    setup({ panels: [framelessPlugin], activeId: framelessPlugin.id, sessionId: 's1', projectId: 'p1' });
+    const onclose = vi.fn();
+    setup({ panels: [framelessPlugin], activeId: framelessPlugin.id, sessionId: 's1', projectId: 'p1', onclose });
     const rightPanel = screen.getByTestId('right-panel');
     expect(rightPanel.querySelector('header')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
-    expect(screen.queryByTitle('Close panel')).toBeNull();
+    const close = screen.getByTitle('Close panel');
+    expect(close.textContent).toContain('Close');
     await waitFor(() => expect(mount.count()).toBe(1));
     expect(rightPanel.querySelector('.plugin-host')).toBeTruthy();
+    await fireEvent.click(close);
+    expect(onclose).toHaveBeenCalledWith('demo-panel');
+    expect(screen.queryByTestId('right-panel')).toBeNull();
+  });
+
+  it('does not draw the desktop Close pill over a compact frameless panel', async () => {
+    const mount = mockPluginMount();
+    setup({ panels: [framelessPlugin], activeId: framelessPlugin.id, sessionId: 's1', projectId: 'p1' }, 800);
+    expect(screen.getByTestId('right-panel').querySelector('header')).toBeNull();
+    expect(screen.queryByTitle('Close panel')).toBeNull();
+    await waitFor(() => expect(mount.count()).toBe(1));
+  });
+
+  it('slides the desktop right panel in from the right', () => {
+    setup();
+    expect(screen.getByTestId('right-panel').className).toContain('panel-slide-in');
+  });
+
+  it('shows the compact right panel without the desktop slide', () => {
+    setup({}, 800);
+    expect(screen.getByTestId('right-panel').className).not.toContain('panel-slide-in');
   });
 
   it('remounts the plugin when projectId changes', async () => {
@@ -407,5 +432,156 @@ describe('SessionSplitPane', () => {
     await waitFor(() => expect(mount.count()).toBe(1));
     await view.rerender({ open: true, panels: [mobilePlugin], activeId: mobilePlugin.id, projectId: 'p2', children });
     await waitFor(() => expect(mount.count()).toBe(2));
+  });
+  it('passes sessionId and projectId to built-in panel components', () => {
+    let seen: { sessionId: string; projectId: string } | null = null;
+    const Probe = ((_anchor: unknown, props: { sessionId: string; projectId: string }) => {
+      seen = { sessionId: props.sessionId, projectId: props.projectId };
+    }) as unknown as RightPanelItem['component'];
+    setup({ panels: [{ ...panel, component: Probe }], activeId: panel.id, sessionId: 's1', projectId: 'p1' });
+    expect(seen).toEqual({ sessionId: 's1', projectId: 'p1' });
+  });
+
+  it('lets a built-in panel handle Back before returning to the hub', async () => {
+    let register: ((handler: (() => boolean) | null) => void) | null = null;
+    const Probe = ((_anchor: unknown, props: { registerback?: (handler: (() => boolean) | null) => void }) => {
+      register = props.registerback ?? null;
+    }) as unknown as RightPanelItem['component'];
+    const probePanel: RightPanelItem = { ...panel, component: Probe };
+    setup({ panels: [probePanel], activeId: probePanel.id, sessionId: 's1', projectId: 'p1' });
+    expect(register).toBeTypeOf('function');
+    register!(() => true);
+    await fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull();
+    expect(screen.getByTestId('right-panel').textContent).toContain('Demo Inspector');
+    register!(() => false);
+    await fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('navigation', { name: 'Menu' })).toBeTruthy();
+  });
+
+  it('hides the mobile header Reload button for a built-in component panel', () => {
+    const flagged: RightPanelItem = { ...panel, mobile: 'tab' };
+    setup({ open: true, panels: [flagged], activeId: flagged.id }, 390);
+    expect(screen.getByTitle('Close panel')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reload panel' })).toBeNull();
+  });
+
+  it('keeps Issues out of the mobile tab bar', () => {
+    const issues = resolveSlot('session.rightPanel').find((item) => item.id === 'issues');
+    expect(issues).toBeTruthy();
+    expect(issues?.mobile).toBeUndefined();
+    setup({ open: false, panels: [issues!], activeId: issues!.id, sessionId: 's1', projectId: 'p1' }, 390);
+    expect(screen.queryByRole('tablist', { name: 'Session and panels' })).toBeNull();
+  });
+  it('registers its back handler with registerback', async () => {
+    let handler: (() => void) | null = null;
+    setup({ registerback: (next: (() => void) | null) => { handler = next; }, sessionId: 's1', projectId: 'p1' });
+    expect(handler).toBeTypeOf('function');
+    handler!();
+    await waitFor(() => expect(screen.getByRole('navigation', { name: 'Menu' })).toBeTruthy());
+  });
+
+  it('keys the Issues panel without a panel header on compact screens', () => {
+    const issues = resolveSlot('session.rightPanel').find((item) => item.id === 'issues')!;
+    const stub: RightPanelItem = { ...issues, component: RetryRow };
+    setup({ open: true, panels: [stub], activeId: stub.id, sessionId: 's1', projectId: 'p1' }, 390);
+    const panelEl = screen.getByTestId('right-panel');
+    expect(panelEl.querySelector('header')).toBeNull();
+    expect(within(panelEl).queryByRole('button', { name: 'Back' })).toBeNull();
+  });
+
+  it('keeps the Issues header with Back on desktop', () => {
+    const issues = resolveSlot('session.rightPanel').find((item) => item.id === 'issues')!;
+    const stub: RightPanelItem = { ...issues, component: RetryRow };
+    setup({ open: true, panels: [stub], activeId: stub.id, sessionId: 's1', projectId: 'p1' }, 1000);
+    const panelEl = screen.getByTestId('right-panel');
+    const header = panelEl.querySelector('header');
+    expect(header).toBeTruthy();
+    expect(within(header!).getByRole('button', { name: 'Back' })).toBeTruthy();
+    expect(header!.textContent).toContain('Issues');
+  });
+
+  it('remounts a built-in panel component when sessionId or projectId changes', async () => {
+    let mounts = 0;
+    const seen: { sessionId: string; projectId: string }[] = [];
+    const Probe = ((_anchor: unknown, props: { sessionId: string; projectId: string }) => {
+      mounts += 1;
+      seen.push({ sessionId: props.sessionId, projectId: props.projectId });
+    }) as unknown as RightPanelItem['component'];
+    const probePanel: RightPanelItem = { ...panel, component: Probe };
+    const view = setup({ panels: [probePanel], activeId: probePanel.id, sessionId: 's1', projectId: 'p1' });
+    expect(mounts).toBe(1);
+    await view.rerender({ open: true, panels: [probePanel], activeId: probePanel.id, sessionId: 's2', projectId: 'p1', children });
+    expect(mounts).toBe(2);
+    await view.rerender({ open: true, panels: [probePanel], activeId: probePanel.id, sessionId: 's2', projectId: 'p2', children });
+    expect(mounts).toBe(3);
+    expect(seen).toEqual([
+      { sessionId: 's1', projectId: 'p1' },
+      { sessionId: 's2', projectId: 'p1' },
+      { sessionId: 's2', projectId: 'p2' }
+    ]);
+  });
+  it('opens wickslate Editor and forwards a board request once ready', async () => {
+    const wickslate: RightPanelItem = {
+      id: 'wickslate',
+      pluginId: 'wickslate',
+      externalPluginId: 'wickslate',
+      entry: 'ui/entry.js',
+      order: 30,
+      title: 'Editor',
+      icon: 'layout',
+      frameless: true
+    };
+    let resolveMount!: (handle: { unmount: () => void }) => void;
+    runtimeMocks.mountExternalPlugin.mockImplementation(() => new Promise((resolve) => { resolveMount = resolve; }));
+    const request = { projectId: 'p1', page: 'issue-openui', board: '01-issue-preview' };
+    const forwarded = vi.fn();
+    const listener = (event: Event) => {
+      if ((event as CustomEvent).detail !== request) forwarded(event);
+    };
+    window.addEventListener('wick:open-wickslate', listener);
+    try {
+      setup({ open: false, panels: [panel, wickslate], activeId: null, sessionId: 's1', projectId: 'p1' });
+      window.dispatchEvent(new CustomEvent('wick:open-wickslate', { detail: request }));
+      await waitFor(() => expect(runtimeMocks.mountExternalPlugin).toHaveBeenCalledTimes(1));
+      expect(screen.getByTestId('right-panel')).toBeTruthy();
+      expect(forwarded).not.toHaveBeenCalled();
+      resolveMount({ unmount: vi.fn() });
+      await waitFor(() => expect(forwarded).toHaveBeenCalledTimes(1));
+      expect(forwarded.mock.calls[0][0].detail).toEqual(request);
+      await Promise.resolve();
+      expect(forwarded).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('wick:open-wickslate', listener);
+    }
+  });
+
+  it('does not duplicate an open request when wickslate Editor is already mounted', async () => {
+    const wickslate: RightPanelItem = {
+      id: 'wickslate',
+      pluginId: 'wickslate',
+      externalPluginId: 'wickslate',
+      entry: 'ui/entry.js',
+      order: 30,
+      title: 'Editor',
+      icon: 'layout',
+      frameless: true
+    };
+    mockPluginMount();
+    setup({ open: true, panels: [panel, wickslate], activeId: wickslate.id, sessionId: 's1', projectId: 'p1' });
+    await waitFor(() => expect(runtimeMocks.mountExternalPlugin).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    const seen: unknown[] = [];
+    const listener = (event: Event) => seen.push((event as CustomEvent).detail);
+    window.addEventListener('wick:open-wickslate', listener);
+    try {
+      const other = { projectId: 'p2', page: 'issue-openui', board: 'other' };
+      const request = { projectId: 'p1', page: 'issue-openui', board: '02-code-diff' };
+      window.dispatchEvent(new CustomEvent('wick:open-wickslate', { detail: other }));
+      window.dispatchEvent(new CustomEvent('wick:open-wickslate', { detail: request }));
+      expect(seen).toEqual([other, request]);
+    } finally {
+      window.removeEventListener('wick:open-wickslate', listener);
+    }
   });
 });

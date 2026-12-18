@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PluginStatusDto } from '$lib/api/types';
 import { pluginStore } from '$lib/plugins/store.svelte';
 import Composer from './Composer.svelte';
+import { insertIntoComposer, takeComposerInsert } from '$lib/composerInsert.svelte';
 import {
   addComposerContext,
   clearComposerContext,
@@ -458,4 +459,18 @@ it('waits for plugins before fetching the skill list', async () => {
 afterEach(() => {
   pluginStore.loaded = false;
   pluginStore.plugins = [];
+});
+
+it('inserts pending text at the caret, focuses and never submits', async () => {
+  localStorage.clear();
+  const onsubmit = vi.fn();
+  setup({ sessionId: 'insert-one', onsubmit });
+  const box = screen.getByRole('textbox') as HTMLTextAreaElement;
+  await fireEvent.input(box, { target: { value: 'hello world' } });
+  box.setSelectionRange(5, 5);
+  insertIntoComposer('insert-one', 'FIX');
+  await waitFor(() => expect(box.value).toBe('hello FIX world'));
+  expect(document.activeElement).toBe(box);
+  expect(onsubmit).not.toHaveBeenCalled();
+  takeComposerInsert('insert-one');
 });

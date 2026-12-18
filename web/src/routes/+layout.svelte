@@ -89,6 +89,7 @@
   let detailsOpen = $state(false);
   let detailsTab = $state<'model' | 'context'>('model');
   let sidebarOpen = $state(true);
+  let autoCollapsedOpen = $state(false);
   let paletteOpen = $state(false);
   let findOpen = $state(false);
   let findJump = $state<{ id: string; n: number } | null>(null);
@@ -136,6 +137,7 @@
   let settingsSaving = $state(false);
   let rightPanelOpen = $state(false);
   let activeRightPanelId = $state<string | null>(null);
+  let rightPanelBack: (() => void) | null = null;
   let seenEnabledPlugins = new Set<string>();
   let source: EventSource | null = null;
   let statusSource: EventSource | null = null;
@@ -145,6 +147,7 @@
   let sessionsTotal = $state(0);
   let sessionsLoadingMore = $state(false);
   let sessionsRootOffset = $state(0);
+  let sessionsProjectId: string | null = null;
   let selectedSession = $state<Session | null>(null);
   const selectedLookup = new Set<string>();
   let sessionRequestToken = 0;
@@ -191,10 +194,17 @@
       view === 'plugins' || view === 'prompts' || view === 'plugin' ||
       (view === 'project' && projectTab !== 'sessions')
   );
-  const sidebarCollapsed = $derived(autoCollapse || !sidebarOpen);
+  const sidebarCollapsed = $derived(autoCollapse ? !autoCollapsedOpen : !sidebarOpen);
+  $effect(() => {
+    if (page.url.pathname) autoCollapsedOpen = false;
+  });
   function toggleRightPanel() {
     if (!rightPanelOpen && !activeRightPanelId) activeRightPanelId = 'core.hub';
     rightPanelOpen = !rightPanelOpen;
+  }
+
+  function setRightPanelBack(handler: (() => void) | null) {
+    rightPanelBack = handler;
   }
   function toggleSessionMenu() {
     if (rightPanelOpen) {
@@ -290,6 +300,12 @@
     }).catch(fail);
   });
 
+  $effect(() => {
+    const projectId = activeProject?.id ?? null;
+    if (loading || !projectId || projectId === sessionsProjectId) return;
+    void loadProjectSessions(projectId);
+  });
+
   onMount(() => {
     try {
       sidebarOpen = localStorage.getItem('wick.sidebar') !== 'closed';
@@ -322,18 +338,22 @@
   });
   async function boot() {
     try {
-      const [loadedProjects, loadedPage, loadedModels, loadedSettings] = await Promise.all([
+      const [loadedProjects, loadedModels, loadedSettings] = await Promise.all([
         api.listProjects(),
-        api.listSessionsPage({ limit: SESSION_PAGE_SIZE, offset: 0 }),
         api.listModels(),
         api.getSettings(),
         refreshPlugins().finally(() => { pluginsReady = true; })
       ]);
+      const scoped = scope ? loadedProjects.find((project) => project.id === scope) ?? null : null;
+      const remembered = lastProject ? loadedProjects.find((project) => project.id === lastProject) ?? null : null;
+      const project = scoped ?? remembered ?? loadedProjects[0] ?? null;
+      const loadedPage = await api.listSessionsPage(sessionPageQuery(sessionQueryFilter, SESSION_PAGE_SIZE, 0, project?.id ?? null));
       projects = loadedProjects;
       sessions = loadedPage.sessions;
       sessionsHasMore = loadedPage.hasMore;
       sessionsTotal = loadedPage.total;
       sessionsRootOffset = rootCount(loadedPage.sessions);
+      sessionsProjectId = project?.id ?? null;
       models = loadedModels;
       settings = loadedSettings;
       const wanted = page.params.session;
@@ -430,13 +450,50 @@
     return merged;
   }
 
+  function sessionPageQuery(
+    filter: typeof sessionQueryFilter,
+    limit: number,
+    offset: number,
+    projectId: string | null | undefined = activeProject?.id
+  ) {
+    return {
+      ...(projectId ? { projectId } : {}),
+      ...(filter.q ? { q: filter.q } : {}),
+      ...(filter.sinceMs !== undefined ? { sinceMs: filter.sinceMs } : {}),
+      ...(filter.activeOnly !== undefined ? { activeOnly: filter.activeOnly } : {}),
+      limit,
+      offset
+    };
+  }
+
+  async function loadProjectSessions(projectId: string) {
+    const token = ++sessionRequestToken;
+    sessionsProjectId = projectId;
+    sessionsRootOffset = 0;
+    sessionsHasMore = false;
+    sessionsTotal = 0;
+    sessionsLoadingMore = false;
+    sessions = [];
+    try {
+      const page = await api.listSessionsPage(sessionPageQuery(sessionQueryFilter, SESSION_PAGE_SIZE, 0, projectId));
+      if (token !== sessionRequestToken) return;
+      const active = selectedSession?.id === selected ? selectedSession : null;
+      sessions = mergeSessions(page.sessions, active && active.projectId === projectId ? [active] : []);
+      sessionsRootOffset = rootCount(page.sessions);
+      sessionsHasMore = page.hasMore;
+      sessionsTotal = page.total;
+    } catch (cause) {
+      if (token === sessionRequestToken) fail(cause);
+    }
+  }
+
   async function refreshSessions(force = false) {
     if (!force && Date.now() - sessionsRefreshedAt < 5000) return;
     sessionsRefreshedAt = Date.now();
     const token = sessionRequestToken;
     const limit = Math.min(200, Math.max(SESSION_PAGE_SIZE, sessionsRootOffset || SESSION_PAGE_SIZE));
     try {
-      const page = await api.listSessionsPage({ ...sessionQueryFilter, limit, offset: 0 });
+      const page = await api.listSessionsPage(sessionPageQuery(sessionQueryFilter, limit, 0));
       if (token !== sessionRequestToken) return;
       sessions = mergeSessions(sessions, page.sessions);
       sessionsTotal = page.total;
@@ -452,7 +509,7 @@
     sessionQueryFilter = { ...next };
     sessionsLoadingMore = false;
     try {
-      const page = await api.listSessionsPage({ ...next, limit: SESSION_PAGE_SIZE, offset: 0 });
+      const page = await api.listSessionsPage(sessionPageQuery(next, SESSION_PAGE_SIZE, 0));
       if (token !== sessionRequestToken) return;
       sessions = mergeSessions([], page.sessions);
       sessionsRootOffset = rootCount(page.sessions);
@@ -468,7 +525,7 @@
     const token = sessionRequestToken;
     sessionsLoadingMore = true;
     try {
-      const page = await api.listSessionsPage({ ...sessionQueryFilter, limit: SESSION_PAGE_SIZE, offset: sessionsRootOffset });
+      const page = await api.listSessionsPage(sessionPageQuery(sessionQueryFilter, SESSION_PAGE_SIZE, sessionsRootOffset));
       if (token !== sessionRequestToken) return;
       sessions = mergeSessions(sessions, page.sessions);
       sessionsRootOffset += rootCount(page.sessions);
@@ -574,6 +631,10 @@
   }
 
   function toggleSidebar() {
+    if (autoCollapse) {
+      autoCollapsedOpen = !autoCollapsedOpen;
+      return;
+    }
     sidebarOpen = !sidebarOpen;
     try {
       localStorage.setItem('wick.sidebar', sidebarOpen ? 'open' : 'closed');
@@ -959,7 +1020,12 @@
         />
       {:else}
         {#if activeProject}
-          <a class="grid size-9 max-sm:size-11 shrink-0 place-items-center rounded-lg text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg-1 lg:hidden" href={projectPath(activeProject.id, 'sessions')} aria-label="Back to Sessions" title="Sessions" onclick={(event) => { if (rightPanelOpen) { event.preventDefault(); rightPanelOpen = false; } }}><ChevronLeft size={16} /></a>
+          <a class="grid size-9 max-sm:size-11 shrink-0 place-items-center rounded-lg text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg-1 lg:hidden" href={projectPath(activeProject.id, 'sessions')} aria-label="Back to Sessions" title="Sessions" onclick={(event) => {
+            if (!rightPanelOpen) return;
+            event.preventDefault();
+            if (rightPanelBack) rightPanelBack();
+            else rightPanelOpen = false;
+          }}><ChevronLeft size={16} /></a>
         {/if}
         <SessionMenu session={current} project={projectOf} baseUrl={settings.base_url}>
           <h1 class="truncate font-display text-[14.5px] font-semibold tracking-[-0.01em] text-fg-1">
@@ -1214,6 +1280,7 @@
         onproject={() => { void goto(projectPath(current.projectId, 'general')); }}
         onnew={() => { void goto(newPath(current.projectId)); }}
         onpalette={() => { paletteOpen = true; }}
+        registerback={setRightPanelBack}
       >
         <Feed {feed} projectId={current.projectId} sessionId={current.id} {liveThinking} {hasMore} {loadingMore} {findJump} onloadmore={loadEarlier} />
         {#key selected}

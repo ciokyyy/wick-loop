@@ -1,5 +1,5 @@
-//! Saves prompt attachments under the Project, so the agent can read a file it was sent instead of
-//! carrying it in context.
+//! Saves prompt attachments under the Project and hosts the shared `ignore`, `write_unique` and
+//! `decode` helpers used by Issues too, so the agent can read files without carrying them in context.
 
 use std::fs;
 use std::io::{self, Write};
@@ -11,7 +11,6 @@ use crate::routes::{PromptFileDto, PromptImageDto};
 
 /// Project-relative directory holding every Session's attachments.
 pub const DIRECTORY: &str = ".wick/files";
-const GITIGNORE_ENTRY: &str = "files/\n";
 
 /// Writes every attachment under `<root>/.wick/files/<session>` and answers the Project-relative
 /// path of each non-image file, in payload order. An image is saved too but not named: it is already
@@ -28,7 +27,7 @@ pub fn save(
     let session = sanitize(session_id);
     let directory = root.join(DIRECTORY).join(&session);
     fs::create_dir_all(&directory)?;
-    ignore_attachments(root)?;
+    ignore(root, "files/")?;
     for image in images {
         let bytes = decode(&image.data_base64)?;
         write_unique(&directory, image.name.as_deref().unwrap_or("image"), &bytes)?;
@@ -75,7 +74,7 @@ fn sanitize(raw: &str) -> String {
     base
 }
 
-fn decode(data: &str) -> io::Result<Vec<u8>> {
+pub(crate) fn decode(data: &str) -> io::Result<Vec<u8>> {
     Base64::decode_to_vec(data, None).map_err(|_| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -85,7 +84,7 @@ fn decode(data: &str) -> io::Result<Vec<u8>> {
 }
 
 /// `create_new` doubles as the existence test, so two prompts racing for one name never overwrite.
-fn write_unique(directory: &Path, raw: &str, bytes: &[u8]) -> io::Result<PathBuf> {
+pub(crate) fn write_unique(directory: &Path, raw: &str, bytes: &[u8]) -> io::Result<PathBuf> {
     let name = sanitize(raw);
     let (stem, extension) = split_extension(&name);
     for attempt in 1u32.. {
@@ -119,19 +118,17 @@ fn split_extension(name: &str) -> (&str, &str) {
 }
 
 /// Keeps attachments out of the Project's `git status` without touching its own `.gitignore`.
-fn ignore_attachments(root: &Path) -> io::Result<()> {
+pub(crate) fn ignore(root: &Path, entry: &str) -> io::Result<()> {
     let path = root.join(".wick/.gitignore");
     let current = fs::read_to_string(&path).unwrap_or_default();
-    if current
-        .lines()
-        .any(|line| line.trim() == GITIGNORE_ENTRY.trim())
-    {
+    if current.lines().any(|line| line.trim() == entry.trim()) {
         return Ok(());
     }
     let mut text = current;
     if !text.is_empty() && !text.ends_with('\n') {
         text.push('\n');
     }
-    text.push_str(GITIGNORE_ENTRY);
+    text.push_str(entry);
+    text.push('\n');
     fs::write(&path, text)
 }

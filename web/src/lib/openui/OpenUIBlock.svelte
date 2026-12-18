@@ -1,6 +1,6 @@
 <script lang="ts">
   import { setContext } from 'svelte';
-  import { Renderer, type OpenUIError, type ParseResult } from '@openuidev/svelte-lang';
+  import { Renderer, type Library, type OpenUIError, type ParseResult } from '@openuidev/svelte-lang';
   import { openuiReveal } from '$lib/motion';
   import { OPENUI_ACTION } from './ActionBar.svelte';
   import { openuiLibrary, parseOpenUI } from './library';
@@ -8,13 +8,16 @@
   let {
     source,
     closed = true,
-    onaction = null
+    onaction = null,
+    library = openuiLibrary,
+    parse = parseOpenUI
   }: {
     source: string;
     closed?: boolean;
     onaction?: ((prompt: string) => void | Promise<void>) | null;
+    library?: Library;
+    parse?: (source: string) => ParseResult;
   } = $props();
-
   setContext(OPENUI_ACTION, (prompt: string) => {
     if (typeof prompt !== 'string' || prompt.trim().length === 0) return;
     return onaction?.(prompt);
@@ -24,7 +27,7 @@
 
   const parsed = $derived.by<{ result: ParseResult | null; failed: boolean }>(() => {
     try {
-      return { result: parseOpenUI(source), failed: false };
+      return { result: parse(source), failed: false };
     } catch {
       return { result: null, failed: true };
     }
@@ -65,6 +68,6 @@
       <span class="sr-only">Streaming OpenUI block…</span>
     </div>
   {:else}
-    <Renderer response={source} library={openuiLibrary} isStreaming={!closed} onError={onRenderError} />
+    <Renderer response={source} library={library} isStreaming={!closed} onError={onRenderError} />
   {/if}
 </div>

@@ -180,4 +180,20 @@ describe('PluginMount', () => {
     view.unmount();
     expect(pluginUnmount).toHaveBeenCalledTimes(1);
   });
+  it('signals readiness after mount and cleanup on unmount', async () => {
+    const onReady = vi.fn();
+    const onUnready = vi.fn();
+    mocks.fetcher.mockResolvedValue(mockResponse(':host { color: red; }'));
+    mocks.importer.mockResolvedValue({
+      mount(root: ShadowRoot) {
+        root.textContent = 'ready';
+        return vi.fn();
+      }
+    } as PluginModule);
+    const view = render(PluginMount, { props: baseProps({ onReady, onUnready }) });
+    await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
+    expect(onUnready).not.toHaveBeenCalled();
+    view.unmount();
+    expect(onUnready).toHaveBeenCalledTimes(1);
+  });
 });

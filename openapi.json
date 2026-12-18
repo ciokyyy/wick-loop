@@ -952,6 +952,247 @@
         }
       }
     },
+    "/api/projects/{id}/issues": {
+      "get": {
+        "tags": [
+          "crate::issues"
+        ],
+        "operationId": "list_issues",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Project Issues, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IssueSummaryDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "crate::issues"
+        ],
+        "operationId": "create_issue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateIssueRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Issue created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Empty or invalid title"
+          },
+          "404": {
+            "description": "Project not found"
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/issues/{issue}": {
+      "get": {
+        "tags": [
+          "crate::issues"
+        ],
+        "operationId": "get_issue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "issue",
+            "in": "path",
+            "description": "Issue id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Issue with its full text and version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed issue id"
+          },
+          "404": {
+            "description": "Project or Issue not found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "crate::issues"
+        ],
+        "operationId": "put_issue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "issue",
+            "in": "path",
+            "description": "Issue id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateIssueRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Issue saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed issue id or text over 256 KiB"
+          },
+          "404": {
+            "description": "Project or Issue not found"
+          },
+          "409": {
+            "description": "Issue changed on disk"
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/issues/{issue}/attachments": {
+      "post": {
+        "tags": [
+          "crate::issues"
+        ],
+        "operationId": "attach_issue_image",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "issue",
+            "in": "path",
+            "description": "Issue id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Image saved under the Issue folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name, base64 or image over 10 MiB"
+          },
+          "404": {
+            "description": "Project or Issue not found"
+          }
+        }
+      }
+    },
     "/api/projects/{id}/rules": {
       "get": {
         "tags": [],
@@ -2888,6 +3129,44 @@
           }
         }
       },
+      "AttachRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "imageBase64"
+        ],
+        "properties": {
+          "imageBase64": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "originalBase64": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "originalName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "AttachedDto": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      },
       "BinariesStatusDto": {
         "type": "object",
         "required": [
@@ -3190,6 +3469,21 @@
           }
         }
       },
+      "CreateIssueRequest": {
+        "type": "object",
+        "required": [
+          "title",
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "CreateProjectRequest": {
         "type": "object",
         "required": [
@@ -3466,6 +3760,56 @@
             "minimum": 0
           },
           "version": {
+            "type": "string"
+          }
+        }
+      },
+      "IssueDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "status",
+          "text",
+          "version",
+          "path"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "IssueSummaryDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
             "type": "string"
           }
         }
@@ -5351,6 +5695,27 @@
           "text"
         ],
         "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "UpdateIssueRequest": {
+        "type": "object",
+        "required": [
+          "text",
+          "baseVersion"
+        ],
+        "properties": {
+          "baseVersion": {
+            "type": "string"
+          },
+          "force": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "text": {
             "type": "string"
           }

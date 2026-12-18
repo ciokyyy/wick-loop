@@ -1,4 +1,5 @@
 import type { PluginStatusDto } from '$lib/api/types';
+import IssuesPanel from '$lib/components/IssuesPanel.svelte';
 import { pluginPath } from '$lib/route';
 import { clearPluginSlots, registerSlotItem } from './slots.svelte';
 import {
@@ -39,6 +40,14 @@ const projectTabs: TabSlotItem[] = [
 for (const item of sidebar) registerSlotItem('sidebar.nav', item);
 for (const item of settingsTabs) registerSlotItem('settings.tabs', item);
 for (const item of projectTabs) registerSlotItem('project.tabs', item);
+registerSlotItem('session.rightPanel', {
+  id: 'issues',
+  pluginId: 'core',
+  order: 200,
+  title: 'Issues',
+  icon: 'file-text',
+  component: IssuesPanel
+});
 
 type UiSlotDeclaration = {
   slot: string;

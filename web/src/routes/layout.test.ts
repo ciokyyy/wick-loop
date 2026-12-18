@@ -9,14 +9,29 @@ import Layout from './+layout.svelte';
 import { beforeNavigate } from '$app/navigation';
 
 const pageState = vi.hoisted(() => ({
-  page: {
-    route: { id: '/usage' },
-    params: {} as Record<string, string | undefined>,
-    url: new URL('http://localhost/usage')
-  }
+  set: (_id: string, _url: string, _params: Record<string, string | undefined> = {}) => {}
 }));
 
-vi.mock('$app/state', () => ({ page: pageState.page }));
+vi.mock('$app/state', async () => {
+  const { SvelteMap } = await import('svelte/reactivity');
+  const store = new SvelteMap<string, unknown>([
+    ['route', { id: '/usage' }],
+    ['params', {}],
+    ['url', new URL('http://localhost/usage')]
+  ]);
+  pageState.set = (id, url, params = {}) => {
+    store.set('route', { id });
+    store.set('params', params);
+    store.set('url', new URL(`http://localhost${url}`));
+  };
+  return {
+    page: {
+      get route() { return store.get('route'); },
+      get params() { return store.get('params'); },
+      get url() { return store.get('url'); }
+    }
+  };
+});
 vi.mock('$app/navigation', () => ({
   goto: vi.fn(async () => {}),
   beforeNavigate: vi.fn()
@@ -54,6 +69,14 @@ const project = {
   updatedAt: 1
 };
 
+const project2 = {
+  id: 'p2',
+  name: 'Project two',
+  root: '/tmp/p2',
+  createdAt: 1,
+  updatedAt: 1
+};
+
 const settings = {
   title_generation: false,
   title_model: 'gemini-3.8-flash',
@@ -86,16 +109,14 @@ class FakeEventSource {
 }
 
 function setPage(id: string, url: string, params: Record<string, string | undefined> = {}) {
-  pageState.page.route.id = id;
-  pageState.page.params = params;
-  pageState.page.url = new URL(`http://localhost${url}`);
+  pageState.set(id, url, params);
 }
 
-function stubBoot(plugins: PluginStatusDto[] | Promise<PluginStatusDto[]>, sessions: unknown[] = []) {
+function stubBoot(plugins: PluginStatusDto[] | Promise<PluginStatusDto[]>, sessions: unknown[] = [], projects = sessions.length ? [project] : []) {
   const listPlugins = vi.spyOn(api, 'listPlugins').mockReturnValue(
     (Array.isArray(plugins) ? Promise.resolve(plugins) : plugins) as never
   );
-  vi.spyOn(api, 'listProjects').mockResolvedValue((sessions.length ? [project] : []) as never);
+  vi.spyOn(api, 'listProjects').mockResolvedValue(projects as never);
   vi.spyOn(api, 'listSessionsPage').mockResolvedValue({
     sessions,
     total: sessions.length,
@@ -228,11 +249,11 @@ it('does not mount SkillDetail when plugin.skills is disabled', async () => {
 
 it('boots with only the first 10 sessions page', async () => {
   setPage('/usage', '/usage');
-  stubBoot([entry('plugin.usage', false)]);
+  stubBoot([entry('plugin.usage', false)], [session]);
   const legacy = vi.spyOn(api, 'listSessions');
 
   render(Layout, { children: child });
-  await waitFor(() => expect(api.listSessionsPage).toHaveBeenCalledWith({ limit: 10, offset: 0 }));
+  await waitFor(() => expect(api.listSessionsPage).toHaveBeenCalledWith({ projectId: 'p1', limit: 10, offset: 0 }));
   expect(legacy).not.toHaveBeenCalled();
 });
 
@@ -292,14 +313,42 @@ it('loads the next 10 sessions at offset 10 when the sidebar scrolls near the bo
 
   const view = render(Layout, { children: child });
   await waitFor(() => expect(screen.getAllByText('Page A 0').length).toBeGreaterThan(0));
-  expect(api.listSessionsPage).toHaveBeenCalledWith({ limit: 10, offset: 0 });
+  expect(api.listSessionsPage).toHaveBeenCalledWith({ projectId: 'p1', limit: 10, offset: 0 });
   const viewport = view.container.querySelector<HTMLElement>('aside [data-slot="scroll-area-viewport"]')!;
   Object.defineProperty(viewport, 'scrollHeight', { configurable: true, value: 2400 });
   Object.defineProperty(viewport, 'clientHeight', { configurable: true, value: 640 });
   Object.defineProperty(viewport, 'scrollTop', { configurable: true, writable: true, value: 1700 });
   await fireEvent.scroll(viewport);
-  await waitFor(() => expect(api.listSessionsPage).toHaveBeenCalledWith(expect.objectContaining({ limit: 10, offset: 10 })));
+  await waitFor(() => expect(api.listSessionsPage).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', limit: 10, offset: 10 })));
   await waitFor(() => expect(screen.getAllByText('Page B 0').length).toBeGreaterThan(0));
+});
+
+it('resets pagination and loads the first page when switching Projects', async () => {
+  const now = Date.now();
+  const page0 = Array.from({ length: 10 }, (_, index) => ({
+    ...session,
+    id: `a${index}`,
+    title: `Page A ${index}`,
+    updatedAt: now - index * 1000
+  }));
+  const p2session = { ...session, id: 'p2s', projectId: 'p2', title: 'Project two session' };
+  setPage('/p/[project]/project/[tab]', '/p/p1/project/sessions', { project: 'p1', tab: 'sessions' });
+  stubBoot([entry('plugin.usage', false)], page0, [project, project2]);
+  vi.mocked(api.listSessionsPage).mockImplementation((query) =>
+    Promise.resolve(query?.projectId === 'p2'
+      ? { sessions: [p2session], total: 1, hasMore: false }
+      : query?.limit === 1
+        ? { sessions: [], total: 20, hasMore: true }
+        : { sessions: page0, total: 20, hasMore: true }) as never
+  );
+  localStorage.setItem('wick.sidebar', 'open');
+
+  render(Layout, { children: child });
+  await waitFor(() => expect(api.listSessionsPage).toHaveBeenCalledWith({ projectId: 'p1', limit: 10, offset: 0 }));
+  await waitFor(() => expect(screen.getAllByText('Page A 0').length).toBeGreaterThan(0));
+  setPage('/p/[project]/project/[tab]', '/p/p2/project/sessions', { project: 'p2', tab: 'sessions' });
+  await waitFor(() => expect(api.listSessionsPage).toHaveBeenCalledWith({ projectId: 'p2', limit: 10, offset: 0 }));
+  await waitFor(() => expect(screen.getAllByText('Project two session').length).toBeGreaterThan(0));
 });
 
 it('closes the right panel on browser back instead of navigating', async () => {
@@ -356,4 +405,36 @@ it('closes the right panel instead of leaving the session from the header back b
   const event = new MouseEvent('click', { bubbles: true, cancelable: true });
   expect(back.dispatchEvent(event)).toBe(false);
   await waitFor(() => expect(screen.queryByTestId('right-panel')).toBeNull());
+});
+
+it('steps back from a right-panel tab to the hub before closing from the mobile header button', async () => {
+  setPage('/p/[project]/s/[session]', '/p/p1/s/s1', { project: 'p1', session: 's1' });
+  stubBoot([], [session]);
+  render(Layout, { children: child });
+  await fireEvent.click(await screen.findByLabelText('Toggle session panel'));
+  const menu = await screen.findByRole('navigation', { name: 'Menu' });
+  await fireEvent.click(within(menu).getByRole('button', { name: /Context/ }));
+  expect(screen.getByTestId('right-panel').textContent).toContain('Context');
+  const back = screen.getByLabelText('Back to Sessions');
+  let event = new MouseEvent('click', { bubbles: true, cancelable: true });
+  expect(back.dispatchEvent(event)).toBe(false);
+  await waitFor(() => expect(screen.getByRole('navigation', { name: 'Menu' })).toBeTruthy());
+  expect(screen.getByTestId('right-panel')).toBeTruthy();
+  event = new MouseEvent('click', { bubbles: true, cancelable: true });
+  expect(back.dispatchEvent(event)).toBe(false);
+  await waitFor(() => expect(screen.queryByTestId('right-panel')).toBeNull());
+});
+
+it('expands the auto-collapsed sidebar from the Show sidebar button', async () => {
+  setPage('/usage', '/usage');
+  stubBoot([]);
+  const view = render(Layout, { children: child });
+  const aside = view.container.querySelector<HTMLElement>('aside[aria-label="Sessions sidebar"]')!;
+  expect(aside.className).toContain('w-[62px]');
+  await fireEvent.click(screen.getByLabelText('Show sidebar'));
+  await waitFor(() => expect(aside.className).toContain('w-[276px]'));
+  expect(screen.getByLabelText('Hide sidebar')).toBeTruthy();
+  await fireEvent.click(screen.getByLabelText('Hide sidebar'));
+  await waitFor(() => expect(aside.className).toContain('w-[62px]'));
+  expect(localStorage.getItem('wick.sidebar')).toBe('closed');
 });

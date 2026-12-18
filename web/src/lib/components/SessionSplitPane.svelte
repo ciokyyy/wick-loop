@@ -12,7 +12,7 @@
   import SpecView from './SpecView.svelte';
   import CacheView from './CacheView.svelte';
   import SessionHub from './SessionHub.svelte';
-  import { sheetSlide, viewSwap } from '$lib/motion';
+  import { viewSwap } from '$lib/motion';
 
   let {
     open = $bindable(false),
@@ -36,6 +36,7 @@
     onproject,
     onnew,
     onpalette,
+    registerback,
     children
   }: {
     open?: boolean;
@@ -59,10 +60,11 @@
     onproject?: () => void;
     onnew?: () => void;
     onpalette?: () => void;
+    registerback?: (handler: (() => void) | null) => void;
     children: Snippet;
   } = $props();
-
   type NavView = 'prompts' | 'skills' | 'plugins' | 'settings' | 'providers' | 'usage' | 'status';
+  type WickslateOpenDetail = { projectId?: string; page?: string; board?: string };
   const WIDTH_KEY = 'wick:right-panel-width';
   const MIN_WIDTH = 320;
   const CORE_TABS = [
@@ -80,6 +82,10 @@
   let layout = $state<number[]>([100]);
   let syncedKey = '';
   let mobileMounted = $state<Record<string, boolean>>({});
+  let panelBack = $state<(() => boolean) | null>(null);
+  let pendingEditor: { projectId: string; page: string; board: string } | null = null;
+  let readyEditorKey = '';
+  let forwardingEditor = false;
 
   function readStoredWidth(): number | null {
     try {
@@ -234,9 +240,69 @@
     activeId = next;
   }
 
+  function setPanelBack(handler: (() => boolean) | null) {
+    panelBack = handler;
+  }
+
   function back() {
+    if (panelBack?.()) return;
     if (!activeId || activeId === HUB) closePanel();
     else activeId = HUB;
+  }
+
+  $effect(() => {
+    if (!registerback) return;
+    registerback(back);
+    return () => registerback(null);
+  });
+
+  $effect(() => {
+    window.addEventListener('wick:open-wickslate', onOpenWickslate);
+    return () => window.removeEventListener('wick:open-wickslate', onOpenWickslate);
+  });
+
+  function onOpenWickslate(event: Event) {
+    if (forwardingEditor) return;
+    const detail = (event as CustomEvent<WickslateOpenDetail>).detail;
+    const page = typeof detail?.page === 'string' ? detail.page : '';
+    const board = typeof detail?.board === 'string' ? detail.board : '';
+    if (!page || !board) return;
+    const requestedProject = typeof detail?.projectId === 'string' ? detail.projectId : '';
+    if (projectId && requestedProject && requestedProject !== projectId) return;
+    const editor = panels.find((panel) => panel.externalPluginId === 'wickslate');
+    if (!editor) return;
+    activeId = editor.id;
+    open = true;
+    if (readyEditorKey === panelMountKey(editor)) {
+      pendingEditor = null;
+      return;
+    }
+    pendingEditor = { projectId: requestedProject || projectId || '', page, board };
+  }
+
+  function panelMountKey(panel: RightPanelItem) {
+    return `${panel.id}:${projectId ?? ''}:${panelGeneration(panel)}`;
+  }
+
+  function flushPendingEditor() {
+    if (!pendingEditor) return;
+    const editor = panels.find((panel) => panel.externalPluginId === 'wickslate');
+    if (!editor || readyEditorKey !== panelMountKey(editor)) return;
+    const detail = pendingEditor;
+    pendingEditor = null;
+    forwardingEditor = true;
+    window.dispatchEvent(new CustomEvent('wick:open-wickslate', { detail }));
+    forwardingEditor = false;
+  }
+
+  function onPluginReady(panel: RightPanelItem) {
+    if (panel.externalPluginId !== 'wickslate') return;
+    readyEditorKey = panelMountKey(panel);
+    flushPendingEditor();
+  }
+
+  function onPluginUnready(panel: RightPanelItem) {
+    if (panel.externalPluginId === 'wickslate' && readyEditorKey === panelMountKey(panel)) readyEditorKey = '';
   }
 
   function navigateTo(view: NavView) {
@@ -321,12 +387,16 @@
         generation={panelGeneration}
         hostApiOptions={options}
         onReload={() => onreload?.(panelPluginId(panel))}
+        onReady={() => onPluginReady(panel)}
+        onUnready={() => onPluginUnready(panel)}
         fill={panel.frameless}
       />
     {/key}
   {:else if panel.component}
     {@const PanelComponent = panel.component}
-    <PanelComponent />
+    {#key `${projectId ?? ''}:${sessionId ?? ''}`}
+      <PanelComponent sessionId={sessionId ?? ''} projectId={projectId ?? ''} registerback={setPanelBack} />
+    {/key}
   {:else}
     <div class="grid h-full place-items-center p-4 text-[12px] text-fg-3">No panel content.</div>
   {/if}
@@ -336,13 +406,15 @@
   {#if !panel.frameless}
     <header class="flex h-12 shrink-0 items-center gap-1.5 border-b border-white/[0.07] bg-[#0B0D14] px-2.5">
       <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-fg-1">{panel.title}</span>
-      <button
-        type="button"
-        class="ui-press inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-[#FFB37A]"
-        title="Reload panel"
-        aria-label="Reload panel"
-        onclick={() => onreload?.(panelPluginId(panel))}
-      ><span class="text-[13px] leading-none">↻</span></button>
+      {#if !panel.component}
+        <button
+          type="button"
+          class="ui-press inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-[#FFB37A]"
+          title="Reload panel"
+          aria-label="Reload panel"
+          onclick={() => onreload?.(panelPluginId(panel))}
+        ><span class="text-[13px] leading-none">↻</span></button>
+      {/if}
       <button
         type="button"
         class="ui-press inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-fg-1"
@@ -359,7 +431,7 @@
 
 {#snippet panelContent()}
   {#if activeTab}
-    {#if activeTab.id !== HUB && !activeTab.panel?.frameless}
+    {#if activeTab.id !== HUB && !activeTab.panel?.frameless && !(compact && activeTab.panel?.id === 'issues')}
     <header class="flex h-12 shrink-0 items-center gap-2 border-b border-white/[0.07] bg-[#0B0D14] px-2.5">
       {#if coreMode}
         <button
@@ -399,7 +471,7 @@
     </header>
     {/if}
     {#key activeTab.id}
-      <div class="min-h-0 flex-1 {activeTab.id === HUB || activeTab.panel?.frameless ? 'overflow-hidden' : 'overflow-auto'}" in:viewSwap|global>
+      <div class="min-h-0 flex-1 {activeTab.id === HUB || activeTab.panel?.frameless ? 'overflow-hidden' : 'overflow-auto'}" in:viewSwap|global={compact ? { skip: true } : undefined}>
         {#if coreMode && activeTab.id.startsWith('core.')}
           {@render coreTabBody(activeTab.id)}
         {:else if activeExternal}
@@ -484,8 +556,17 @@
           maxSize="60%"
           data-testid="right-panel"
           aria-label={activeTitle}
-          class="flex min-h-0 shrink-0 flex-col border-l border-white/[0.08] bg-[#0B0D14]"
+          class="panel-slide-in relative flex min-h-0 shrink-0 flex-col border-l border-white/[0.08] bg-[#0B0D14]"
         >
+          {#if activeTab.panel?.frameless}
+            <button
+              type="button"
+              title="Close panel"
+              aria-label="Close panel"
+              class="ui-press absolute top-2 right-2 z-10 inline-flex h-8 items-center gap-1 rounded-[10px] border border-[#3B3B3B] bg-[#262626] px-2.5 text-[12px] font-medium text-fg-1 shadow-lg transition-colors hover:bg-[#303030]"
+              onclick={closePanel}
+            ><span class="text-[15px] leading-none" aria-hidden="true">×</span> Close</button>
+          {/if}
           {@render panelContent()}
         </ResizablePanel>
       {/if}
@@ -501,7 +582,6 @@
     <aside
       data-testid="right-panel"
       class="absolute inset-y-0 right-0 z-40 flex w-full flex-col border-l border-white/[0.08] bg-[#0B0D14] shadow-2xl backdrop-blur-xl safe-pb safe-pr"
-      in:sheetSlide|global={{ side: 'right' }}
       style="width:{viewportWidth <= 640 ? '100%' : Math.min(width, viewportWidth) + 'px'}"
       aria-label={activeTitle}
     >

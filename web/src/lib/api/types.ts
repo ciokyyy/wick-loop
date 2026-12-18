@@ -43,6 +43,12 @@ export type FoldResponse = S['FoldResponseDto'];
 /** `BuildDetail.state` is a Rust `String`; the union keeps `SpecView.svelte`'s banner record exhaustive. */
 type BuildState = 'live' | 'ended' | 'superseded' | 'unreadable' | 'complete' | 'quiet';
 export type BuildDetail = Omit<S['BuildDetail'], 'state'> & { state: BuildState };
+export type IssueSummaryDto = S['IssueSummaryDto'];
+export type IssueDto = S['IssueDto'];
+export type CreateIssueRequest = S['CreateIssueRequest'];
+export type UpdateIssueRequest = S['UpdateIssueRequest'];
+export type AttachRequest = S['AttachRequest'];
+export type AttachedDto = S['AttachedDto'];
 
 export interface SubagentReport {
   sessionId: string;

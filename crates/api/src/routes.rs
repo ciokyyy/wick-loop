@@ -103,6 +103,11 @@ use crate::state::{AppState, Settings};
         crate::blocks::list_blocks,
         crate::blocks::restore_block,
         crate::blocks::fold_session,
+        crate::issues::list_issues,
+        crate::issues::create_issue,
+        crate::issues::get_issue,
+        crate::issues::put_issue,
+        crate::issues::attach_issue_image,
     ),
     components(
         schemas(
@@ -191,6 +196,12 @@ use crate::state::{AppState, Settings};
             crate::plugins::PluginLogsDto,
             crate::plugins::ExternalPluginRequest,
             crate::plugins::ExternalPluginSummary,
+            crate::issues::IssueSummaryDto,
+            crate::issues::IssueDto,
+            crate::issues::CreateIssueRequest,
+            crate::issues::UpdateIssueRequest,
+            crate::issues::AttachRequest,
+            crate::issues::AttachedDto,
         )
     ),
     tags(
@@ -1941,6 +1952,19 @@ pub fn build_router(state: AppState) -> Router {
             "/api/projects/{id}/env",
             get(get_project_env).put(update_project_env),
         )
+        .route(
+            "/api/projects/{id}/issues",
+            get(crate::issues::list_issues).post(crate::issues::create_issue),
+        )
+        .route(
+            "/api/projects/{id}/issues/{issue}",
+            get(crate::issues::get_issue).put(crate::issues::put_issue),
+        )
+        .route(
+            "/api/projects/{id}/issues/{issue}/attachments",
+            post(crate::issues::attach_issue_image)
+                .layer(axum::extract::DefaultBodyLimit::max(32 * 1024 * 1024)),
+        )
         .route("/api/rules", get(get_global_rules).put(update_global_rules))
         .route(
             "/api/mcp/servers",
@@ -2876,7 +2900,7 @@ mod openapi_tests {
         let paths = doc.paths.paths;
         assert_eq!(
             paths.len(),
-            66,
+            69,
             "paths: {:?}",
             paths.keys().collect::<Vec<_>>()
         );
@@ -2889,7 +2913,7 @@ mod openapi_tests {
                     .count()
             })
             .sum::<usize>();
-        assert_eq!(operations, 84);
+        assert_eq!(operations, 89);
 
         for path in [
             "/api/skills",
@@ -2903,6 +2927,9 @@ mod openapi_tests {
             "/api/push/unsubscribe",
             "/api/push/visible",
             "/api/push/test",
+            "/api/projects/{id}/issues",
+            "/api/projects/{id}/issues/{issue}",
+            "/api/projects/{id}/issues/{issue}/attachments",
         ] {
             assert!(paths.contains_key(path), "{path} is missing from the spec");
         }
@@ -2922,6 +2949,12 @@ mod openapi_tests {
             "Transcript",
             "PersonaSummary",
             "VersionDto",
+            "IssueSummaryDto",
+            "IssueDto",
+            "CreateIssueRequest",
+            "UpdateIssueRequest",
+            "AttachRequest",
+            "AttachedDto",
         ] {
             assert!(
                 schemas.contains_key(name),

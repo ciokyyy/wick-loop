@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import OpenUIBlock from './OpenUIBlock.svelte';
 import { splitOpenUIBlocks } from './parser';
+import { issueLibrary, parseIssueOpenUI } from './issueLibrary';
 
 const metricSource = 'root = MetricGrid([{label: "Saved", value: "42%"}, {label: "Cost", value: "$0.12", delta: "-8%"}, {label: "Jobs", value: "12", delta: "+3"}])';
 
@@ -182,5 +183,55 @@ describe('OpenUIBlock direct rendering and fallbacks', () => {
     expect(screen.getByText('42%')).toBeTruthy();
     expect(screen.queryByText('streaming')).toBeNull();
     expect(screen.queryByText('OPENUI')).toBeNull();
+  });
+});
+
+describe('issue library components', () => {
+  const issue = { library: issueLibrary, parse: parseIssueOpenUI };
+
+  it('keeps issue-only components out of the general library', () => {
+    const source = 'root = CodeDiff([{path: "a.ts", before: "a", after: "b"}])';
+    const view = render(OpenUIBlock, { source, closed: true });
+    expect(view.getByTestId('openui-raw').textContent).toContain(source);
+  });
+
+  it('renders CodeDiff as read-only proposed changes with highlighted add/delete lines', () => {
+    const source =
+      'root = CodeDiff([{path: "web/src/lib/issues.ts", language: "ts", before: "const status = \'open\';", after: "const status = \'accepted\';"}])';
+    const view = render(OpenUIBlock, { source, closed: true, ...issue });
+    expect(view.getByText('Proposed changes')).toBeTruthy();
+    expect(view.getByText('web/src/lib/issues.ts')).toBeTruthy();
+    expect(view.getByText('ts')).toBeTruthy();
+    expect(view.queryByText(/Apply/i)).toBeNull();
+    const rows = view.container.querySelectorAll('[data-diff-line]');
+    expect(rows.length).toBeGreaterThan(0);
+    expect([...rows].some((row) => row.classList.contains('diff-del'))).toBe(true);
+    expect([...rows].some((row) => row.classList.contains('diff-add'))).toBe(true);
+  });
+
+  it('supports unified diffs in CodeDiff', () => {
+    const unified = 'root = CodeDiff([{path: "a.ts", diff: "@@ -1 +1 @@\\n-old\\n+new"}])';
+    const view = render(OpenUIBlock, { source: unified, closed: true, ...issue });
+    expect(view.container.querySelectorAll('[data-diff-line]').length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('falls back to raw source for empty CodeDiff data', () => {
+    const source = 'root = CodeDiff([])';
+    const view = render(OpenUIBlock, { source, closed: true, ...issue });
+    expect(view.getByTestId('openui-raw').textContent).toContain(source);
+  });
+
+  it('falls back to raw source for incomplete CodeDiff data', () => {
+    const source = 'root = CodeDiff([{path: "a.ts"}])';
+    const view = render(OpenUIBlock, { source, closed: true, ...issue });
+    expect(view.getByTestId('openui-raw').textContent).toContain(source);
+  });
+
+  it('renders Board inline error instead of an iframe without an active project', () => {
+    const source = 'root = Board("session-sidebar", "01-phone-session")';
+    const view = render(OpenUIBlock, { source, closed: true, ...issue });
+    expect(view.getByTestId('wickslate-board')).toBeTruthy();
+    expect(view.getByTestId('wickslate-board-error').textContent).toContain('No active project');
+    expect(view.queryByTestId('wickslate-board-iframe')).toBeNull();
   });
 });

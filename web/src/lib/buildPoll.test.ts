@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { pollBuilds } from './buildPoll';
+import { pollBuilds, pollVisible } from './buildPoll';
 import type { BuildSummary } from './api/types';
 
 const summary = (sessionId: string): BuildSummary => ({
@@ -45,4 +45,21 @@ it('loads at once, repeats every five seconds and pauses while the tab is hidden
   stop();
   await vi.advanceTimersByTimeAsync(5000);
   expect(load).toHaveBeenCalledTimes(3);
+});
+
+it('pollVisible uses a custom interval and swallows load errors', async () => {
+  vi.useFakeTimers();
+  visibility('visible');
+  const load = vi.fn<() => Promise<{ n: number }>>()
+    .mockRejectedValueOnce(new Error('boom'))
+    .mockResolvedValue({ n: 1 });
+  const apply = vi.fn();
+  const stop = pollVisible(load, apply, 1000);
+  expect(load).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(apply).toHaveBeenCalledWith({ n: 1 });
+  stop();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(load).toHaveBeenCalledTimes(2);
 });

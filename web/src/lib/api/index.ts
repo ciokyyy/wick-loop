@@ -12,9 +12,14 @@ import type {
   SessionBlocks,
   SessionEvent,
   SessionFiles,
-  Settings
+  Settings,
+  IssueSummaryDto,
+  IssueDto,
+  CreateIssueRequest,
+  UpdateIssueRequest,
+  AttachRequest,
+  AttachedDto
 } from './types';
-
 export { sessionFileBase };
 
 export const api = {
@@ -46,6 +51,16 @@ export const api = {
     call('get', '/api/projects/{id}/env', { path: { id: projectId } }),
   putProjectEnv: (projectId: string, set: Record<string, string>, remove: string[] = []) =>
     call('put', '/api/projects/{id}/env', { path: { id: projectId }, json: { set, remove } }),
+  issues: (projectId: string) =>
+    call('get', '/api/projects/{id}/issues', { path: { id: projectId } }) as Promise<IssueSummaryDto[]>,
+  issue: (projectId: string, issue: string) =>
+    call('get', '/api/projects/{id}/issues/{issue}', { path: { id: projectId, issue } }) as Promise<IssueDto>,
+  createIssue: (projectId: string, body: CreateIssueRequest) =>
+    call('post', '/api/projects/{id}/issues', { path: { id: projectId }, json: body }) as Promise<IssueDto>,
+  saveIssue: (projectId: string, issue: string, body: UpdateIssueRequest) =>
+    call('put', '/api/projects/{id}/issues/{issue}', { path: { id: projectId, issue }, json: body }) as Promise<IssueDto>,
+  attachIssueImage: (projectId: string, issue: string, body: AttachRequest) =>
+    call('post', '/api/projects/{id}/issues/{issue}/attachments', { path: { id: projectId, issue }, json: body }) as Promise<AttachedDto>,
   listFolders: (path?: string, hidden?: boolean) =>
     call('get', '/api/fs', { query: { path, hidden: hidden ? 1 : undefined } }),
   makeFolder: (parent: string, name: string) =>

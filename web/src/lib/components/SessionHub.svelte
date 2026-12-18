@@ -98,7 +98,13 @@
         desc = 'Prompt cache';
       } else if (tab.panel) {
         icon = tab.panel.icon ?? Plug;
-        desc = tab.panel.externalPluginId === 'wickslate' ? 'Wickslate' : 'Plugin panel';
+        if (tab.panel.externalPluginId === 'wickslate') {
+          desc = 'Wickslate';
+        } else if (tab.id === 'issues') {
+          desc = 'Bugs & screenshots';
+        } else {
+          desc = 'Plugin panel';
+        }
       }
       rows.push({
         id: tab.id,

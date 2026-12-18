@@ -1,0 +1,127 @@
+<div class="overflow-hidden rounded-[22px] border border-white/[0.08] bg-[#08090F] font-[IBM_Plex_Sans] text-[#F3F4F8]" style="width:780px">
+  <div class="border-b border-white/[0.07] bg-[#0B0D14] px-5 py-4">
+    <div class="flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="grid size-8 place-items-center rounded-xl bg-[#FF7A3D]/15 text-[#FFB37A]">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="size-4" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        </span>
+        <div>
+          <div class="font-[IBM_Plex_Mono] text-[10px] uppercase tracking-[0.14em] text-[#FF9C63]">Issue OpenUI · design</div>
+          <div class="mt-0.5 text-[16px] font-semibold tracking-[-0.02em]">04 · Interactions</div>
+        </div>
+      </div>
+      <span class="rounded-full border border-white/[0.09] bg-white/[0.04] px-2.5 py-1 font-[IBM_Plex_Mono] text-[10px] text-[#9AA3BA]">real actions, not dead controls</span>
+    </div>
+    <p class="mt-3 text-[12px] leading-relaxed text-[#9AA3BA]">Grill answers land in the issue file. ActionBar prompts go to the Session composer. Accept stays a separate lifecycle action.</p>
+  </div>
+
+  <div class="space-y-4 p-5">
+    <div class="grid grid-cols-2 gap-3">
+      <div class="rounded-xl border border-white/[0.09] bg-[#0C0E16] p-3.5">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="grid size-5 place-items-center rounded-md bg-[#A78BFA]/15 text-[#C4B5FD]">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="size-3" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg>
+            </span>
+            <span class="text-[11px] font-semibold">Grill · answers saved</span>
+          </div>
+          <span class="font-[IBM_Plex_Mono] text-[9px] text-[#6F7690]">interactive</span>
+        </div>
+        <div class="mt-3 space-y-1.5">
+          <div class="flex items-start gap-2 rounded-lg border border-[#FF7A3D]/25 bg-[#FF7A3D]/[0.06] px-2.5 py-2">
+            <span class="mt-0.5 grid size-3.5 shrink-0 place-items-center rounded-full bg-[#FF7A3D] text-[8px] font-bold text-[#090A0F]">1</span>
+            <div class="text-[10px] leading-relaxed text-[#E4E8F4]">Where should the board preview open? <span class="block text-[9px] text-[#FFB37A]">→ Inside the Issues Preview</span></div>
+          </div>
+          <div class="flex items-start gap-2 rounded-lg border border-white/[0.07] px-2.5 py-2">
+            <span class="mt-0.5 grid size-3.5 shrink-0 place-items-center rounded-full bg-white/[0.1] text-[8px] font-bold text-[#B7BDD0]">2</span>
+            <div class="text-[10px] leading-relaxed text-[#DDE2EF]">Should the board stay read-only? <span class="block text-[9px] text-[#9AA3BA]">→ Yes, header opens Editor</span></div>
+          </div>
+        </div>
+        <div class="mt-3 flex items-center justify-between">
+          <span class="text-[9.5px] text-[#7A819A]">Submit appends to issue.md</span>
+          <span class="rounded-lg bg-[#FF7A3D] px-2.5 py-1.5 text-[10px] font-semibold text-[#160B05]">Save answers</span>
+        </div>
+      </div>
+
+      <div class="rounded-xl border border-white/[0.09] bg-[#0C0E16] p-3.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold">What lands in issue.md</span>
+          <span class="font-[IBM_Plex_Mono] text-[9px] text-[#6F7690]">after save</span>
+        </div>
+        <div class="mt-2.5 rounded-lg border border-white/[0.07] bg-[#090B11] p-3 font-[IBM_Plex_Mono] text-[9.5px] leading-[1.7] text-[#B7BDD0]">
+          <div class="text-[#FFB37A]">## Answers</div>
+          <div class="mt-1"></div>
+          <div>Grill: Board preview placement</div>
+          <div><span class="text-[#7A819A]">1.</span> Where should the board preview open?:</div>
+          <div class="pl-3 text-[#6EE7B7]">Inside the Issues Preview</div>
+          <div><span class="text-[#7A819A]">2.</span> Should the board stay read-only?:</div>
+          <div class="pl-3 text-[#6EE7B7]">Yes, header opens Editor</div>
+        </div>
+        <p class="mt-2.5 text-[9.5px] leading-relaxed text-[#7A819A]">Uses the existing issue PUT/version path. On conflict: standard conflict bar appears and the appended text stays in the editor.</p>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3">
+      <div class="rounded-xl border border-white/[0.09] bg-[#0C0E16] p-3.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold">ActionBar</span>
+          <span class="font-[IBM_Plex_Mono] text-[9px] text-[#6F7690]">inserts into composer</span>
+        </div>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <span class="rounded-lg border border-[#FF7A3D]/30 bg-[#FF7A3D]/10 px-2.5 py-1.5 text-[10px] font-medium text-[#FFB37A]">Open Editor</span>
+          <span class="rounded-lg border border-white/[0.1] bg-[#121520] px-2.5 py-1.5 text-[10px] font-medium text-[#DDE2EF]">Insert fix prompt</span>
+          <span class="rounded-lg border border-white/[0.1] bg-[#121520] px-2.5 py-1.5 text-[10px] font-medium text-[#DDE2EF]">Ask for revision</span>
+        </div>
+        <p class="mt-3 text-[10px] leading-relaxed text-[#9AA3BA]">Click inserts the action's <span class="font-[IBM_Plex_Mono] text-[#FFB37A]">prompt</span> into the Session composer. The user can edit before sending; it never auto-sends and never edits issue.md.</p>
+      </div>
+
+      <div class="rounded-xl border border-white/[0.09] bg-[#0C0E16] p-3.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold">Accept · lifecycle</span>
+          <span class="font-[IBM_Plex_Mono] text-[9px] text-[#6F7690]">separate from answers</span>
+        </div>
+        <div class="mt-3 flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-[#090B11] px-3 py-2.5">
+          <div>
+            <div class="font-[IBM_Plex_Mono] text-[8.5px] uppercase tracking-[0.1em] text-[#6F7690]">before</div>
+            <span class="mt-1 inline-block rounded-full border border-[#FF7A3D]/30 bg-[#FF7A3D]/10 px-2 py-0.5 font-[IBM_Plex_Mono] text-[9px] text-[#FFB37A]">waiting-approval</span>
+          </div>
+          <span class="flex items-center gap-1.5 rounded-lg bg-[#FF7A3D] px-2.5 py-1.5 text-[10px] font-semibold text-[#160B05]">✓ Accept issue</span>
+        </div>
+        <div class="mt-2 flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-[#090B11] px-3 py-2.5">
+          <div>
+            <div class="font-[IBM_Plex_Mono] text-[8.5px] uppercase tracking-[0.1em] text-[#6F7690]">after click</div>
+            <span class="mt-1 inline-block rounded-full border border-[#34D399]/30 bg-[#34D399]/10 px-2 py-0.5 font-[IBM_Plex_Mono] text-[9px] text-[#A7F3D0]">accepted</span>
+          </div>
+          <span class="rounded-lg border border-white/[0.08] px-2.5 py-1.5 text-[9.5px] text-[#6F7690]">button gone</span>
+        </div>
+        <p class="mt-2.5 text-[9.5px] leading-relaxed text-[#7A819A]">Accept writes status <span class="font-[IBM_Plex_Mono] text-[#FFB37A]">accepted</span> and preserves the body; answers alone do not accept.</p>
+      </div>
+    </div>
+
+    <div class="rounded-xl border border-white/[0.08] bg-[#0C0E16] p-3.5">
+      <div class="flex items-center justify-between">
+        <span class="text-[11px] font-semibold">Reused general components</span>
+        <span class="font-[IBM_Plex_Mono] text-[9px] text-[#6F7690]">same schemas as Feed · read-only in Issues</span>
+      </div>
+      <div class="mt-3 grid grid-cols-4 gap-2">
+        <div class="rounded-lg border border-white/[0.07] bg-[#090B11] p-2.5">
+          <div class="text-[9.5px] font-medium text-[#DDE2EF]">MetricGrid</div>
+          <div class="mt-1.5 font-[IBM_Plex_Mono] text-[13px] font-semibold text-[#FFB37A]">42%</div>
+          <div class="text-[8.5px] text-[#7A819A]">cache hit</div>
+        </div>
+        <div class="rounded-lg border border-white/[0.07] bg-[#090B11] p-2.5">
+          <div class="text-[9.5px] font-medium text-[#DDE2EF]">DataTable</div>
+          <div class="mt-1.5 space-y-1 font-[IBM_Plex_Mono] text-[8px] text-[#9AA3BA]"><div class="flex justify-between"><span>api</span><span class="text-[#6EE7B7]">pass</span></div><div class="flex justify-between"><span>web</span><span class="text-[#6EE7B7]">pass</span></div></div>
+        </div>
+        <div class="rounded-lg border border-[#60A5FA]/20 bg-[#60A5FA]/[0.06] p-2.5">
+          <div class="text-[9.5px] font-medium text-[#BFDBFE]">Callout</div>
+          <div class="mt-1.5 text-[8.5px] leading-relaxed text-[#AEBBD7]">Info, ok, warn, error notes</div>
+        </div>
+        <div class="rounded-lg border border-white/[0.07] bg-[#090B11] p-2.5">
+          <div class="text-[9.5px] font-medium text-[#DDE2EF]">BarChart</div>
+          <div class="mt-2 flex h-7 items-end gap-1"><span class="h-3 w-2 rounded-sm bg-[#FF7A3D]"></span><span class="h-5 w-2 rounded-sm bg-[#FF7A3D]/70"></span><span class="h-7 w-2 rounded-sm bg-[#FF7A3D]/40"></span><span class="h-4 w-2 rounded-sm bg-[#FF7A3D]/60"></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

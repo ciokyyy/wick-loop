@@ -1273,6 +1273,17 @@ body {
 .pop-panel {
   animation: pop-panel 180ms var(--ease-out-expo);
 }
+.panel-slide-in {
+  animation: panel-slide-in var(--dur-standard) var(--ease-out-expo) both;
+}
+@keyframes panel-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
 @keyframes pop-panel {
   from {
     opacity: 0;
