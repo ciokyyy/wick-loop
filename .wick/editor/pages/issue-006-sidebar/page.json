@@ -1,0 +1,13 @@
+{
+  "title": "Issue 006 \u00b7 sidebar parity",
+  "boards": [
+    {
+      "id": "01-unified-sidebar",
+      "title": "01 \u00b7 Proposed settings sidebar vs session sidebar",
+      "file": "01-unified-sidebar-v2.html",
+      "x": 0,
+      "y": 0,
+      "width": 900
+    }
+  ]
+}

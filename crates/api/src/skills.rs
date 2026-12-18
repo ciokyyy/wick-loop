@@ -40,7 +40,7 @@ async fn roots(state: &AppState) -> (Option<PathBuf>, Vec<PathBuf>) {
 /// Resolves a name against every root, so a project skill shadows a global one of the same name.
 async fn find(state: &AppState, name: &str) -> Result<Skill, Failure> {
     let (global, projects) = roots(state).await;
-    skillview::list(global.as_deref(), &projects)
+    skillview::list(global.as_deref(), &projects, &state.plugins.skill_roots())
         .into_iter()
         .find(|skill| skill.name == name)
         .ok_or((
@@ -65,7 +65,7 @@ pub async fn list_skills(
             .map(|project| vec![project.root])
             .unwrap_or_default();
     }
-    let found = skillview::list(global.as_deref(), &projects);
+    let found = skillview::list(global.as_deref(), &projects, &state.plugins.skill_roots());
     let text = query.q.unwrap_or_default();
     let text = text.trim();
     if text.is_empty() {

@@ -167,8 +167,8 @@ async fn trace_sends_direction_and_depth_and_a_pathed_trace_stays_local() {
 async fn a_slow_cold_connect_falls_back_then_warms_without_poisoning_the_cooldown() {
     let fixture = setup();
     let mut servers = configured(&fixture, None);
-    servers["graph"]["env"]["WICK_FAKE_MCP_DELAY_MS"] = json!("3000");
-    let toolbox = toolbox(&fixture, servers, Some(2), None);
+    servers["graph"]["env"]["WICK_FAKE_MCP_DELAY_MS"] = json!("1500");
+    let toolbox = toolbox(&fixture, servers, Some(1), None);
 
     let first = find(&toolbox, json!({"mode": "architecture"})).await;
     assert!(first.starts_with("architecture summary"), "{first}");

@@ -25,6 +25,7 @@ pub struct SessionLaunch {
     tools: Vec<String>,
     config_root: Option<PathBuf>,
     global_skills: Option<PathBuf>,
+    plugin_skills: Vec<PathBuf>,
     proxy_url: String,
     session_url: String,
     image_input: bool,
@@ -49,6 +50,7 @@ impl SessionLaunch {
             tools: params.project.enabled_tools().map(str::to_string).collect(),
             config_root: params.config_root.map(Path::to_path_buf),
             global_skills: params.global_skills.map(Path::to_path_buf),
+            plugin_skills: Vec::new(),
             session_url: format!("{base_url}/api/sessions/{id}"),
             proxy_url: format!("{base_url}/proxy/{}", params.proxy_token),
             image_input: params.image_input,
@@ -62,6 +64,10 @@ impl SessionLaunch {
         }
     }
 
+    pub fn with_plugin_skills(mut self, roots: Vec<PathBuf>) -> Self {
+        self.plugin_skills = roots;
+        self
+    }
     pub fn wiring(&self) -> HarnessWiring {
         let mut env = vec![
             ("WICK_SESSION_URL".into(), self.session_url.clone()),
@@ -97,6 +103,7 @@ impl SessionLaunch {
             prompts_dir: config("prompts"),
             project_tools: Some(self.tools.clone()),
             global_skills: self.global_skills.clone(),
+            plugin_skills: self.plugin_skills.clone(),
             session_url: Some(self.session_url.clone()),
             reviewer: self.reviewer,
             subagent_role: self.role.clone(),
@@ -123,6 +130,10 @@ impl SessionLaunch {
         if let Some(global_skills) = &self.global_skills {
             argv.push("--global-skills".to_string());
             argv.push(global_skills.display().to_string());
+        }
+        for root in &self.plugin_skills {
+            argv.push("--plugin-skills".to_string());
+            argv.push(root.display().to_string());
         }
         argv.extend(["--project-tools".to_string(), self.tools.join(",")]);
         argv

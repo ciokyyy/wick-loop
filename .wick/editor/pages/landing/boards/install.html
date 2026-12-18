@@ -1,0 +1,162 @@
+<section data-el="wi-root" class="relative flex h-full w-full flex-col overflow-hidden bg-[#0B0D12] font-[Instrument_Sans] text-[#F2E8D5]" style="width:1440px;height:900px">
+  <div data-el="wi-bg-grid" class="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#181D28_1px,transparent_1px),linear-gradient(to_bottom,#181D28_1px,transparent_1px)] bg-[size:56px_56px] opacity-60"></div>
+  <div data-el="wi-glow-blue" class="pointer-events-none absolute -left-24 top-[180px] h-[420px] w-[420px] rounded-full bg-[#5B7CFF]/20 blur-[120px]"></div>
+  <div data-el="wi-glow-amber" class="pointer-events-none absolute -right-24 -top-20 h-[460px] w-[460px] rounded-full bg-[#FFC24B]/15 blur-[130px]"></div>
+
+  <header data-el="wi-header" class="relative z-10 flex items-end justify-between gap-10 px-[56px] pb-[18px] pt-[32px]">
+    <h2 data-el="wi-title" class="font-[Bricolage_Grotesque] text-[62px] font-extrabold leading-[0.93] tracking-[-0.055em] text-[#F2E8D5]">
+      Run it locally.<br>
+      One binary.<br>
+      <span data-el="wi-title-accent" class="mt-2 inline-block -rotate-1 bg-[#5B7CFF] px-3 pb-1.5 pt-0.5 text-[#0B0D12]">Own the wire.</span>
+    </h2>
+    <p data-el="wi-lede" class="mb-2 max-w-[370px] shrink-0 text-[15.5px] leading-[1.55] text-[#F2E8D5]/65">Clone, build the web UI once, and one Rust binary serves the workspace, the model wire and every plugin on 127.0.0.1:3000.</p>
+  </header>
+
+  <main data-el="wi-main" class="relative z-10 flex min-h-0 flex-1 gap-4 px-[56px] pb-[18px]">
+    <section data-el="wi-term" class="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-[28px] bg-[#F2E8D5] text-[#0B0D12] shadow-[10px_10px_0_#5B7CFF]">
+      <div data-el="wi-term-bar" class="flex h-[48px] shrink-0 items-center justify-between border-b-2 border-[#0B0D12] px-5">
+        <div data-el="wi-term-bar-left" class="flex items-center gap-2.5">
+          <span data-el="wi-term-dot-1" class="h-2.5 w-2.5 rounded-full border border-[#0B0D12]/20 bg-[#E58A7A]"></span>
+          <span data-el="wi-term-dot-2" class="h-2.5 w-2.5 rounded-full border border-[#0B0D12]/20 bg-[#FFC24B]"></span>
+          <span data-el="wi-term-dot-3" class="h-2.5 w-2.5 rounded-full border border-[#0B0D12]/20 bg-[#7BE0A3]"></span>
+          <span data-el="wi-term-bar-title" class="ml-2 font-mono text-[11px] font-medium text-[#0B0D12]/60">wick / local build</span>
+        </div>
+        <span data-el="wi-term-bar-pill" class="flex items-center gap-1.5 rounded-full border border-[#0B0D12]/20 px-2.5 py-1 font-mono text-[9.5px] text-[#0B0D12]/65"><span data-el="wi-term-bar-dot" class="h-1.5 w-1.5 rounded-full bg-[#7BE0A3] ring-1 ring-[#0B0D12]/30"></span>127.0.0.1:3000</span>
+      </div>
+
+      <div data-el="wi-term-body" class="flex min-h-0 flex-1 flex-col px-6 pb-5 pt-5">
+        <div data-el="wi-code" class="flex flex-col font-mono text-[12.5px] leading-none">
+          <div data-el="wi-code-line-1" class="flex h-[28px] items-center gap-4">
+            <span data-el="wi-code-num-1" class="w-[18px] shrink-0 text-right text-[10.5px] text-[#0B0D12]/30">1</span>
+            <span data-el="wi-code-1" class="text-[#0B0D12]/45"># clone the repo</span>
+          </div>
+          <div data-el="wi-code-line-2" class="flex h-[28px] items-center gap-4">
+            <span data-el="wi-code-num-2" class="w-[18px] shrink-0 text-right text-[10.5px] text-[#0B0D12]/30">2</span>
+            <span data-el="wi-code-2" class="flex items-center gap-2"><span data-el="wi-code-2-prompt" class="font-semibold text-[#5B7CFF]">$</span><span data-el="wi-code-2-text" class="text-[#0B0D12]">git clone https://github.com/ciokyyy/wick-loop.git</span></span>
+          </div>
+          <div data-el="wi-code-line-3" class="flex h-[28px] items-center gap-4">
+            <span data-el="wi-code-num-3" class="w-[18px] shrink-0 text-right text-[10.5px] text-[#0B0D12]/30">3</span>
+            <span data-el="wi-code-3" class="flex items-center gap-2"><span data-el="wi-code-3-prompt" class="font-semibold text-[#5B7CFF]">$</span><span data-el="wi-code-3-text" class="text-[#0B0D12]">cd wick-loop</span></span>
+          </div>
+          <div data-el="wi-code-line-4" class="flex h-[28px] items-center gap-4">
+            <span data-el="wi-code-num-4" class="w-[18px] shrink-0 text-right text-[10.5px] text-[#0B0D12]/30">4</span>
+            <span data-el="wi-code-4" class="text-[#0B0D12]/45"># build the embedded SvelteKit UI once</span>
+          </div>
+          <div data-el="wi-code-line-5" class="flex h-[28px] items-center gap-4">
+            <span data-el="wi-code-num-5" class="w-[18px] shrink-0 text-right text-[10.5px] text-[#0B0D12]/30">5</span>
+            <span data-el="wi-code-5" class="flex items-center gap-2"><span data-el="wi-code-5-prompt" class="font-semibold text-[#5B7CFF]">$</span><span data-el="wi-code-5-text" class="text-[#0B0D12]">cd web &amp;&amp; bun install --frozen-lockfile &amp;&amp; bun run build &amp;&amp; cd ..</span></span>
+          </div>
+          <div data-el="wi-code-line-6" class="flex h-[28px] items-center gap-4">
+            <span data-el="wi-code-num-6" class="w-[18px] shrink-0 text-right text-[10.5px] text-[#0B0D12]/30">6</span>
+            <span data-el="wi-code-6" class="text-[#0B0D12]/45"># build and start the daemon</span>
+          </div>
+          <div data-el="wi-code-line-7" class="flex h-[28px] items-center gap-4">
+            <span data-el="wi-code-num-7" class="w-[18px] shrink-0 text-right text-[10.5px] text-[#0B0D12]/30">7</span>
+            <span data-el="wi-code-7" class="flex items-center gap-2"><span data-el="wi-code-7-prompt" class="font-semibold text-[#5B7CFF]">$</span><span data-el="wi-code-7-text" class="text-[#0B0D12]">cargo build --release -p wick-daemon</span></span>
+          </div>
+          <div data-el="wi-code-line-8" class="flex h-[28px] items-center gap-4">
+            <span data-el="wi-code-num-8" class="w-[18px] shrink-0 text-right text-[10.5px] text-[#0B0D12]/30">8</span>
+            <span data-el="wi-code-8" class="flex items-center gap-2"><span data-el="wi-code-8-prompt" class="font-semibold text-[#5B7CFF]">$</span><span data-el="wi-code-8-text" class="text-[#0B0D12]">./target/release/wick</span></span>
+          </div>
+          <div data-el="wi-code-line-9" class="flex h-[28px] items-center gap-4">
+            <span data-el="wi-code-num-9" class="w-[18px] shrink-0 text-right text-[10.5px] text-[#0B0D12]/30">9</span>
+            <span data-el="wi-code-9" class="text-[#0B0D12]/45"># verify it answers</span>
+          </div>
+          <div data-el="wi-code-line-10" class="flex h-[28px] items-center gap-4">
+            <span data-el="wi-code-num-10" class="w-[18px] shrink-0 text-right text-[10.5px] text-[#0B0D12]/30">10</span>
+            <span data-el="wi-code-10" class="flex items-center gap-2"><span data-el="wi-code-10-prompt" class="font-semibold text-[#5B7CFF]">$</span><span data-el="wi-code-10-text" class="text-[#0B0D12]">curl -s http://127.0.0.1:3000/health</span></span>
+          </div>
+          <div data-el="wi-code-line-11" class="flex h-[30px] items-center gap-4">
+            <span data-el="wi-code-num-11" class="w-[18px] shrink-0 text-right text-[10.5px] text-[#0B0D12]/30"></span>
+            <span data-el="wi-code-11" class="flex items-center gap-2"><span data-el="wi-code-11-dot" class="h-2 w-2 rounded-full bg-[#7BE0A3] ring-1 ring-[#0B0D12]/30"></span><span data-el="wi-code-11-text" class="font-semibold text-[#0B0D12]">ok</span></span>
+          </div>
+        </div>
+
+        <div data-el="wi-boot" class="mt-auto flex items-end justify-between gap-4 border-t-2 border-[#0B0D12] pt-4">
+          <div data-el="wi-boot-copy" class="flex flex-col">
+            <span data-el="wi-boot-label" class="font-mono text-[9.5px] tracking-[0.14em] text-[#0B0D12]/45">AFTER IT BOOTS</span>
+            <span data-el="wi-boot-title" class="mt-1 font-[Bricolage_Grotesque] text-[22px] font-extrabold leading-none tracking-[-0.035em] text-[#0B0D12]">One local host, ready to work.</span>
+            <span data-el="wi-boot-sub" class="mt-1.5 text-[12px] leading-none text-[#0B0D12]/60">Embedded UI, local sessions, plugins on the same port.</span>
+          </div>
+          <div data-el="wi-boot-facts" class="flex shrink-0 items-stretch gap-4">
+            <div data-el="wi-boot-fact-ui" class="flex flex-col gap-1 border-l-2 border-[#0B0D12]/15 pl-4">
+              <span data-el="wi-boot-fact-ui-label" class="font-mono text-[9px] tracking-[0.1em] text-[#0B0D12]/45">UI</span>
+              <span data-el="wi-boot-fact-ui-value" class="text-[12.5px] font-semibold leading-none text-[#0B0D12]">SvelteKit + PWA</span>
+            </div>
+            <div data-el="wi-boot-fact-tools" class="flex flex-col gap-1 border-l-2 border-[#0B0D12]/15 pl-4">
+              <span data-el="wi-boot-fact-tools-label" class="font-mono text-[9px] tracking-[0.1em] text-[#0B0D12]/45">TOOLS</span>
+              <span data-el="wi-boot-fact-tools-value" class="text-[12.5px] font-semibold leading-none text-[#0B0D12]">MCP + execute REPL</span>
+            </div>
+            <div data-el="wi-boot-fact-data" class="flex flex-col gap-1 border-l-2 border-[#0B0D12]/15 pl-4">
+              <span data-el="wi-boot-fact-data-label" class="font-mono text-[9px] tracking-[0.1em] text-[#0B0D12]/45">DATA</span>
+              <span data-el="wi-boot-fact-data-value" class="text-[12.5px] font-semibold leading-none text-[#0B0D12]">Local sessions</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside data-el="wi-side" class="flex w-[386px] shrink-0 flex-col gap-4">
+      <section data-el="wi-needs" class="flex min-h-0 flex-1 flex-col rounded-[24px] bg-[#FFC24B] p-5 text-[#0B0D12] shadow-[6px_6px_0_#E58A7A]">
+        <div data-el="wi-needs-top" class="flex items-center justify-between">
+          <span data-el="wi-needs-label" class="font-mono text-[10px] font-medium tracking-[0.14em] text-[#0B0D12]/65">BEFORE YOU BUILD</span>
+          <span data-el="wi-needs-pill" class="rounded-full border border-[#0B0D12]/25 px-2.5 py-0.5 font-mono text-[9px] tracking-[0.06em] text-[#0B0D12]/65">4 THINGS</span>
+        </div>
+        <h3 data-el="wi-needs-title" class="mt-2 font-[Bricolage_Grotesque] text-[28px] font-extrabold leading-none tracking-[-0.04em] text-[#0B0D12]">What you need</h3>
+        <div data-el="wi-needs-list" class="mt-4 flex flex-col gap-2.5">
+          <div data-el="wi-need-1" class="flex items-center gap-3">
+            <span data-el="wi-need-1-num" class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#0B0D12] font-mono text-[9.5px] font-bold text-[#FFC24B]">01</span>
+            <span data-el="wi-need-1-text" class="text-[13.5px] font-semibold leading-tight text-[#0B0D12]">Rust stable + Cargo</span>
+          </div>
+          <div data-el="wi-need-2" class="flex items-center gap-3">
+            <span data-el="wi-need-2-num" class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#0B0D12] font-mono text-[9.5px] font-bold text-[#FFC24B]">02</span>
+            <span data-el="wi-need-2-text" class="text-[13.5px] font-semibold leading-tight text-[#0B0D12]">Bun 1.x</span>
+          </div>
+          <div data-el="wi-need-3" class="flex items-center gap-3">
+            <span data-el="wi-need-3-num" class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#0B0D12] font-mono text-[9.5px] font-bold text-[#FFC24B]">03</span>
+            <span data-el="wi-need-3-text" class="text-[13.5px] font-semibold leading-tight text-[#0B0D12]">git + Python 3</span>
+          </div>
+          <div data-el="wi-need-4" class="flex items-start gap-3">
+            <span data-el="wi-need-4-num" class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#0B0D12] font-mono text-[9.5px] font-bold text-[#FFC24B]">04</span>
+            <div data-el="wi-need-4-body" class="flex flex-col gap-0.5">
+              <span data-el="wi-need-4-text" class="text-[13.5px] font-semibold leading-tight text-[#0B0D12]">One harness binary</span>
+              <span data-el="wi-need-4-sub" class="font-mono text-[10.5px] text-[#0B0D12]/60">claude, pi, agy or ACP</span>
+            </div>
+          </div>
+        </div>
+        <p data-el="wi-needs-note" class="mt-auto border-t border-[#0B0D12]/20 pt-3 text-[11.5px] leading-[1.45] text-[#0B0D12]/65">Binds 127.0.0.1:3000 for one local operator, not a public service.</p>
+      </section>
+
+      <section data-el="wi-source" class="flex h-[224px] shrink-0 flex-col justify-between rounded-[24px] bg-[#5B7CFF] p-5 text-[#0B0D12]">
+        <div data-el="wi-source-top-block" class="flex flex-col">
+          <div data-el="wi-source-top" class="flex items-center justify-between">
+            <span data-el="wi-source-label" class="font-mono text-[10px] font-medium tracking-[0.12em] text-[#0B0D12]/65">SOURCE · TRUSTED USE LICENSE</span>
+            <span data-el="wi-source-pill" class="rounded-full border border-[#0B0D12]/25 px-2.5 py-0.5 font-mono text-[9px] tracking-[0.06em] text-[#0B0D12]/65">PRE-1.0</span>
+          </div>
+          <span data-el="wi-source-repo" class="mt-4 font-mono text-[15px] font-bold leading-tight tracking-[-0.02em] text-[#0B0D12]">github.com/ciokyyy/wick-loop</span>
+          <span data-el="wi-source-note" class="mt-2 text-[12.5px] leading-[1.45] text-[#0B0D12]/75">Active pre-1.0 development. Bring your own plugin.<br>Commercial use: email contact@cioky.dev to be added as trusted.</span>
+        </div>
+        <div data-el="wi-source-bottom" class="flex items-center justify-between border-t border-[#0B0D12]/15 pt-3">
+          <span data-el="wi-source-meta" class="text-[12px] font-medium text-[#0B0D12]/70">Local-first, source-available.</span>
+          <a data-el="wi-source-btn" href="https://github.com/ciokyyy/wick-loop" class="inline-flex items-center gap-2 rounded-full bg-[#0B0D12] px-4 py-2.5 text-[12.5px] font-semibold text-[#F2E8D5]"><span data-el="wi-source-btn-text">Open GitHub</span><span data-el="wi-source-btn-arrow">↗</span></a>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <footer data-el="wi-footer" class="relative z-10 flex h-[64px] shrink-0 items-center justify-between border-t border-[#F2E8D5]/10 bg-[#0B0D12] px-[56px] text-[#F2E8D5]">
+    <div data-el="wi-footer-brand" class="flex items-center gap-2.5">
+      <svg data-el="wi-footer-mark" class="h-5 w-5" viewBox="0 0 64 64" fill="none">
+        <path d="M42 8C37 20 23 26 18 38C14 48 21 57 32 55C43 53 48 43 42 36C36 29 26 34 26 43C26 51 35 55 46 51" stroke="#F2E8D5" stroke-width="5" stroke-linecap="round"/>
+        <path d="M46 10L48.5 16L54 18.5L48.5 21L46 27L43.5 21L38 18.5L43.5 16Z" fill="#FFC24B"/>
+      </svg>
+      <span data-el="wi-footer-tagline" class="font-[Bricolage_Grotesque] text-[18px] font-bold tracking-[-0.03em]">One binary. Your machine.</span>
+    </div>
+    <div data-el="wi-footer-stats" class="flex items-center gap-7 text-[13px] font-medium text-[#F2E8D5]/65">
+      <span data-el="wi-stat-core"><span data-el="wi-stat-core-n" class="font-bold text-[#F2E8D5]">Rust</span> core</span>
+      <span data-el="wi-stat-ui"><span data-el="wi-stat-ui-n" class="font-bold text-[#F2E8D5]">SvelteKit</span> UI + PWA</span>
+      <span data-el="wi-stat-plugins"><span data-el="wi-stat-plugins-n" class="font-bold text-[#F2E8D5]">16</span> plugins built in</span>
+    </div>
+    <span data-el="wi-footer-license" class="whitespace-nowrap font-mono text-[10px] text-[#F2E8D5]/50">Free to use · Commercial: contact@cioky.dev</span>
+  </footer>
+</section>

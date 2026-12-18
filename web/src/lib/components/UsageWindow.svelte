@@ -14,10 +14,10 @@
   }
 </script>
 
-<div class="pt-1.5">
-  <div class="flex items-baseline justify-between gap-2 text-[11px]">
+<div class="pt-2.5">
+  <div class="flex items-baseline justify-between gap-2 text-[13px]">
     <span class="text-fg-2">{window.label}</span>
-    <span class="tabular-nums text-fg-3">{Math.round(window.usedPercent)}% used</span>
+    <span class="text-[12px] tabular-nums text-fg-3">{Math.round(window.usedPercent)}% used</span>
   </div>
   <Meter
     value={window.usedPercent}
@@ -31,7 +31,7 @@
       <MeterIndicator class="h-full rounded-full transition-[width] duration-[var(--dur-emphasis)] ease-[var(--ease-out-expo)] {tone(window.usedPercent)}" />
     </MeterTrack>
   </Meter>
-  <div class="mt-1 text-[10px] text-fg-4">
+  <div class="mt-1.5 text-[12px] text-fg-4">
     {window.resetsAt ? `Resets ${resetLabel(window.resetsAt)}` : 'No reset time reported'}
   </div>
 </div>

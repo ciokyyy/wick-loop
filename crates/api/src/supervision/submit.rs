@@ -98,6 +98,12 @@ async fn is_submitted(supervisor: &Supervisor, child_id: &str) -> bool {
         .is_some_and(|guard| guard.submitted)
 }
 
+async fn has_open_reviewers(supervisor: &Supervisor, state: &AppState, child_id: &str) -> bool {
+    let reviewers = Supervisor::reviewers_of(state, child_id).await;
+    let inner = supervisor.state.lock().await;
+    reviewers.iter().any(|id| inner.submits.contains_key(id))
+}
+
 /// Its report is delivered, so the stop is quiet: no "stopped" report to the parent.
 async fn stop_finished_goldfish(supervisor: &Supervisor, state: &AppState, child_id: &str) {
     if let Err(error) = supervisor.cancel(state, child_id, false).await {
@@ -119,6 +125,9 @@ async fn enforce(supervisor: &Supervisor, state: &AppState, child_id: &str) {
     let Some(assignment) = child.reviewer.clone() else {
         return;
     };
+    if has_open_reviewers(supervisor, state, child_id).await {
+        return;
+    }
     let submitted = is_submitted(supervisor, child_id).await;
     match next_nudge(supervisor, child_id).await {
         None if submitted && assignment.role == GOLDFISH => {

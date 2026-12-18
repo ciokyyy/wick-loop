@@ -16,17 +16,6 @@ use wick_core::events::{EventBus, EventKind, SessionEvent};
 use crate::ext_plugins::{self, ExternalPluginHost, PluginsFile};
 use crate::harnesses::{self, AgyHarnessPlugin, ClaudeHarnessPlugin, PiHarnessPlugin};
 
-pub struct DesignPlugin;
-
-impl Plugin for DesignPlugin {
-    fn name(&self) -> &str {
-        "plugin.design"
-    }
-
-    fn apply(&self, _ctx: &Context) -> Result<(), ContextError> {
-        Ok(())
-    }
-}
 struct ViewPlugin(&'static str);
 
 impl Plugin for ViewPlugin {
@@ -103,10 +92,6 @@ impl PluginManager {
         let ctx = Context::new();
         let flags = ServiceFlags::default();
         let builtins = vec![
-            Builtin {
-                id: "plugin.design",
-                plugin: Arc::new(DesignPlugin),
-            },
             Builtin {
                 id: "plugin.usage",
                 plugin: Arc::new(ViewPlugin("plugin.usage")),
@@ -396,7 +381,7 @@ impl PluginController for PluginManager {
             let inner = self.lock();
             inner.builtins.iter().any(|builtin| builtin.id == id)
         };
-        if is_builtin {
+        if is_builtin || id == api::plugins::LEGACY_DESIGN_ID {
             let file = self.shared_file();
             return !file.disabled.iter().any(|disabled| disabled == id);
         }
@@ -430,5 +415,9 @@ impl PluginController for PluginManager {
 
     fn authenticate_plugin_token(&self, token: &str) -> Option<PluginIdentity> {
         self.external.authenticate_plugin_token(token)
+    }
+
+    fn skill_roots(&self) -> Vec<PathBuf> {
+        self.external.skill_roots()
     }
 }

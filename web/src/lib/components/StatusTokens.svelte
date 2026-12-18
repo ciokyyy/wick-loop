@@ -238,9 +238,9 @@
     return 'Model';
   }
 </script>
-<div class="flex flex-col gap-3">
+<div class="flex flex-col gap-6">
   <div data-testid="token-month-bar" class="flex flex-nowrap items-center justify-between gap-2">
-    <div class="inline-flex min-w-0 items-center rounded-lg border border-border/80 bg-surface-1/80 shadow-card">
+    <div class="inline-flex min-w-0 items-center rounded-lg border border-border/80 bg-surface-1/85 shadow-card">
       <button
         type="button"
         class="ui-press grid h-8 w-8 max-sm:size-11 shrink-0 place-items-center rounded-l-lg text-fg-2 hover:text-fg-1 disabled:opacity-40"
@@ -258,7 +258,7 @@
       {#if data.availableMonths.length > 1}
         <select
           aria-label="Month"
-          class="h-8 min-w-0 max-w-[140px] bg-transparent px-1 text-[12px] font-medium text-fg-1 focus:outline-none"
+          class="h-8 min-w-0 max-w-[140px] bg-transparent px-1 text-[13px] font-medium text-fg-1 focus:outline-none"
           value={data.month}
           disabled={loading}
           onchange={(e) => {
@@ -271,7 +271,7 @@
           {/each}
         </select>
       {:else}
-        <span class="truncate px-2 text-[12px] font-medium text-fg-1">{formatMonthLabel(data.month)}</span>
+        <span class="truncate px-2 text-[13px] font-medium text-fg-1">{formatMonthLabel(data.month)}</span>
       {/if}
       <button
         type="button"
@@ -299,7 +299,7 @@
         onclick={exportCsv}
       >
         <Download size={14} aria-hidden="true" class="md:hidden" />
-        <span class="hidden text-[12px] md:inline">Export CSV</span>
+        <span class="hidden text-[13px] md:inline">Export CSV</span>
       </button>
       <button
         type="button"
@@ -310,51 +310,51 @@
         onclick={onrefresh}
       >
         <RefreshCw size={14} aria-hidden="true" class="md:hidden" />
-        <span class="hidden text-[12px] md:inline">{loading ? 'Refreshing…' : 'Refresh'}</span>
+        <span class="hidden text-[13px] md:inline">{loading ? 'Refreshing…' : 'Refresh'}</span>
       </button>
     </div>
   </div>
 
-  <div class="grid grid-cols-2 gap-2 md:gap-2.5 lg:grid-cols-3 xl:grid-cols-5">
-    <div class="rounded-xl border border-border/80 bg-surface-1/80 p-2.5 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] md:p-3.5">
-      <div class="text-[11px] font-medium text-fg-3">Total tokens</div>
+  <div class="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
+    <div class="rounded-2xl border border-border/80 bg-surface-1/85 p-3 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] md:p-4">
+      <div class="text-[12px] font-medium text-fg-3">Total tokens</div>
       <div class="mt-1 text-[16px] font-semibold tracking-tight text-fg-1 tabular-nums md:text-[18px]">
         {formatCompactTokens(data.summary.totalTokens)}
       </div>
-      <div class="mt-0.5 text-[11px] text-fg-3 tabular-nums">
+      <div class="mt-0.5 text-[12px] text-fg-3 tabular-nums">
         {data.summary.totalCalls.toLocaleString()} calls
       </div>
     </div>
 
-    <div class="rounded-xl border border-border/80 bg-surface-1/80 p-2.5 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] md:p-3.5">
-      <div class="text-[11px] font-medium text-fg-3">Cache hit</div>
+    <div class="rounded-2xl border border-border/80 bg-surface-1/85 p-3 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] md:p-4">
+      <div class="text-[12px] font-medium text-fg-3">Cache hit</div>
       <div class="mt-1 text-[16px] font-semibold tracking-tight text-status-done tabular-nums md:text-[18px]">
         {data.summary.cacheHitPercent.toFixed(1)}%
       </div>
-      <div class="mt-0.5 text-[11px] text-fg-3 tabular-nums">
+      <div class="mt-0.5 text-[12px] text-fg-3 tabular-nums">
         {formatCompactTokens(data.summary.cachedTokens)} cached read
       </div>
     </div>
 
-    <div class="rounded-xl border border-border/80 bg-surface-1/80 p-2.5 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] md:p-3.5">
-      <div class="text-[11px] font-medium text-fg-3">Avg latency</div>
+    <div class="rounded-2xl border border-border/80 bg-surface-1/85 p-3 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] md:p-4">
+      <div class="text-[12px] font-medium text-fg-3">Avg latency</div>
       <div class="mt-1 whitespace-nowrap text-[16px] font-semibold tracking-tight text-status-working tabular-nums md:text-[18px]">
         {formatLatency(data.summary.avgLatencyMs)}
       </div>
-      <div class="mt-0.5 whitespace-nowrap text-[11px] text-fg-3 tabular-nums">
+      <div class="mt-0.5 whitespace-nowrap text-[12px] text-fg-3 tabular-nums">
         p95 {formatLatency(data.summary.p95LatencyMs)}
       </div>
     </div>
 
-    <div class="rounded-xl border border-border/80 bg-surface-1/80 p-2.5 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] md:p-3.5">
-      <div class="text-[11px] font-medium text-fg-3">Top token sink</div>
+    <div class="rounded-2xl border border-border/80 bg-surface-1/85 p-3 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] md:p-4">
+      <div class="text-[12px] font-medium text-fg-3">Top token sink</div>
       <div
         class="mt-1 truncate text-[16px] font-semibold tracking-tight text-fg-1"
         title={data.summary.topSinkName || 'No token sink yet'}
       >
         {data.summary.topSinkName || '–'}
       </div>
-      <div class="mt-0.5 text-[11px] text-fg-3 tabular-nums">
+      <div class="mt-0.5 text-[12px] text-fg-3 tabular-nums">
         {#if data.summary.topSinkTokens > 0}
           {formatCompactTokens(data.summary.topSinkTokens)} ({data.summary.topSinkSharePercent.toFixed(0)}%)
         {:else}
@@ -363,24 +363,24 @@
       </div>
     </div>
 
-    <div class="rounded-xl border border-border/80 bg-surface-1/80 p-2.5 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] md:p-3.5">
-      <div class="text-[11px] font-medium text-fg-3">Cost</div>
+    <div class="rounded-2xl border border-border/80 bg-surface-1/85 p-3 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] md:p-4">
+      <div class="text-[12px] font-medium text-fg-3">Cost</div>
       <div class="mt-1 text-[16px] font-semibold tracking-tight text-fg-1 tabular-nums md:text-[18px]">
         {formatUsd(data.summary.costUsd)}
       </div>
-      <div class="mt-0.5 text-[11px] text-fg-3 tabular-nums">
+      <div class="mt-0.5 text-[12px] text-fg-3 tabular-nums">
         saved {formatUsd(data.summary.savedUsd)}
       </div>
     </div>
   </div>
 
-  <div class="flex flex-col gap-2 rounded-xl border border-border/80 bg-surface-1/80 p-3 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
+  <div class="flex flex-col gap-4 sm:p-6 rounded-2xl border border-border/80 bg-surface-1/85 p-3 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
     <div class="flex flex-wrap items-center gap-2">
       <Input
         type="search"
         aria-label="Filter telemetry"
         placeholder="Filter model, harness, project…"
-        class="h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface-1 px-2.5 text-[12px] text-fg-1 placeholder:text-fg-3 focus:border-fg-3 focus:outline-none md:h-8"
+        class="h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface-1 px-2.5 text-[13px] text-fg-1 placeholder:text-fg-3 focus:border-fg-3 focus:outline-none md:h-8"
         value={filters.search}
         onValueChange={(value) => {
           filters.search = value;
@@ -390,7 +390,7 @@
 
       <Collapsible bind:open={filtersOpen} class="contents">
         <CollapsibleTrigger
-          class="ui-press inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-3 text-[12px] font-medium text-fg-2 md:hidden"
+          class="ui-press inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-3 text-[13px] font-medium text-fg-2 md:hidden"
           aria-controls="token-filters"
         >
           <SlidersHorizontal size={13} aria-hidden="true" />
@@ -404,7 +404,7 @@
         <div id="token-filters" class={panelClass}>
         <select
           aria-label="Harness filter"
-          class="h-8 rounded-lg border border-border bg-surface-1 px-2 text-[12px] text-fg-2 focus:outline-none"
+          class="h-8 rounded-lg border border-border bg-surface-1 px-2 text-[13px] text-fg-2 focus:outline-none"
           value={filters.harness}
           onchange={(e) => {
             filters.harness = e.currentTarget.value;
@@ -419,7 +419,7 @@
 
         <select
           aria-label="Model filter"
-          class="h-8 max-w-[200px] rounded-lg border border-border bg-surface-1 px-2 text-[12px] text-fg-2 focus:outline-none"
+          class="h-8 max-w-[200px] rounded-lg border border-border bg-surface-1 px-2 text-[13px] text-fg-2 focus:outline-none"
           value={filters.model}
           onchange={(e) => {
             filters.model = e.currentTarget.value;
@@ -434,7 +434,7 @@
 
         <select
           aria-label="Minimum latency"
-          class="h-8 rounded-lg border border-border bg-surface-1 px-2 text-[12px] text-fg-2 focus:outline-none"
+          class="h-8 rounded-lg border border-border bg-surface-1 px-2 text-[13px] text-fg-2 focus:outline-none"
           value={String(filters.minLatencyMs)}
           onchange={(e) => {
             filters.minLatencyMs = Number(e.currentTarget.value);
@@ -449,7 +449,7 @@
 
         <select
           aria-label="Minimum calls"
-          class="h-8 rounded-lg border border-border bg-surface-1 px-2 text-[12px] text-fg-2 focus:outline-none"
+          class="h-8 rounded-lg border border-border bg-surface-1 px-2 text-[13px] text-fg-2 focus:outline-none"
           value={String(filters.minCalls)}
           onchange={(e) => {
             filters.minCalls = Number(e.currentTarget.value);
@@ -464,7 +464,7 @@
 
         <select
           aria-label="Group by"
-          class="h-8 rounded-lg border border-border bg-surface-1 px-2 text-[12px] text-fg-1 focus:outline-none"
+          class="h-8 rounded-lg border border-border bg-surface-1 px-2 text-[13px] text-fg-1 focus:outline-none"
           value={groupMode}
           onchange={(e) => {
             groupMode = e.currentTarget.value as GroupMode;
@@ -485,7 +485,7 @@
         {#if filters.search.trim()}
           <button
             type="button"
-            class="inline-flex items-center gap-1 max-sm:min-h-11 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2 hover:text-fg-1"
+            class="inline-flex items-center gap-1 max-sm:min-h-11 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[12px] text-fg-2 hover:text-fg-1"
             onclick={() => {
               filters.search = '';
               resetPage();
@@ -497,7 +497,7 @@
         {#if filters.harness !== 'all'}
           <button
             type="button"
-            class="inline-flex items-center gap-1 max-sm:min-h-11 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2 hover:text-fg-1"
+            class="inline-flex items-center gap-1 max-sm:min-h-11 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[12px] text-fg-2 hover:text-fg-1"
             onclick={() => {
               filters.harness = 'all';
               resetPage();
@@ -509,7 +509,7 @@
         {#if filters.model !== 'all'}
           <button
             type="button"
-            class="inline-flex items-center gap-1 max-sm:min-h-11 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2 hover:text-fg-1"
+            class="inline-flex items-center gap-1 max-sm:min-h-11 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[12px] text-fg-2 hover:text-fg-1"
             onclick={() => {
               filters.model = 'all';
               resetPage();
@@ -521,7 +521,7 @@
         {#if filters.minLatencyMs > 0}
           <button
             type="button"
-            class="inline-flex items-center gap-1 max-sm:min-h-11 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2 hover:text-fg-1"
+            class="inline-flex items-center gap-1 max-sm:min-h-11 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[12px] text-fg-2 hover:text-fg-1"
             onclick={() => {
               filters.minLatencyMs = 0;
               resetPage();
@@ -533,7 +533,7 @@
         {#if filters.minCalls > 0}
           <button
             type="button"
-            class="inline-flex items-center gap-1 max-sm:min-h-11 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2 hover:text-fg-1"
+            class="inline-flex items-center gap-1 max-sm:min-h-11 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[12px] text-fg-2 hover:text-fg-1"
             onclick={() => {
               filters.minCalls = 0;
               resetPage();
@@ -545,14 +545,14 @@
         {#if hasActiveFilters}
           <button
             type="button"
-            class="inline-flex items-center max-sm:min-h-11 text-[11px] text-fg-3 underline hover:text-fg-1"
+            class="inline-flex items-center max-sm:min-h-11 text-[12px] text-fg-3 underline hover:text-fg-1"
             onclick={resetFilters}
           >
             Reset
           </button>
         {/if}
       </div>
-      <span class="text-[11px] text-fg-3 tabular-nums">
+      <span class="text-[12px] text-fg-3 tabular-nums">
         Showing {groupedRows.length} {groupedRows.length === 1 ? 'group' : 'groups'} · {filteredRows.length} rows
       </span>
     </div>
@@ -560,7 +560,7 @@
 
   <div data-testid="token-cards" class="flex flex-col gap-2 md:hidden">
     {#if visibleRows.length === 0}
-      <p class="rounded-xl border border-border/80 bg-surface-1/80 px-3 py-6 text-center text-[13px] text-fg-3 shadow-card">
+      <p class="rounded-2xl border border-border/80 bg-surface-1/85 px-3 py-6 text-center text-[13px] text-fg-3 shadow-card">
         {emptyLabel}
       </p>
     {:else}
@@ -568,7 +568,7 @@
         <div class="flex flex-col gap-2">
           {#each visibleRows as row (row.original.id)}
             {@const item = row.original}
-            <div class="overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]">
+            <div class="overflow-hidden rounded-2xl border border-border/80 bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
               <button
                 type="button"
                 class="ui-press flex w-full max-sm:min-h-11 items-center gap-2.5 px-3 py-2.5 text-left"
@@ -581,10 +581,10 @@
                 />
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-[13px] font-medium text-fg-1">{item.primary}</span>
-                  <span class="block truncate text-[11px] text-fg-3">{item.secondary}</span>
+                  <span class="block truncate text-[12px] text-fg-3">{item.secondary}</span>
                 </span>
                 <span
-                  class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2"
+                  class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[12px] text-fg-2"
                 >
                   <span class="h-1.5 w-1.5 rounded-full" style:background={harnessDot(item.harness)}></span>
                   {item.harnessLabel}
@@ -599,34 +599,34 @@
               </button>
               <div class="grid grid-cols-3 gap-2 border-t border-border/70 px-3 py-2">
                 <div>
-                  <div class="text-[10px] text-fg-3">Tokens</div>
+                  <div class="text-[11px] text-fg-3">Tokens</div>
                   <div class="text-[13px] font-medium text-fg-1 tabular-nums">
                     {formatCompactTokens(item.totalTokens)}
                   </div>
                 </div>
                 <div>
-                  <div class="text-[10px] text-fg-3">Cache</div>
+                  <div class="text-[11px] text-fg-3">Cache</div>
                   <div class="text-[13px] font-medium text-status-done tabular-nums">
                     {item.cacheHitPercent.toFixed(0)}%
                   </div>
                 </div>
                 <div>
-                  <div class="text-[10px] text-fg-3">Avg / p95</div>
+                  <div class="text-[11px] text-fg-3">Avg / p95</div>
                   <div class="text-[13px] font-medium text-fg-1 tabular-nums">
                     {formatLatency(item.avgLatencyMs)} · {formatLatency(item.p95LatencyMs)}
                   </div>
-                  <div class="text-[10px] text-fg-3 tabular-nums">{item.calls} calls</div>
+                  <div class="text-[11px] text-fg-3 tabular-nums">{item.calls} calls</div>
                 </div>
               </div>
               <div class="grid grid-cols-2 gap-2 border-t border-border/70 px-3 py-2">
                 <div>
-                  <div class="text-[10px] text-fg-3">Cost</div>
+                  <div class="text-[11px] text-fg-3">Cost</div>
                   <div class="text-[13px] font-medium text-fg-1 tabular-nums">
                     {rowCost(item.id, 'cost')}
                   </div>
                 </div>
                 <div>
-                  <div class="text-[10px] text-fg-3">Saved</div>
+                  <div class="text-[11px] text-fg-3">Saved</div>
                   <div class="text-[13px] font-medium text-status-done tabular-nums">
                     {rowCost(item.id, 'saved')}
                   </div>
@@ -635,24 +635,24 @@
               {#if expanded === item.id}
                 <div class="grid grid-cols-2 gap-2 border-t border-border/70 bg-surface-0/70 px-3 py-2">
                   <div>
-                    <div class="text-[10px] text-fg-3">Project</div>
-                    <div class="truncate text-[12px] text-fg-2">{item.projectLabel}</div>
+                    <div class="text-[11px] text-fg-3">Project</div>
+                    <div class="truncate text-[13px] text-fg-2">{item.projectLabel}</div>
                   </div>
                   <div>
-                    <div class="text-[10px] text-fg-3">Input</div>
-                    <div class="text-[12px] text-fg-2 tabular-nums">
+                    <div class="text-[11px] text-fg-3">Input</div>
+                    <div class="text-[13px] text-fg-2 tabular-nums">
                       {formatCompactTokens(item.inputTokens)}
                     </div>
                   </div>
                   <div>
-                    <div class="text-[10px] text-fg-3">Output</div>
-                    <div class="text-[12px] text-fg-2 tabular-nums">
+                    <div class="text-[11px] text-fg-3">Output</div>
+                    <div class="text-[13px] text-fg-2 tabular-nums">
                       {formatCompactTokens(item.outputTokens)}
                     </div>
                   </div>
                   <div>
-                    <div class="text-[10px] text-fg-3">Cached</div>
-                    <div class="text-[12px] text-fg-2 tabular-nums">
+                    <div class="text-[11px] text-fg-3">Cached</div>
+                    <div class="text-[13px] text-fg-2 tabular-nums">
                       {formatCompactTokens(item.cachedTokens)}
                     </div>
                   </div>
@@ -667,13 +667,13 @@
 
   {#if pageCount > 1}
     <div
-      class="flex items-center justify-between rounded-xl border border-border/80 bg-surface-1/80 px-3 py-1.5 text-[11px] text-fg-3 shadow-card md:hidden"
+      class="flex items-center justify-between rounded-2xl border border-border/80 bg-surface-1/85 px-4 py-2.5 text-[12px] text-fg-3 shadow-card md:hidden"
     >
       <span class="tabular-nums">Page {currentPage} of {pageCount}</span>
       <div class="flex items-center gap-1.5">
         <button
           type="button"
-          class="btn min-h-9 px-2.5 text-[11px]"
+          class="btn min-h-9 px-2.5 text-[12px]"
           disabled={!table.getCanPreviousPage()}
           onclick={() => table.previousPage()}
         >
@@ -681,7 +681,7 @@
         </button>
         <button
           type="button"
-          class="btn min-h-9 px-2.5 text-[11px]"
+          class="btn min-h-9 px-2.5 text-[12px]"
           disabled={!table.getCanNextPage()}
           onclick={() => table.nextPage()}
         >
@@ -692,12 +692,12 @@
   {/if}
 
 
-  <div data-testid="token-table" class="hidden overflow-hidden rounded-xl border border-border/80 bg-surface-1/80 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] md:block">
+  <div data-testid="token-table" class="hidden overflow-hidden rounded-2xl border border-border/80 bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] md:block">
     <ScrollList label="Token telemetry" maxHeight="max-h-[340px]" horizontal>
       <table class="w-full border-collapse text-left">
         <thead>
           {#each table.getHeaderGroups() as headerGroup (headerGroup.id)}
-            <tr class="border-b border-border bg-surface-0/95 text-[11px] font-medium text-fg-3">
+            <tr class="border-b border-border bg-surface-0/95 text-[12px] font-medium text-fg-3">
               {#each headerGroup.headers as header, idx (header.id)}
                 {@const sorted = header.column.getIsSorted()}
                 {@const alignRight = idx >= 2}
@@ -724,7 +724,7 @@
           {/each}
         </thead>
 
-        <tbody class="divide-y divide-border/70 text-[12px]">
+        <tbody class="divide-y divide-border/70 text-[13px]">
           {#if visibleRows.length === 0}
             <tr>
               <td colspan="9" class="px-4 py-8 text-center text-[13px] text-fg-3">
@@ -744,12 +744,12 @@
                     />
                     <div class="min-w-0">
                       <div class="truncate font-medium text-fg-1">{item.primary}</div>
-                      <div class="truncate text-[11px] text-fg-3">{item.secondary}</div>
+                      <div class="truncate text-[12px] text-fg-3">{item.secondary}</div>
                     </div>
                   </div>
                 </td>
                 <td class="px-3 py-2">
-                  <span class="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2">
+                  <span class="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-[12px] text-fg-2">
                     <span
                       class="h-1.5 w-1.5 rounded-full"
                       style:background={harnessDot(item.harness)}
@@ -768,11 +768,11 @@
                 </td>
                 <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">
                   <span class="text-fg-2">{formatCompactTokens(item.cachedTokens)}</span>
-                  <span class="ml-1 text-[11px] text-status-done">{item.cacheHitPercent.toFixed(0)}%</span>
+                  <span class="ml-1 text-[12px] text-status-done">{item.cacheHitPercent.toFixed(0)}%</span>
                 </td>
                 <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">
                   <div class="text-fg-1">{formatLatency(item.avgLatencyMs)}</div>
-                  <div class="text-[10px] text-fg-3">p95 {formatLatency(item.p95LatencyMs)}</div>
+                  <div class="text-[11px] text-fg-3">p95 {formatLatency(item.p95LatencyMs)}</div>
                 </td>
                 <td class="whitespace-nowrap py-2 pl-3 pr-3 text-right tabular-nums">
                   <div class="font-medium text-fg-1">{formatCompactTokens(item.totalTokens)}</div>
@@ -785,7 +785,7 @@
                 </td>
                 <td class="whitespace-nowrap py-2 pl-3 pr-3.5 text-right tabular-nums">
                   <div class="font-medium text-fg-1">{rowCost(item.id, 'cost')}</div>
-                  <div class="text-[10px] text-fg-3">saved {rowCost(item.id, 'saved')}</div>
+                  <div class="text-[11px] text-fg-3">saved {rowCost(item.id, 'saved')}</div>
                 </td>
               </tr>
             {/each}
@@ -794,7 +794,7 @@
 
         {#if groupedRows.length > 0}
           <tfoot>
-            <tr class="border-t border-border bg-surface-0 text-[12px] font-medium text-fg-1 tabular-nums">
+            <tr class="border-t border-border bg-surface-0 text-[13px] font-medium text-fg-1 tabular-nums">
               <td class="py-2 pl-3.5 pr-3" colspan="2">
                 Filtered total ({groupedRows.length} {groupedRows.length === 1 ? 'group' : 'groups'})
               </td>
@@ -803,7 +803,7 @@
               <td class="px-3 py-2 text-right">{formatCompactTokens(totals.outputTokens)}</td>
               <td class="px-3 py-2 text-right">
                 {formatCompactTokens(totals.cachedTokens)}
-                <span class="ml-1 text-[11px] text-status-done">{totals.cacheHitPercent.toFixed(0)}%</span>
+                <span class="ml-1 text-[12px] text-status-done">{totals.cacheHitPercent.toFixed(0)}%</span>
               </td>
               <td class="whitespace-nowrap px-3 py-2 text-right">{formatLatency(totals.avgLatencyMs)}</td>
               <td class="py-2 pl-3 pr-3.5 text-right">{formatCompactTokens(totals.totalTokens)}</td>
@@ -815,12 +815,12 @@
     </ScrollList>
 
     {#if pageCount > 1}
-      <div class="flex items-center justify-between border-t border-border px-3.5 py-2 text-[11px] text-fg-3">
+      <div class="flex items-center justify-between border-t border-border px-4 py-3 sm:px-6 text-[12px] text-fg-3">
         <span class="tabular-nums">Page {currentPage} of {pageCount}</span>
         <div class="flex items-center gap-1.5">
           <button
             type="button"
-            class="btn h-7 px-2.5 text-[11px]"
+            class="btn h-7 px-2.5 text-[12px]"
             disabled={!table.getCanPreviousPage()}
             onclick={() => table.previousPage()}
           >
@@ -828,7 +828,7 @@
           </button>
           <button
             type="button"
-            class="btn h-7 px-2.5 text-[11px]"
+            class="btn h-7 px-2.5 text-[12px]"
             disabled={!table.getCanNextPage()}
             onclick={() => table.nextPage()}
           >
@@ -839,25 +839,25 @@
     {/if}
   </div>
 
-  <div class="flex flex-col gap-2.5 rounded-xl border border-border/80 bg-surface-1/80 p-3.5 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]">
+  <div class="flex flex-col gap-4 rounded-2xl border border-border/80 bg-surface-1/85 p-4 sm:p-6 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
     <div class="flex items-center justify-between">
-      <h2 class="text-[13px] font-semibold text-fg-1">What uses the most tokens</h2>
-      <span class="text-[11px] text-fg-3 tabular-nums">{data.sinks.length} sinks</span>
+      <h2 class="text-[14px] font-semibold text-fg-1">What uses the most tokens</h2>
+      <span class="text-[12px] text-fg-3 tabular-nums">{data.sinks.length} sinks</span>
     </div>
     {#if data.sinks.length === 0}
-      <p class="text-[12px] text-fg-3">No token sinks recorded for {formatMonthLabel(data.month)}.</p>
+      <p class="text-[13px] text-fg-3">No token sinks recorded for {formatMonthLabel(data.month)}.</p>
     {:else}
       <ScrollList label="Telemetry sinks" maxHeight="max-h-[220px]">
         <div class="flex flex-col gap-2">
           {#each data.sinks as sink (`${sink.category}:${sink.name}`)}
-          <div class="flex items-center gap-3 text-[12px]">
+          <div class="flex items-center gap-3 text-[13px]">
             <div class="flex min-w-0 flex-1 items-center gap-2">
               <span class="truncate font-medium text-fg-1">{sink.name}</span>
-              <span class="shrink-0 rounded-full border border-border bg-surface-3 px-1.5 py-0.5 text-[10px] text-fg-3">
+              <span class="shrink-0 rounded-full border border-border bg-surface-3 px-1.5 py-0.5 text-[11px] text-fg-3">
                 {sink.category}
               </span>
             </div>
-            <span class="shrink-0 text-[11px] text-fg-3 tabular-nums">
+            <span class="shrink-0 text-[12px] text-fg-3 tabular-nums">
               {sink.calls.toLocaleString()} {sink.calls === 1 ? 'call' : 'calls'}
             </span>
             <div class="hidden h-1.5 w-28 overflow-hidden rounded-full bg-surface-3 sm:block">
@@ -869,7 +869,7 @@
             <span class="w-16 shrink-0 text-right font-medium text-fg-1 tabular-nums">
               {formatCompactTokens(sink.tokens)}
             </span>
-            <span class="w-10 shrink-0 text-right text-[11px] text-fg-3 tabular-nums">
+            <span class="w-10 shrink-0 text-right text-[12px] text-fg-3 tabular-nums">
               {sink.sharePercent.toFixed(0)}%
             </span>
           </div>

@@ -5,7 +5,7 @@ import Plugins from './Plugins.svelte';
 import { pluginStore } from '$lib/plugins/store.svelte';
 
 const builtin = {
-  id: 'plugin.design',
+  id: 'plugin.craft',
   kind: 'builtin',
   enabled: true,
   devMode: false,
@@ -52,8 +52,8 @@ it('renders built-in and external plugin cards with status badges', async () => 
   await mount();
   expect(screen.getByText('Built-in Plugins')).toBeTruthy();
   expect(screen.getByText('External Plugins')).toBeTruthy();
-  expect(screen.getByText('Design')).toBeTruthy();
-  expect(screen.getByText('plugin.design')).toBeTruthy();
+  expect(screen.getByText('Craft apps')).toBeTruthy();
+  expect(screen.getByText('plugin.craft')).toBeTruthy();
   expect(screen.getByText('demo')).toBeTruthy();
   expect(screen.getAllByText('running').length).toBe(2);
   expect(screen.getByRole('switch', { name: 'Enable Demo Plugin' })).toBeTruthy();
@@ -150,7 +150,7 @@ it('shows titles and descriptions for the built-in view, workspace and service p
   expect(screen.getByText('Skills')).toBeTruthy();
   expect(screen.getByText('Workspace skills browser and management.')).toBeTruthy();
   expect(screen.getByText('Craft apps')).toBeTruthy();
-  expect(screen.getByText('Craft app tools and configuration for Projects.')).toBeTruthy();
+  expect(screen.getByText('Craft apps, FigCraft design canvas and plugin Skills.')).toBeTruthy();
   expect(screen.getByText('Prompt templates')).toBeTruthy();
   expect(screen.getByText('Prompt template editor in Settings.')).toBeTruthy();
   expect(screen.getByText('Personas')).toBeTruthy();

@@ -174,8 +174,18 @@ impl Supervisor {
                 persona,
                 batch,
             } => {
-                ensure_not_subagent(&caller)?;
+                ensure_may_supervise(&caller, Some(&role))?;
                 let _guard = self.gate.lock().await;
+                if caller.reviewer.is_some()
+                    && self
+                        .state
+                        .lock()
+                        .await
+                        .terminal_reported
+                        .contains(&caller.id)
+                {
+                    return Err(bad("Subagent is no longer active"));
+                }
                 self.spawn(
                     state,
                     &caller,
@@ -199,7 +209,7 @@ impl Supervisor {
                 starting_point,
                 text,
             } => {
-                ensure_not_subagent(&caller)?;
+                ensure_may_supervise(&caller, None)?;
                 let _guard = self.gate.lock().await;
                 self.steer(
                     state,
@@ -215,13 +225,13 @@ impl Supervisor {
                 .await
             }
             SubagentRequest::Stop { id } => {
-                ensure_not_subagent(&caller)?;
+                ensure_may_supervise(&caller, None)?;
                 child_of(state, &caller.id, &id).await?;
                 self.cancel(state, &id, true).await?;
                 Ok(json!({ "id": id, "status": "stopped" }))
             }
             SubagentRequest::Result { id } => {
-                ensure_not_subagent(&caller)?;
+                ensure_may_supervise(&caller, None)?;
                 handle_result(state, &caller, id).await
             }
         }
@@ -261,10 +271,32 @@ impl Supervisor {
         state.terminal_reported.remove(id);
     }
 
+    pub async fn cancel(&self, state: &AppState, id: &str, by_user: bool) -> Result<(), Error> {
+        let _guard = self.gate.lock().await;
+        for child in Self::reviewers_of(state, id).await {
+            if let Err(error) = self.cancel_session(state, &child, false).await {
+                tracing::warn!(child = %child, error = %error.1, "cascade cancel failed");
+            }
+        }
+        self.cancel_session(state, id, by_user).await
+    }
+
+    async fn reviewers_of(state: &AppState, id: &str) -> Vec<String> {
+        let Some(target) = state.sessions.get(id).await else {
+            return Vec::new();
+        };
+        let children = state.sessions.list(Some(&target.project_id)).await;
+        children
+            .into_iter()
+            .filter(|child| child.reviewer.as_ref().is_some_and(|r| r.parent_id == id))
+            .map(|child| child.id)
+            .collect()
+    }
+
     /// Cancels a Session: the cancelled event and `driver.cancel` run first, and only once they
     /// succeed does the run go terminal and the parent hear about it, so a failed cancel stays
     /// recoverable.
-    pub async fn cancel(&self, state: &AppState, id: &str, by_user: bool) -> Result<(), Error> {
+    async fn cancel_session(&self, state: &AppState, id: &str, by_user: bool) -> Result<(), Error> {
         let report = by_user && self.claim_terminal_report(id).await;
         if let Err(error) = crate::turn::cancel(state, id).await {
             if report {
@@ -308,9 +340,17 @@ impl Supervisor {
     }
 }
 
-fn ensure_not_subagent(caller: &SessionMeta) -> Result<(), Error> {
-    if caller.reviewer.is_some() {
+fn ensure_may_supervise(caller: &SessionMeta, spawn_role: Option<&str>) -> Result<(), Error> {
+    let Some(assignment) = &caller.reviewer else {
+        return Ok(());
+    };
+    if assignment.role != "worker" {
         return Err(bad("Subagents cannot manage other subagents"));
+    }
+    if spawn_role.is_some_and(|role| !wick_core::steer::is_reviewer_role(role)) {
+        return Err(bad(
+            "Workers can start only spec, standards or design reviewers",
+        ));
     }
     Ok(())
 }
@@ -1034,6 +1074,15 @@ impl Supervisor {
                 )));
             }
         }
+        if self
+            .state
+            .lock()
+            .await
+            .terminal_reported
+            .contains(&child.id)
+        {
+            return Err(bad("Subagent is no longer active"));
+        }
         let entry = deliver(
             state,
             &assignment.parent_id,
@@ -1307,7 +1356,9 @@ impl Supervisor {
 
 #[cfg(test)]
 mod tests {
-    use super::{Supervisor, DEFAULT_RETRY_BACKOFFS};
+    use super::{ensure_may_supervise, Supervisor, DEFAULT_RETRY_BACKOFFS};
+    use axum::http::StatusCode;
+    use store::{sessions::ReviewerAssignment, SessionMeta};
 
     #[test]
     fn the_default_retry_backoffs_are_two_and_five_seconds() {
@@ -1319,5 +1370,46 @@ mod tests {
             ]
         );
         assert_eq!(Supervisor::new().retry_backoffs, DEFAULT_RETRY_BACKOFFS);
+    }
+
+    fn session(role: Option<&str>) -> SessionMeta {
+        SessionMeta {
+            id: "caller".into(),
+            reviewer: role.map(|role| ReviewerAssignment {
+                parent_id: "parent".into(),
+                role: role.into(),
+                ticket_path: String::new(),
+                starting_point: String::new(),
+                tier: None,
+                persona: None,
+            }),
+            ..SessionMeta::default()
+        }
+    }
+
+    #[test]
+    fn only_workers_supervise_and_spawn_only_reviewers() {
+        for spawn_role in [None, Some("worker"), Some("spec")] {
+            assert!(ensure_may_supervise(&session(None), spawn_role).is_ok());
+        }
+        for role in ["spec", "standards", "design"] {
+            assert!(ensure_may_supervise(&session(Some("worker")), Some(role)).is_ok());
+        }
+        assert!(ensure_may_supervise(&session(Some("worker")), None).is_ok());
+        for role in ["worker", "scout", "goldfish"] {
+            let error = ensure_may_supervise(&session(Some("worker")), Some(role)).unwrap_err();
+            assert_eq!(error.0, StatusCode::BAD_REQUEST);
+            assert_eq!(
+                error.1,
+                "Workers can start only spec, standards or design reviewers"
+            );
+        }
+        for role in ["scout", "spec", "standards", "design", "goldfish"] {
+            for spawn_role in [None, Some("spec")] {
+                let error = ensure_may_supervise(&session(Some(role)), spawn_role).unwrap_err();
+                assert_eq!(error.0, StatusCode::BAD_REQUEST);
+                assert_eq!(error.1, "Subagents cannot manage other subagents");
+            }
+        }
     }
 }

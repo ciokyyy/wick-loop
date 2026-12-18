@@ -1,0 +1,177 @@
+<div data-el="b37-root" style="width:1440px;height:900px" class="relative flex overflow-hidden bg-[#090A0F] font-ibm-plex-sans text-[#F3F4F8]">
+  <x-partial src="wl-sidebar-collapsed.html"></x-partial>
+  <div data-el="b37-main" class="flex min-w-0 flex-1 flex-col bg-[#090A0F]">
+    <header data-el="b37-hdr" class="flex h-[54px] shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#0B0D14]/90 px-5">
+      <div data-el="b37-hl" class="flex items-center gap-3">
+        <span data-el="b37-dot" class="h-2 w-2 rounded-full bg-[#FF7A3D] shadow-[0_0_10px_#FF7A3D]"></span>
+        <span data-el="b37-title" class="font-space-grotesk text-[14.5px] font-semibold tracking-[-0.015em] text-[#F3F4F8]">Ember OpenUI · Generative Blocks, Subagent Reports &amp; Live Steer</span>
+        <span data-el="b37-badge" class="rounded-md bg-[#FF7A3D]/15 px-2 py-0.5 font-ibm-plex-mono text-[10.5px] text-[#FFB37A]">@openuidev/svelte-lang</span>
+      </div>
+      <div data-el="b37-hr" class="flex items-center gap-2">
+        <span data-el="b37-quota" class="flex items-center gap-2 rounded-lg border border-white/[0.09] bg-[#131620] px-2.5 py-1 font-ibm-plex-mono text-[11px] text-[#C6CCE0]">
+          <span data-el="b37-qd" class="h-1.5 w-1.5 rounded-full bg-[#3ECF8E]"></span>5h · 12%
+        </span>
+        <span data-el="b37-live" class="rounded-lg bg-[#FF7A3D]/15 px-2.5 py-1 font-ibm-plex-mono text-[11px] text-[#FFB37A]">Working · 14.2s</span>
+      </div>
+    </header>
+
+    <div data-el="b37-body" class="grid flex-1 grid-cols-12 gap-5 overflow-hidden px-7 py-5">
+      <!-- Left 7 cols: Session Feed with OpenUI fenced blocks + fixed right-aligned steer bubble + streaming beam -->
+      <div data-el="b37-feed" class="col-span-7 flex flex-col gap-3.5">
+        <!-- Fixed delivered steer bubble (ml-auto right-aligned, NEVER elongated sideways!) -->
+        <div data-el="b37-steer-wrap" class="flex justify-end">
+          <div data-el="b37-steer" class="max-w-[78%] rounded-2xl border border-[#FF7A3D]/30 bg-[#1B1618] px-3.5 py-2.5 shadow-[inset_0_1px_0_rgba(255,122,61,0.16)]">
+            <div data-el="b37-st-top" class="flex items-center justify-end gap-2 font-ibm-plex-mono text-[10px] uppercase tracking-[0.08em] text-[#FFB37A]">
+              <span data-el="b37-st-chip" class="rounded bg-[#FF7A3D]/20 px-1.5 py-0.5 text-[#FFB37A]">Steer · injected</span>
+            </div>
+            <p data-el="b37-st-txt" class="mt-1 text-[13px] leading-snug text-[#F3F4F8]">Compare our 4 backend endpoints with latency budget and show a quick action bar.</p>
+          </div>
+        </div>
+
+        <!-- OpenUI Fenced Block Container with Rendered / Raw toggle -->
+        <div data-el="b37-oui-card" class="rounded-2xl border border-white/[0.10] bg-[#11141E] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_12px_32px_rgba(0,0,0,0.45)]">
+          <div data-el="b37-oui-bar" class="mb-3 flex items-center justify-between border-b border-white/[0.07] pb-2.5">
+            <div data-el="b37-oui-lbl" class="flex items-center gap-2">
+              <span data-el="b37-oui-ico" class="h-2 w-2 rounded-full bg-[#FF7A3D]"></span>
+              <span data-el="b37-oui-name" class="font-space-grotesk text-[12.5px] font-semibold text-[#F3F4F8]">OpenUI Block · Backend Rollout Matrix</span>
+              <span data-el="b37-oui-stream" class="rounded bg-[#3ECF8E]/15 px-1.5 py-0.5 font-ibm-plex-mono text-[10px] text-[#3ECF8E]">ready</span>
+            </div>
+            <div data-el="b37-oui-toggles" class="inline-flex rounded-lg bg-[#0B0D14] p-0.5 ring-1 ring-white/[0.08] font-ibm-plex-mono text-[10.5px]">
+              <span data-el="b37-t-ren" class="rounded-md bg-[#1D2233] px-2 py-0.5 text-[#F3F4F8]">Rendered</span>
+              <span data-el="b37-t-raw" class="px-2 py-0.5 text-[#8D94AD]">Raw</span>
+            </div>
+          </div>
+
+          <!-- 1. MetricGrid -->
+          <div data-el="b37-mg" class="grid grid-cols-3 gap-2.5">
+            <div data-el="b37-m1" class="rounded-xl border border-white/[0.07] bg-[#161A27] p-3">
+              <div data-el="b37-m1l" class="font-ibm-plex-mono text-[10px] uppercase tracking-[0.06em] text-[#8D94AD]">New Endpoints</div>
+              <div data-el="b37-m1v" class="mt-1 font-space-grotesk text-[20px] font-bold text-[#F3F4F8]">5</div>
+              <div data-el="b37-m1d" class="font-ibm-plex-mono text-[10.5px] text-[#3ECF8E]">+100% OpenAPI</div>
+            </div>
+            <div data-el="b37-m2" class="rounded-xl border border-[#FF7A3D]/25 bg-[#161A27] p-3">
+              <div data-el="b37-m2l" class="font-ibm-plex-mono text-[10px] uppercase tracking-[0.06em] text-[#FFB37A]">AA Contrast Floor</div>
+              <div data-el="b37-m2v" class="mt-1 font-space-grotesk text-[20px] font-bold text-[#F3F4F8]">5.64:1</div>
+              <div data-el="b37-m2d" class="font-ibm-plex-mono text-[10.5px] text-[#8D94AD]">--fg-4 #8D94AD</div>
+            </div>
+            <div data-el="b37-m3" class="rounded-xl border border-white/[0.07] bg-[#161A27] p-3">
+              <div data-el="b37-m3l" class="font-ibm-plex-mono text-[10px] uppercase tracking-[0.06em] text-[#8D94AD]">Font Payload</div>
+              <div data-el="b37-m3v" class="mt-1 font-space-grotesk text-[20px] font-bold text-[#F3F4F8]">94 KB</div>
+              <div data-el="b37-m3d" class="font-ibm-plex-mono text-[10.5px] text-[#60A5FA]">3 self-hosted</div>
+            </div>
+          </div>
+
+          <!-- 2. DataTable -->
+          <div data-el="b37-dt" class="mt-3 overflow-hidden rounded-xl border border-white/[0.07] bg-[#0D1018]">
+            <div data-el="b37-dth" class="grid grid-cols-12 border-b border-white/[0.07] bg-[#131724] px-3 py-1.5 font-ibm-plex-mono text-[10px] uppercase tracking-[0.06em] text-[#8D94AD]">
+              <span data-el="b37-c1" class="col-span-5">Endpoint</span>
+              <span data-el="b37-c2" class="col-span-4">Source</span>
+              <span data-el="b37-c3" class="col-span-3 text-right">Status</span>
+            </div>
+            <div data-el="b37-dr1" class="grid grid-cols-12 border-b border-white/[0.05] px-3 py-1.5 text-[12px]">
+              <span data-el="b37-r1a" class="col-span-5 font-ibm-plex-mono text-[#E2E6F3]">GET /sessions/:id/files</span>
+              <span data-el="b37-r1b" class="col-span-4 text-[#8D94AD]">Session + git diff</span>
+              <span data-el="b37-r1c" class="col-span-3 text-right font-ibm-plex-mono text-[#3ECF8E]">Ready</span>
+            </div>
+            <div data-el="b37-dr2" class="grid grid-cols-12 border-b border-white/[0.05] px-3 py-1.5 text-[12px]">
+              <span data-el="b37-r2a" class="col-span-5 font-ibm-plex-mono text-[#E2E6F3]">GET /sessions/:id/blocks</span>
+              <span data-el="b37-r2b" class="col-span-4 text-[#8D94AD]">spill/blocks/*.json</span>
+              <span data-el="b37-r2c" class="col-span-3 text-right font-ibm-plex-mono text-[#3ECF8E]">Ready</span>
+            </div>
+            <div data-el="b37-dr3" class="grid grid-cols-12 px-3 py-1.5 text-[12px]">
+              <span data-el="b37-r3a" class="col-span-5 font-ibm-plex-mono text-[#E2E6F3]">POST /sessions/:id/fold</span>
+              <span data-el="b37-r3b" class="col-span-4 text-[#8D94AD]">low-tier compressor</span>
+              <span data-el="b37-r3c" class="col-span-3 text-right font-ibm-plex-mono text-[#FFB37A]">Live</span>
+            </div>
+          </div>
+
+          <!-- 3. ActionBar (safe steer / copy actions) -->
+          <div data-el="b37-act" class="mt-3 flex items-center gap-2">
+            <span data-el="b37-ab1" class="rounded-lg bg-[#FF7A3D] px-3 py-1.5 font-space-grotesk text-[12px] font-semibold text-[#090A0F]">Run smoke checks</span>
+            <span data-el="b37-ab2" class="rounded-lg border border-white/[0.11] bg-[#181C28] px-3 py-1.5 font-space-grotesk text-[12px] font-medium text-[#E2E6F3]">Inspect Files tab</span>
+            <span data-el="b37-ab3" class="rounded-lg border border-white/[0.11] bg-[#181C28] px-3 py-1.5 font-ibm-plex-mono text-[11px] text-[#8D94AD]">Copy markdown</span>
+          </div>
+        </div>
+
+        <!-- Streaming response line with 2px breathing Ember beam cursor -->
+        <div data-el="b37-stream" class="flex items-center gap-1 px-1 text-[13.5px] leading-relaxed text-[#D8DDEA]">
+          <span data-el="b37-stxt">Streaming next comparison bar chart progressively as tokens arrive</span>
+          <span data-el="b37-cursor" class="inline-block h-4 w-[2px] rounded-full bg-[#FF7A3D] shadow-[0_0_8px_#FF7A3D]"></span>
+        </div>
+
+        <!-- Working Composer Bar (beam ONLY shown when working + Stop Esc button) -->
+        <div data-el="b37-comp" class="relative mt-auto overflow-hidden rounded-2xl border border-[#FF7A3D]/35 bg-[#121520] p-3 shadow-[0_12px_28px_rgba(0,0,0,0.45)]">
+          <div data-el="b37-beam" class="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FF7A3D] to-transparent"></div>
+          <div data-el="b37-cph" class="text-[13px] text-[#8D94AD]">Steer the agent while working...</div>
+          <div data-el="b37-cf" class="mt-2.5 flex items-center justify-between">
+            <div data-el="b37-cfl" class="flex items-center gap-2 font-ibm-plex-mono text-[11px] text-[#C6CCE0]">
+              <span data-el="b37-cm" class="rounded-lg border border-white/[0.09] bg-[#181C28] px-2.5 py-1">DeepSeek V4.1 Flash · max</span>
+              <span data-el="b37-cc" class="rounded-lg border border-white/[0.09] bg-[#181C28] px-2 py-1 text-[#8D94AD]">34% ctx</span>
+            </div>
+            <div data-el="b37-cfr" class="flex items-center gap-2">
+              <span data-el="b37-stop" class="rounded-lg border border-[#F87171]/40 bg-[#F87171]/15 px-3 py-1 font-space-grotesk text-[12px] font-semibold text-[#FCA5A5]">Stop · Esc</span>
+              <span data-el="b37-steer-btn" class="rounded-lg bg-[#FF7A3D] px-3 py-1 font-space-grotesk text-[12px] font-semibold text-[#090A0F]">Steer</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right 5 cols: BarChart + Callout + Upgraded Ember SubagentReport + RetryRow -->
+      <div data-el="b37-right" class="col-span-5 flex flex-col gap-3.5">
+        <!-- 4. BarChart OpenUI Component -->
+        <div data-el="b37-bc" class="rounded-2xl border border-white/[0.09] bg-[#11141E] p-4">
+          <div data-el="b37-bch" class="flex items-center justify-between">
+            <span data-el="b37-bct" class="font-space-grotesk text-[13px] font-semibold text-[#F3F4F8]">OpenUI · BarChart (Context Share)</span>
+            <span data-el="b37-bcu" class="font-ibm-plex-mono text-[10.5px] text-[#8D94AD]">148k / 1M</span>
+          </div>
+          <div data-el="b37-brows" class="mt-3 flex flex-col gap-2.5 font-ibm-plex-mono text-[11px]">
+            <div data-el="b37-br1">
+              <div data-el="b37-br1t" class="flex justify-between text-[#C6CCE0]"><span data-el="b37-br1n">Tool results</span><span data-el="b37-br1v">64k · 43%</span></div>
+              <div data-el="b37-br1bg" class="mt-1 h-2 rounded-full bg-[#1C2132]"><div data-el="b37-br1f" class="h-full w-[43%] rounded-full bg-[#FF7A3D]"></div></div>
+            </div>
+            <div data-el="b37-br2">
+              <div data-el="b37-br2t" class="flex justify-between text-[#C6CCE0]"><span data-el="b37-br2n">Conversation</span><span data-el="b37-br2v">48k · 32%</span></div>
+              <div data-el="b37-br2bg" class="mt-1 h-2 rounded-full bg-[#1C2132]"><div data-el="b37-br2f" class="h-full w-[32%] rounded-full bg-[#60A5FA]"></div></div>
+            </div>
+            <div data-el="b37-br3">
+              <div data-el="b37-br3t" class="flex justify-between text-[#C6CCE0]"><span data-el="b37-br3n">Compressed blocks</span><span data-el="b37-br3v">16k · 11%</span></div>
+              <div data-el="b37-br3bg" class="mt-1 h-2 rounded-full bg-[#1C2132]"><div data-el="b37-br3f" class="h-full w-[11%] rounded-full bg-[#3ECF8E]"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. Callout OpenUI Component -->
+        <div data-el="b37-co" class="rounded-2xl border border-[#60A5FA]/30 bg-[#101826] p-3.5">
+          <div data-el="b37-coh" class="flex items-center gap-2 font-space-grotesk text-[12.5px] font-semibold text-[#93C5FD]">
+            <span data-el="b37-cod" class="h-2 w-2 rounded-full bg-[#60A5FA]"></span>OpenUI · Callout (info)
+          </div>
+          <p data-el="b37-cop" class="mt-1 text-[12.5px] leading-relaxed text-[#C6CCE0]">Invalid or mid-stream OpenUI fences fall back seamlessly to crisp syntax-highlighted markdown with zero flicker.</p>
+        </div>
+
+        <!-- Upgraded Ember SubagentReport Card -->
+        <div data-el="b37-sr" class="rounded-2xl border border-[#3ECF8E]/25 bg-[#11171D] p-4 shadow-[inset_0_1px_0_rgba(62,207,142,0.12)]">
+          <div data-el="b37-srh" class="flex items-center justify-between gap-2">
+            <div data-el="b37-srl" class="flex items-center gap-2">
+              <span data-el="b37-srd" class="h-2 w-2 rounded-full bg-[#3ECF8E]"></span>
+              <span data-el="b37-srt" class="font-space-grotesk text-[13px] font-semibold text-[#F3F4F8]">Subagent · worker (backend)</span>
+            </div>
+            <span data-el="b37-srs" class="rounded-md bg-[#3ECF8E]/15 px-2 py-0.5 font-ibm-plex-mono text-[10px] uppercase tracking-[0.06em] text-[#3ECF8E]">done</span>
+          </div>
+          <p data-el="b37-srp" class="mt-2 text-[12.5px] leading-relaxed text-[#C6CCE0]">B1–B5 landed on master: ProjectDto override, session/git Files diff, Blocks restore/fold API, and catalogue USD pricing. 1,324 nextest passed.</p>
+          <div data-el="b37-srf" class="mt-2.5 flex items-center justify-between border-t border-white/[0.06] pt-2 font-ibm-plex-mono text-[11px] text-[#8D94AD]">
+            <span data-el="b37-srm">ses_backend_01 · 3m 42s</span>
+            <span data-el="b37-srb" class="text-[#FFB37A]">Full report ▾</span>
+          </div>
+        </div>
+
+        <!-- Upgraded Ember RetryRow / Notice -->
+        <div data-el="b37-rt" class="rounded-2xl border border-[#F59E0B]/35 bg-[#1C1710] p-3.5">
+          <div data-el="b37-rth" class="flex items-center justify-between">
+            <span data-el="b37-rtt" class="font-space-grotesk text-[12.5px] font-semibold text-[#FCD34D]">Upstream rate limit · retrying in 4s</span>
+            <span data-el="b37-rtb" class="rounded-lg border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2.5 py-1 font-space-grotesk text-[11.5px] font-semibold text-[#FDE68A]">Retry now</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

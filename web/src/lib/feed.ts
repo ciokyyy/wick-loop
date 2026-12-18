@@ -51,10 +51,14 @@ const nextId = (prefix: string) => `${prefix}-${++counter}`;
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 const number = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
-const route = (value: unknown): SteerRoute | undefined =>
-  value === 'pending' || value === 'injected' || value === 'idle' || value === 'cap'
-    ? value
-    : undefined;
+const route = (value: unknown): SteerRoute | undefined => {
+  if (value === 'pending' || value === 'injected' || value === 'idle' || value === 'cap' || value === 'retry') {
+    return value;
+  }
+  if (value === 'sent at idle') return 'idle';
+  if (value === 'response head' || value === 'woken') return 'injected';
+  return undefined;
+};
 const isLive = (item?: FeedItem) => !!item && (item.kind === 'assistant' || item.kind === 'thinking') && !!item.live;
 const lastUnpinned = (items: FeedItem[]) => items.findLastIndex((item) => item.route !== 'pending');
 
@@ -225,30 +229,35 @@ function finishTool(items: FeedItem[], event: SessionEvent): FeedItem[] {
 
 function deliver(items: FeedItem[], event: SessionEvent, kind: 'steer' | 'notice'): FeedItem[] {
   const id = toolId(event.data);
-  const index = items.findLastIndex(
-    (item) => item.kind === kind && item.route === 'pending' && (!id || item.id === id)
+  const deliveredText = text(event.data.text);
+  const idIndex = id ? items.findLastIndex((item) => item.kind === kind && item.id === id) : -1;
+  const index = idIndex !== -1 ? idIndex : items.findLastIndex(
+    (item) => item.kind === kind && item.route === 'pending' && samePromptText(deliveredText, item.text)
   );
   const routeValue = route(event.data.route) ?? 'injected';
+  const report = kind === 'steer' ? subagentReport(event.data.report) ?? reportFromText(deliveredText) : undefined;
   if (index === -1) {
     return [
       ...items,
       {
         id: id || nextId(kind),
         kind,
-        text: text(event.data.text),
-        report: kind === 'steer' ? reportFromText(text(event.data.text)) : undefined,
+        text: deliveredText,
+        report,
         route: routeValue
       }
     ];
   }
   const next = [...items];
-  const row = { ...next[index], route: routeValue };
-  if (kind === 'steer') {
-    // A steer reaches the model only after the turn ends, so keep it out of the turn it was queued in.
-    next.splice(index, 1);
-    return [...next, row];
-  }
-  next[index] = row;
+  const row = next[index];
+  next[index] = {
+    ...row,
+    ...(id ? { id } : {}),
+    ...(deliveredText ? { text: deliveredText } : {}),
+    ...((report ?? row.report) ? { report: report ?? row.report } : {}),
+    route: routeValue,
+    optimistic: false
+  };
   return next;
 }
 
@@ -350,18 +359,23 @@ function applySteerQueued(state: FeedState, data: Record<string, unknown>): Feed
     const row: FeedItem = { id: toolId(data) || nextId('notice'), kind: 'notice', text: steerText, route: 'pending' };
     return { ...state, items: [...state.items, row] };
   }
-  const optIndex = state.items.findIndex(
-    (item) => item.optimistic && item.kind === 'steer' && samePromptText(steerText, item.text)
-  );
-  if (optIndex !== -1) {
+  const queuedId = toolId(data);
+  const idIndex = queuedId ? state.items.findIndex((item) => item.kind === 'steer' && item.id === queuedId) : -1;
+  const index = idIndex !== -1
+    ? idIndex
+    : state.items.findIndex((item) => item.kind === 'steer' && item.optimistic && samePromptText(steerText, item.text));
+  if (index !== -1) {
+    const existing = state.items[index];
     const next = [...state.items];
-    next[optIndex] = {
-      ...next[optIndex],
-      id: toolId(data) || next[optIndex].id,
-      text: steerText,
-      imagesCount,
-      report: subagentReport(data.report) ?? reportFromText(steerText),
-      route: 'pending',
+    const report = subagentReport(data.report) ?? reportFromText(steerText);
+    const delivered = !!existing.route && existing.route !== 'pending' && !existing.optimistic;
+    next[index] = {
+      ...existing,
+      id: queuedId || existing.id,
+      text: steerText || existing.text,
+      imagesCount: imagesCount ?? existing.imagesCount,
+      ...((report ?? existing.report) ? { report: report ?? existing.report } : {}),
+      route: delivered ? existing.route : 'pending',
       optimistic: false
     };
     return { ...state, items: next };
@@ -371,7 +385,7 @@ function applySteerQueued(state: FeedState, data: Record<string, unknown>): Feed
     items: [
       ...state.items,
       {
-        id: toolId(data) || nextId('steer'),
+        id: queuedId || nextId('steer'),
         kind: 'steer',
         text: steerText,
         imagesCount,

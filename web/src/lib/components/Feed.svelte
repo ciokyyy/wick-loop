@@ -87,9 +87,10 @@
     }
     if (sessionId) {
       try {
-        if (feed.status === 'working') await api.steer(sessionId, prompt, []);
+        const steering = feed.status === 'working';
+        if (steering) await api.steer(sessionId, prompt, []);
         else await api.prompt(sessionId, prompt, []);
-        toast.success('Sent');
+        toast.success(steering ? 'Queued' : 'Sent');
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'Could not send action');
       }
@@ -150,10 +151,8 @@
     fresh.forEach((item) => known.add(item.id));
     first = false;
   });
-  const pendingSteer = (item: FeedItem) => item.kind === 'steer' && item.route === 'pending';
-  const pinned = $derived(feed.items.filter(pendingSteer));
   const segs = $derived.by<FeedSegment[]>(() => {
-    const raw = segments(feed.items.filter((item) => !pendingSteer(item)));
+    const raw = segments(feed.items);
     const out: FeedSegment[] = [];
     for (const seg of raw) {
       if (seg.type === 'item' && isSpawnNotice(seg.item)) {
@@ -317,11 +316,6 @@
       {/each}
     </div>
 
-    <div class="flex flex-col">
-      {#each pinned as item, i (item.id)}
-        {@render steerBubble(item, !!item.report && (!!pinned[i - 1]?.report || !!pinned[i + 1]?.report))}
-      {/each}
-    </div>
     {#if feed.items.length === 0}
       <p class="py-10 text-center text-[13px] text-fg-3">
         No messages yet. Send a prompt to start the Session.
@@ -376,7 +370,7 @@
           <OpenUIBlock source={part.source} closed={part.closed || !item.live} onaction={handleAction} />
         {:else}
           {@const html = renderMarkdown(part.text, markdownBase)}
-          <div class="md min-w-0 w-full text-[15px]" use:fileEmbeds={html}>
+          <div class="md min-w-0 w-full text-[13.5px]" use:fileEmbeds={html}>
             {@html html}
             {#if item.live && partIndex === parts.length - 1}<span class="stream-beam" aria-hidden="true"></span>{/if}
           </div>
@@ -483,7 +477,7 @@
   {:else}
   <div class="flex w-full justify-end">
     <div class="group/steer my-1.5 max-w-[85%] text-right" in:slideUp|global={{ skip: !arrived.has(item.id) }}>
-      <div class="inline-block rounded-2xl border border-brand/25 bg-[#181C28] px-4 py-2 text-left whitespace-pre-wrap shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] [overflow-wrap:anywhere]">
+      <div class="inline-block rounded-2xl border border-brand/25 bg-[#181C28] px-4 py-2 text-left text-[13.5px] whitespace-pre-wrap shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] [overflow-wrap:anywhere]">
         {item.text}
         {#if item.imagesCount}
           <div class="mt-1 text-[11px] text-fg-3">

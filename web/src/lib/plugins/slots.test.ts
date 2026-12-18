@@ -29,7 +29,7 @@ const ids = (slot: Parameters<typeof resolveSlot>[0], pluginId?: string) =>
 beforeEach(() => {
   pluginStore.loaded = true;
   pluginStore.plugins = [
-    entry('plugin.design', { kind: 'builtin', enabled: true }),
+    entry('plugin.craft', { kind: 'builtin', enabled: true }),
     entry('plugin.usage', { kind: 'builtin', enabled: true }),
     entry('plugin.status', { kind: 'builtin', enabled: true }),
     entry('plugin.skills', { kind: 'builtin', enabled: true }),
@@ -38,14 +38,14 @@ beforeEach(() => {
   ];
   clearPluginSlots('plugin.alpha');
   clearPluginSlots('plugin.ext');
-  clearPluginSlots('plugin.design');
+  clearPluginSlots('plugin.craft');
   syncExternalPluginSlots([]);
 });
 
 afterEach(() => {
   clearPluginSlots('plugin.alpha');
   clearPluginSlots('plugin.ext');
-  clearPluginSlots('plugin.design');
+  clearPluginSlots('plugin.craft');
   syncExternalPluginSlots([]);
   vi.restoreAllMocks();
 });
@@ -76,14 +76,14 @@ describe('slot registry', () => {
     expect(ids('session.rightPanel')).toEqual(['issues']);
     unhide();
     expect(ids('session.rightPanel')).toEqual(['alpha.panel', 'issues']);
-    const unreplace = replaceSlotItem('session.rightPanel', 'plugin.design', 'alpha.panel', {
-      id: 'alpha.panel', pluginId: 'plugin.design', order: 10, title: 'Replaced', icon: 'sparkles'
+    const unreplace = replaceSlotItem('session.rightPanel', 'plugin.craft', 'alpha.panel', {
+      id: 'alpha.panel', pluginId: 'plugin.craft', order: 10, title: 'Replaced', icon: 'sparkles'
     });
     expect(resolveSlot('session.rightPanel')[0].title).toBe('Replaced');
     unreplace();
     expect(resolveSlot('session.rightPanel')[0].title).toBe('Panel');
-    const hiddenReplace = replaceSlotItem('session.rightPanel', 'plugin.design', 'alpha.panel', {
-      id: 'alpha.panel', pluginId: 'plugin.design', order: 10, when: () => false, title: 'Hidden replace', icon: 'sparkles'
+    const hiddenReplace = replaceSlotItem('session.rightPanel', 'plugin.craft', 'alpha.panel', {
+      id: 'alpha.panel', pluginId: 'plugin.craft', order: 10, when: () => false, title: 'Hidden replace', icon: 'sparkles'
     });
     expect(ids('session.rightPanel')).toEqual(['issues']);
     hiddenReplace();
@@ -96,8 +96,8 @@ describe('slot registry', () => {
     expect(resolveSlot('sidebar.nav').find((item) => item.id === 'core.sidebar.usage')?.pluginId).toBe('plugin.usage');
     external();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    replaceSlotItem('sidebar.nav', 'plugin.design', 'core.sidebar.usage', {
-      id: 'core.sidebar.usage', pluginId: 'plugin.design', order: 1, label: 'First', icon: 'sparkles'
+    replaceSlotItem('sidebar.nav', 'plugin.craft', 'core.sidebar.usage', {
+      id: 'core.sidebar.usage', pluginId: 'plugin.craft', order: 1, label: 'First', icon: 'sparkles'
     });
     replaceSlotItem('sidebar.nav', 'plugin.alpha', 'core.sidebar.usage', {
       id: 'core.sidebar.usage', pluginId: 'plugin.alpha', order: 1, label: 'Last', icon: 'plug'

@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wick Loop — components-studio</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  :root{--brand:#0f172a;--brand-ink:#ffffff;--muted:#64748b;}
+  body { margin: 0; padding: 2rem 1rem; background: #f1f5f9; font-family: ui-sans-serif, system-ui, sans-serif; }
+  .frame { container-type: inline-size; max-width: 100%; margin: 0 auto 2rem; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.1); }
+</style>
+<script src="tailwind.js"></script>
+</head>
+<body>
+<div class="frame" style="width:1440px">
+<div data-el="cs-root" class="flex flex-col overflow-hidden bg-[#090A0F] p-8 font-ibm-plex-sans text-[#F3F4F8]" style="width:1440px;height:1180px">
+  <div data-el="cs-mast" class="flex items-end justify-between border-b border-white/[0.08] pb-6">
+    <div data-el="cs-mast-l">
+      <div data-el="cs-eyebrow" class="inline-flex items-center gap-2 rounded-full border border-[#FF7A3D]/30 bg-[#FF7A3D]/10 px-3 py-1 font-ibm-plex-mono text-[11px] font-medium text-[#FFB37A]">
+        <span data-el="cs-eyebrow-dot" class="h-1.5 w-1.5 rounded-full bg-[#FF7A3D]"></span>
+        Aether-Inspired Design Language · 7 Live Wickslate Partials
+      </div>
+      <h1 data-el="cs-h1" class="mt-3 font-space-grotesk text-[38px] font-bold leading-none tracking-[-0.035em] text-[#F3F4F8]">
+        Wick <span data-el="cs-h1-it" class="font-instrument-serif font-normal italic text-[#FFB37A]">Ember Instrument</span> Kit
+      </h1>
+    </div>
+
+    <div data-el="cs-swatches" class="flex items-center gap-2.5">
+      <div data-el="cs-sw1" class="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#121520] px-3 py-2">
+        <span data-el="cs-sw1-c" class="h-5 w-5 rounded-md border border-white/15 bg-[#090A0F]"></span>
+        <div data-el="cs-sw1-t"><div data-el="cs-sw1-n" class="font-space-grotesk text-[11px] font-semibold">Ink</div><div data-el="cs-sw1-h" class="font-ibm-plex-mono text-[10px] text-[#7A819A]">#090A0F</div></div>
+      </div>
+      <div data-el="cs-sw2" class="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#121520] px-3 py-2">
+        <span data-el="cs-sw2-c" class="h-5 w-5 rounded-md border border-white/15 bg-[#131620]"></span>
+        <div data-el="cs-sw2-t"><div data-el="cs-sw2-n" class="font-space-grotesk text-[11px] font-semibold">Well</div><div data-el="cs-sw2-h" class="font-ibm-plex-mono text-[10px] text-[#7A819A]">#131620</div></div>
+      </div>
+      <div data-el="cs-sw3" class="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#121520] px-3 py-2">
+        <span data-el="cs-sw3-c" class="h-5 w-5 rounded-md border border-white/15 bg-[#181C28]"></span>
+        <div data-el="cs-sw3-t"><div data-el="cs-sw3-n" class="font-space-grotesk text-[11px] font-semibold">Elevated</div><div data-el="cs-sw3-h" class="font-ibm-plex-mono text-[10px] text-[#7A819A]">#181C28</div></div>
+      </div>
+      <div data-el="cs-sw4" class="flex items-center gap-2 rounded-xl border border-[#FF7A3D]/35 bg-[#FF7A3D]/10 px-3 py-2">
+        <span data-el="cs-sw4-c" class="h-5 w-5 rounded-md bg-[#FF7A3D] shadow-[0_0_12px_rgba(255,122,61,0.65)]"></span>
+        <div data-el="cs-sw4-t"><div data-el="cs-sw4-n" class="font-space-grotesk text-[11px] font-semibold text-[#FFB37A]">Ember</div><div data-el="cs-sw4-h" class="font-ibm-plex-mono text-[10px] text-[#FFB37A]/80">#FF7A3D</div></div>
+      </div>
+      <div data-el="cs-sw5" class="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#121520] px-3 py-2">
+        <span data-el="cs-sw5-c" class="h-5 w-5 rounded-md bg-[#3ECF8E]"></span>
+        <div data-el="cs-sw5-t"><div data-el="cs-sw5-n" class="font-space-grotesk text-[11px] font-semibold">Signal</div><div data-el="cs-sw5-h" class="font-ibm-plex-mono text-[10px] text-[#7A819A]">#3ECF8E</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div data-el="cs-fonts" class="mt-5 grid grid-cols-4 gap-3">
+    <div data-el="cs-f1" class="rounded-2xl border border-white/[0.08] bg-[#10131C] p-4">
+      <div data-el="cs-f1-lbl" class="font-ibm-plex-mono text-[10px] uppercase tracking-[0.08em] text-[#7A819A]">Display &amp; Chrome</div>
+      <div data-el="cs-f1-ex" class="mt-1.5 font-space-grotesk text-[22px] font-bold tracking-[-0.03em] text-[#F3F4F8]">Space Grotesk</div>
+      <div data-el="cs-f1-sub" class="mt-1 text-[12px] text-[#8D94AD]">Titles, navigation, pills, KPIs</div>
+    </div>
+    <div data-el="cs-f2" class="rounded-2xl border border-white/[0.08] bg-[#10131C] p-4">
+      <div data-el="cs-f2-lbl" class="font-ibm-plex-mono text-[10px] uppercase tracking-[0.08em] text-[#7A819A]">Prose &amp; UI Body</div>
+      <div data-el="cs-f2-ex" class="mt-1.5 font-ibm-plex-sans text-[22px] font-medium tracking-[-0.015em] text-[#F3F4F8]">IBM Plex Sans</div>
+      <div data-el="cs-f2-sub" class="mt-1 text-[12px] text-[#8D94AD]">Long-form answers, forms, settings</div>
+    </div>
+    <div data-el="cs-f3" class="rounded-2xl border border-[#FF7A3D]/20 bg-[#10131C] p-4">
+      <div data-el="cs-f3-lbl" class="font-ibm-plex-mono text-[10px] uppercase tracking-[0.08em] text-[#FFB37A]">Editorial Signature</div>
+      <div data-el="cs-f3-ex" class="mt-1 font-instrument-serif text-[26px] italic leading-tight text-[#F3F4F8]">Instrument Serif</div>
+      <div data-el="cs-f3-sub" class="mt-1 text-[12px] text-[#8D94AD]">Launchpad greeting &amp; studio moments</div>
+    </div>
+    <div data-el="cs-f4" class="rounded-2xl border border-white/[0.08] bg-[#10131C] p-4">
+      <div data-el="cs-f4-lbl" class="font-ibm-plex-mono text-[10px] uppercase tracking-[0.08em] text-[#7A819A]">Telemetry &amp; Code</div>
+      <div data-el="cs-f4-ex" class="mt-1.5 font-ibm-plex-mono text-[20px] font-medium text-[#F3F4F8]">IBM Plex Mono</div>
+      <div data-el="cs-f4-sub" class="mt-1 text-[12px] text-[#8D94AD]">Diffs, paths, timings, keycaps</div>
+    </div>
+  </div>
+
+  <div data-el="cs-grid" class="mt-6 grid min-h-0 flex-1 grid-cols-12 gap-6">
+    <div data-el="cs-col-l" class="col-span-7 flex flex-col gap-5">
+      <div data-el="cs-b-wf">
+        <div data-el="cs-b-wf-lbl" class="mb-2 flex items-center justify-between font-ibm-plex-mono text-[11px] uppercase tracking-[0.08em] text-[#7A819A]">
+          <span data-el="cs-b-wf-n">01 · Living WorkFold + ToolFeed + Carbon Diff Well</span>
+          <span data-el="cs-b-wf-src" class="text-[#FF9461]">&lt;x-partial src="wl-workfold"&gt;</span>
+        </div>
+        <div data-el="wwf-root" class="w-full rounded-2xl border border-white/[0.08] bg-[#11141D] p-3 font-ibm-plex-sans shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+  <div data-el="wwf-hdr" class="flex items-center justify-between gap-3 px-1 pb-2.5">
+    <div data-el="wwf-hdr-l" class="flex min-w-0 items-center gap-2.5">
+      <span data-el="wwf-orb" class="relative flex h-4 w-4 shrink-0 items-center justify-center">
+        <span data-el="wwf-ring" class="absolute inset-0 rounded-full bg-[#FF7A3D]/25"></span>
+        <span data-el="wwf-core" class="relative h-2 w-2 rounded-full bg-[#FF7A3D] shadow-[0_0_10px_#FF7A3D]"></span>
+      </span>
+      <span data-el="wwf-title" class="truncate font-space-grotesk text-[13px] font-semibold text-[#F3F4F8]">Executed 4 steps · 1 file edited</span>
+    </div>
+    <div data-el="wwf-hdr-r" class="flex shrink-0 items-center gap-2 font-ibm-plex-mono text-[11px] text-[#7A819A]">
+      <span data-el="wwf-dur" class="rounded-md bg-[#181C28] px-2 py-0.5 text-[#FFB37A]">14.2s</span>
+      <svg data-el="wwf-chev" viewBox="0 0 24 24" class="h-3.5 w-3.5 fill-none stroke-[#7A819A] stroke-2"><path d="m6 9 6 6 6-6"/></svg>
+    </div>
+  </div>
+
+  <div data-el="wwf-rail" class="relative ml-2 flex flex-col gap-1 border-l border-white/[0.1] pl-3.5">
+    <div data-el="wwf-s1" class="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5">
+      <span data-el="wwf-s1-tag" class="inline-flex items-center gap-1 rounded-md bg-[#1B2030] px-1.5 py-0.5 font-ibm-plex-mono text-[10px] font-medium text-[#B8BDD0]">EXEC</span>
+      <span data-el="wwf-s1-lbl" class="truncate text-[13px] text-[#D6DAEA]">Inspect wick-design &amp; load CopyPasteUI Aether</span>
+      <span data-el="wwf-s1-dur" class="ml-auto shrink-0 font-ibm-plex-mono text-[11px] text-[#69708A]">1.8s</span>
+    </div>
+
+    <div data-el="wwf-s2" class="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5">
+      <span data-el="wwf-s2-tag" class="inline-flex items-center gap-1 rounded-md bg-[#60A5FA]/12 px-1.5 py-0.5 font-ibm-plex-mono text-[10px] font-medium text-[#7BB8FF]">READ</span>
+      <span data-el="wwf-s2-lbl" class="truncate font-ibm-plex-mono text-[12px] text-[#B8BDD0]">/root/.agents/skills/wickslate/SKILL.md</span>
+      <span data-el="wwf-s2-meta" class="ml-auto shrink-0 font-ibm-plex-mono text-[11px] text-[#69708A]">44L · 120ms</span>
+    </div>
+
+    <div data-el="wwf-s3" class="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5">
+      <span data-el="wwf-s3-tag" class="inline-flex items-center gap-1 rounded-md bg-[#3ECF8E]/12 px-1.5 py-0.5 font-ibm-plex-mono text-[10px] font-medium text-[#5CE0A4]">BASH</span>
+      <span data-el="wwf-s3-lbl" class="truncate font-ibm-plex-mono text-[12px] text-[#B8BDD0]">wickslate fonts add "Space Grotesk" "IBM Plex Sans"</span>
+      <span data-el="wwf-s3-dur" class="ml-auto shrink-0 font-ibm-plex-mono text-[11px] text-[#69708A]">340ms</span>
+    </div>
+
+    <div data-el="wwf-s4" class="mt-0.5 overflow-hidden rounded-xl border border-white/[0.09] bg-[#0B0D14]">
+      <div data-el="wwf-s4-bar" class="flex items-center gap-2.5 border-b border-white/[0.07] bg-[#141824] px-3 py-2">
+        <span data-el="wwf-s4-tag" class="rounded-md bg-[#FBBF24]/15 px-1.5 py-0.5 font-ibm-plex-mono text-[10px] font-semibold text-[#FCD34D]">EDIT</span>
+        <span data-el="wwf-s4-file" class="min-w-0 flex-1 truncate font-ibm-plex-mono text-[12px] font-medium text-[#F3F4F8]">web/src/lib/components/ContextRing.svelte</span>
+        <span data-el="wwf-s4-add" class="rounded bg-[#3ECF8E]/15 px-1.5 py-0.5 font-ibm-plex-mono text-[10.5px] font-medium text-[#5CE0A4]">+6</span>
+        <span data-el="wwf-s4-del" class="rounded bg-[#F87171]/15 px-1.5 py-0.5 font-ibm-plex-mono text-[10.5px] font-medium text-[#FCA5A5]">−2</span>
+        <span data-el="wwf-s4-cp" class="rounded-md border border-white/[0.1] bg-[#1C2132] px-2 py-0.5 font-ibm-plex-mono text-[10px] text-[#CBD0E2]">Copy</span>
+      </div>
+      <div data-el="wwf-s4-code" class="px-3 py-2.5 font-ibm-plex-mono text-[12px] leading-[1.6]">
+        <div data-el="wwf-c1" class="flex gap-3 rounded bg-[#182236] px-2 text-[#93C5FD]"><span data-el="wwf-c1-n" class="w-5 select-none text-right text-[#5B7299]">@@</span><span data-el="wwf-c1-t">-11,8 +11,12 @@ ContextRing spring arc</span></div>
+        <div data-el="wwf-c2" class="flex gap-3 rounded bg-[#2B161A] px-2 text-[#FCA5A5]"><span data-el="wwf-c2-n" class="w-5 select-none text-right text-[#A1545B]">14</span><span data-el="wwf-c2-t">-  const dashOffset = $derived(C * (1 - pct / 100));</span></div>
+        <div data-el="wwf-c3" class="flex gap-3 rounded bg-[#122920] px-2 text-[#6EE7B7]"><span data-el="wwf-c3-n" class="w-5 select-none text-right text-[#3B8265]">14</span><span data-el="wwf-c3-t">+  const springPct = createSpring(0, 'snappy');</span></div>
+        <div data-el="wwf-c4" class="flex gap-3 rounded bg-[#122920] px-2 text-[#6EE7B7]"><span data-el="wwf-c4-n" class="w-5 select-none text-right text-[#3B8265]">15</span><span data-el="wwf-c4-t">+  const dashOffset = $derived(C * (1 - springPct.current / 100));</span></div>
+        <div data-el="wwf-c5" class="flex gap-3 rounded bg-[#122920] px-2 text-[#6EE7B7]"><span data-el="wwf-c5-n" class="w-5 select-none text-right text-[#3B8265]">16</span><span data-el="wwf-c5-t">+  $effect(() =&gt; &#123; springPct.target = pct; &#125;);</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+      </div>
+
+      <div data-el="cs-b-cp">
+        <div data-el="cs-b-cp-lbl" class="mb-2 flex items-center justify-between font-ibm-plex-mono text-[11px] uppercase tracking-[0.08em] text-[#7A819A]">
+          <span data-el="cs-b-cp-n">02 · Command Composer Dock + Ember Hairline Beam</span>
+          <span data-el="cs-b-cp-src" class="text-[#FF9461]">&lt;x-partial src="wl-composer"&gt;</span>
+        </div>
+        <div data-el="wcp-root" class="relative w-full overflow-hidden rounded-2xl border border-white/[0.13] bg-[#121520]/95 p-2.5 font-ibm-plex-sans shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_20px_50px_-24px_rgba(0,0,0,0.9)] backdrop-blur-xl">
+  <div data-el="wcp-beam" class="pointer-events-none absolute inset-x-10 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FF7A3D] to-transparent opacity-80"></div>
+  <div data-el="wcp-input" class="min-h-[54px] px-2.5 py-1.5 text-[15px] text-[#7A819A]">
+    Message Wick — type <span data-el="wcp-slash" class="rounded bg-[#1E2334] px-1.5 py-0.5 font-ibm-plex-mono text-[12px] text-[#FFB37A]">/</span> for skills or drop files…
+  </div>
+  <div data-el="wcp-bar" class="flex items-center justify-between gap-2 border-t border-white/[0.06] px-1.5 pt-2">
+    <div data-el="wcp-left" class="flex items-center gap-1.5">
+      <button data-el="wcp-mod" type="button" class="inline-flex h-8 items-center gap-2 rounded-full border border-white/[0.09] bg-[#191E2D] pl-2 pr-2.5 text-[12px] text-[#F3F4F8]">
+        <span data-el="wcp-mod-dot" class="grid h-4 w-4 place-items-center rounded-full bg-[#FF7A3D]/20 text-[#FF9461]">
+          <svg data-el="wcp-mod-i" viewBox="0 0 24 24" class="h-2.5 w-2.5 fill-current"><path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z"/></svg>
+        </span>
+        <span data-el="wcp-mod-name" class="font-space-grotesk font-medium">Gemini 4 Neon</span>
+        <span data-el="wcp-mod-eff" class="rounded-full bg-[#242A3E] px-1.5 py-px font-ibm-plex-mono text-[9.5px] font-medium uppercase tracking-[0.05em] text-[#FFB37A]">MED</span>
+      </button>
+
+      <button data-el="wcp-ctx" type="button" class="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.07] bg-[#151926] px-2.5 font-ibm-plex-mono text-[11px] text-[#B8BDD0]">
+        <svg data-el="wcp-ctx-svg" viewBox="0 0 20 20" class="h-4 w-4 -rotate-90">
+          <circle cx="10" cy="10" r="7.5" fill="none" stroke="#262C40" stroke-width="2.4"/>
+          <circle cx="10" cy="10" r="7.5" fill="none" stroke="#FF7A3D" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="47.1" stroke-dashoffset="27.8"/>
+        </svg>
+        <span data-el="wcp-ctx-txt">41%</span>
+        <span data-el="wcp-ctx-tok" class="text-[#69708A]">82k</span>
+      </button>
+    </div>
+
+    <div data-el="wcp-right" class="flex items-center gap-1">
+      <button data-el="wcp-mic" type="button" class="grid h-8 w-8 place-items-center rounded-full text-[#8D94AD]">
+        <svg data-el="wcp-mic-i" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" stroke-linecap="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+      </button>
+      <button data-el="wcp-att" type="button" class="grid h-8 w-8 place-items-center rounded-full text-[#8D94AD]">
+        <svg data-el="wcp-att-i" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" stroke-linecap="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+      </button>
+      <button data-el="wcp-send" type="button" class="ml-1 inline-flex h-8 items-center gap-1.5 rounded-full bg-[#FF7A3D] px-3.5 font-space-grotesk text-[12.5px] font-semibold text-[#090A0F] shadow-[0_8px_22px_-6px_rgba(255,122,61,0.8)]">
+        <span data-el="wcp-send-lbl">Send</span>
+        <svg data-el="wcp-send-i" viewBox="0 0 24 24" class="h-3.5 w-3.5 fill-none stroke-current stroke-[2.4]" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+      </div>
+
+      <div data-el="cs-micro" class="rounded-2xl border border-white/[0.08] bg-[#10131C] p-4">
+        <div data-el="cs-micro-lbl" class="mb-3 font-ibm-plex-mono text-[11px] uppercase tracking-[0.08em] text-[#7A819A]">03 · Micro Controls &amp; Semantic States</div>
+        <div data-el="cs-micro-row" class="flex flex-wrap items-center gap-3">
+          <span data-el="cs-btn-p" class="inline-flex h-9 items-center gap-2 rounded-full bg-[#FF7A3D] px-4 font-space-grotesk text-[13px] font-semibold text-[#090A0F] shadow-[0_8px_22px_-6px_rgba(255,122,61,0.75)]">Run Session</span>
+          <span data-el="cs-btn-s" class="inline-flex h-9 items-center gap-2 rounded-full border border-white/[0.12] bg-[#181C28] px-4 font-space-grotesk text-[13px] font-medium text-[#F3F4F8]">Secondary Action</span>
+          <span data-el="cs-btn-d" class="inline-flex h-9 items-center gap-2 rounded-full border border-[#F87171]/30 bg-[#F87171]/12 px-4 font-space-grotesk text-[13px] font-medium text-[#FCA5A5]">Stop Agent</span>
+          <span data-el="cs-pill-ok" class="inline-flex items-center gap-1.5 rounded-full bg-[#3ECF8E]/12 px-2.5 py-1 font-ibm-plex-mono text-[11px] text-[#5CE0A4]"><span data-el="cs-pill-ok-d" class="h-1.5 w-1.5 rounded-full bg-[#3ECF8E]"></span>Connected</span>
+          <span data-el="cs-pill-run" class="inline-flex items-center gap-1.5 rounded-full bg-[#FF7A3D]/15 px-2.5 py-1 font-ibm-plex-mono text-[11px] text-[#FFB37A]"><span data-el="cs-pill-run-d" class="h-1.5 w-1.5 rounded-full bg-[#FF7A3D]"></span>Streaming</span>
+          <span data-el="cs-toast" class="ml-auto inline-flex items-center gap-2 rounded-xl border border-white/[0.1] bg-[#181C28] px-3 py-1.5 text-[12px] text-[#F3F4F8] shadow-lg"><span data-el="cs-toast-d" class="h-2 w-2 rounded-full bg-[#3ECF8E]"></span>Copied to clipboard</span>
+        </div>
+      </div>
+    </div>
+
+    <div data-el="cs-col-r" class="col-span-5 flex flex-col gap-5">
+      <div data-el="cs-b-pl">
+        <div data-el="cs-b-pl-lbl" class="mb-2 flex items-center justify-between font-ibm-plex-mono text-[11px] uppercase tracking-[0.08em] text-[#7A819A]">
+          <span data-el="cs-b-pl-n">04 · Command Palette (⌘K)</span>
+          <span data-el="cs-b-pl-src" class="text-[#FF9461]">wl-palette</span>
+        </div>
+        <div data-el="wpl-root" class="w-full max-w-[580px] overflow-hidden rounded-2xl border border-white/[0.14] bg-[#131722]/95 font-ibm-plex-sans text-[#F3F4F8] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_32px_80px_-20px_rgba(0,0,0,0.9)] backdrop-blur-2xl">
+  <div data-el="wpl-top" class="flex h-12 items-center gap-3 border-b border-white/[0.08] px-4">
+    <svg data-el="wpl-ico" viewBox="0 0 24 24" class="h-4 w-4 shrink-0 fill-none stroke-[#FF7A3D] stroke-2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <span data-el="wpl-in" class="min-w-0 flex-1 text-[14px] text-[#7A819A]">Run a command, switch session, or open plugin…</span>
+    <kbd data-el="wpl-esc" class="rounded-md border border-white/[0.12] bg-[#1C2132] px-1.5 py-0.5 font-ibm-plex-mono text-[10px] text-[#98A0BA]">ESC</kbd>
+  </div>
+  <div data-el="wpl-body" class="p-2">
+    <div data-el="wpl-g1" class="px-2.5 pb-1 pt-1 font-ibm-plex-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[#69708A]">Actions</div>
+    <div data-el="wpl-i1" class="relative flex h-10 items-center justify-between rounded-xl bg-[#1F2537] px-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+      <span data-el="wpl-i1-bar" class="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-[#FF7A3D]"></span>
+      <span data-el="wpl-i1-l" class="flex items-center gap-2.5 pl-1 font-space-grotesk text-[13px] font-semibold text-[#F3F4F8]">New session in emberloop-rs</span>
+      <kbd data-el="wpl-i1-k" class="rounded border border-[#FF7A3D]/30 bg-[#FF7A3D]/15 px-1.5 py-0.5 font-ibm-plex-mono text-[10px] text-[#FFB37A]">↵</kbd>
+    </div>
+    <div data-el="wpl-i2" class="flex h-9 items-center justify-between rounded-xl px-3 text-[13px] text-[#CBD0E2]">
+      <span data-el="wpl-i2-l">Toggle sessions sidebar</span>
+      <kbd data-el="wpl-i2-k" class="rounded border border-white/[0.1] bg-[#1A1F2E] px-1.5 py-0.5 font-ibm-plex-mono text-[10px] text-[#8D94AD]">⌘B</kbd>
+    </div>
+    <div data-el="wpl-i3" class="flex h-9 items-center justify-between rounded-xl px-3 text-[13px] text-[#CBD0E2]">
+      <span data-el="wpl-i3-l">Open Design Canvas · Wickslate</span>
+      <span data-el="wpl-i3-k" class="font-ibm-plex-mono text-[11px] text-[#69708A]">plugin.design</span>
+    </div>
+  </div>
+  <div data-el="wpl-foot" class="flex items-center justify-between border-t border-white/[0.07] bg-[#0E111A] px-4 py-2 font-ibm-plex-mono text-[10.5px] text-[#69708A]">
+    <span data-el="wpl-f1">↑↓ Navigate · ↵ Select</span>
+    <span data-el="wpl-f2" class="text-[#98A0BA]">16 plugins active</span>
+  </div>
+</div>
+      </div>
+
+      <div data-el="cs-b-st">
+        <div data-el="cs-b-st-lbl" class="mb-2 flex items-center justify-between font-ibm-plex-mono text-[11px] uppercase tracking-[0.08em] text-[#7A819A]">
+          <span data-el="cs-b-st-n">05 · Instrument Telemetry Gauges</span>
+          <span data-el="cs-b-st-src" class="text-[#FF9461]">wl-status-widgets</span>
+        </div>
+        <div data-el="wst-root" class="flex w-full flex-col gap-4 font-ibm-plex-sans text-[#F3F4F8]">
+  <div data-el="wst-gauges" class="grid grid-cols-3 gap-3">
+    <div data-el="wst-g1" class="rounded-2xl border border-white/[0.08] bg-[#121520] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+      <div data-el="wst-g1-top" class="flex items-center justify-between">
+        <span data-el="wst-g1-lbl" class="font-ibm-plex-mono text-[11px] uppercase tracking-[0.08em] text-[#7A819A]">CPU Load</span>
+        <span data-el="wst-g1-st" class="h-2 w-2 rounded-full bg-[#3ECF8E]"></span>
+      </div>
+      <div data-el="wst-g1-val" class="mt-2 font-space-grotesk text-[28px] font-bold tracking-[-0.03em] text-[#F3F4F8]">24<span data-el="wst-g1-u" class="text-[15px] font-medium text-[#7A819A]">%</span></div>
+      <div data-el="wst-g1-bar" class="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[#1F2435]"><div data-el="wst-g1-fill" class="h-full w-[24%] rounded-full bg-[#3ECF8E]"></div></div>
+      <div data-el="wst-g1-sub" class="mt-2 font-ibm-plex-mono text-[11px] text-[#69708A]">6 cores · load 1.42</div>
+    </div>
+
+    <div data-el="wst-g2" class="rounded-2xl border border-white/[0.08] bg-[#121520] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+      <div data-el="wst-g2-top" class="flex items-center justify-between">
+        <span data-el="wst-g2-lbl" class="font-ibm-plex-mono text-[11px] uppercase tracking-[0.08em] text-[#7A819A]">Memory</span>
+        <span data-el="wst-g2-st" class="h-2 w-2 rounded-full bg-[#60A5FA]"></span>
+      </div>
+      <div data-el="wst-g2-val" class="mt-2 font-space-grotesk text-[28px] font-bold tracking-[-0.03em] text-[#F3F4F8]">48<span data-el="wst-g2-u" class="text-[15px] font-medium text-[#7A819A]">%</span></div>
+      <div data-el="wst-g2-bar" class="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[#1F2435]"><div data-el="wst-g2-fill" class="h-full w-[48%] rounded-full bg-[#60A5FA]"></div></div>
+      <div data-el="wst-g2-sub" class="mt-2 font-ibm-plex-mono text-[11px] text-[#69708A]">7.6 / 16.0 GiB</div>
+    </div>
+
+    <div data-el="wst-g3" class="rounded-2xl border border-[#FF7A3D]/25 bg-[#121520] p-4 shadow-[inset_0_1px_0_rgba(255,122,61,0.12)]">
+      <div data-el="wst-g3-top" class="flex items-center justify-between">
+        <span data-el="wst-g3-lbl" class="font-ibm-plex-mono text-[11px] uppercase tracking-[0.08em] text-[#FFB37A]">Cache Hit</span>
+        <span data-el="wst-g3-st" class="h-2 w-2 rounded-full bg-[#FF7A3D]"></span>
+      </div>
+      <div data-el="wst-g3-val" class="mt-2 font-space-grotesk text-[28px] font-bold tracking-[-0.03em] text-[#F3F4F8]">96.4<span data-el="wst-g3-u" class="text-[15px] font-medium text-[#FFB37A]">%</span></div>
+      <div data-el="wst-g3-bar" class="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[#1F2435]"><div data-el="wst-g3-fill" class="h-full w-[96%] rounded-full bg-[#FF7A3D]"></div></div>
+      <div data-el="wst-g3-sub" class="mt-2 font-ibm-plex-mono text-[11px] text-[#98A0BA]">1.84M cached · $0.42</div>
+    </div>
+  </div>
+</div>
+      </div>
+
+      <div data-el="cs-b-launch" class="flex-1 rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#131724] to-[#0D1018] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+        <div data-el="cs-l-lbl" class="font-ibm-plex-mono text-[10.5px] uppercase tracking-[0.08em] text-[#FF9461]">06 · /new Launchpad Moment</div>
+        <div data-el="cs-l-h" class="mt-2 font-instrument-serif text-[32px] italic leading-tight text-[#F3F4F8]">What are we building in <span data-el="cs-l-p" class="font-space-grotesk not-italic font-semibold text-[#FFB37A]">emberloop-rs</span>?</div>
+        <div data-el="cs-l-chips" class="mt-4 flex flex-wrap gap-2">
+          <span data-el="cs-lc1" class="rounded-full border border-white/[0.1] bg-[#181D2C] px-3 py-1.5 text-[12px] text-[#D6DAEA]">Audit UI contrast &amp; mobile layout</span>
+          <span data-el="cs-lc2" class="rounded-full border border-white/[0.1] bg-[#181D2C] px-3 py-1.5 text-[12px] text-[#D6DAEA]">Profile Rust proxy latency</span>
+          <span data-el="cs-lc3" class="rounded-full border border-white/[0.1] bg-[#181D2C] px-3 py-1.5 text-[12px] text-[#D6DAEA]">Design new plugin slot</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+</body>
+</html>

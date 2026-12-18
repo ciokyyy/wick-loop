@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wick Loop — 11-int-right-click</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  :root{--brand:#0f172a;--brand-ink:#ffffff;--muted:#64748b;}
+  body { margin: 0; padding: 2rem 1rem; background: #f1f5f9; font-family: ui-sans-serif, system-ui, sans-serif; }
+  .frame { container-type: inline-size; max-width: 100%; margin: 0 auto 2rem; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.1); }
+</style>
+<script src="tailwind.js"></script>
+</head>
+<body>
+<div class="frame" style="width:1440px">
+<div data-el="b11-root" class="relative flex overflow-hidden bg-[#090A0F] font-ibm-plex-sans text-[#F3F4F8]" style="width:1440px;height:900px">
+  <aside data-el="wsb-root" class="flex h-full w-[276px] shrink-0 flex-col border-r border-white/[0.08] bg-[#0D0F16] font-ibm-plex-sans text-[#F3F4F8]">
+  <div data-el="wsb-top" class="flex h-[54px] shrink-0 items-center gap-2 border-b border-white/[0.07] px-3.5">
+    <button data-el="wsb-proj" type="button" class="flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-white/[0.09] bg-[#151823] px-2.5 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+      <span data-el="wsb-proj-badge" class="relative grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-[#FF7A3D]/15 font-space-grotesk text-[11px] font-bold text-[#FF9461] ring-1 ring-[#FF7A3D]/35">
+        E
+        <span data-el="wsb-proj-live" class="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border-2 border-[#151823] bg-[#3ECF8E]"></span>
+      </span>
+      <span data-el="wsb-proj-name" class="min-w-0 flex-1 truncate font-space-grotesk text-[13.5px] font-semibold tracking-[-0.02em] text-[#F3F4F8]">emberloop-rs</span>
+      <svg data-el="wsb-proj-chev" viewBox="0 0 24 24" class="h-3.5 w-3.5 shrink-0 fill-none stroke-[#7A819A] stroke-2"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <button data-el="wsb-new" type="button" class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#FF7A3D] text-[#090A0F] shadow-[0_6px_18px_-6px_rgba(255,122,61,0.75)]">
+      <svg data-el="wsb-new-ico" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[2.4]" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+    </button>
+  </div>
+
+  <div data-el="wsb-controls" class="shrink-0 px-3 pb-2.5 pt-3">
+    <div data-el="wsb-search" class="flex h-9 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#131620] px-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
+      <svg data-el="wsb-search-ico" viewBox="0 0 24 24" class="h-3.5 w-3.5 shrink-0 fill-none stroke-[#7A819A] stroke-2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <span data-el="wsb-search-ph" class="min-w-0 flex-1 truncate text-[12.5px] text-[#7A819A]">Jump or filter sessions…</span>
+      <kbd data-el="wsb-search-k" class="rounded-md border border-white/[0.1] bg-[#1C2030] px-1.5 py-0.5 font-ibm-plex-mono text-[10px] font-medium text-[#B8BDD0]">⌘K</kbd>
+    </div>
+
+    <div data-el="wsb-tabs" class="mt-2.5 grid grid-cols-4 gap-0.5 rounded-xl bg-[#131620] p-1 ring-1 ring-white/[0.06]">
+      <span data-el="wsb-tab-all" class="flex h-6 items-center justify-center rounded-lg bg-[#1F2435] font-space-grotesk text-[11px] font-semibold text-[#F3F4F8] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">All</span>
+      <span data-el="wsb-tab-live" class="flex h-6 items-center justify-center gap-1 rounded-lg text-[11px] font-medium text-[#7A819A]">
+        <span data-el="wsb-tab-live-dot" class="h-1.5 w-1.5 rounded-full bg-[#FF7A3D]"></span>Live
+      </span>
+      <span data-el="wsb-tab-day" class="flex h-6 items-center justify-center rounded-lg text-[11px] font-medium text-[#7A819A]">Today</span>
+      <span data-el="wsb-tab-7d" class="flex h-6 items-center justify-center rounded-lg text-[11px] font-medium text-[#7A819A]">7d</span>
+    </div>
+  </div>
+
+  <div data-el="wsb-list" class="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden px-2.5 py-1">
+    <div data-el="wsb-r1" class="relative flex items-center gap-2.5 rounded-xl border border-[#FF7A3D]/25 bg-[#181C28] px-3 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+      <span data-el="wsb-r1-glow" class="absolute inset-y-2.5 left-0 w-[3px] rounded-r-full bg-[#FF7A3D] shadow-[0_0_12px_#FF7A3D]"></span>
+      <div data-el="wsb-r1-body" class="min-w-0 flex-1 pl-1">
+        <div data-el="wsb-r1-t" class="truncate font-space-grotesk text-[13px] font-semibold tracking-[-0.01em] text-[#F3F4F8]">Wick Ember Instrument Redesign</div>
+        <div data-el="wsb-r1-m" class="mt-0.5 flex items-center gap-1.5 font-ibm-plex-mono text-[10.5px] text-[#98A0BA]">
+          <span data-el="wsb-r1-dot" class="h-1.5 w-1.5 rounded-full bg-[#FF7A3D]"></span>
+          <span data-el="wsb-r1-mod" class="truncate">Gemini 4 Neon</span>
+          <span data-el="wsb-r1-age" class="text-[#69708A]">· now</span>
+        </div>
+      </div>
+      <span data-el="wsb-r1-cnt" class="rounded-md bg-[#FF7A3D]/15 px-1.5 py-0.5 font-ibm-plex-mono text-[10px] font-medium text-[#FFB37A]">2</span>
+    </div>
+
+    <div data-el="wsb-r1c" class="relative ml-5 flex items-center gap-2.5 rounded-lg px-2.5 py-2">
+      <span data-el="wsb-r1c-line" class="absolute -left-2.5 -top-1 bottom-2 w-px bg-white/[0.1]"></span>
+      <span data-el="wsb-r1c-tick" class="absolute -left-2.5 top-1/2 h-px w-2.5 bg-white/[0.1]"></span>
+      <span data-el="wsb-r1c-bar" class="h-4 w-[2px] shrink-0 rounded-full bg-[#60A5FA]"></span>
+      <div data-el="wsb-r1c-body" class="min-w-0 flex-1">
+        <div data-el="wsb-r1c-t" class="truncate text-[12.5px] font-medium text-[#CBD0E2]">Wave 5–8: UI SDK migration</div>
+        <div data-el="wsb-r1c-m" class="truncate font-ibm-plex-mono text-[10px] text-[#69708A]">DeepSeek V4.1 · 14m</div>
+      </div>
+    </div>
+
+    <div data-el="wsb-r2" class="flex items-center gap-2.5 rounded-xl px-3 py-2">
+      <span data-el="wsb-r2-bar" class="h-5 w-[2.5px] shrink-0 rounded-full bg-[#FBBF24]/80"></span>
+      <div data-el="wsb-r2-body" class="min-w-0 flex-1">
+        <div data-el="wsb-r2-t" class="truncate text-[13px] font-medium text-[#D6DAEA]">Agent-Browser MCP Protocol</div>
+        <div data-el="wsb-r2-m" class="truncate font-ibm-plex-mono text-[10.5px] text-[#69708A]">Claude Sonnet · 2h ago</div>
+      </div>
+    </div>
+
+    <div data-el="wsb-r3" class="flex items-center gap-2.5 rounded-xl px-3 py-2">
+      <span data-el="wsb-r3-bar" class="h-5 w-[2.5px] shrink-0 rounded-full bg-[#60A5FA]/80"></span>
+      <div data-el="wsb-r3-body" class="min-w-0 flex-1">
+        <div data-el="wsb-r3-t" class="truncate text-[13px] font-medium text-[#D6DAEA]">Plugin System Wave 2 (Slots &amp; DS)</div>
+        <div data-el="wsb-r3-m" class="truncate font-ibm-plex-mono text-[10.5px] text-[#69708A]">DeepSeek V4.1 · 5h ago</div>
+      </div>
+    </div>
+
+    <div data-el="wsb-r4" class="flex items-center gap-2.5 rounded-xl px-3 py-2">
+      <span data-el="wsb-r4-bar" class="h-5 w-[2.5px] shrink-0 rounded-full bg-[#FBBF24]/80"></span>
+      <div data-el="wsb-r4-body" class="min-w-0 flex-1">
+        <div data-el="wsb-r4-t" class="truncate text-[13px] font-medium text-[#D6DAEA]">DeepSeek Inline Tool Compression</div>
+        <div data-el="wsb-r4-m" class="truncate font-ibm-plex-mono text-[10.5px] text-[#69708A]">Claude Opus · 6h ago</div>
+      </div>
+    </div>
+
+    <div data-el="wsb-sep" class="px-3 pb-0.5 pt-3 font-ibm-plex-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[#5B627B]">Yesterday</div>
+
+    <div data-el="wsb-r5" class="flex items-center gap-2.5 rounded-xl px-3 py-2">
+      <span data-el="wsb-r5-bar" class="h-5 w-[2.5px] shrink-0 rounded-full bg-[#3ECF8E]/80"></span>
+      <div data-el="wsb-r5-body" class="min-w-0 flex-1">
+        <div data-el="wsb-r5-t" class="truncate text-[13px] font-medium text-[#B8BDD0]">Status API SWR Storage Walk</div>
+        <div data-el="wsb-r5-m" class="truncate font-ibm-plex-mono text-[10.5px] text-[#69708A]">Gemini 4 Neon · yesterday</div>
+      </div>
+    </div>
+
+    <div data-el="wsb-r6" class="flex items-center gap-2.5 rounded-xl px-3 py-2">
+      <span data-el="wsb-r6-bar" class="h-5 w-[2.5px] shrink-0 rounded-full bg-[#60A5FA]/80"></span>
+      <div data-el="wsb-r6-body" class="min-w-0 flex-1">
+        <div data-el="wsb-r6-t" class="truncate text-[13px] font-medium text-[#B8BDD0]">Plugin System Wave 3 (Daemon)</div>
+        <div data-el="wsb-r6-m" class="truncate font-ibm-plex-mono text-[10.5px] text-[#69708A]">DeepSeek V4.1 · yesterday</div>
+      </div>
+    </div>
+  </div>
+
+  <div data-el="wsb-foot" class="shrink-0 border-t border-white/[0.07] p-2.5">
+    <nav data-el="wsb-dock" class="flex h-10 items-center justify-between rounded-xl bg-[#131620] px-1.5 ring-1 ring-white/[0.06]">
+      <div data-el="wsb-dock-l" class="flex items-center gap-0.5">
+        <span data-el="wsb-d-usage" class="grid h-8 w-8 place-items-center rounded-lg text-[#8D94AD]">
+          <svg data-el="wsb-d-usage-i" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" stroke-linecap="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+        </span>
+        <span data-el="wsb-d-prov" class="grid h-8 w-8 place-items-center rounded-lg text-[#8D94AD]">
+          <svg data-el="wsb-d-prov-i" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" stroke-linecap="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
+        </span>
+        <span data-el="wsb-d-stat" class="grid h-8 w-8 place-items-center rounded-lg text-[#8D94AD]">
+          <svg data-el="wsb-d-stat-i" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" stroke-linecap="round"><path d="M22 12h-2.5l-2.3 8.4L10 3.6 7.5 12H2"/></svg>
+        </span>
+        <span data-el="wsb-d-des" class="grid h-8 w-8 place-items-center rounded-lg text-[#8D94AD]">
+        </span>
+      </div>
+      <span data-el="wsb-dock-sep" class="h-4 w-px bg-white/[0.08]"></span>
+      <div data-el="wsb-dock-r" class="flex items-center gap-0.5">
+        <span data-el="wsb-d-proj" class="grid h-8 w-8 place-items-center rounded-lg text-[#8D94AD]">
+          <svg data-el="wsb-d-proj-i" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" stroke-linecap="round"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/></svg>
+        </span>
+        <span data-el="wsb-d-set" class="grid h-8 w-8 place-items-center rounded-lg bg-[#1F2435] text-[#F3F4F8]">
+          <svg data-el="wsb-d-set-i" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+        </span>
+      </div>
+    </nav>
+  </div>
+</aside>
+
+  <div data-el="b11-m1" class="absolute left-[188px] top-[210px] z-40 w-[238px] overflow-hidden rounded-2xl border border-white/[0.14] bg-[#141825]/98 p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_28px_60px_-14px_rgba(0,0,0,0.95)] backdrop-blur-2xl">
+    <div data-el="b11-m1h" class="px-2.5 py-1.5 font-ibm-plex-mono text-[9.5px] uppercase tracking-[0.08em] text-[#7A819A]">Right-Click · Session Row</div>
+    <div data-el="b11-m1a" class="flex items-center justify-between rounded-xl bg-[#20263A] px-2.5 py-2 text-[12.5px] font-medium text-[#F3F4F8]"><span data-el="b11-m1at">Rename session…</span><kbd data-el="b11-m1ak" class="font-ibm-plex-mono text-[10px] text-[#98A0BA]">R</kbd></div>
+    <div data-el="b11-m1b" class="flex items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] text-[#CBD0E2]"><span data-el="b11-m1bt">Copy session link</span><kbd data-el="b11-m1bk" class="font-ibm-plex-mono text-[10px] text-[#69708A]">⇧⌘C</kbd></div>
+    <div data-el="b11-m1c" class="flex items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] text-[#CBD0E2]"><span data-el="b11-m1ct">Copy session ID</span><span data-el="b11-m1ck" class="font-ibm-plex-mono text-[10px] text-[#69708A]">ses_735…</span></div>
+    <div data-el="b11-m1d" class="flex items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] text-[#CBD0E2]"><span data-el="b11-m1dt">Fork into new session</span><span data-el="b11-m1dk" class="font-ibm-plex-mono text-[10px] text-[#69708A]">↗</span></div>
+    <div data-el="b11-m1s" class="my-1 h-px bg-white/[0.08]"></div>
+    <div data-el="b11-m1e" class="flex items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] font-medium text-[#F87171]"><span data-el="b11-m1et">Delete session</span><kbd data-el="b11-m1ek" class="font-ibm-plex-mono text-[10px] text-[#F87171]/80">⌫</kbd></div>
+  </div>
+
+  <div data-el="b11-m2" class="absolute right-[210px] top-[320px] z-40 w-[256px] overflow-hidden rounded-2xl border border-white/[0.14] bg-[#141825]/98 p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_28px_60px_-14px_rgba(0,0,0,0.95)] backdrop-blur-2xl">
+    <div data-el="b11-m2h" class="px-2.5 py-1.5 font-ibm-plex-mono text-[9.5px] uppercase tracking-[0.08em] text-[#FFB37A]">Right-Click · Feed Message / Turn</div>
+    <div data-el="b11-m2a" class="flex items-center justify-between rounded-xl bg-[#20263A] px-2.5 py-2 text-[12.5px] font-medium text-[#F3F4F8]"><span data-el="b11-m2at">Copy as Markdown</span><kbd data-el="b11-m2ak" class="font-ibm-plex-mono text-[10px] text-[#98A0BA]">⌘C</kbd></div>
+    <div data-el="b11-m2b" class="flex items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] text-[#CBD0E2]"><span data-el="b11-m2bt">Inspect in Prompt Cache</span><span data-el="b11-m2bk" class="font-ibm-plex-mono text-[10px] text-[#5CE0A4]">96.4%</span></div>
+    <div data-el="b11-m2c" class="flex items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] text-[#CBD0E2]"><span data-el="b11-m2ct">Compress turns before here</span><span data-el="b11-m2ck" class="font-ibm-plex-mono text-[10px] text-[#69708A]">ACP</span></div>
+    <div data-el="b11-m2d" class="flex items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] text-[#CBD0E2]"><span data-el="b11-m2dt">Copy turn reference</span><span data-el="b11-m2dk" class="font-ibm-plex-mono text-[10px] text-[#69708A]">#t-42</span></div>
+    <div data-el="b11-m2s" class="my-1 h-px bg-white/[0.08]"></div>
+    <div data-el="b11-m2e" class="flex items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] text-[#CBD0E2]"><span data-el="b11-m2et">Open Spec &amp; BuildLine</span><span data-el="b11-m2ek" class="font-ibm-plex-mono text-[10px] text-[#FFB37A]">plugin</span></div>
+  </div>
+
+  <main data-el="b11-main" class="flex min-w-0 flex-1 flex-col bg-[#090A0F]">
+    <header data-el="whd-root" class="flex h-[54px] shrink-0 items-center justify-between gap-4 border-b border-white/[0.07] bg-[#090A0F]/90 px-5 font-ibm-plex-sans backdrop-blur-xl">
+  <div data-el="whd-left" class="flex min-w-0 items-center gap-3">
+    <span data-el="whd-pill" class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/[0.09] bg-[#131620] px-2.5 py-1 font-ibm-plex-mono text-[11px] text-[#98A0BA]">
+      <span data-el="whd-pill-dot" class="h-1.5 w-1.5 rounded-full bg-[#3ECF8E]"></span>
+      emberloop-rs
+    </span>
+    <span data-el="whd-slash" class="text-[#3E445B]">/</span>
+    <h1 data-el="whd-title" class="truncate font-space-grotesk text-[14.5px] font-semibold tracking-[-0.02em] text-[#F3F4F8]">Wick Ember Instrument Redesign</h1>
+  </div>
+
+  <div data-el="whd-right" class="flex shrink-0 items-center gap-2">
+    <button data-el="whd-quota" type="button" class="flex h-8 items-center gap-2.5 rounded-full border border-white/[0.08] bg-[#131620] px-3 font-ibm-plex-mono text-[11px] text-[#B8BDD0]">
+      <span data-el="whd-q-lbl" class="text-[#7A819A]">5h</span>
+      <span data-el="whd-q-track" class="h-1.5 w-12 overflow-hidden rounded-full bg-[#222638]">
+        <span data-el="whd-q-fill" class="block h-full w-[18%] rounded-full bg-[#3ECF8E]"></span>
+      </span>
+      <span data-el="whd-q-pct" class="font-medium text-[#F3F4F8]">18%</span>
+      <span data-el="whd-q-rst" class="text-[#69708A]">3h 42m</span>
+    </button>
+
+    <div data-el="whd-tools" class="flex items-center gap-0.5 rounded-xl border border-white/[0.07] bg-[#131620] p-0.5">
+      <span data-el="whd-find" class="grid h-7 w-7 place-items-center rounded-lg text-[#98A0BA]">
+        <svg data-el="whd-find-i" viewBox="0 0 24 24" class="h-3.5 w-3.5 fill-none stroke-current stroke-2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      </span>
+      <span data-el="whd-spec" class="grid h-7 w-7 place-items-center rounded-lg text-[#98A0BA]">
+        <svg data-el="whd-spec-i" viewBox="0 0 24 24" class="h-3.5 w-3.5 fill-none stroke-current stroke-2" stroke-linecap="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>
+      </span>
+      <span data-el="whd-cache" class="grid h-7 w-7 place-items-center rounded-lg text-[#98A0BA]">
+        <svg data-el="whd-cache-i" viewBox="0 0 24 24" class="h-3.5 w-3.5 fill-none stroke-current stroke-2" stroke-linecap="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+      </span>
+      <span data-el="whd-panel" class="grid h-7 w-7 place-items-center rounded-lg bg-[#1F2435] text-[#F3F4F8]">
+        <svg data-el="whd-panel-i" viewBox="0 0 24 24" class="h-3.5 w-3.5 fill-none stroke-current stroke-2" stroke-linecap="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>
+      </span>
+    </div>
+  </div>
+</header>
+    <div data-el="b11-feed" class="min-h-0 flex-1 overflow-hidden opacity-80">
+      <div data-el="wsf-root" class="mx-auto flex w-full max-w-[780px] flex-col gap-5 px-7 py-6 font-ibm-plex-sans text-[#F3F4F8]">
+  <div data-el="wsf-u1" class="flex justify-end">
+    <div data-el="wsf-u1b" class="max-w-[78%] rounded-2xl rounded-br-md border border-white/[0.11] bg-[#181C28] px-4 py-3 text-[13.5px] leading-relaxed text-[#F3F4F8] shadow-[inset_0_1px_0_rgba(255,255,255,0.07)]">
+      Upgrade the session workbench to the Ember Instrument tokens and inspect all right-side panels.
+    </div>
+  </div>
+
+  <div data-el="wsf-wwf-root" class="w-full rounded-2xl border border-white/[0.08] bg-[#11141D] p-3 font-ibm-plex-sans shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+  <div data-el="wsf-wwf-hdr" class="flex items-center justify-between gap-3 px-1 pb-2.5">
+    <div data-el="wsf-wwf-hdr-l" class="flex min-w-0 items-center gap-2.5">
+      <span data-el="wsf-wwf-orb" class="relative flex h-4 w-4 shrink-0 items-center justify-center">
+        <span data-el="wsf-wwf-ring" class="absolute inset-0 rounded-full bg-[#FF7A3D]/25"></span>
+        <span data-el="wsf-wwf-core" class="relative h-2 w-2 rounded-full bg-[#FF7A3D] shadow-[0_0_10px_#FF7A3D]"></span>
+      </span>
+      <span data-el="wsf-wwf-title" class="truncate font-space-grotesk text-[13px] font-semibold text-[#F3F4F8]">Executed 4 steps · 1 file edited</span>
+    </div>
+    <div data-el="wsf-wwf-hdr-r" class="flex shrink-0 items-center gap-2 font-ibm-plex-mono text-[11px] text-[#7A819A]">
+      <span data-el="wsf-wwf-dur" class="rounded-md bg-[#181C28] px-2 py-0.5 text-[#FFB37A]">14.2s</span>
+      <svg data-el="wsf-wwf-chev" viewBox="0 0 24 24" class="h-3.5 w-3.5 fill-none stroke-[#7A819A] stroke-2"><path d="m6 9 6 6 6-6"/></svg>
+    </div>
+  </div>
+
+  <div data-el="wsf-wwf-rail" class="relative ml-2 flex flex-col gap-1 border-l border-white/[0.1] pl-3.5">
+    <div data-el="wsf-wwf-s1" class="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5">
+      <span data-el="wsf-wwf-s1-tag" class="inline-flex items-center gap-1 rounded-md bg-[#1B2030] px-1.5 py-0.5 font-ibm-plex-mono text-[10px] font-medium text-[#B8BDD0]">EXEC</span>
+      <span data-el="wsf-wwf-s1-lbl" class="truncate text-[13px] text-[#D6DAEA]">Inspect wick-design &amp; load CopyPasteUI Aether</span>
+      <span data-el="wsf-wwf-s1-dur" class="ml-auto shrink-0 font-ibm-plex-mono text-[11px] text-[#69708A]">1.8s</span>
+    </div>
+
+    <div data-el="wsf-wwf-s2" class="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5">
+      <span data-el="wsf-wwf-s2-tag" class="inline-flex items-center gap-1 rounded-md bg-[#60A5FA]/12 px-1.5 py-0.5 font-ibm-plex-mono text-[10px] font-medium text-[#7BB8FF]">READ</span>
+      <span data-el="wsf-wwf-s2-lbl" class="truncate font-ibm-plex-mono text-[12px] text-[#B8BDD0]">/root/.agents/skills/wickslate/SKILL.md</span>
+      <span data-el="wsf-wwf-s2-meta" class="ml-auto shrink-0 font-ibm-plex-mono text-[11px] text-[#69708A]">44L · 120ms</span>
+    </div>
+
+    <div data-el="wsf-wwf-s3" class="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5">
+      <span data-el="wsf-wwf-s3-tag" class="inline-flex items-center gap-1 rounded-md bg-[#3ECF8E]/12 px-1.5 py-0.5 font-ibm-plex-mono text-[10px] font-medium text-[#5CE0A4]">BASH</span>
+      <span data-el="wsf-wwf-s3-lbl" class="truncate font-ibm-plex-mono text-[12px] text-[#B8BDD0]">wickslate fonts add "Space Grotesk" "IBM Plex Sans"</span>
+      <span data-el="wsf-wwf-s3-dur" class="ml-auto shrink-0 font-ibm-plex-mono text-[11px] text-[#69708A]">340ms</span>
+    </div>
+
+    <div data-el="wsf-wwf-s4" class="mt-0.5 overflow-hidden rounded-xl border border-white/[0.09] bg-[#0B0D14]">
+      <div data-el="wsf-wwf-s4-bar" class="flex items-center gap-2.5 border-b border-white/[0.07] bg-[#141824] px-3 py-2">
+        <span data-el="wsf-wwf-s4-tag" class="rounded-md bg-[#FBBF24]/15 px-1.5 py-0.5 font-ibm-plex-mono text-[10px] font-semibold text-[#FCD34D]">EDIT</span>
+        <span data-el="wsf-wwf-s4-file" class="min-w-0 flex-1 truncate font-ibm-plex-mono text-[12px] font-medium text-[#F3F4F8]">web/src/lib/components/ContextRing.svelte</span>
+        <span data-el="wsf-wwf-s4-add" class="rounded bg-[#3ECF8E]/15 px-1.5 py-0.5 font-ibm-plex-mono text-[10.5px] font-medium text-[#5CE0A4]">+6</span>
+        <span data-el="wsf-wwf-s4-del" class="rounded bg-[#F87171]/15 px-1.5 py-0.5 font-ibm-plex-mono text-[10.5px] font-medium text-[#FCA5A5]">−2</span>
+        <span data-el="wsf-wwf-s4-cp" class="rounded-md border border-white/[0.1] bg-[#1C2132] px-2 py-0.5 font-ibm-plex-mono text-[10px] text-[#CBD0E2]">Copy</span>
+      </div>
+      <div data-el="wsf-wwf-s4-code" class="px-3 py-2.5 font-ibm-plex-mono text-[12px] leading-[1.6]">
+        <div data-el="wsf-wwf-c1" class="flex gap-3 rounded bg-[#182236] px-2 text-[#93C5FD]"><span data-el="wsf-wwf-c1-n" class="w-5 select-none text-right text-[#5B7299]">@@</span><span data-el="wsf-wwf-c1-t">-11,8 +11,12 @@ ContextRing spring arc</span></div>
+        <div data-el="wsf-wwf-c2" class="flex gap-3 rounded bg-[#2B161A] px-2 text-[#FCA5A5]"><span data-el="wsf-wwf-c2-n" class="w-5 select-none text-right text-[#A1545B]">14</span><span data-el="wsf-wwf-c2-t">-  const dashOffset = $derived(C * (1 - pct / 100));</span></div>
+        <div data-el="wsf-wwf-c3" class="flex gap-3 rounded bg-[#122920] px-2 text-[#6EE7B7]"><span data-el="wsf-wwf-c3-n" class="w-5 select-none text-right text-[#3B8265]">14</span><span data-el="wsf-wwf-c3-t">+  const springPct = createSpring(0, 'snappy');</span></div>
+        <div data-el="wsf-wwf-c4" class="flex gap-3 rounded bg-[#122920] px-2 text-[#6EE7B7]"><span data-el="wsf-wwf-c4-n" class="w-5 select-none text-right text-[#3B8265]">15</span><span data-el="wsf-wwf-c4-t">+  const dashOffset = $derived(C * (1 - springPct.current / 100));</span></div>
+        <div data-el="wsf-wwf-c5" class="flex gap-3 rounded bg-[#122920] px-2 text-[#6EE7B7]"><span data-el="wsf-wwf-c5-n" class="w-5 select-none text-right text-[#3B8265]">16</span><span data-el="wsf-wwf-c5-t">+  $effect(() =&gt; &#123; springPct.target = pct; &#125;);</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+  <article data-el="wsf-a1" class="flex flex-col gap-3 text-[14px] leading-[1.68] text-[#DFE3F0]">
+    <p data-el="wsf-p1">
+      <strong data-el="wsf-s1" class="font-space-grotesk font-semibold text-[#F3F4F8]">Wick Ember Instrument</strong> is live across all shell surfaces. Elevated carbon wells hold every diff and code block, while <code data-el="wsf-c1" class="rounded bg-[#1B2030] px-1.5 py-0.5 font-ibm-plex-mono text-[12px] text-[#FFB37A]">#FF7A3D</code> signals active execution and local project scope.
+    </p>
+    <div data-el="wsf-cards" class="grid grid-cols-3 gap-2.5">
+      <div data-el="wsf-k1" class="rounded-xl border border-white/[0.08] bg-[#121520] px-3.5 py-2.5">
+        <div data-el="wsf-k1l" class="font-ibm-plex-mono text-[10px] uppercase tracking-[0.06em] text-[#7A819A]">Tests</div>
+        <div data-el="wsf-k1v" class="mt-0.5 font-space-grotesk text-[16px] font-bold text-[#5CE0A4]">598 / 598</div>
+      </div>
+      <div data-el="wsf-k2" class="rounded-xl border border-white/[0.08] bg-[#121520] px-3.5 py-2.5">
+        <div data-el="wsf-k2l" class="font-ibm-plex-mono text-[10px] uppercase tracking-[0.06em] text-[#7A819A]">Cache Hit</div>
+        <div data-el="wsf-k2v" class="mt-0.5 font-space-grotesk text-[16px] font-bold text-[#F3F4F8]">96.4%</div>
+      </div>
+      <div data-el="wsf-k3" class="rounded-xl border border-white/[0.08] bg-[#121520] px-3.5 py-2.5">
+        <div data-el="wsf-k3l" class="font-ibm-plex-mono text-[10px] uppercase tracking-[0.06em] text-[#7A819A]">Scope</div>
+        <div data-el="wsf-k3v" class="mt-0.5 font-space-grotesk text-[16px] font-bold text-[#FFB37A]">Local · master</div>
+      </div>
+    </div>
+  </article>
+</div>
+    </div>
+    <div data-el="b11-comp" class="border-t border-white/[0.06] bg-[#090A0F] px-6 pb-5 pt-3">
+      <div data-el="wcp-root" class="relative w-full overflow-hidden rounded-2xl border border-white/[0.13] bg-[#121520]/95 p-2.5 font-ibm-plex-sans shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_20px_50px_-24px_rgba(0,0,0,0.9)] backdrop-blur-xl">
+  <div data-el="wcp-beam" class="pointer-events-none absolute inset-x-10 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FF7A3D] to-transparent opacity-80"></div>
+  <div data-el="wcp-input" class="min-h-[54px] px-2.5 py-1.5 text-[15px] text-[#7A819A]">
+    Message Wick — type <span data-el="wcp-slash" class="rounded bg-[#1E2334] px-1.5 py-0.5 font-ibm-plex-mono text-[12px] text-[#FFB37A]">/</span> for skills or drop files…
+  </div>
+  <div data-el="wcp-bar" class="flex items-center justify-between gap-2 border-t border-white/[0.06] px-1.5 pt-2">
+    <div data-el="wcp-left" class="flex items-center gap-1.5">
+      <button data-el="wcp-mod" type="button" class="inline-flex h-8 items-center gap-2 rounded-full border border-white/[0.09] bg-[#191E2D] pl-2 pr-2.5 text-[12px] text-[#F3F4F8]">
+        <span data-el="wcp-mod-dot" class="grid h-4 w-4 place-items-center rounded-full bg-[#FF7A3D]/20 text-[#FF9461]">
+          <svg data-el="wcp-mod-i" viewBox="0 0 24 24" class="h-2.5 w-2.5 fill-current"><path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z"/></svg>
+        </span>
+        <span data-el="wcp-mod-name" class="font-space-grotesk font-medium">Gemini 4 Neon</span>
+        <span data-el="wcp-mod-eff" class="rounded-full bg-[#242A3E] px-1.5 py-px font-ibm-plex-mono text-[9.5px] font-medium uppercase tracking-[0.05em] text-[#FFB37A]">MED</span>
+      </button>
+
+      <button data-el="wcp-ctx" type="button" class="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.07] bg-[#151926] px-2.5 font-ibm-plex-mono text-[11px] text-[#B8BDD0]">
+        <svg data-el="wcp-ctx-svg" viewBox="0 0 20 20" class="h-4 w-4 -rotate-90">
+          <circle cx="10" cy="10" r="7.5" fill="none" stroke="#262C40" stroke-width="2.4"/>
+          <circle cx="10" cy="10" r="7.5" fill="none" stroke="#FF7A3D" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="47.1" stroke-dashoffset="27.8"/>
+        </svg>
+        <span data-el="wcp-ctx-txt">41%</span>
+        <span data-el="wcp-ctx-tok" class="text-[#69708A]">82k</span>
+      </button>
+    </div>
+
+    <div data-el="wcp-right" class="flex items-center gap-1">
+      <button data-el="wcp-mic" type="button" class="grid h-8 w-8 place-items-center rounded-full text-[#8D94AD]">
+        <svg data-el="wcp-mic-i" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" stroke-linecap="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+      </button>
+      <button data-el="wcp-att" type="button" class="grid h-8 w-8 place-items-center rounded-full text-[#8D94AD]">
+        <svg data-el="wcp-att-i" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" stroke-linecap="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+      </button>
+      <button data-el="wcp-send" type="button" class="ml-1 inline-flex h-8 items-center gap-1.5 rounded-full bg-[#FF7A3D] px-3.5 font-space-grotesk text-[12.5px] font-semibold text-[#090A0F] shadow-[0_8px_22px_-6px_rgba(255,122,61,0.8)]">
+        <span data-el="wcp-send-lbl">Send</span>
+        <svg data-el="wcp-send-i" viewBox="0 0 24 24" class="h-3.5 w-3.5 fill-none stroke-current stroke-[2.4]" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+    </div>
+  </main>
+</div>
+</div>
+</body>
+</html>

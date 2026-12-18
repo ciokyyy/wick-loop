@@ -1,0 +1,24 @@
+<div data-el="b03-root" class="relative flex overflow-hidden bg-[#090A0F] font-ibm-plex-sans text-[#F3F4F8]" style="width:1440px;height:900px">
+  <x-partial src="wl-sidebar-collapsed"></x-partial>
+
+  <div data-el="b03-tt1" class="absolute left-[72px] top-[198px] z-30 flex items-center gap-2 rounded-xl border border-white/[0.14] bg-[#181C28] px-3 py-1.5 text-[12px] shadow-[0_14px_32px_-10px_rgba(0,0,0,0.9)]">
+    <span data-el="b03-tt1d" class="h-1.5 w-1.5 rounded-full bg-[#FF7A3D]"></span>
+    <span data-el="b03-tt1t" class="font-space-grotesk font-semibold text-[#F3F4F8]">Wick Ember Instrument Redesign</span>
+    <span data-el="b03-tt1m" class="font-ibm-plex-mono text-[10.5px] text-[#7A819A]">running · 2 sub</span>
+  </div>
+
+  <div data-el="b03-tt2" class="absolute bottom-[112px] left-[72px] z-30 flex items-center gap-2 rounded-xl border border-[#FF7A3D]/30 bg-[#181C28] px-3 py-1.5 text-[12px] shadow-[0_14px_32px_-10px_rgba(0,0,0,0.9)]">
+    <span data-el="b03-tt2t" class="font-space-grotesk font-semibold text-[#FFB37A]">Status &amp; Telemetry</span>
+    <kbd data-el="b03-tt2k" class="rounded border border-white/[0.12] bg-[#10131C] px-1.5 py-0.5 font-ibm-plex-mono text-[9.5px] text-[#98A0BA]">G S</kbd>
+  </div>
+
+  <main data-el="b03-main" class="flex min-w-0 flex-1 flex-col bg-[#090A0F]">
+    <x-partial src="wl-header"></x-partial>
+    <div data-el="b03-feed" class="min-h-0 flex-1 overflow-hidden">
+      <x-partial src="wl-session-feed"></x-partial>
+    </div>
+    <div data-el="b03-comp" class="border-t border-white/[0.06] bg-gradient-to-t from-[#090A0F] via-[#090A0F]/95 to-transparent px-6 pb-5 pt-3">
+      <x-partial src="wl-composer"></x-partial>
+    </div>
+  </main>
+</div>

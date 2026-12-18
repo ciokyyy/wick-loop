@@ -29,11 +29,13 @@ pub fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<ToolOutput> {
         .filter(|n| *n > 0)
         .unwrap_or(DEFAULT_LIMIT)
         .min(MAX_LIMIT);
-    let found: Vec<skills::Skill> = skills::discover(toolbox.global_skills(), toolbox.root())
-        .into_iter()
-        .filter(|skill| !skill.hidden)
-        .collect();
-    let modules = skills::modules(toolbox.global_skills(), toolbox.root());
+    let scope = toolbox.skill_scope();
+    let found: Vec<skills::Skill> =
+        skills::discover_in(toolbox.global_skills(), toolbox.root(), &scope)
+            .into_iter()
+            .filter(|skill| !skill.hidden)
+            .collect();
+    let modules = skills::modules_in(toolbox.global_skills(), toolbox.root(), &scope);
     let hits = score(&found, &modules, query);
     let named = modules
         .iter()
@@ -85,6 +87,8 @@ pub fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<ToolOutput> {
         let uri = skillpath::display(&skillpath::Resolved {
             root: if skill.project {
                 Root::Project
+            } else if skill.plugin {
+                Root::Plugin
             } else {
                 Root::Global
             },

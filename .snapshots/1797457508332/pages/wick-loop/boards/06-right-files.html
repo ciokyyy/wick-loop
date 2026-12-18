@@ -1,0 +1,31 @@
+<div data-el="b06-root" class="flex overflow-hidden bg-[#090A0F] font-ibm-plex-sans text-[#F3F4F8]" style="width:1440px;height:900px">
+  <x-partial src="wl-sidebar"></x-partial>
+  <main data-el="b06-main" class="flex min-w-0 flex-1 flex-col bg-[#090A0F]">
+    <x-partial src="wl-header"></x-partial>
+    <div data-el="b06-split" class="flex min-h-0 flex-1">
+      <div data-el="b06-col" class="flex min-w-0 flex-1 flex-col">
+        <div data-el="b06-feed" class="min-h-0 flex-1 overflow-hidden">
+          <x-partial src="wl-session-feed"></x-partial>
+        </div>
+        <div data-el="b06-comp" class="border-t border-white/[0.06] bg-gradient-to-t from-[#090A0F] via-[#090A0F]/95 to-transparent px-6 pb-5 pt-3">
+          <x-partial src="wl-composer"></x-partial>
+        </div>
+      </div>
+
+      <div data-el="b06-handle" class="relative flex w-3 shrink-0 cursor-col-resize items-center justify-center bg-transparent">
+        <span data-el="b06-hline" class="h-full w-px bg-white/[0.08]"></span>
+        <span data-el="b06-hpill" class="absolute h-10 w-1 rounded-full bg-[#FF7A3D]/60"></span>
+      </div>
+
+      <div data-el="b06-right" class="flex w-[340px] shrink-0 flex-col bg-[#0B0D14] p-2.5">
+        <div data-el="b06-rbadge" class="mb-2 flex items-center justify-between px-1.5 font-ibm-plex-mono text-[10px] uppercase tracking-[0.08em] text-[#7A819A]">
+          <span data-el="b06-rl">Right Inspector · Files & Diffs</span>
+          <span data-el="b06-rc" class="rounded bg-[#181C28] px-1.5 py-0.5 text-[#98A0BA]">×</span>
+        </div>
+        <div data-el="b06-rwrap" class="min-h-0 flex-1">
+          <x-partial src="wl-panel-files"></x-partial>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>

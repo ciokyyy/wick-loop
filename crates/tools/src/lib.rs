@@ -158,6 +158,7 @@ pub struct ToolConfig {
     pub project_tools: Option<Vec<String>>,
     /// The global skills root (`~/.agents/skills`), readable beyond the project root.
     pub global_skills: Option<PathBuf>,
+    pub plugin_skills: Vec<PathBuf>,
     /// `<config root>/prompts`: the prompt overrides `wick://docs` lists.
     pub prompts_dir: Option<PathBuf>,
     pub mcp_host_url: Option<String>,
@@ -190,6 +191,7 @@ impl ToolConfig {
             mcp_file: None,
             project_tools: None,
             global_skills: None,
+            plugin_skills: Vec::new(),
             prompts_dir: None,
             session_url: None,
             mcp_host_url: None,
@@ -256,7 +258,7 @@ impl Toolbox {
             .parent()
             .map(|session| session.join("seen"))
             .unwrap_or_else(|| spill_dir.join("seen"));
-        let mut jail = ProjectJail::new(&config.root)?;
+        let mut jail = ProjectJail::new(&config.root)?.with_plugin_skills(&config.plugin_skills);
         if let Some(global) = &config.global_skills {
             jail = jail.with_extra_root(global);
         }
@@ -315,6 +317,16 @@ impl Toolbox {
         self.config.global_skills.as_deref()
     }
 
+    pub fn plugin_skills(&self) -> &[PathBuf] {
+        &self.config.plugin_skills
+    }
+
+    pub fn skill_scope(&self) -> skills::Scope {
+        skills::Scope {
+            extra: self.config.plugin_skills.clone(),
+            servers: Some(self.mcp.visible_servers()),
+        }
+    }
     pub fn prompts_dir(&self) -> Option<&Path> {
         self.config.prompts_dir.as_deref()
     }

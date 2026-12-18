@@ -1,0 +1,33 @@
+<div data-el="b11-root" class="relative flex overflow-hidden bg-[#090A0F] font-ibm-plex-sans text-[#F3F4F8]" style="width:1440px;height:900px">
+  <x-partial src="wl-sidebar"></x-partial>
+
+  <div data-el="b11-m1" class="absolute left-[188px] top-[210px] z-40 w-[238px] overflow-hidden rounded-2xl border border-white/[0.14] bg-[#141825]/98 p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_28px_60px_-14px_rgba(0,0,0,0.95)] backdrop-blur-2xl">
+    <div data-el="b11-m1h" class="px-2.5 py-1.5 font-ibm-plex-mono text-[9.5px] uppercase tracking-[0.08em] text-[#7A819A]">Right-Click · Session Row</div>
+    <div data-el="b11-m1a" class="flex items-center justify-between rounded-xl bg-[#20263A] px-2.5 py-2 text-[12.5px] font-medium text-[#F3F4F8]"><span data-el="b11-m1at">Rename session…</span><kbd data-el="b11-m1ak" class="font-ibm-plex-mono text-[10px] text-[#98A0BA]">R</kbd></div>
+    <div data-el="b11-m1b" class="flex items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] text-[#CBD0E2]"><span data-el="b11-m1bt">Copy session link</span><kbd data-el="b11-m1bk" class="font-ibm-plex-mono text-[10px] text-[#69708A]">⇧⌘C</kbd></div>
+    <div data-el="b11-m1c" class="flex items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] text-[#CBD0E2]"><span data-el="b11-m1ct">Copy session ID</span><span data-el="b11-m1ck" class="font-ibm-plex-mono text-[10px] text-[#69708A]">ses_735…</span></div>
+    <div data-el="b11-m1d" class="flex items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] text-[#CBD0E2]"><span data-el="b11-m1dt">Fork into new session</span><span data-el="b11-m1dk" class="font-ibm-plex-mono text-[10px] text-[#69708A]">↗</span></div>
+    <div data-el="b11-m1s" class="my-1 h-px bg-white/[0.08]"></div>
+    <div data-el="b11-m1e" class="flex items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] font-medium text-[#F87171]"><span data-el="b11-m1et">Delete session</span><kbd data-el="b11-m1ek" class="font-ibm-plex-mono text-[10px] text-[#F87171]/80">⌫</kbd></div>
+  </div>
+
+  <div data-el="b11-m2" class="absolute right-[210px] top-[320px] z-40 w-[256px] overflow-hidden rounded-2xl border border-white/[0.14] bg-[#141825]/98 p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_28px_60px_-14px_rgba(0,0,0,0.95)] backdrop-blur-2xl">
+    <div data-el="b11-m2h" class="px-2.5 py-1.5 font-ibm-plex-mono text-[9.5px] uppercase tracking-[0.08em] text-[#FFB37A]">Right-Click · Feed Message / Turn</div>
+    <div data-el="b11-m2a" class="flex items-center justify-between rounded-xl bg-[#20263A] px-2.5 py-2 text-[12.5px] font-medium text-[#F3F4F8]"><span data-el="b11-m2at">Copy as Markdown</span><kbd data-el="b11-m2ak" class="font-ibm-plex-mono text-[10px] text-[#98A0BA]">⌘C</kbd></div>
+    <div data-el="b11-m2b" class="flex items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] text-[#CBD0E2]"><span data-el="b11-m2bt">Inspect in Prompt Cache</span><span data-el="b11-m2bk" class="font-ibm-plex-mono text-[10px] text-[#5CE0A4]">96.4%</span></div>
+    <div data-el="b11-m2c" class="flex items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] text-[#CBD0E2]"><span data-el="b11-m2ct">Compress turns before here</span><span data-el="b11-m2ck" class="font-ibm-plex-mono text-[10px] text-[#69708A]">ACP</span></div>
+    <div data-el="b11-m2d" class="flex items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] text-[#CBD0E2]"><span data-el="b11-m2dt">Copy turn reference</span><span data-el="b11-m2dk" class="font-ibm-plex-mono text-[10px] text-[#69708A]">#t-42</span></div>
+    <div data-el="b11-m2s" class="my-1 h-px bg-white/[0.08]"></div>
+    <div data-el="b11-m2e" class="flex items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] text-[#CBD0E2]"><span data-el="b11-m2et">Open Spec &amp; BuildLine</span><span data-el="b11-m2ek" class="font-ibm-plex-mono text-[10px] text-[#FFB37A]">plugin</span></div>
+  </div>
+
+  <main data-el="b11-main" class="flex min-w-0 flex-1 flex-col bg-[#090A0F]">
+    <x-partial src="wl-header"></x-partial>
+    <div data-el="b11-feed" class="min-h-0 flex-1 overflow-hidden opacity-80">
+      <x-partial src="wl-session-feed"></x-partial>
+    </div>
+    <div data-el="b11-comp" class="border-t border-white/[0.06] bg-[#090A0F] px-6 pb-5 pt-3">
+      <x-partial src="wl-composer"></x-partial>
+    </div>
+  </main>
+</div>

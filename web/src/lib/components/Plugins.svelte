@@ -7,19 +7,17 @@
   import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/svelte/segmented-control';
   import { toast } from '@ui-sdk/svelte/toast';
   import type { PluginStatusDto } from '$lib/api/types';
-  import { rise } from '$lib/motion';
   import { addExternal, fetchLogs, pluginStore, refreshPlugins, reloadPlugin, removeExternal, setDevMode, togglePlugin } from '$lib/plugins/store.svelte';
   import Switch from '$lib/components/ui/switch.svelte';
   import Button from '$lib/components/ui/button.svelte';
   import ScrollList from '$lib/components/ui/scroll-list.svelte';
   const BUILTIN: Record<string, { title: string; description: string }> = {
-    'plugin.design': { title: 'Design', description: 'FigCraft design canvas integration.' },
     'plugin.usage': { title: 'Usage', description: 'Provider usage and cost dashboards.' },
     'plugin.status': { title: 'Status', description: 'Daemon status, binaries and token health.' },
     'plugin.cache': { title: 'Prompt cache', description: 'Session prompt cache hit rate and cache page.' },
     'plugin.spec': { title: 'Spec', description: 'Spec build progress and Session links.' },
     'plugin.skills': { title: 'Skills', description: 'Workspace skills browser and management.' },
-    'plugin.craft': { title: 'Craft apps', description: 'Craft app tools and configuration for Projects.' },
+    'plugin.craft': { title: 'Craft apps', description: 'Craft apps, FigCraft design canvas and plugin Skills.' },
     'plugin.prompts': { title: 'Prompt templates', description: 'Prompt template editor in Settings.' },
     'plugin.personas': { title: 'Personas', description: 'Goldfish subagent personas.' },
     'plugin.transcribe': { title: 'Voice input', description: 'Speech-to-text dictation in the Composer and Issue title or description.' },
@@ -191,13 +189,13 @@
     <div class="min-w-0 flex-1">
       <div class="flex min-w-0 flex-wrap items-center gap-2">
         <span class="dot {dotClass(plugin)}" aria-hidden="true"></span>
-        <h3 class="truncate text-sm font-semibold text-fg-1">{titleOf(plugin)}</h3>
-        <code class="break-all text-xs text-fg-3">{plugin.id}</code>
+        <h3 class="truncate text-[14px] font-semibold text-fg-1">{titleOf(plugin)}</h3>
+        <code class="break-all text-[12px] text-fg-3">{plugin.id}</code>
         <span class="chip {badgeClass(badgeOf(plugin))}">{badgeOf(plugin)}</span>
       </div>
-      <p class="mt-1 text-sm text-fg-3">{descOf(plugin)}</p>
+      <p class="mt-1 text-[13px] text-fg-4">{descOf(plugin)}</p>
       {#if plugin.error}
-        <p class="mt-1 break-words text-xs text-status-failed">{plugin.error}</p>
+        <p class="mt-1 break-words text-[12px] text-status-failed">{plugin.error}</p>
       {/if}
     </div>
     <span class="shrink-0">
@@ -213,20 +211,16 @@
   </div>
 {/snippet}
 
-<section
-  class="h-full overflow-y-auto [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)]"
-  in:rise|global
->
-  <div class="mx-auto flex w-full max-w-[920px] flex-col gap-6 px-4 py-6 sm:px-6">
+<section class="flex flex-col gap-6 p-4 [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)] sm:gap-7 sm:p-6">
     {#if opError}
-      <p class="rounded-xl border border-status-failed/40 bg-surface-1/90 px-3 py-2 text-sm text-status-failed" role="alert">{opError}</p>
+      <p class="rounded-2xl border border-status-failed/40 bg-surface-1/90 px-4 py-3 text-[13px] text-status-failed" role="alert">{opError}</p>
     {/if}
     {#if pluginStore.error}
-      <p class="rounded-xl border border-status-failed/40 bg-surface-1/90 px-3 py-2 text-sm text-status-failed" role="alert">{pluginStore.error}</p>
+      <p class="rounded-2xl border border-status-failed/40 bg-surface-1/90 px-4 py-3 text-[13px] text-status-failed" role="alert">{pluginStore.error}</p>
     {/if}
 
     {#if pluginStore.loaded}
-      <div class="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface-1/85 p-3 shadow-card sm:flex-row sm:items-center">
+      <div class="flex flex-col gap-3 rounded-2xl border border-border/80 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:flex-row sm:items-center">
         <Input
           value={search}
           onValueChange={(value) => (search = value)}
@@ -247,7 +241,7 @@
             {#each KIND_FILTERS as filter (filter.key)}
               <SegmentedControlItem
                 value={filter.key}
-                class="flex h-full items-center justify-center whitespace-nowrap rounded-md px-2.5 text-[11px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2 max-sm:min-h-11 max-sm:min-w-11"
+                class="flex h-full items-center justify-center whitespace-nowrap rounded-md px-2.5 text-[12px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2 max-sm:min-h-11 max-sm:min-w-11"
               >
                 {filter.label}
               </SegmentedControlItem>
@@ -265,7 +259,7 @@
             {#each STATUS_FILTERS as filter (filter.key)}
               <SegmentedControlItem
                 value={filter.key}
-                class="flex h-full items-center justify-center whitespace-nowrap rounded-md px-2.5 text-[11px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2 max-sm:min-h-11 max-sm:min-w-11"
+                class="flex h-full items-center justify-center whitespace-nowrap rounded-md px-2.5 text-[12px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2 max-sm:min-h-11 max-sm:min-w-11"
               >
                 {filter.label}
               </SegmentedControlItem>
@@ -275,9 +269,9 @@
       </div>
     {/if}
 
-    <section class="flex flex-col gap-3">
+    <section class="grid gap-3">
       <div class="flex items-center gap-2">
-        <h2 class="text-sm font-semibold text-fg-1">Built-in Plugins</h2>
+        <h2 class="text-[14px] font-semibold text-fg-1">Built-in Plugins</h2>
         <span class="chip text-fg-3">{filteredBuiltins.length}</span>
       </div>
       {#if filteredBuiltins.length > 0}
@@ -285,7 +279,7 @@
           <div class="flex flex-col gap-3">
             {#each filteredBuiltins as plugin (plugin.id)}
               <article
-                class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-surface-1/85 p-4 shadow-card transition-colors duration-[var(--dur-fast)] hover:border-border-strong"
+                class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/80 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] transition-colors duration-[var(--dur-fast)] hover:border-border-strong sm:p-6"
               >
                 {@render pluginHeader(plugin)}
               </article>
@@ -294,15 +288,15 @@
         </ScrollList>
       {/if}
       {#if builtins.length === 0}
-        <p class="text-sm text-fg-3">{pluginStore.loading ? 'Loading plugins...' : 'No built-in plugins.'}</p>
+        <p class="text-[13px] text-fg-4">{pluginStore.loading ? 'Loading plugins...' : 'No built-in plugins.'}</p>
       {:else if filteredBuiltins.length === 0}
-        <p class="rounded-2xl border border-dashed border-border bg-surface-1/60 px-4 py-5 text-sm text-fg-3">No built-in plugins match these filters.</p>
+        <p class="rounded-2xl border border-dashed border-border bg-surface-1/60 px-4 py-6 text-[13px] text-fg-4">No built-in plugins match these filters.</p>
       {/if}
     </section>
 
-    <section class="flex flex-col gap-3">
+    <section class="grid gap-3">
       <div class="flex items-center gap-2">
-        <h2 class="text-sm font-semibold text-fg-1">External Plugins</h2>
+        <h2 class="text-[14px] font-semibold text-fg-1">External Plugins</h2>
         <span class="chip text-fg-3">{filteredExternals.length}</span>
       </div>
       {#if filteredExternals.length > 0}
@@ -310,12 +304,12 @@
           <div class="flex flex-col gap-3">
             {#each filteredExternals as plugin (plugin.id)}
               <article
-                class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-surface-1/85 p-4 shadow-card transition-colors duration-[var(--dur-fast)] hover:border-border-strong"
+                class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/80 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] transition-colors duration-[var(--dur-fast)] hover:border-border-strong sm:p-6"
               >
                 {@render pluginHeader(plugin)}
                 <div class="flex flex-wrap items-center gap-2">
                   {#if plugin.manifest?.hasDevUrl}
-                    <label class="flex items-center gap-2 text-xs text-fg-3">
+                    <label class="flex items-center gap-2 text-[13px] text-fg-3">
                       {#key revisions[plugin.id] ?? 0}
                         <Switch
                           label={`Developer mode for ${titleOf(plugin)}`}
@@ -336,7 +330,7 @@
                     {#if logsFor === plugin.id}
                       <div class="min-w-0 rounded-xl border border-code-border bg-code-bg p-3">
                         <div class="mb-2 flex items-center justify-between gap-2">
-                          <span class="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-fg-4">Logs</span>
+                          <span class="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-fg-4">Logs</span>
                           {#if logs.length > 0}
                             <Button
                               size="sm"
@@ -366,14 +360,14 @@
         </ScrollList>
       {/if}
       {#if externals.length === 0}
-        <p class="text-sm text-fg-3">No external plugins installed.</p>
+        <p class="text-[13px] text-fg-4">No external plugins installed.</p>
       {:else if filteredExternals.length === 0}
-        <p class="rounded-2xl border border-dashed border-border bg-surface-1/60 px-4 py-5 text-sm text-fg-3">No external plugins match these filters.</p>
+        <p class="rounded-2xl border border-dashed border-border bg-surface-1/60 px-4 py-6 text-[13px] text-fg-4">No external plugins match these filters.</p>
       {/if}
 
-      <form class="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-border bg-surface-1/85 p-4 shadow-card" onsubmit={submitExternal}>
+      <form class="flex min-w-0 flex-col gap-4 rounded-2xl border border-border/80 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:p-6" onsubmit={submitExternal}>
         <Field class="flex min-w-0 flex-col gap-2">
-          <FieldLabel class="text-sm font-medium text-fg-1" for="external-plugin-path">External plugin path</FieldLabel>
+          <FieldLabel class="text-[13px] font-medium text-fg-3" for="external-plugin-path">External plugin path</FieldLabel>
           <div class="flex min-w-0 flex-col gap-2 sm:flex-row">
             <Input
               id="external-plugin-path"
@@ -391,5 +385,4 @@
         {/if}
       </form>
     </section>
-  </div>
 </section>

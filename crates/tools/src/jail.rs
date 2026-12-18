@@ -12,6 +12,7 @@ pub struct ProjectJail {
     root: PathBuf,
     /// Set by `with_extra_root`; `None` keeps `grep` and `find` inside the project root.
     global_skills: Option<PathBuf>,
+    plugin_skills: Vec<PathBuf>,
 }
 
 impl ProjectJail {
@@ -20,7 +21,13 @@ impl ProjectJail {
         Ok(Self {
             root,
             global_skills: None,
+            plugin_skills: Vec::new(),
         })
+    }
+
+    pub fn with_plugin_skills(mut self, roots: &[PathBuf]) -> Self {
+        self.plugin_skills = roots.to_vec();
+        self
     }
 
     pub fn root(&self) -> &Path {
@@ -126,17 +133,18 @@ impl ProjectJail {
             .global_skills
             .as_ref()
             .and_then(|path| fs::canonicalize(path).ok());
-        let Some(global) = global else {
-            return Vec::new();
-        };
-        let mut roots: Vec<PathBuf> = fs::read_dir(&global)
-            .into_iter()
-            .flatten()
-            .flatten()
+        let mut roots: Vec<PathBuf> = global
+            .iter()
+            .flat_map(|global| fs::read_dir(global).into_iter().flatten().flatten())
             .filter_map(|entry| fs::canonicalize(entry.path()).ok())
             .filter(|target| target.is_dir())
             .collect();
-        roots.push(global);
+        roots.extend(global);
+        roots.extend(
+            self.plugin_skills
+                .iter()
+                .filter_map(|path| fs::canonicalize(path).ok()),
+        );
         roots
     }
 }

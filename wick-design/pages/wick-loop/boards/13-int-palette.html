@@ -1,0 +1,21 @@
+<div data-el="b13-root" class="relative flex overflow-hidden bg-[#090A0F] font-ibm-plex-sans text-[#F3F4F8]" style="width:1440px;height:900px">
+  <x-partial src="wl-sidebar"></x-partial>
+  <main data-el="b13-main" class="relative flex min-w-0 flex-1 flex-col bg-[#090A0F]">
+    <x-partial src="wl-header"></x-partial>
+    <div data-el="b13-feed" class="min-h-0 flex-1 overflow-hidden opacity-25 blur-[1px]">
+      <x-partial src="wl-session-feed"></x-partial>
+    </div>
+    <div data-el="b13-comp" class="border-t border-white/[0.06] bg-[#090A0F] px-6 pb-5 pt-3 opacity-25">
+      <x-partial src="wl-composer"></x-partial>
+    </div>
+
+    <div data-el="b13-scrim" class="absolute inset-0 z-30 flex items-start justify-center bg-black/55 pt-[110px] backdrop-blur-[4px]">
+      <x-partial src="wl-palette"></x-partial>
+    </div>
+
+    <div data-el="b13-toast" class="absolute bottom-6 right-6 z-40 flex items-center gap-2.5 rounded-2xl border border-[#3ECF8E]/35 bg-[#121922]/95 px-4 py-3 shadow-[0_20px_50px_-14px_rgba(0,0,0,0.9)] backdrop-blur-xl">
+      <span data-el="b13-td" class="grid h-5 w-5 place-items-center rounded-full bg-[#3ECF8E]/20 font-ibm-plex-mono text-[11px] text-[#5CE0A4]">✓</span>
+      <span data-el="b13-tt" class="font-space-grotesk text-[13px] font-medium text-[#F3F4F8]">Copied session link to clipboard</span>
+    </div>
+  </main>
+</div>

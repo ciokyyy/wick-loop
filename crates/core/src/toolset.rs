@@ -377,7 +377,7 @@ pub const ALL: [Entry; 20] = [
         surface: Surface::Bridge,
         prompt: "tool.spawn.description",
         schema: "",
-        roles: ELEPHANT_ONLY,
+        roles: EDITORS,
         needs: SESSION,
         params: SPAWN_PARAMS,
         returns: "AttrDict",
@@ -389,7 +389,7 @@ pub const ALL: [Entry; 20] = [
         surface: Surface::Bridge,
         prompt: "tool.steer.description",
         schema: "",
-        roles: ELEPHANT_ONLY,
+        roles: EDITORS,
         needs: SESSION,
         params: STEER_PARAMS,
         returns: "AttrDict",
@@ -401,7 +401,7 @@ pub const ALL: [Entry; 20] = [
         surface: Surface::Bridge,
         prompt: "tool.stop.description",
         schema: "",
-        roles: ELEPHANT_ONLY,
+        roles: EDITORS,
         needs: SESSION,
         params: STOP_PARAMS,
         returns: "AttrDict",
@@ -413,7 +413,7 @@ pub const ALL: [Entry; 20] = [
         surface: Surface::Bridge,
         prompt: "tool.result.description",
         schema: "",
-        roles: ELEPHANT_ONLY,
+        roles: EDITORS,
         needs: SESSION,
         params: RESULT_PARAMS,
         returns: "AttrDict",
@@ -590,6 +590,21 @@ mod tests {
         assert!(!submit.allows(Role::Elephant));
         for role in [Role::Reviewer, Role::Scout, Role::Worker, Role::Goldfish] {
             assert!(submit.allows(role), "{role:?}");
+        }
+    }
+
+    #[test]
+    fn workers_keep_subagent_management_tools_and_other_subagents_do_not() {
+        for name in ["spawn", "steer", "stop", "result"] {
+            let entry = get(name).expect(name);
+            assert_eq!(entry.roles, EDITORS, "{name}");
+            assert!(
+                entry.allows(Role::Elephant) && entry.allows(Role::Worker),
+                "{name}"
+            );
+            for role in [Role::Reviewer, Role::Scout, Role::Goldfish] {
+                assert!(!entry.allows(role), "{name} {role:?}");
+            }
         }
     }
 

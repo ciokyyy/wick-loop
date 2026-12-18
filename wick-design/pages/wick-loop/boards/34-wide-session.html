@@ -1,0 +1,28 @@
+<div data-el="b34-root" class="flex overflow-hidden bg-[#090A0F] font-ibm-plex-sans text-[#F3F4F8]" style="width:1920px;height:1080px">
+  <x-partial src="wl-sidebar"></x-partial>
+  <main data-el="b34-main" class="flex min-w-0 flex-1 flex-col bg-[#090A0F]">
+    <x-partial src="wl-header"></x-partial>
+    <div data-el="b34-split" class="flex min-h-0 flex-1">
+      <div data-el="b34-col" class="flex min-w-0 flex-1 flex-col">
+        <div data-el="b34-feed" class="min-h-0 flex-1 overflow-hidden">
+          <x-partial src="wl-session-feed"></x-partial>
+        </div>
+        <div data-el="b34-comp" class="border-t border-white/[0.06] bg-[#090A0F] px-8 pb-6 pt-3">
+          <x-partial src="wl-composer"></x-partial>
+        </div>
+      </div>
+
+      <div data-el="b34-h1" class="relative flex w-3 shrink-0 items-center justify-center"><span data-el="b34-h1l" class="h-full w-px bg-white/[0.08]"></span><span data-el="b34-h1p" class="absolute h-10 w-1 rounded-full bg-[#FF7A3D]/60"></span></div>
+
+      <div data-el="b34-r1" class="w-[340px] shrink-0 bg-[#0B0D14] p-3">
+        <x-partial src="wl-panel-files"></x-partial>
+      </div>
+
+      <div data-el="b34-h2" class="relative flex w-3 shrink-0 items-center justify-center"><span data-el="b34-h2l" class="h-full w-px bg-white/[0.08]"></span></div>
+
+      <div data-el="b34-r2" class="w-[360px] shrink-0 bg-[#0B0D14] p-3">
+        <x-partial src="wl-panel-context"></x-partial>
+      </div>
+    </div>
+  </main>
+</div>

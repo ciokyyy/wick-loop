@@ -20,6 +20,8 @@ const MAX_DESCRIPTION_CHARS: usize = 1024;
 pub enum Root {
     Global,
     Project,
+    /// A plugin's skill root: read-only, reached by the short form only.
+    Plugin,
 }
 
 impl Root {
@@ -27,6 +29,7 @@ impl Root {
         match self {
             Root::Global => "global",
             Root::Project => "project",
+            Root::Plugin => "plugin",
         }
     }
 }
@@ -116,10 +119,18 @@ fn root_dir(toolbox: &Toolbox, root: Root) -> ToolResult<PathBuf> {
             .global_skills()
             .map(Path::to_path_buf)
             .ok_or_else(|| ToolError::msg("this Session has no global skills root")),
+        Root::Plugin => Err(ToolError::msg("plugin skills are read-only")),
     }
 }
 
-/// Resolves a parsed path. The short form picks the project root first, then global.
+fn plugin_dir(toolbox: &Toolbox, name: &str) -> Option<PathBuf> {
+    toolbox
+        .plugin_skills()
+        .iter()
+        .map(|root| root.join(name))
+        .find(|dir| dir.join("SKILL.md").is_file())
+}
+
 pub fn resolve(toolbox: &Toolbox, target: &SkillPath) -> ToolResult<Resolved> {
     let SkillPath::Item { root, name, rel } = target else {
         return Err(ToolError::msg(
@@ -131,11 +142,13 @@ pub fn resolve(toolbox: &Toolbox, target: &SkillPath) -> ToolResult<Resolved> {
             "{name:?} is not a valid skill name"
         )));
     }
-    let root = match root {
-        Some(root) => *root,
-        None => short_root(toolbox, name)?,
+    let (root, dir) = match root {
+        Some(root) => (*root, root_dir(toolbox, *root)?.join(name)),
+        None => match short_root(toolbox, name) {
+            Ok(root) => (root, root_dir(toolbox, root)?.join(name)),
+            Err(error) => (Root::Plugin, plugin_dir(toolbox, name).ok_or(error)?),
+        },
     };
-    let dir = root_dir(toolbox, root)?.join(name);
     let path = safe_rel(&dir, rel)?;
     let key = canonical_key(&path)?;
     Ok(Resolved {
@@ -215,6 +228,9 @@ fn safe_rel(dir: &Path, rel: &str) -> ToolResult<PathBuf> {
 }
 
 pub fn display(resolved: &Resolved) -> String {
+    if resolved.root == Root::Plugin {
+        return format!("wick://skills/{}/{}", resolved.name, resolved.rel);
+    }
     format!(
         "wick://skills/{}/{}/{}",
         resolved.root.label(),

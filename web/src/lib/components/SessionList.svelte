@@ -64,9 +64,24 @@
     paused: 'Paused'
   };
   const statusOf = (id: string): SessionStatus => statuses[id] ?? 'idle';
+  const descendants = (rootId: string, pool: Session[]): Session[] => {
+    const out: Session[] = [];
+    const seen = new Set([rootId]);
+    const queue = [rootId];
+    while (queue.length) {
+      const parent = queue.shift()!;
+      for (const session of pool) {
+        if (session.parentId !== parent || seen.has(session.id)) continue;
+        seen.add(session.id);
+        out.push(session);
+        queue.push(session.id);
+      }
+    }
+    return out;
+  };
   const works = (session: Session) =>
     statusOf(session.id) === 'working' ||
-    sessions.some((child) => child.parentId === session.id && statusOf(child.id) === 'working');
+    descendants(session.id, sessions).some((child) => statusOf(child.id) === 'working');
   const harnessOf = (model: string) =>
     models.find((entry) => entry.id === model)?.source ?? (model.includes('/') ? 'pi' : 'agy');
   const harnessName = (harness: string) =>
@@ -129,15 +144,8 @@
         });
       if (projSessions.length === 0) continue;
       const ids = new Set(projSessions.map((session) => session.id));
-      const kids = new Map<string, Session[]>();
-      for (const session of projSessions) {
-        if (!session.parentId || !ids.has(session.parentId)) continue;
-        const siblings = kids.get(session.parentId);
-        if (siblings) siblings.push(session);
-        else kids.set(session.parentId, [session]);
-      }
       const families = projSessions.filter((session) => !session.parentId || !ids.has(session.parentId)).map((parent) => {
-        const children = kids.get(parent.id) ?? [];
+        const children = descendants(parent.id, projSessions);
         return {
           id: parent.id,
           parent,

@@ -439,3 +439,107 @@ async fn goldfish_rejects_follow_up_through_all_three_entry_points() {
     );
     assert_eq!(driver.prompts.lock().unwrap().len(), before);
 }
+
+#[tokio::test]
+async fn a_worker_may_start_only_reviewers_and_the_orchestrator_cannot_reach_grandchildren() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, _) = setup(dir.path()).await;
+    write_persona(dir.path(), "elephant");
+    let (status, body) = call(
+        &state,
+        "parent",
+        json!({"action":"spawn","role":"worker","text":"implement"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let worker = body["id"].as_str().unwrap().to_string();
+
+    let (status, body) = call(
+        &state,
+        &worker,
+        json!({"action":"spawn","role":"spec","ticketPath":"ticket.md","startingPoint":"abc123"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let reviewer = body["id"].as_str().unwrap().to_string();
+    let meta = state.sessions.get(&reviewer).await.unwrap();
+    assert_eq!(meta.reviewer.unwrap().parent_id, worker);
+    let (status, again) = call(
+        &state,
+        &worker,
+        json!({"action":"spawn","role":"spec","ticketPath":"ticket.md","startingPoint":"abc123"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again["id"], reviewer);
+
+    for body in [
+        json!({"action":"spawn","role":"worker","text":"nested"}),
+        json!({"action":"spawn","role":"scout","text":"look"}),
+        json!({"action":"spawn","role":"goldfish","persona":"elephant","text":"review"}),
+    ] {
+        let (status, error) = call(&state, &worker, body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+        assert_eq!(
+            error["error"],
+            "Workers can start only spec, standards or design reviewers"
+        );
+    }
+
+    let (status, body) = call(
+        &state,
+        "parent",
+        json!({"action":"spawn","role":"scout","text":"look"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let scout = body["id"].as_str().unwrap().to_string();
+    let (status, body) = goldfish(&state, "elephant", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let fish = body["id"].as_str().unwrap().to_string();
+    for id in [reviewer.as_str(), scout.as_str(), fish.as_str()] {
+        let (status, error) = call(
+            &state,
+            id,
+            json!({"action":"spawn","role":"spec","ticketPath":"ticket.md","startingPoint":"abc123"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+        assert_eq!(error["error"], "Subagents cannot manage other subagents");
+    }
+
+    state.steers.queue(&worker).set_turn_active(true).await;
+    let (status, body) = call(
+        &state,
+        &reviewer,
+        json!({"action":"submit","status":"done","report":"All good","summary":"ok"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let entries = state.steers.queue(&worker).entries().await;
+    assert_eq!(entries.len(), 1);
+    assert_eq!(
+        entries[0].report.as_ref().unwrap().session_id,
+        reviewer,
+        "{entries:?}"
+    );
+    let (status, body) = call(&state, &worker, json!({"action":"result","id":reviewer})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["reports"].as_array().unwrap().len(), 1);
+    let (status, body) = call(
+        &state,
+        &worker,
+        json!({"action":"steer","id":reviewer,"ticketPath":"ticket.md","startingPoint":"abc123","text":"again"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    for body in [
+        json!({"action":"steer","id":reviewer,"ticketPath":"ticket.md","startingPoint":"abc123","text":"more"}),
+        json!({"action":"stop","id":reviewer}),
+        json!({"action":"result","id":reviewer}),
+    ] {
+        let (status, error) = call(&state, "parent", body).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{error}");
+    }
+}

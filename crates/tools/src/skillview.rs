@@ -84,15 +84,21 @@ pub fn summary(skill: &Skill) -> Summary {
     }
 }
 
-/// Every skill the daemon sees: each project root first, then the global root, whatever its
-/// origin. A project skill shadows a global one of the same name, so the first match wins.
-pub fn list(global: Option<&Path>, projects: &[PathBuf]) -> Vec<Skill> {
+/// Every skill the daemon sees: each project root first, then the global root, then the roots of
+/// enabled plugins, whatever the origin. The first match of a name wins.
+pub fn list(global: Option<&Path>, projects: &[PathBuf], plugins: &[PathBuf]) -> Vec<Skill> {
     let mut found = Vec::new();
     for root in projects {
         found.extend(skills::load(&root.join(PROJECT_SKILLS), true));
     }
     if let Some(root) = global {
         found.extend(skills::load(root, false));
+    }
+    for root in plugins {
+        found.extend(skills::load(root, false).into_iter().map(|mut skill| {
+            skill.plugin = true;
+            skill
+        }));
     }
     let mut seen = std::collections::HashSet::new();
     found.retain(|skill| seen.insert(skill.name.clone()));
@@ -208,7 +214,7 @@ mod tests {
         write_skill(&global, "human-one", "human");
         write_skill(&project.join(PROJECT_SKILLS), "local", "agent");
 
-        let found = list(Some(&global), std::slice::from_ref(&project));
+        let found = list(Some(&global), std::slice::from_ref(&project), &[]);
         let coords: Vec<(&str, bool, &str)> = found
             .iter()
             .map(|s| (s.name.as_str(), s.project, s.origin.as_str()))

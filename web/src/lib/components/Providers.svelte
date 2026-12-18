@@ -14,7 +14,7 @@
   import { onDestroy, onMount } from 'svelte';
   import { api } from '$lib/api';
   import { fade } from 'svelte/transition';
-  import { flip, flipAnimation, flipReady, motionParams, rise, rowEnter, slide, slideDown } from '$lib/motion';
+  import { flip, flipAnimation, flipReady, motionParams, slideDown } from '$lib/motion';
   import type { LoginView, Model, ProviderView } from '$lib/api/types';
 
   let { onmodels = () => {} }: { onmodels?: (models: Model[]) => void } = $props();
@@ -350,42 +350,41 @@
   });
 </script>
 
-<section class="h-full overflow-y-auto p-4 [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)] md:p-6" in:rise|global>
-  <div class="mx-auto flex max-w-[920px] flex-col gap-3">
-    <div class="flex h-9 items-center justify-between gap-3">
-      <span class="text-[12px] text-fg-3 tabular-nums">
+<section class="flex flex-col gap-6 p-4 [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)] sm:gap-7 sm:p-6">
+    <div class="flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface-1/85 px-4 py-2.5 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:px-6">
+      <span class="text-[13px] text-fg-4 tabular-nums">
         {connected.length} connected · {addable.length} available
       </span>
       <div class="flex shrink-0 gap-2">
-        <button class="btn btn-outline ui-press" disabled={loading || refreshing} onclick={() => void refreshModels()}>
+        <button class="btn btn-outline ui-press max-sm:min-h-11" disabled={loading || refreshing} onclick={() => void refreshModels()}>
           {refreshing ? 'Refreshing…' : 'Refresh models'}
         </button>
       </div>
     </div>
 
     {#if error}
-      <p class="rounded-lg border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-[13px] shadow-card" role="alert" transition:slideDown>
+      <p class="rounded-2xl border border-status-failed/40 bg-status-failed/10 px-4 py-3 text-[13px] text-failed-fg shadow-card" role="alert" transition:slideDown>
         {error}
       </p>
     {/if}
 
     {#if models.length > 0}
-      <div class="flex flex-col gap-2">
-        <h2 class="px-1 text-[14px] font-semibold text-fg-1">Models</h2>
+      <div class="grid gap-3">
+        <h2 class="text-[14px] font-semibold text-fg-1">Models</h2>
         <ScrollList
           label="Models"
           maxHeight="max-h-[280px]"
-          class="rounded-xl border border-border bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]"
+          class="rounded-2xl border border-border/80 bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]"
         >
-          <div class="grid gap-2 p-2 sm:grid-cols-2">
+          <div class="grid gap-2 p-4 sm:grid-cols-2 sm:p-6">
             {#each models as model (model.id)}
-              <div class="flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-lg border border-border/70 bg-surface-0/45 px-2.5 py-1.5">
+              <div class="flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-xl border border-border/70 bg-surface-0/70 px-3 py-2.5">
                 <div class="min-w-0">
-                  <div class="truncate font-mono text-[12px] text-fg-1">{model.id}</div>
-                  <div class="truncate text-[11px] text-fg-3">{model.provider} · {model.label}</div>
+                  <div class="truncate font-mono text-[13px] text-fg-1">{model.id}</div>
+                  <div class="truncate text-[12px] text-fg-4">{model.provider} · {model.label}</div>
                 </div>
                 {#if model.cost}
-                  <span class="chip shrink-0 border-[var(--accent-global)]/30 bg-[var(--accent-global-soft)] font-mono text-[10px] text-[#9cc8fb]" title="USD per 1M tokens">
+                  <span class="chip shrink-0 border-[var(--accent-global)]/30 bg-[var(--accent-global-soft)] font-mono text-[11px] text-[#9cc8fb]" title="USD per 1M tokens">
                     {priceLabel(model)}
                   </span>
                 {/if}
@@ -396,26 +395,26 @@
       </div>
     {/if}
 
-    <div class="flex flex-col gap-2">
-      <h2 class="px-1 text-[14px] font-semibold text-fg-1">Connected</h2>
-      <div class="rounded-xl border border-border bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
+    <div class="grid gap-3">
+      <h2 class="text-[14px] font-semibold text-fg-1">Connected</h2>
+      <div class="rounded-2xl border border-border/80 bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
         {#if connected.length > 0}
           <ScrollList label="Connected providers" maxHeight="max-h-[320px]">
             <div class="divide-y divide-border/70">
               {#each connected as provider (provider.id)}
                 {@const flow = flowOf(provider.id)}
-                <div class="px-3.5 py-2.5" in:rise>
-                  <div class="flex min-h-10 flex-wrap items-center justify-between gap-3">
+                <div class="px-4 py-3 sm:px-6">
+                  <div class="flex min-h-11 flex-wrap items-center justify-between gap-3">
                     <div class="flex min-w-[9rem] items-center gap-2.5">
                       <Brand id={provider.id} size={20} />
                       <div class="min-w-0">
                         <div class="flex items-center gap-2">
                           <div class="truncate text-[13px] font-semibold text-fg-1">{provider.name}</div>
-                          <span class="rounded-full border border-status-done/30 bg-status-done/10 px-1.5 py-0.5 text-[10px] font-medium text-status-done">
+                          <span class="rounded-full border border-status-done/30 bg-status-done/10 px-1.5 py-0.5 text-[11px] font-medium text-status-done">
                             {provider.auth === 'key' ? 'Key' : 'Account'}
                           </span>
                         </div>
-                        <div class="flex items-center gap-1.5 truncate text-[12px] text-fg-3">
+                        <div class="flex items-center gap-1.5 truncate text-[13px] text-fg-4">
                           <span class="inline-block size-1.5 shrink-0 rounded-full {provider.signedIn ? 'bg-status-done' : 'bg-fg-4'}"></span>
                           <span class="truncate">
                             {provider.auth === 'key'
@@ -429,13 +428,13 @@
                       <div class="ml-auto flex shrink-0 items-center gap-2">
                         {#if provider.id === 'agy'}
                           <Input
-                            class="field h-8 w-36 text-[12px]"
+                            class="field w-36 text-[13px]"
                             placeholder="Label (optional)"
                             aria-label="Account label"
                             bind:value={label}
                           />
                         {/if}
-                        <button class="btn btn-outline ui-press" disabled={loading} onclick={() => void start(provider.id)}>
+                        <button class="btn btn-outline ui-press max-sm:min-h-11" disabled={loading} onclick={() => void start(provider.id)}>
                           {provider.signedIn ? (provider.id === 'agy' ? 'Add account' : 'Reconnect') : 'Connect'}
                         </button>
                       </div>
@@ -445,19 +444,18 @@
                   {@render providerFlow(provider, flow)}
 
                   {#if provider.accounts.length}
-                    <ul class="mt-2 divide-y divide-border/70 rounded-lg border border-border/70 bg-surface-0/40">
+                    <ul class="mt-2 divide-y divide-border/70 rounded-xl border border-border/70 bg-surface-0/60">
                       {#each provider.accounts as account (account.id)}
                         <li
-                          class="flex items-center justify-between gap-3 px-3 py-1.5"
+                          class="flex items-center justify-between gap-3 px-3.5 py-2.5"
                           use:flipReady
                           animate:flip={flipAnimation()}
-                          in:slide={rowEnter}
                           out:fade={motionParams()}
                         >
                           <div class="min-w-0">
                             <div class="truncate text-[13px]">{account.label}</div>
                             {#if provider.auth !== 'key'}
-                              <div class="text-[11px] text-fg-3">
+                              <div class="text-[12px] text-fg-4">
                                 {account.signedIn ? `Tier ${account.tier || 'unknown'}` : 'Not signed in'}
                               </div>
                             {/if}
@@ -477,16 +475,16 @@
           </ScrollList>
         {/if}
         {#if connected.length === 0}
-          <p class="px-3.5 py-3 text-[12px] text-fg-3">No provider connected.</p>
+          <p class="px-4 py-4 text-[13px] text-fg-4 sm:px-6">No provider connected.</p>
         {/if}
       </div>
     </div>
 
-    <div class="flex flex-col gap-2">
-      <h2 class="px-1 text-[14px] font-semibold text-fg-1">Available</h2>
-      <div class="rounded-xl border border-border bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
+    <div class="grid gap-3">
+      <h2 class="text-[14px] font-semibold text-fg-1">Available</h2>
+      <div class="rounded-2xl border border-border/80 bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
         {#if addable.length > 0}
-          <div class="border-b border-border/70 px-3.5 py-2.5">
+          <div class="border-b border-border/60 px-4 py-3 sm:px-6">
             <Input
               class="field w-full"
               placeholder="Search providers"
@@ -498,17 +496,17 @@
         <ScrollList label="Available providers" maxHeight="max-h-[340px]">
           <ul class="divide-y divide-border/70">
             {#each addable as provider (provider.id)}
-              <li class="px-3.5 py-2.5" in:slide={rowEnter}>
+              <li class="px-4 py-3 sm:px-6">
                 <div class="flex min-h-10 items-center justify-between gap-3">
                   <div class="flex min-w-0 items-center gap-2.5">
                     <Brand id={provider.id} size={20} />
                     <div class="min-w-0">
                       <div class="truncate text-[13px] font-semibold text-fg-1">{provider.name}</div>
-                      <div class="text-[12px] text-fg-3">API key</div>
+                      <div class="text-[13px] text-fg-4">API key</div>
                     </div>
                   </div>
                   <button
-                    class="btn btn-outline ui-press shrink-0"
+                    class="btn btn-outline ui-press shrink-0 max-sm:min-h-11"
                     onclick={() => ((picked = picked === provider.id ? null : provider.id), (pickedKey = ''))}
                   >
                     {picked === provider.id ? 'Cancel' : 'Connect'}
@@ -535,7 +533,7 @@
                           </PasswordInputToggle>
                         </PasswordInput>
                         <button
-                          class="btn btn-pri ui-press shrink-0"
+                          class="btn btn-pri ui-press shrink-0 max-sm:min-h-11"
                           disabled={loading || !pickedKey.trim()}
                           onclick={() => void saveKey(provider.id)}
                         >
@@ -549,19 +547,18 @@
               </li>
             {/each}
             {#if addable.length === 0}
-              <li class="px-3.5 py-3 text-[12px] text-fg-3">No provider matches.</li>
+              <li class="px-4 py-4 text-[13px] text-fg-4 sm:px-6">No provider matches.</li>
             {/if}
           </ul>
         </ScrollList>
       </div>
     </div>
-  </div>
 </section>
 
 {#snippet providerFlow(provider: ProviderView, flow: LoginView | null)}
   {#if flow}
     <div
-      class="mt-2 rounded-lg border border-border/70 bg-surface-0/60 p-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]"
+      class="mt-3 rounded-xl border border-border/70 bg-surface-0/60 p-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]"
       transition:slideDown
     >
       <div class="flex items-center justify-between gap-3">
@@ -580,7 +577,7 @@
 
       {#if flow.state === 'running'}
         {#if provider.id === 'openai-codex'}
-          <p class="mt-2 text-[12px] text-fg-3">
+          <p class="mt-2 text-[13px] text-fg-4">
             Open
             <a class="text-fg-1 underline decoration-border-strong underline-offset-2" href={codex?.verificationUri} target="_blank" rel="noreferrer">
               {codex?.verificationUri}
@@ -591,11 +588,11 @@
             {codex?.userCode}
           </code>
           {#if codex?.expiresAt}
-            <p class="mt-1.5 text-[11px] text-fg-3">Expires {new Date(codex.expiresAt).toLocaleTimeString()}.</p>
+            <p class="mt-1.5 text-[12px] text-fg-4">Expires {new Date(codex.expiresAt).toLocaleTimeString()}.</p>
           {/if}
         {:else if provider.id === 'claude'}
           {#if claude?.url}
-            <p class="mt-2 text-[12px] text-fg-3">
+            <p class="mt-2 text-[13px] text-fg-4">
               Open
               <a class="text-fg-1 underline decoration-border-strong underline-offset-2" href={claude.url} target="_blank" rel="noreferrer">the Claude sign-in page</a>
               and approve access. Then paste the code it shows.
@@ -607,17 +604,17 @@
               </button>
             </div>
             {#if cliStatus(claude.output)}
-              <p class="mt-1.5 truncate text-[11px] text-fg-3">{cliStatus(claude.output)}</p>
+              <p class="mt-1.5 truncate text-[12px] text-fg-4">{cliStatus(claude.output)}</p>
             {/if}
           {:else}
-            <p class="mt-2 text-[12px] text-fg-3">Waiting for the CLI to print the sign-in link…</p>
+            <p class="mt-2 text-[13px] text-fg-4">Waiting for the CLI to print the sign-in link…</p>
           {/if}
         {:else if login?.url}
           <div class="mt-2 flex flex-wrap items-center gap-2">
             <a class="btn btn-outline ui-press" href={login.url} target="_blank" rel="noreferrer">Open sign-in page</a>
             <button class="btn btn-ghost ui-press" onclick={() => void copy()}>{copied ? 'Copied' : 'Copy link'}</button>
           </div>
-          <p class="mt-2 text-[12px] text-fg-3">
+          <p class="mt-2 text-[13px] text-fg-4">
             After signing in, the browser lands on a <code class="rounded bg-surface-3 px-1 py-0.5 font-mono text-[11px]">127.0.0.1</code> address that does not
             load on a remote machine. Paste that address here.
           </p>
@@ -628,12 +625,12 @@
             </button>
           </div>
         {:else}
-          <p class="mt-2 text-[12px] text-fg-3">Waiting for the server to print the sign-in link…</p>
+          <p class="mt-2 text-[13px] text-fg-4">Waiting for the server to print the sign-in link…</p>
         {/if}
       {:else if flow.state === 'succeeded'}
-        <p class="mt-2 text-[12px] text-fg-3">Tier {flow.tier || 'unknown'}. The Account is ready for Sessions.</p>
+        <p class="mt-2 text-[13px] text-fg-4">Tier {flow.tier || 'unknown'}. The Account is ready for Sessions.</p>
       {:else if flow.error}
-        <p class="mt-2 text-[12px] text-status-failed">{flow.error}</p>
+        <p class="mt-2 text-[13px] text-status-failed">{flow.error}</p>
       {/if}
     </div>
   {/if}

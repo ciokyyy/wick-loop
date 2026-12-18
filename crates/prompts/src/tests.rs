@@ -46,6 +46,15 @@ fn spawn_guidance_teaches_batch_fan_out() {
 }
 
 #[test]
+fn spawn_guidance_limits_workers_to_reviewers() {
+    let spawn = default_text(TOOL_SPAWN);
+    assert!(
+        spawn.contains("A Worker may start only spec, standards or design reviewers"),
+        "{spawn}"
+    );
+}
+
+#[test]
 fn openui_guidance_is_concise_and_falls_back_to_markdown() {
     let text = default_text(OPENUI);
     assert!(text.lines().count() <= 16, "{text}");

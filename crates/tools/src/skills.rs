@@ -1,5 +1,5 @@
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -20,9 +20,11 @@ pub struct Skill {
     pub path: PathBuf,
     /// Found under the project root rather than the global one.
     pub project: bool,
+    pub plugin: bool,
     /// Frontmatter `disable-model-invocation: true`: out of the catalog and `skill_search`, but a
     /// direct `read` still loads it.
     pub hidden: bool,
+    pub requires_mcp: Option<String>,
     /// The file text after the frontmatter.
     pub body: String,
 }
@@ -44,18 +46,51 @@ impl Skill {
     }
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct Scope {
+    pub extra: Vec<PathBuf>,
+    pub servers: Option<BTreeSet<String>>,
+}
+
+impl Scope {
+    fn shows(&self, skill: &Skill) -> bool {
+        match (&skill.requires_mcp, &self.servers) {
+            (Some(server), Some(servers)) => servers.contains(server),
+            _ => true,
+        }
+    }
+}
+
 /// Skills under the global root and under `<project>/.agents/skills`: project first, each group
 /// sorted by name. A project skill hides a global skill of the same name.
 pub fn discover(global: Option<&Path>, project: &Path) -> Vec<Skill> {
+    discover_in(global, project, &Scope::default())
+}
+
+pub fn discover_in(global: Option<&Path>, project: &Path, scope: &Scope) -> Vec<Skill> {
     let mut skills = load(&project.join(PROJECT_SKILLS), true);
-    let taken: HashSet<String> = skills.iter().map(|skill| skill.name.clone()).collect();
-    for skill in global.map(|root| load(root, false)).unwrap_or_default() {
+    let mut taken: HashSet<String> = skills.iter().map(|skill| skill.name.clone()).collect();
+    let roots = global
+        .into_iter()
+        .map(|root| (root, false))
+        .chain(scope.extra.iter().map(|root| (root.as_path(), true)));
+    for (mut skill, plugin) in roots.flat_map(|(root, plugin)| {
+        load(root, false)
+            .into_iter()
+            .map(move |skill| (skill, plugin))
+    }) {
+        skill.plugin = plugin;
+        if !scope.shows(&skill) {
+            continue;
+        }
         if taken.contains(&skill.name) {
-            tracing::warn!(path = %skill.path.display(), "global skill shadowed by a project skill");
+            tracing::warn!(path = %skill.path.display(), "skill shadowed by a project or global skill");
         } else {
+            taken.insert(skill.name.clone());
             skills.push(skill);
         }
     }
+    skills.retain(|skill| scope.shows(skill));
     skills
 }
 
@@ -86,7 +121,9 @@ fn load_one(dir: &Path, project: bool) -> Option<Skill> {
         origin: front.origin,
         path,
         project,
+        plugin: false,
         hidden: front.hidden,
+        requires_mcp: front.requires_mcp,
         body: front.body,
     })
 }
@@ -120,6 +157,7 @@ pub(crate) struct Front {
     pub(crate) description: String,
     pub(crate) origin: String,
     pub(crate) hidden: bool,
+    pub(crate) requires_mcp: Option<String>,
     pub(crate) body: String,
 }
 
@@ -130,6 +168,7 @@ pub(crate) fn parse(text: &str) -> Option<Front> {
     let mut description = None;
     let mut origin = None;
     let mut hidden = false;
+    let mut requires_mcp = None;
     let mut lines = head.lines().peekable();
     while let Some(line) = lines.next() {
         if let Some(value) = line.strip_prefix("name:") {
@@ -150,6 +189,8 @@ pub(crate) fn parse(text: &str) -> Option<Front> {
             origin = Some(scalar(value));
         } else if let Some(value) = line.strip_prefix("disable-model-invocation:") {
             hidden = scalar(value) == "true";
+        } else if let Some(value) = line.strip_prefix("requires-mcp:") {
+            requires_mcp = Some(scalar(value)).filter(|server| !server.is_empty());
         }
     }
     let name = name.filter(|name| valid_name(name))?;
@@ -162,6 +203,7 @@ pub(crate) fn parse(text: &str) -> Option<Front> {
         description,
         origin,
         hidden,
+        requires_mcp,
         body: body.strip_prefix('\n').unwrap_or(body).to_string(),
     })
 }
@@ -212,11 +254,15 @@ const CATALOG_LINES: usize = 50;
 /// individually; each module with a member follows the list as one line that names its members,
 /// so a skill inside a module stays findable by name. Empty when no skill is found.
 pub fn catalog(intro: &str, global: Option<&Path>, project: &Path) -> String {
-    let mut skills = discover(global, project);
+    catalog_in(intro, global, project, &Scope::default())
+}
+
+pub fn catalog_in(intro: &str, global: Option<&Path>, project: &Path, scope: &Scope) -> String {
+    let mut skills = discover_in(global, project, scope);
     if skills.is_empty() {
         return String::new();
     }
-    let modules = modules(global, project);
+    let modules = modules_in(global, project, scope);
     let grouped: HashSet<&str> = modules
         .iter()
         .flat_map(|module| module.skills.iter().map(String::as_str))
@@ -263,11 +309,15 @@ pub fn catalog(intro: &str, global: Option<&Path>, project: &Path) -> String {
 /// module holds. It lists catalogues, never skill bodies, so the answer stays small enough for a
 /// harness to pass on whole.
 pub fn index(global: Option<&Path>, project: &Path) -> String {
-    let skills = discover(global, project);
+    index_in(global, project, &Scope::default())
+}
+
+pub fn index_in(global: Option<&Path>, project: &Path, scope: &Scope) -> String {
+    let skills = discover_in(global, project, scope);
     if skills.is_empty() {
         return String::new();
     }
-    let modules: Vec<Module> = modules(global, project)
+    let modules: Vec<Module> = modules_in(global, project, scope)
         .into_iter()
         .filter(|module| !module.skills.is_empty())
         .collect();
@@ -345,7 +395,11 @@ pub struct Module {
 /// an earlier module already holds, or a hidden skill is dropped, so the index marks a hidden
 /// skill `(hidden)` whichever module names it.
 pub fn modules(global: Option<&Path>, project: &Path) -> Vec<Module> {
-    let existing: HashSet<String> = discover(global, project)
+    modules_in(global, project, &Scope::default())
+}
+
+pub fn modules_in(global: Option<&Path>, project: &Path, scope: &Scope) -> Vec<Module> {
+    let existing: HashSet<String> = discover_in(global, project, scope)
         .into_iter()
         .filter(|skill| !skill.hidden)
         .map(|skill| skill.name)
@@ -432,10 +486,14 @@ struct ModuleEntry {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    use super::{catalog, discover, index, module_of, modules, valid_name, Skill};
+    use super::{
+        catalog, catalog_in, discover, discover_in, index, module_of, modules, valid_name, Scope,
+        Skill,
+    };
 
     fn usage(root: &Path, name: &str, time: u64) {
         fs::create_dir_all(root).unwrap();
@@ -676,7 +734,9 @@ mod tests {
             origin: "human".into(),
             path: PathBuf::new(),
             project: false,
+            plugin: false,
             hidden: false,
+            requires_mcp: None,
             body: format!("# Heading\n{}tail-marker", "x".repeat(3000)),
         };
         let text = skill.search_text();
@@ -890,5 +950,67 @@ mod tests {
 
         let text = index(Some(&global), dir.path());
         assert!(text.contains("- ungrouped (1): quiet (hidden)"), "{text}");
+    }
+    fn requiring(name: &str, server: &str) -> String {
+        format!(
+            "---\nname: {name}\ndescription: needs {server}\nrequires-mcp: {server}\n---\n# {name}\n"
+        )
+    }
+
+    #[test]
+    fn requires_mcp_hides_a_skill_whose_server_is_not_offered() {
+        let dir = tempfile::tempdir().unwrap();
+        let global = dir.path().join("global");
+        skill(&global, "paint", &requiring("paint", "figcraft"));
+        skill(&global, "plain", &frontmatter("plain", "no server"));
+        let names = |scope: &Scope| -> Vec<String> {
+            discover_in(Some(&global), dir.path(), scope)
+                .into_iter()
+                .map(|s| s.name)
+                .collect()
+        };
+        let mut found = names(&Scope::default());
+        found.sort();
+        assert_eq!(found, ["paint", "plain"]);
+        let on = Scope {
+            servers: Some(["figcraft".to_string()].into()),
+            ..Scope::default()
+        };
+        let mut found = names(&on);
+        found.sort();
+        assert_eq!(found, ["paint", "plain"]);
+        let off = Scope {
+            servers: Some(BTreeSet::new()),
+            ..Scope::default()
+        };
+        assert_eq!(names(&off), ["plain"]);
+        let text = catalog_in("INTRO", Some(&global), dir.path(), &off);
+        assert!(!text.contains("paint"), "{text}");
+    }
+
+    #[test]
+    fn plugin_roots_add_skills_and_lose_to_global_and_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let global = dir.path().join("global");
+        let plugin = dir.path().join("plugin");
+        skill(&global, "shared", &frontmatter("shared", "global"));
+        skill(&plugin, "shared", &frontmatter("shared", "plugin"));
+        skill(&plugin, "extra", &frontmatter("extra", "plugin only"));
+        let scope = Scope {
+            extra: vec![plugin],
+            ..Scope::default()
+        };
+        let mut seen: Vec<(String, String, bool)> = discover_in(Some(&global), dir.path(), &scope)
+            .into_iter()
+            .map(|s| (s.name, s.description, s.plugin))
+            .collect();
+        seen.sort();
+        assert_eq!(
+            seen,
+            [
+                ("extra".into(), "plugin only".into(), true),
+                ("shared".into(), "global".into(), false)
+            ]
+        );
     }
 }

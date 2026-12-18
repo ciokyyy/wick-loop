@@ -178,6 +178,9 @@ pub trait PluginController: Send + Sync {
         id: &str,
     ) -> Result<ExternalProxyTarget, PluginApiError>;
     fn authenticate_plugin_token(&self, token: &str) -> Option<PluginIdentity>;
+    fn skill_roots(&self) -> Vec<std::path::PathBuf> {
+        Vec::new()
+    }
 }
 
 #[derive(Debug, Default)]
@@ -235,6 +238,7 @@ impl PluginController for NoopPluginController {
     }
 }
 
+pub const LEGACY_DESIGN_ID: &str = "plugin.design";
 pub fn require_plugin(
     plugin_id: &'static str,
     state: AppState,
@@ -247,6 +251,27 @@ pub fn require_plugin(
         let state = state.clone();
         Box::pin(async move {
             if state.plugins.is_enabled(plugin_id).await {
+                next.run(request).await
+            } else {
+                StatusCode::NOT_FOUND.into_response()
+            }
+        })
+    }
+}
+
+pub fn require_figcraft(
+    state: AppState,
+) -> impl Fn(Request, Next) -> Pin<Box<dyn Future<Output = Response> + Send + 'static>>
+       + Clone
+       + Send
+       + Sync
+       + 'static {
+    move |request, next| {
+        let state = state.clone();
+        Box::pin(async move {
+            if state.plugins.is_enabled("plugin.craft").await
+                && state.plugins.is_enabled(LEGACY_DESIGN_ID).await
+            {
                 next.run(request).await
             } else {
                 StatusCode::NOT_FOUND.into_response()
@@ -387,10 +412,10 @@ mod tests {
     async fn noop_controller_defaults_are_permissive_and_missing_plugins_are_not_found() {
         let noop = NoopPluginController;
         assert!(noop.list().await.is_empty());
-        assert!(noop.is_enabled("plugin.design").await);
+        assert!(noop.is_enabled("plugin.craft").await);
         assert!(noop.is_model_available("claude/haiku").await.is_ok());
         assert!(matches!(
-            noop.logs("plugin.design").await,
+            noop.logs("plugin.craft").await,
             Err(PluginApiError::NotFound(_))
         ));
         assert!(matches!(

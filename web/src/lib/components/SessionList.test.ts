@@ -153,6 +153,39 @@ it("keeps reviewer children after their parent and opens their own Session", asy
   expect(onselect).toHaveBeenCalledWith("s1");
 });
 
+it("renders root, Worker and the Worker's Reviewer and marks the root working while only the grandchild runs", () => {
+  const now = Date.now();
+  pluginStore.loaded = true;
+  pluginStore.plugins = [{
+    id: 'plugin.spec', kind: 'builtin', enabled: true, devMode: false, active: true,
+    state: 'running', generation: 0, error: null, manifest: null
+  }];
+  try {
+    const session = { projectId: "p", model: "gemini", createdAt: 1, updatedAt: now };
+    const view = render(SessionList, {
+      ...base,
+      statuses: { grand: 'working' as const },
+      projects: [{ id: "p", name: "P", root: "/p", tools: [] }],
+      projectId: "p",
+      sessions: [
+        { ...session, id: "grand", title: "Spec reviewer", parentId: "worker", reviewerRole: "spec", updatedAt: now },
+        { ...session, id: "worker", title: "Worker", parentId: "root", reviewerRole: "worker", updatedAt: now - 1 },
+        { ...session, id: "root", title: "Root", updatedAt: now - 2 }
+      ],
+      builds: new Map([
+        ['root', { sessionId: 'root', projectId: 'p', spec: 'demo', total: 4, done: 1, parked: 0, building: true, ageMs: 10 * 60_000 }]
+      ])
+    });
+    const text = view.container.textContent ?? '';
+    expect(text.indexOf("Root")).toBeLessThan(text.indexOf("Worker"));
+    expect(text.indexOf("Worker")).toBeLessThan(text.indexOf("Spec reviewer"));
+    expect(view.getByTestId('build-line').dataset.dimmed).toBe('false');
+  } finally {
+    pluginStore.loaded = false;
+    pluginStore.plugins = [];
+  }
+});
+
 it('keeps a working subagent with its parent and siblings, foldable and remembered', async () => {
   localStorage.clear();
   const now = Date.now();

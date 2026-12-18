@@ -1,0 +1,29 @@
+{
+  "title": "Session sidebar",
+  "boards": [
+    {
+      "file": "01-phone-session.html",
+      "id": "01-phone-session",
+      "title": "01 \u00b7 Phone \u00b7 Session \u00b7 one header button",
+      "x": 0,
+      "y": 0,
+      "width": 390
+    },
+    {
+      "file": "02-phone-sidebar.html",
+      "id": "02-phone-sidebar",
+      "title": "02 \u00b7 Phone \u00b7 Sidebar \u00b7 everything in one place",
+      "x": 430,
+      "y": 0,
+      "width": 390
+    },
+    {
+      "file": "03-phone-editor.html",
+      "id": "03-phone-editor",
+      "title": "03 \u00b7 Phone \u00b7 Sidebar \u2192 Editor active",
+      "x": 860,
+      "y": 0,
+      "width": 390
+    }
+  ]
+}

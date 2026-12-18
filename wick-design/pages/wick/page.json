@@ -1,0 +1,33 @@
+{
+  "boards": [
+    {
+      "file": "hero.html",
+      "id": "hero",
+      "title": "Hero",
+      "x": -14,
+      "y": 0
+    },
+    {
+      "file": "why-wick.html",
+      "id": "why-wick",
+      "title": "Why Wick",
+      "x": 1499,
+      "y": 0
+    },
+    {
+      "file": "system.html",
+      "id": "system",
+      "title": "System",
+      "x": 1499,
+      "y": 970
+    },
+    {
+      "file": "install.html",
+      "id": "install",
+      "title": "Install",
+      "x": -14,
+      "y": 970
+    }
+  ],
+  "title": "Wick"
+}

@@ -64,15 +64,36 @@ describe('queued steer', () => {
     ] as FeedItem[];
   const delivered = [
     { id: 'a', kind: 'assistant', text: 'first' },
-    { id: 'b', kind: 'assistant', text: 'last' },
-    { id: 's', kind: 'steer', text: 'queued words', route: 'injected' }
+    { id: 's', kind: 'steer', text: 'queued words', route: 'injected' },
+    { id: 'b', kind: 'assistant', text: 'last' }
   ] as FeedItem[];
 
-  it('keeps a queued steer at the bottom until it is delivered', async () => {
+  it('keeps a queued steer in place inside the centered measure when delivered', async () => {
     const view = render(Feed, { feed: state(items()) });
-    expect(at(view, 'queued words')).toBeGreaterThan(at(view, 'last'));
+    expect(at(view, 'queued words')).toBeGreaterThan(at(view, 'first'));
+    expect(at(view, 'queued words')).toBeLessThan(at(view, 'last'));
+    expect(view.container.querySelector('.max-w-\\[820px\\]')?.textContent).toContain('queued words');
     await view.rerender({ feed: state(delivered) });
-    expect(at(view, 'queued words')).toBeGreaterThan(at(view, 'last'));
+    expect(at(view, 'queued words')).toBeGreaterThan(at(view, 'first'));
+    expect(at(view, 'queued words')).toBeLessThan(at(view, 'last'));
+  });
+});
+
+describe('message type size', () => {
+  it('renders user, steer and assistant text at 13.5px', () => {
+    const view = render(Feed, {
+      feed: state([
+        { id: 'u', kind: 'user', text: 'hello' } as FeedItem,
+        { id: 's', kind: 'steer', text: 'steer words', route: 'injected' } as FeedItem,
+        { id: 'a', kind: 'assistant', text: 'answer' } as FeedItem
+      ])
+    });
+    const nodes = [
+      view.getByText('hello').closest('.rounded-2xl'),
+      view.getByText('steer words').closest('.rounded-2xl'),
+      view.getByText('answer').closest('.md')
+    ];
+    for (const node of nodes) expect(node?.className).toContain('text-[13.5px]');
   });
 });
 

@@ -64,7 +64,7 @@ it('saves independent reviewer reasoning defaults without mutating saved setting
   const standards = within(view.getByRole('group', { name: 'Standards reviewer rung 1 reasoning effort', hidden: true }));
   await fireEvent.click(spec.getByRole('button', { name: 'low', hidden: true }));
   await fireEvent.click(standards.getByRole('button', { name: 'high', hidden: true }));
-  await fireEvent.click(view.getByRole('button', { name: 'Save' }));
+  await fireEvent.click(view.getByRole('button', { name: 'Save changes' }));
   expect(onsave).toHaveBeenCalledWith(expect.objectContaining({
     spec_reviewer: [{ model: 'model', reasoning_effort: 'low' }],
     standards_reviewer: [{ model: 'model', reasoning_effort: 'high' }]
@@ -81,7 +81,7 @@ it('saves intelligence tier presets and resets effort on model change without mu
   await fireEvent.click(top.getByRole('button', { name: 'high', hidden: true }));
   await fireEvent.click(view.getByRole('button', { name: 'Show smol tier rung 1 model options', hidden: true }));
   await fireEvent.click(view.getByRole('option', { name: /Fast/, hidden: true }));
-  await fireEvent.click(view.getByRole('button', { name: 'Save' }));
+  await fireEvent.click(view.getByRole('button', { name: 'Save changes' }));
   expect(onsave).toHaveBeenCalledWith(expect.objectContaining({
     subagent_tiers: {
       smol: [{ model: 'fast', reasoning_effort: null }],
@@ -98,7 +98,7 @@ it('edits goldfish tier ladders separately and leaves empty ladders empty', asyn
   const top = within(view.getByRole('group', { name: 'Goldfish top tier rung 1 reasoning effort', hidden: true }));
   await fireEvent.click(top.getByRole('button', { name: 'low', hidden: true }));
   await fireEvent.click(view.getByRole('button', { name: 'Add Goldfish smol tier fallback', hidden: true }));
-  await fireEvent.click(view.getByRole('button', { name: 'Save' }));
+  await fireEvent.click(view.getByRole('button', { name: 'Save changes' }));
   expect(onsave).toHaveBeenCalledWith(expect.objectContaining({
     goldfish_tiers: {
       smol: [{ model: 'model', reasoning_effort: null }],
@@ -134,7 +134,7 @@ it('adds, reorders, and removes fallback ladder rungs without mutating saved set
   await fireEvent.click(view.getByRole('option', { name: /Fast/, hidden: true }));
   await fireEvent.click(view.getByRole('button', { name: 'Remove Mid tier rung 2', hidden: true }));
 
-  await fireEvent.click(view.getByRole('button', { name: 'Save' }));
+  await fireEvent.click(view.getByRole('button', { name: 'Save changes' }));
   expect(onsave).toHaveBeenCalledWith(expect.objectContaining({
     spec_reviewer: [
       { model: 'fast', reasoning_effort: 'low' },
@@ -158,28 +158,32 @@ it('saves the base URL used for share links and carries the hidden flags through
   await fireEvent.change(view.getByPlaceholderText('https://box.ts.net'), {
     target: { value: 'https://box.ts.net' }
   });
-  await fireEvent.click(view.getByRole('button', { name: 'Save' }));
+  await fireEvent.click(view.getByRole('button', { name: 'Save changes' }));
 
   expect(onsave).toHaveBeenCalledWith(
     expect.objectContaining({ base_url: 'https://box.ts.net', inject_tool: true })
   );
 });
 
-it('jumps to a section from the quiet jump row and only shows the save bar once dirty', async () => {
-  const view = render(Settings, { settings: saved, models, onsave: vi.fn() });
-  const chips = within(view.getByRole('group', { name: 'Jump to a settings section' }));
-  const scroll = vi.fn();
-  Element.prototype.scrollIntoView = scroll;
-  await fireEvent.click(chips.getByRole('button', { name: 'Prompts' }));
-  expect(scroll).toHaveBeenCalled();
+it('keeps Save actions inline and shows the dirty count without a jump row', async () => {
+  const onsave = vi.fn();
+  const view = render(Settings, { settings: saved, models, onsave });
+  expect(view.queryByRole('group', { name: 'Jump to a settings section' })).toBeNull();
   expect(document.getElementById('g-context')).toBeTruthy();
   expect(view.queryByText('All changes saved')).toBeNull();
-  expect(view.queryByRole('button', { name: 'Save' })).toBeNull();
+  const save = view.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement;
+  const revert = view.getByRole('button', { name: 'Revert' }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  expect(revert.disabled).toBe(true);
   const presets = within(view.getByRole('group', { name: 'Pressure band presets' }));
   await fireEvent.click(presets.getByRole('button', { name: '80%' }));
   expect(view.getByText('1 unsaved change')).toBeTruthy();
-  expect(view.getByRole('button', { name: 'Save' })).toBeTruthy();
+  expect(save.disabled).toBe(false);
+  expect(revert.disabled).toBe(false);
   expect(presets.getByRole('button', { name: '80%' }).getAttribute('aria-pressed')).toBe('true');
+  await fireEvent.click(revert);
+  expect(save.disabled).toBe(true);
+  expect(onsave).not.toHaveBeenCalled();
 });
 
 it('hides Prompts and skips listPrompts when plugin.prompts is disabled', () => {

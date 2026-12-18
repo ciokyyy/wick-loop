@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { Project } from '$lib/api/types';
-  import { projectPath, type ProjectTab } from '$lib/route';
-  import { rise, viewSwap } from '$lib/motion';
+  import type { ProjectTab } from '$lib/route';
+  import { viewSwap } from '$lib/motion';
   import McpTools from './McpTools.svelte';
   import CraftApps from './CraftApps.svelte';
   import PluginGate from './PluginGate.svelte';
@@ -10,6 +10,7 @@
   import ProjectGeneral from './ProjectGeneral.svelte';
   import ProjectRules from './ProjectRules.svelte';
   import SettingsShell from './SettingsShell.svelte';
+  import SettingsContent from './SettingsContent.svelte';
   import Skills from './Skills.svelte';
 
   let { project, tab, children, onskillopen = () => {}, onupdate = () => {}, ondelete = async () => {}, onopendesign = () => {}, sessionCount = 0 }: {
@@ -26,7 +27,7 @@
 
 <div class="flex min-h-0 flex-1 flex-col">
   {#if tab !== 'sessions'}
-    <SettingsShell scope="project" {project} {tab} back={projectPath(project.id, 'sessions')} />
+    <SettingsShell scope="project" {project} {tab} />
   {/if}
   {#key tab}
     {#if tab === 'sessions'}
@@ -36,11 +37,9 @@
         </div>
       </div>
     {:else}
-      <div class="flex min-h-0 flex-1 flex-col overflow-y-auto" in:viewSwap={{ step: 'standard' }}>
-        <div class="mx-auto flex min-h-0 w-full min-w-0 max-w-[920px] flex-1 flex-col pb-4" in:rise={{ amount: 5, delay: 20 }}>
-          {@render tabPanel()}
-        </div>
-      </div>
+      <SettingsContent>
+        {@render tabPanel()}
+      </SettingsContent>
     {/if}
   {/key}
 </div>

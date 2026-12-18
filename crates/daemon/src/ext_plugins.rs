@@ -95,6 +95,8 @@ struct RawManifest {
     #[serde(default)]
     mcp: Option<RawMcp>,
     #[serde(default)]
+    skills: Option<String>,
+    #[serde(default)]
     ui: Option<Value>,
 }
 
@@ -134,6 +136,7 @@ struct Manifest {
     capabilities: Vec<String>,
     server: Option<ServerConfig>,
     mcp: Option<McpConfig>,
+    skills: Option<String>,
     ui: Option<Value>,
 }
 
@@ -252,8 +255,15 @@ fn validate_manifest(raw: RawManifest) -> Result<Manifest, String> {
             return Err(format!("unknown capability '{capability}'"));
         }
     }
-    if raw.server.is_none() && raw.mcp.is_none() {
-        return Err("plugin.json must define at least one of server or mcp".into());
+    if raw.server.is_none() && raw.mcp.is_none() && raw.skills.is_none() {
+        return Err("plugin.json must define at least one of server, mcp or skills".into());
+    }
+    if let Some(skills) = &raw.skills {
+        if matches!(skills.as_str(), "" | "." | "..") || skills.contains(['/', '\\']) {
+            return Err(format!(
+                "skills '{skills}' must be one folder name inside the plugin"
+            ));
+        }
     }
     let server = match raw.server {
         Some(server) => {
@@ -308,6 +318,7 @@ fn validate_manifest(raw: RawManifest) -> Result<Manifest, String> {
         capabilities: raw.capabilities,
         server,
         mcp,
+        skills: raw.skills,
         ui: raw.ui,
     })
 }
@@ -660,6 +671,27 @@ impl ExternalPluginHost {
         matched
     }
 
+    pub(crate) fn skill_roots(&self) -> Vec<PathBuf> {
+        let runtimes: Vec<Arc<PluginRuntime>> = self
+            .plugins
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .values()
+            .cloned()
+            .collect();
+        let mut found: Vec<(String, PathBuf)> = runtimes
+            .iter()
+            .filter(|runtime| runtime.status().enabled)
+            .filter_map(|runtime| {
+                let name = runtime.manifest().skills?;
+                let base = std::fs::canonicalize(&runtime.manifest_dir).ok()?;
+                let root = std::fs::canonicalize(base.join(name)).ok()?;
+                root.starts_with(&base).then(|| (runtime.id.clone(), root))
+            })
+            .collect();
+        found.sort();
+        found.into_iter().map(|(_, root)| root).collect()
+    }
     fn tokens_match(a: &str, b: &str) -> bool {
         let a_bytes = a.as_bytes();
         let b_bytes = b.as_bytes();
@@ -1890,6 +1922,16 @@ mod tests {
         assert!(manifest_summary(&old).capabilities.is_empty());
     }
 
+    #[test]
+    fn skills_folder_is_one_name_and_may_be_the_only_part() {
+        let only = manifest(json!({"schemaVersion": 1, "id": "s", "skills": "skills"})).unwrap();
+        assert_eq!(only.skills.as_deref(), Some("skills"));
+        for bad in ["", ".", "..", "a/b", "..\\x"] {
+            let error =
+                manifest(json!({"schemaVersion": 1, "id": "s", "skills": bad})).unwrap_err();
+            assert!(error.contains("skills"), "{bad}: {error}");
+        }
+    }
     #[test]
     fn host_api_placeholder_expands_and_unknown_names_stay_rejected() {
         let parsed = manifest(json!({

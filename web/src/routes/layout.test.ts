@@ -6,7 +6,7 @@ import type { PluginStatusDto } from '$lib/api/types';
 import { pollBuilds } from '$lib/buildPoll';
 import { pluginStore } from '$lib/plugins/store.svelte';
 import Layout from './+layout.svelte';
-import { beforeNavigate } from '$app/navigation';
+import { beforeNavigate, goto } from '$app/navigation';
 
 const pageState = vi.hoisted(() => ({
   set: (_id: string, _url: string, _params: Record<string, string | undefined> = {}) => {}
@@ -42,7 +42,7 @@ vi.mock('$lib/notify', () => ({
   reportVisible: vi.fn(),
   unlockSound: vi.fn()
 }));
-vi.mock('$lib/buildPoll', () => ({ pollBuilds: vi.fn(() => vi.fn()) }));
+vi.mock('$lib/buildPoll', () => ({ pollBuilds: vi.fn(() => vi.fn()), pollVisible: vi.fn(() => () => {}) }));
 
 const child = createRawSnippet(() => ({ render: () => '<p>route child</p>' }));
 
@@ -102,8 +102,14 @@ const settings = {
 };
 
 class FakeEventSource {
+  static instances: FakeEventSource[] = [];
+  url: string;
   onmessage: ((message: MessageEvent) => void) | null = null;
   onerror: (() => void) | null = null;
+  constructor(url: string) {
+    this.url = url;
+    FakeEventSource.instances.push(this);
+  }
   addEventListener() {}
   close() {}
 }
@@ -132,6 +138,7 @@ const emptyState = (view: { container: HTMLElement }) =>
 
 beforeEach(() => {
   vi.stubGlobal('EventSource', FakeEventSource);
+  FakeEventSource.instances = [];
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
     addEventListener() {},
@@ -437,4 +444,156 @@ it('expands the auto-collapsed sidebar from the Show sidebar button', async () =
   await fireEvent.click(screen.getByLabelText('Hide sidebar'));
   await waitFor(() => expect(aside.className).toContain('w-[62px]'));
   expect(localStorage.getItem('wick.sidebar')).toBe('closed');
+});
+
+async function openSettingsMenu() {
+  let gear: HTMLElement | undefined;
+  await waitFor(() => {
+    gear = screen.getAllByLabelText('Settings').find((el) => el.classList.contains('sm:size-9'));
+    expect(gear).toBeTruthy();
+  });
+  await fireEvent.click(gear!);
+}
+it('closes the settings sheet first from the header back button while a right panel stays open', async () => {
+  setPage('/p/[project]/s/[session]', '/p/p1/s/s1', { project: 'p1', session: 's1' });
+  stubBoot([], [session]);
+  render(Layout, { children: child });
+  await fireEvent.click(await screen.findByLabelText('Toggle session panel'));
+  expect(screen.getByTestId('right-panel')).toBeTruthy();
+  await openSettingsMenu();
+  expect(screen.getByLabelText('Settings menu')).toBeTruthy();
+  const back = screen.getByLabelText('Back to Sessions');
+  const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+  expect(back.dispatchEvent(event)).toBe(false);
+  await waitFor(() => expect(screen.queryByLabelText('Settings menu')).toBeNull());
+  expect(screen.getByTestId('right-panel')).toBeTruthy();
+  const next = new MouseEvent('click', { bubbles: true, cancelable: true });
+  expect(back.dispatchEvent(next)).toBe(false);
+  await waitFor(() => expect(screen.queryByTestId('right-panel')).toBeNull());
+});
+
+it('closes the settings sheet on browser back before the right panel', async () => {
+  setPage('/p/[project]/s/[session]', '/p/p1/s/s1', { project: 'p1', session: 's1' });
+  stubBoot([], [session]);
+  render(Layout, { children: child });
+  await fireEvent.click(await screen.findByLabelText('Toggle session panel'));
+  await openSettingsMenu();
+  expect(screen.getByLabelText('Settings menu')).toBeTruthy();
+  const navigate = vi.mocked(beforeNavigate).mock.calls.at(-1)?.[0];
+  expect(navigate).toBeTypeOf('function');
+  const cancel = vi.fn();
+  navigate?.({ type: 'popstate', to: { url: new URL('http://localhost/p/p1') }, willUnload: false, cancel } as never);
+  expect(cancel).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(screen.queryByLabelText('Settings menu')).toBeNull());
+  expect(screen.getByTestId('right-panel')).toBeTruthy();
+  const nextCancel = vi.fn();
+  navigate?.({ type: 'popstate', to: { url: new URL('http://localhost/p/p1') }, willUnload: false, cancel: nextCancel } as never);
+  expect(nextCancel).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(screen.queryByTestId('right-panel')).toBeNull());
+});
+
+it('opens the latest project session on the Editor panel from a project route', async () => {
+  const newer = { ...session, id: 's2', title: 'Session two', updatedAt: 2 };
+  const wickslate: PluginStatusDto = {
+    ...entry('wickslate', true),
+    kind: 'external',
+    manifest: {
+      title: 'Wickslate',
+      version: '1.0.0',
+      capabilities: [],
+      hasDevUrl: false,
+      hasMcp: false,
+      hasServer: false,
+      ui: {
+        entry: 'ui/entry.js',
+        slots: [{ slot: 'session.rightPanel', id: 'wickslate', title: 'Editor', icon: 'layout', order: 15 }]
+      }
+    }
+  };
+  setPage('/p/[project]/project/[tab]', '/p/p1/project/sessions', { project: 'p1', tab: 'sessions' });
+  stubBoot([wickslate], [session, newer]);
+  render(Layout, { children: child });
+  await openSettingsMenu();
+  const nav = screen.getByLabelText('Settings menu');
+  await waitFor(() => expect(within(nav).getByRole('button', { name: /^Editor/ }).hasAttribute('disabled')).toBe(false));
+  vi.mocked(goto).mockClear();
+  await fireEvent.click(within(nav).getByRole('button', { name: /^Editor/ }));
+  await waitFor(() => expect(goto).toHaveBeenCalledWith('/p/p1/s/s2'));
+});
+
+it('opens the Issues panel for the current session and disables Editor when its plugin is absent', async () => {
+  setPage('/p/[project]/s/[session]', '/p/p1/s/s1', { project: 'p1', session: 's1' });
+  stubBoot([], [session]);
+  render(Layout, { children: child });
+  await openSettingsMenu();
+  const nav = screen.getByLabelText('Settings menu');
+  await waitFor(() => expect(within(nav).getByText('Editor is unavailable')).toBeTruthy());
+  expect(within(nav).getByRole('button', { name: /^Editor/ }).hasAttribute('disabled')).toBe(true);
+  expect(within(nav).getByRole('button', { name: /^Issues/ }).hasAttribute('disabled')).toBe(false);
+  await fireEvent.click(within(nav).getByRole('button', { name: /^Issues/ }));
+  await waitFor(() => expect(screen.queryByLabelText('Settings menu')).toBeNull());
+  await waitFor(() => expect(screen.getByTestId('right-panel').textContent).toContain('Issues'));
+});
+
+it('disables Editor and Issues with a reason when the project has no session', async () => {
+  setPage('/p/[project]/project/[tab]', '/p/p1/project/sessions', { project: 'p1', tab: 'sessions' });
+  stubBoot([], [], [project]);
+  render(Layout, { children: child });
+  await openSettingsMenu();
+  const nav = screen.getByLabelText('Settings menu');
+  await waitFor(() => expect(within(nav).getAllByText('No session yet')).toHaveLength(2));
+  expect(within(nav).getByRole('button', { name: /^Editor/ }).hasAttribute('disabled')).toBe(true);
+  expect(within(nav).getByRole('button', { name: /^Issues/ }).hasAttribute('disabled')).toBe(true);
+});
+
+it('shows the project sidebar gear on desktop for the new-session route and opens Issues', async () => {
+  const newer = { ...session, id: 's2', title: 'Session two', updatedAt: 2 };
+  setPage('/p/[project]/new', '/p/p1/new', { project: 'p1' });
+  stubBoot([], [session, newer]);
+  render(Layout, { children: child });
+  let gear: HTMLElement | undefined;
+  await waitFor(() => {
+    gear = screen.getAllByLabelText('Settings').find((el) => el.classList.contains('sm:size-9'));
+    expect(gear).toBeTruthy();
+  });
+  expect(gear!.closest('.lg\\:hidden')).toBeNull();
+  await fireEvent.click(gear!);
+  const nav = await screen.findByLabelText('Settings menu');
+  vi.mocked(goto).mockClear();
+  await fireEvent.click(within(nav).getByRole('button', { name: /^Issues/ }));
+  await waitFor(() => expect(goto).toHaveBeenCalledWith('/p/p1/s/s2'));
+});
+
+it('flushes buffered SSE events when the tab becomes visible or focused', async () => {
+  setPage('/p/[project]/s/[session]', '/p/p1/s/s1', { project: 'p1', session: 's1' });
+  stubBoot([], [session]);
+  localStorage.setItem('wick.sidebar', 'open');
+  vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+  vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => {});
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  render(Layout, { children: child });
+  await waitFor(() => expect(screen.getAllByText('Session one').length).toBeGreaterThan(0));
+  let stream: FakeEventSource | undefined;
+  await waitFor(() => {
+    stream = FakeEventSource.instances.find((source) => source.url.includes('/api/sessions/s1/events'));
+    expect(stream).toBeTruthy();
+  });
+  const sendTitle = (seq: number, title: string) => {
+    stream!.onmessage?.(new MessageEvent('message', {
+      data: JSON.stringify({ sessionId: 's1', seq, kind: 'session_title', data: { title } })
+    }));
+  };
+
+  sendTitle(1, 'Visible title');
+  expect(screen.queryByText('Visible title')).toBeNull();
+  visibility.mockReturnValue('visible');
+  document.dispatchEvent(new Event('visibilitychange'));
+  await waitFor(() => expect(screen.getAllByText('Visible title').length).toBeGreaterThan(0));
+
+  visibility.mockReturnValue('hidden');
+  sendTitle(2, 'Focused title');
+  expect(screen.queryByText('Focused title')).toBeNull();
+  visibility.mockReturnValue('visible');
+  window.dispatchEvent(new Event('focus'));
+  await waitFor(() => expect(screen.getAllByText('Focused title').length).toBeGreaterThan(0));
 });

@@ -12,12 +12,16 @@ use tempfile::tempdir;
 use wick_core::events::{EventBus, EventKind, SessionEvent};
 
 async fn state(dir: &tempfile::TempDir) -> AppState {
+    state_with_bus(dir, Arc::new(EventBus::default())).await
+}
+
+async fn state_with_bus(dir: &tempfile::TempDir, bus: Arc<EventBus>) -> AppState {
     let data_root = DataRoot::new(dir.path());
     let projects = ProjectsStore::load(data_root.projects_file())
         .await
         .unwrap();
     let sessions = SessionsStore::load(data_root.clone()).await.unwrap();
-    AppState::new(data_root, projects, sessions, Arc::new(EventBus::default()))
+    AppState::new(data_root, projects, sessions, bus)
 }
 
 fn event(seq: u64) -> SessionEvent {
@@ -488,7 +492,7 @@ async fn the_status_stream_forwards_plugin_changes_as_a_named_frame() {
         "",
         0,
         EventKind::PluginsChanged,
-        serde_json::json!({"pluginId": "plugin.design", "generation": 1}),
+        serde_json::json!({"pluginId": "plugin.craft", "generation": 1}),
     ));
     let got = frames(response.into_body(), 1).await;
     assert!(got[0].contains("event: plugins_changed"), "{}", got[0]);
@@ -497,6 +501,30 @@ async fn the_status_stream_forwards_plugin_changes_as_a_named_frame() {
         .find_map(|line| line.strip_prefix("data:"))
         .unwrap();
     let value: serde_json::Value = serde_json::from_str(data.trim()).unwrap();
-    assert_eq!(value["pluginId"], "plugin.design");
+    assert_eq!(value["pluginId"], "plugin.craft");
     assert_eq!(value["generation"], 1);
+}
+
+#[tokio::test]
+async fn lagged_live_stream_closes_so_client_can_resume_from_cursor() {
+    let dir = tempdir().unwrap();
+    let bus = Arc::new(EventBus::new(1));
+    let state = state_with_bus(&dir, bus.clone()).await;
+    let response = session_events_handler(
+        state,
+        "s1".to_string(),
+        Query(EventsQuery {
+            after: Some(0),
+            limit: None,
+        }),
+    )
+    .await
+    .into_response();
+    bus.publish(event(1));
+    bus.publish(event(2));
+    let mut body = response.into_body().into_data_stream();
+    let next = tokio::time::timeout(Duration::from_secs(2), body.next())
+        .await
+        .expect("stream did not close after broadcast lag");
+    assert!(next.is_none(), "expected closed stream, got {next:?}");
 }

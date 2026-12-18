@@ -1,0 +1,40 @@
+<div data-el="b01-root" class="flex overflow-hidden bg-[#090A0F] font-ibm-plex-sans text-[#F3F4F8]" style="width:1440px;height:900px">
+  <x-partial src="wl-sidebar"></x-partial>
+  <main data-el="b01-main" class="relative flex min-w-0 flex-1 flex-col items-center justify-center overflow-hidden bg-[#090A0F] px-10">
+    <div data-el="b01-glow" class="pointer-events-none absolute top-[-140px] h-[380px] w-[680px] rounded-full bg-[#FF7A3D]/[0.09] blur-[120px]"></div>
+    <div data-el="b01-wrap" class="relative flex w-full max-w-[780px] flex-col items-center gap-7">
+      <div data-el="b01-top" class="flex flex-col items-center text-center">
+        <span data-el="b01-pill" class="inline-flex items-center gap-2 rounded-full border border-[#FF7A3D]/30 bg-[#FF7A3D]/10 px-3.5 py-1 font-ibm-plex-mono text-[11px] text-[#FFB37A]">
+          <span data-el="b01-dot" class="h-1.5 w-1.5 rounded-full bg-[#FF7A3D]"></span>
+          emberloop-rs · master · Local scope active
+        </span>
+        <h1 data-el="b01-h1" class="mt-4 font-space-grotesk text-[44px] font-bold leading-[1.08] tracking-[-0.035em] text-[#F3F4F8]">
+          What are we building <em data-el="b01-em" class="font-instrument-serif font-normal italic text-[#FFB37A]">tonight?</em>
+        </h1>
+        <p data-el="b01-sub" class="mt-2.5 max-w-[540px] text-[14.5px] leading-relaxed text-[#8D94AD]">
+          Launch an agent with repository rules, MCP tools, and project secrets pre-attached.
+        </p>
+      </div>
+
+      <x-partial src="wl-composer"></x-partial>
+
+      <div data-el="b01-chips" class="grid w-full grid-cols-3 gap-3">
+        <div data-el="b01-c1" class="rounded-2xl border border-white/[0.08] bg-[#11141E] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+          <div data-el="b01-c1k" class="font-ibm-plex-mono text-[10px] uppercase tracking-[0.08em] text-[#FF9461]">Refactor · Web UI</div>
+          <div data-el="b01-c1t" class="mt-1 font-space-grotesk text-[13.5px] font-semibold text-[#F3F4F8]">Apply Ember Instrument tokens to web/</div>
+          <div data-el="b01-c1d" class="mt-1 text-[12px] text-[#7A819A]">Tokens, @ui-sdk/svelte + unified motion</div>
+        </div>
+        <div data-el="b01-c2" class="rounded-2xl border border-white/[0.08] bg-[#11141E] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+          <div data-el="b01-c2k" class="font-ibm-plex-mono text-[10px] uppercase tracking-[0.08em] text-[#60A5FA]">Audit · Gate</div>
+          <div data-el="b01-c2t" class="mt-1 font-space-grotesk text-[13.5px] font-semibold text-[#F3F4F8]">Cut Vitest runtime under 90s</div>
+          <div data-el="b01-c2d" class="mt-1 text-[12px] text-[#7A819A]">Replace 13 legacy Lucide barrel imports</div>
+        </div>
+        <div data-el="b01-c3" class="rounded-2xl border border-white/[0.08] bg-[#11141E] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+          <div data-el="b01-c3k" class="font-ibm-plex-mono text-[10px] uppercase tracking-[0.08em] text-[#3ECF8E]">Build · Spec</div>
+          <div data-el="b01-c3t" class="mt-1 font-space-grotesk text-[13.5px] font-semibold text-[#F3F4F8]">Run Advisor-Worker loop on feature</div>
+          <div data-el="b01-c3d" class="mt-1 text-[12px] text-[#7A819A]">Neon plans &amp; reviews, DeepSeek 1214 builds</div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>

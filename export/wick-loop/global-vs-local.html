@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wick Loop — global-vs-local</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  :root{--brand:#0f172a;--brand-ink:#ffffff;--muted:#64748b;}
+  body { margin: 0; padding: 2rem 1rem; background: #f1f5f9; font-family: ui-sans-serif, system-ui, sans-serif; }
+  .frame { container-type: inline-size; max-width: 100%; margin: 0 auto 2rem; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.1); }
+</style>
+<script src="tailwind.js"></script>
+</head>
+<body>
+<div class="frame" style="width:1440px">
+<div data-el="gl-root" class="flex flex-col overflow-hidden bg-[#08090D] p-7 font-ibm-plex-sans text-[#F3F4F8]" style="width:1440px;height:960px">
+  <div data-el="gl-hdr" class="flex items-end justify-between border-b border-white/[0.08] pb-5">
+    <div data-el="gl-hl">
+      <div data-el="gl-ey" class="font-ibm-plex-mono text-[11px] uppercase tracking-[0.09em] text-[#98A0BA]">Unified Settings Architecture · Identical Shell, Unmistakable Scope</div>
+      <h1 data-el="gl-h1" class="mt-1 font-space-grotesk text-[30px] font-bold tracking-[-0.03em] text-[#F3F4F8]">
+        <span data-el="gl-h1-g" class="text-[#93C5FD]">Global Host Defaults</span> vs <span data-el="gl-h1-l" class="text-[#FFB37A]">Local Project Overrides</span>
+      </h1>
+    </div>
+    <div data-el="gl-leg" class="flex items-center gap-3 font-ibm-plex-mono text-[11px]">
+      <span data-el="gl-lg1" class="inline-flex items-center gap-1.5 rounded-full border border-[#60A5FA]/30 bg-[#60A5FA]/10 px-3 py-1 text-[#93C5FD]"><span data-el="gl-lg1d" class="h-2 w-2 rounded-full bg-[#60A5FA]"></span>Global = Blue signal</span>
+      <span data-el="gl-lg2" class="inline-flex items-center gap-1.5 rounded-full border border-[#FF7A3D]/30 bg-[#FF7A3D]/10 px-3 py-1 text-[#FFB37A]"><span data-el="gl-lg2d" class="h-2 w-2 rounded-full bg-[#FF7A3D]"></span>Local Project = Ember signal</span>
+    </div>
+  </div>
+
+  <div data-el="gl-cols" class="mt-5 grid min-h-0 flex-1 grid-cols-2 gap-6">
+    <section data-el="gl-left" class="flex flex-col overflow-hidden rounded-3xl border border-[#60A5FA]/28 bg-[#0C0F17] shadow-[inset_0_1px_0_rgba(96,165,250,0.18)]">
+      <div data-el="gl-l-top" class="flex items-center justify-between border-b border-white/[0.08] bg-[#101524] px-5 py-4">
+        <div data-el="gl-l-ti">
+          <div data-el="gl-l-k" class="flex items-center gap-1.5 font-ibm-plex-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#93C5FD]"><span data-el="gl-l-d" class="h-2 w-2 rounded-full bg-[#60A5FA]"></span>GLOBAL SCOPE · HOST WIDE</div>
+          <div data-el="gl-l-h" class="mt-0.5 font-space-grotesk text-[20px] font-bold tracking-[-0.025em]">Global Settings</div>
+        </div>
+        <div data-el="gl-l-sw" class="inline-flex rounded-xl bg-[#0A0D14] p-1 ring-1 ring-white/[0.08]">
+          <span data-el="gl-l-sw1" class="rounded-lg px-3 py-1 font-space-grotesk text-[11.5px] text-[#7A819A]">Local · emberloop-rs</span>
+          <span data-el="gl-l-sw2" class="rounded-lg bg-[#1D273B] px-3 py-1 font-space-grotesk text-[11.5px] font-semibold text-[#93C5FD] ring-1 ring-[#60A5FA]/35">Global</span>
+        </div>
+      </div>
+
+      <div data-el="gl-l-tabs" class="flex items-center gap-5 border-b border-white/[0.07] px-5 pt-3 text-[12.5px]">
+        <span data-el="gl-lt1" class="border-b-2 border-[#60A5FA] pb-2.5 font-space-grotesk font-semibold text-[#F3F4F8]">Preferences</span>
+        <span data-el="gl-lt2" class="pb-2.5 text-[#8D94AD]">Providers</span>
+        <span data-el="gl-lt3" class="pb-2.5 text-[#8D94AD]">Plugins</span>
+        <span data-el="gl-lt4" class="pb-2.5 text-[#8D94AD]">Usage</span>
+        <span data-el="gl-lt5" class="pb-2.5 text-[#8D94AD]">Status</span>
+        <span data-el="gl-lt6" class="pb-2.5 text-[#8D94AD]">Prompts</span>
+      </div>
+
+      <div data-el="gl-l-body" class="flex flex-1 flex-col gap-3 p-5">
+        <div data-el="gl-lb1" class="rounded-2xl border border-white/[0.08] bg-[#121622] p-4">
+          <div data-el="gl-lb1-h" class="flex items-center justify-between">
+            <span data-el="gl-lb1-t" class="font-space-grotesk text-[14px] font-semibold">Default Model &amp; Reasoning</span>
+            <span data-el="gl-lb1-b" class="rounded-md bg-[#60A5FA]/15 px-2 py-0.5 font-ibm-plex-mono text-[10px] text-[#93C5FD]">Host default</span>
+          </div>
+          <div data-el="gl-lb1-r" class="mt-2.5 flex items-center justify-between rounded-xl border border-white/[0.08] bg-[#0B0E16] px-3.5 py-2.5">
+            <span data-el="gl-lb1-v" class="font-space-grotesk text-[13px] font-medium">Gemini 4 Neon · Medium</span>
+            <span data-el="gl-lb1-c" class="font-ibm-plex-mono text-[11px] text-[#7A819A]">Change ▾</span>
+          </div>
+          <div data-el="gl-lb1-s" class="mt-2 text-[11.5px] text-[#7A819A]">Inherited by all 4 projects unless a project sets its own override.</div>
+        </div>
+
+        <div data-el="gl-lb2" class="rounded-2xl border border-white/[0.08] bg-[#121622] p-4">
+          <div data-el="gl-lb2-h" class="flex items-center justify-between">
+            <span data-el="gl-lb2-t" class="font-space-grotesk text-[14px] font-semibold">Global MCP &amp; Skills Library</span>
+            <span data-el="gl-lb2-b" class="font-ibm-plex-mono text-[11px] text-[#98A0BA]">32 skills · 3 servers</span>
+          </div>
+          <div data-el="gl-lb2-d" class="mt-1.5 text-[12.5px] leading-relaxed text-[#8D94AD]">Available everywhere in Wick. Projects can add repo-specific MCP servers and skills on top without polluting global config.</div>
+        </div>
+
+        <div data-el="gl-lb3" class="rounded-2xl border border-white/[0.08] bg-[#121622] p-4">
+          <div data-el="gl-lb3-h" class="flex items-center justify-between">
+            <span data-el="gl-lb3-t" class="font-space-grotesk text-[14px] font-semibold">Protected Tools &amp; Web Search</span>
+            <span data-el="gl-lb3-b" class="rounded-full bg-[#3ECF8E]/15 px-2 py-0.5 font-ibm-plex-mono text-[10px] text-[#5CE0A4]">Active</span>
+          </div>
+          <div data-el="gl-lb3-m" class="mt-2 font-ibm-plex-mono text-[11.5px] text-[#8D94AD]">Exa API configured · Brave fallback · Push enabled</div>
+        </div>
+      </div>
+    </section>
+
+    <section data-el="gl-right" class="flex flex-col overflow-hidden rounded-3xl border border-[#FF7A3D]/30 bg-[#0D0F16] shadow-[inset_0_1px_0_rgba(255,122,61,0.18)]">
+      <div data-el="gl-r-top" class="flex items-center justify-between border-b border-white/[0.08] bg-[#16151C] px-5 py-4">
+        <div data-el="gl-r-ti">
+          <div data-el="gl-r-k" class="flex items-center gap-1.5 font-ibm-plex-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#FFB37A]"><span data-el="gl-r-d" class="h-2 w-2 rounded-full bg-[#FF7A3D]"></span>LOCAL PROJECT SCOPE · OVERRIDES GLOBAL</div>
+          <div data-el="gl-r-h" class="mt-0.5 flex items-center gap-2 font-space-grotesk text-[20px] font-bold tracking-[-0.025em]">
+            emberloop-rs
+            <span data-el="gl-r-ch" class="rounded-lg border border-[#FF7A3D]/30 bg-[#FF7A3D]/12 px-2 py-0.5 font-ibm-plex-mono text-[10.5px] font-medium text-[#FFB37A]">Switch ▾</span>
+          </div>
+        </div>
+        <div data-el="gl-r-sw" class="inline-flex rounded-xl bg-[#0A0C12] p-1 ring-1 ring-white/[0.08]">
+          <span data-el="gl-r-sw1" class="rounded-lg bg-[#281E1D] px-3 py-1 font-space-grotesk text-[11.5px] font-semibold text-[#FFB37A] ring-1 ring-[#FF7A3D]/35">Local · emberloop-rs</span>
+          <span data-el="gl-r-sw2" class="rounded-lg px-3 py-1 font-space-grotesk text-[11.5px] text-[#7A819A]">Global</span>
+        </div>
+      </div>
+
+      <div data-el="gl-r-tabs" class="flex items-center gap-5 border-b border-white/[0.07] px-5 pt-3 text-[12.5px]">
+        <span data-el="gl-rt1" class="border-b-2 border-[#FF7A3D] pb-2.5 font-space-grotesk font-semibold text-[#F3F4F8]">General</span>
+        <span data-el="gl-rt2" class="pb-2.5 text-[#8D94AD]">Rules</span>
+        <span data-el="gl-rt3" class="pb-2.5 text-[#8D94AD]">MCP tools</span>
+        <span data-el="gl-rt4" class="pb-2.5 text-[#8D94AD]">Env</span>
+        <span data-el="gl-rt5" class="pb-2.5 text-[#8D94AD]">Skills</span>
+      </div>
+
+      <div data-el="gl-r-body" class="flex flex-1 flex-col gap-3 p-5">
+        <div data-el="gl-rb1" class="rounded-2xl border border-[#FF7A3D]/25 bg-[#131622] p-4">
+          <div data-el="gl-rb1-h" class="flex items-center justify-between">
+            <span data-el="gl-rb1-t" class="font-space-grotesk text-[14px] font-semibold">Project Model Override</span>
+            <span data-el="gl-rb1-b" class="rounded-md bg-[#FF7A3D]/18 px-2 py-0.5 font-ibm-plex-mono text-[10px] text-[#FFB37A]">Overrides Global</span>
+          </div>
+          <div data-el="gl-rb1-r" class="mt-2.5 flex items-center justify-between rounded-xl border border-[#FF7A3D]/30 bg-[#0B0D14] px-3.5 py-2.5">
+            <span data-el="gl-rb1-v" class="font-space-grotesk text-[13px] font-medium">DeepSeek V4.1 Flash · Max</span>
+            <span data-el="gl-rb1-c" class="font-ibm-plex-mono text-[11px] text-[#FFB37A]">Reset to global</span>
+          </div>
+          <div data-el="gl-rb1-s" class="mt-2 text-[11.5px] text-[#8D94AD]">Global is <code data-el="gl-rb1-g" class="font-ibm-plex-mono text-[#93C5FD]">Gemini 4 Neon</code>; only sessions in emberloop-rs use this override.</div>
+        </div>
+
+        <div data-el="gl-rb2" class="rounded-2xl border border-white/[0.08] bg-[#131622] p-4">
+          <div data-el="gl-rb2-h" class="flex items-center justify-between">
+            <span data-el="gl-rb2-t" class="font-space-grotesk text-[14px] font-semibold">Local Rules &amp; Repo MCPs</span>
+            <span data-el="gl-rb2-b" class="font-ibm-plex-mono text-[11px] text-[#FFB37A]">+2 local servers</span>
+          </div>
+          <div data-el="gl-rb2-d" class="mt-1.5 text-[12.5px] leading-relaxed text-[#8D94AD]">Stacks cleanly on top of Global: <code data-el="gl-rb2-c1" class="font-ibm-plex-mono text-[11px] text-[#F3F4F8]">AGENTS.md</code> + <code data-el="gl-rb2-c2" class="font-ibm-plex-mono text-[11px] text-[#F3F4F8]">copypasteui</code> + <code data-el="gl-rb2-c3" class="font-ibm-plex-mono text-[11px] text-[#F3F4F8]">wickslate</code> scoped strictly to this repo.</div>
+        </div>
+
+        <div data-el="gl-rb3" class="rounded-2xl border border-white/[0.08] bg-[#131622] p-4">
+          <div data-el="gl-rb3-h" class="flex items-center justify-between">
+            <span data-el="gl-rb3-t" class="font-space-grotesk text-[14px] font-semibold">Project Environment Secrets</span>
+            <span data-el="gl-rb3-b" class="rounded-md bg-[#1F2435] px-2 py-0.5 font-ibm-plex-mono text-[10px] text-[#CBD0E2]">Write-only · 4 keys</span>
+          </div>
+          <div data-el="gl-rb3-m" class="mt-2 font-ibm-plex-mono text-[11.5px] text-[#8D94AD]">WICK_DEV_API · OPENROUTER_KEY · FIGCRAFT_TOKEN · GITHUB_PAT</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div data-el="gl-foot" class="mt-5 flex items-center justify-between rounded-2xl border border-white/[0.08] bg-[#10131C] px-5 py-3.5">
+    <div data-el="gl-f-l" class="flex items-center gap-3">
+      <span data-el="gl-f-b" class="rounded-md bg-[#1C2132] px-2 py-1 font-ibm-plex-mono text-[10.5px] text-[#F3F4F8]">ENTRY POINTS</span>
+      <span data-el="gl-f-t" class="text-[13px] text-[#CBD0E2]">Identical two-pill scope switcher in both screens + grouped <strong data-el="gl-f-s" class="font-space-grotesk text-[#F3F4F8]">Local / Global</strong> sections in Sidebar dock &amp; Phone gear menu.</span>
+    </div>
+    <span data-el="gl-f-r" class="font-ibm-plex-mono text-[11px] text-[#FFB37A]">1 click to flip scope · never lose context</span>
+  </div>
+</div>
+</div>
+</body>
+</html>

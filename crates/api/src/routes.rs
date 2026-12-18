@@ -395,7 +395,11 @@ pub async fn list_projects(State(state): State<AppState>) -> Json<Vec<ProjectDto
     let dtos = list
         .into_iter()
         .map(|p| {
-            let _ = tools::figcraft::ensure_design_file(&p.root);
+            if p.enabled_tools()
+                .any(|name| name == tools::figcraft::SERVER)
+            {
+                let _ = tools::figcraft::ensure_design_file(&p.root);
+            }
             ProjectDto::from(p)
         })
         .collect();
@@ -430,7 +434,6 @@ pub async fn create_project(
         .insert(project)
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    let _ = tools::figcraft::ensure_design_file(&saved.root);
     Ok((StatusCode::CREATED, Json(ProjectDto::from(saved))))
 }
 
@@ -474,7 +477,6 @@ pub async fn clone_project(
         .insert(project)
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    let _ = tools::figcraft::ensure_design_file(&saved.root);
     Ok((StatusCode::CREATED, Json(ProjectDto::from(saved))))
 }
 
@@ -598,6 +600,7 @@ pub async fn get_project_design(
         .get(&id)
         .await
         .ok_or_else(|| (StatusCode::NOT_FOUND, format!("Project {id} not found")))?;
+    let _ = tools::figcraft::ensure_design_file(&project.root);
     let link = state.designs.link(&project.root).await.map_err(|_| {
         (
             StatusCode::SERVICE_UNAVAILABLE,
@@ -1021,6 +1024,9 @@ async fn set_project_tool(
         .update(project, None, None, Some(tools), None, None)
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+    if listed && name == tools::figcraft::SERVER {
+        let _ = tools::figcraft::ensure_design_file(&current.root);
+    }
     Ok(())
 }
 
@@ -1941,7 +1947,7 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/projects/{id}/design",
             get(get_project_design).layer(axum::middleware::from_fn(
-                crate::plugins::require_plugin("plugin.design", state.clone()),
+                crate::plugins::require_figcraft(state.clone()),
             )),
         )
         .route(
@@ -1983,7 +1989,7 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/figcraft/live/",
             get(crate::design::live).layer(axum::middleware::from_fn(
-                crate::plugins::require_plugin("plugin.design", state.clone()),
+                crate::plugins::require_figcraft(state.clone()),
             )),
         )
         .route("/api/plugins", get(crate::plugins::list_plugins))

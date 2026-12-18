@@ -49,6 +49,7 @@
   import CommandPalette, { type Command } from '$lib/components/CommandPalette.svelte';
   import SettingsMenu from '$lib/components/SettingsMenu.svelte';
   import SettingsShell from '$lib/components/SettingsShell.svelte';
+  import SettingsContent from '$lib/components/SettingsContent.svelte';
   import ProjectPage from '$lib/components/ProjectPage.svelte';
   import SessionMenu from '$lib/components/SessionMenu.svelte';
   import QuotaLine from '$lib/components/QuotaLine.svelte';
@@ -136,6 +137,8 @@
   let draftProject: string | null = null;
   let settingsSaving = $state(false);
   let rightPanelOpen = $state(false);
+  let settingsOpen = $state(false);
+  let headerHeight = $state(0);
   let activeRightPanelId = $state<string | null>(null);
   let rightPanelBack: (() => void) | null = null;
   let seenEnabledPlugins = new Set<string>();
@@ -198,6 +201,9 @@
   $effect(() => {
     if (page.url.pathname) autoCollapsedOpen = false;
   });
+  $effect(() => {
+    document.documentElement.style.setProperty('--app-header-height', `${headerHeight || 54}px`);
+  });
   function toggleRightPanel() {
     if (!rightPanelOpen && !activeRightPanelId) activeRightPanelId = 'core.hub';
     rightPanelOpen = !rightPanelOpen;
@@ -237,6 +243,13 @@
       navigation.cancel();
       window.location.assign(navigation.to.url.href);
       return;
+    }
+    if (settingsOpen) {
+      settingsOpen = false;
+      if (navigation.type === 'popstate') {
+        navigation.cancel();
+        return;
+      }
     }
     if (rightPanelOpen) {
       rightPanelOpen = false;
@@ -282,6 +295,17 @@
   });
   const rememberedProject = $derived(projects.find((project) => project.id === lastProject) ?? null);
   const activeProject = $derived(scopeProject ?? projectOf ?? rememberedProject ?? projects[0] ?? null);
+  const settingsSession = $derived.by(() => {
+    if (current && activeProject && current.projectId === activeProject.id) return current;
+    if (!activeProject) return null;
+    return [...sessions]
+      .filter((session) => session.projectId === activeProject.id)
+      .sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? null;
+  });
+  const editorPanelId = $derived(rightPanels.find((panel) => panel.externalPluginId === 'wickslate')?.id ?? null);
+  const issuesPanelId = $derived(rightPanels.find((panel) => panel.id === 'issues')?.id ?? null);
+  const editorDisabledReason = $derived(!settingsSession ? 'No session yet' : !editorPanelId ? 'Editor is unavailable' : '');
+  const issuesDisabledReason = $derived(!settingsSession ? 'No session yet' : !issuesPanelId ? 'Issues is unavailable' : '');
   const draftOf = $derived(models.find((model) => model.id === draftModel) ?? null);
   const working = $derived(feed.status === 'working');
   const currentModel = $derived(models.find((model) => model.id === current?.model) ?? null);
@@ -323,16 +347,23 @@
       }
       unlockSound();
     };
+    const flushVisible = () => {
+      if (document.visibilityState === 'visible') flush?.();
+    };
     void boot();
     openStatusStream();
     void registerWorker();
     window.addEventListener('pointerdown', unlockSound, { once: true });
     window.addEventListener('keydown', keys);
+    document.addEventListener('visibilitychange', flushVisible);
+    window.addEventListener('focus', flushVisible);
     return () => {
       closeStream();
       statusSource?.close();
       window.removeEventListener('pointerdown', unlockSound);
       window.removeEventListener('keydown', keys);
+      document.removeEventListener('visibilitychange', flushVisible);
+      window.removeEventListener('focus', flushVisible);
     };
 
   });
@@ -643,6 +674,21 @@
 
   function openView(next: Page) {
     void goto(viewPath(activeProject?.id ?? null, next));
+  }
+
+  function openProjectPanel(panelId: string | null) {
+    if (!panelId || !settingsSession) return;
+    settingsOpen = false;
+    if (view === 'session' && current?.id === settingsSession.id) {
+      activeRightPanelId = panelId;
+      rightPanelOpen = true;
+      return;
+    }
+    const session = settingsSession;
+    void goto(sessionPath(session.projectId, session.id)).then(() => {
+      activeRightPanelId = panelId;
+      rightPanelOpen = true;
+    });
   }
 
   function openCache() {
@@ -996,7 +1042,7 @@
     />
   {/if}
   <main class="flex min-w-0 flex-1 flex-col safe-pl safe-pr">
-    <header class="flex min-h-[54px] shrink-0 items-center gap-2.5 border-b border-white/[0.07] bg-[#090A0F]/90 px-3.5 safe-pt backdrop-blur-xl">
+    <header bind:offsetHeight={headerHeight} class="flex min-h-[54px] shrink-0 items-center gap-2.5 border-b border-white/[0.07] bg-[#090A0F]/90 px-3.5 safe-pt backdrop-blur-xl">
       {#if view === 'project' && activeProject}
         <ProjectBar
           {projects}
@@ -1004,6 +1050,7 @@
           {statuses}
           projectId={scope}
           sidebarOpen={!sidebarCollapsed}
+          bind:settingsOpen={settingsOpen}
           onselectproject={selectProject}
           onnew={startSession}
           onnewproject={() => {
@@ -1013,14 +1060,26 @@
           onpalette={() => (paletteOpen = true)}
           onproject={() => activeProject && void goto(projectPath(activeProject.id, 'general'))}
           onsettings={() => openView('settings')}
+          oneditor={() => openProjectPanel(editorPanelId)}
+          onissues={() => openProjectPanel(issuesPanelId)}
+          onprompts={() => openView('prompts')}
+          onskills={() => openView('skills')}
+          onplugins={() => openView('plugins')}
           onstatus={() => openView('status')}
           onproviders={() => openView('providers')}
           onusage={() => openView('usage')}
+          {editorDisabledReason}
+          {issuesDisabledReason}
           active={projectTab === 'sessions' ? '' : 'project'}
         />
       {:else}
         {#if activeProject}
           <a class="grid size-9 max-sm:size-11 shrink-0 place-items-center rounded-lg text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg-1 lg:hidden" href={projectPath(activeProject.id, 'sessions')} aria-label="Back to Sessions" title="Sessions" onclick={(event) => {
+            if (settingsOpen) {
+              event.preventDefault();
+              settingsOpen = false;
+              return;
+            }
             if (!rightPanelOpen) return;
             event.preventDefault();
             if (rightPanelBack) rightPanelBack();
@@ -1132,16 +1191,24 @@
           {/if}
         {/if}
         {#if activeProject && view !== 'project'}
-          <div class="lg:hidden">
+          <div class={view === 'new' ? '' : 'lg:hidden'}>
             <SettingsMenu
+              bind:open={settingsOpen}
               projectName={activeProject.name}
               active={view}
               onproject={() => void goto(projectPath(activeProject.id, 'general'))}
               onsettings={() => openView('settings')}
+              oneditor={() => openProjectPanel(editorPanelId)}
+              onissues={() => openProjectPanel(issuesPanelId)}
+              onprompts={() => openView('prompts')}
+              onskills={() => openView('skills')}
+              onplugins={() => openView('plugins')}
               onstatus={() => openView('status')}
               onproviders={() => openView('providers')}
               onusage={() => openView('usage')}
               onpalette={() => (paletteOpen = true)}
+              {editorDisabledReason}
+              {issuesDisabledReason}
             />
           </div>
         {/if}
@@ -1167,15 +1234,17 @@
 
     {#if view === 'settings'}
       <SettingsShell scope="global" tab="settings" project={activeProject} />
-      <Settings
-        {settings}
-        {models}
-        saving={settingsSaving}
-        onsave={(next) => void saveSettings(next)}
-      />
+      <SettingsContent>
+        <Settings
+          {settings}
+          {models}
+          saving={settingsSaving}
+          onsave={(next) => void saveSettings(next)}
+        />
+      </SettingsContent>
     {:else if view === 'providers'}
       <SettingsShell scope="global" tab="providers" project={activeProject} />
-      <Providers onmodels={(list) => (models = list)} />
+      <SettingsContent><Providers onmodels={(list) => (models = list)} /></SettingsContent>
     {:else if view === 'skills'}
       <PluginGate pluginId="plugin.skills" title="Skills are disabled" description="Enable plugin.skills in Plugins to view skills.">
         <Skills projectId={activeProject?.id ?? null}
@@ -1188,20 +1257,24 @@
       </PluginGate>
     {:else if view === 'usage'}
       <SettingsShell scope="global" tab="usage" project={activeProject} />
-      <PluginGate pluginId="plugin.usage" title="Usage is disabled" description="Enable plugin.usage in Plugins to view usage.">
-        <Usage />
-      </PluginGate>
+      <SettingsContent>
+        <PluginGate pluginId="plugin.usage" title="Usage is disabled" description="Enable plugin.usage in Plugins to view usage.">
+          <Usage />
+        </PluginGate>
+      </SettingsContent>
     {:else if view === 'status'}
       <SettingsShell scope="global" tab="status" project={activeProject} />
-      <PluginGate pluginId="plugin.status" title="Status is disabled" description="Enable plugin.status in Plugins to view status.">
-        <Status />
-      </PluginGate>
+      <SettingsContent>
+        <PluginGate pluginId="plugin.status" title="Status is disabled" description="Enable plugin.status in Plugins to view status.">
+          <Status />
+        </PluginGate>
+      </SettingsContent>
     {:else if view === 'plugins'}
       <SettingsShell scope="global" tab="plugins" project={activeProject} />
-      <Plugins />
+      <SettingsContent><Plugins /></SettingsContent>
     {:else if view === 'prompts'}
       <SettingsShell scope="global" tab="prompts" project={activeProject} />
-      <Prompts />
+      <SettingsContent><Prompts standalone /></SettingsContent>
     {:else if view === 'plugin'}
       {@render pluginView()}
     {:else if view === 'design' && activeProject}

@@ -92,6 +92,23 @@ fn one_launch_feeds_the_harness_and_the_toolbox() {
 }
 
 #[test]
+fn plugin_skill_roots_reach_the_toolbox_and_the_argv() {
+    let mut fixture = fixture();
+    let root = fixture.project.root.join("plugin-skills");
+    fixture.launch = fixture.launch.with_plugin_skills(vec![root.clone()]);
+    assert_eq!(
+        fixture.launch.tool_config().plugin_skills,
+        vec![root.clone()]
+    );
+    let argv = fixture.launch.mcp_argv(std::path::Path::new("wick"));
+    let at = argv
+        .iter()
+        .position(|arg| arg == "--plugin-skills")
+        .unwrap();
+    assert_eq!(argv[at + 1], root.display().to_string());
+}
+
+#[test]
 fn user_project_env_reaches_wick_project_env() {
     let fixture = fixture_with_env(BTreeMap::from([("TOKEN".to_string(), "abc".to_string())]));
     let wiring = fixture.launch.wiring();

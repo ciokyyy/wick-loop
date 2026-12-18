@@ -86,7 +86,7 @@ describe('feed reducer', () => {
     expect(state.items[0]).toMatchObject({ kind: 'steer', imagesCount: 1, route: 'injected' });
   });
 
-  it('moves a delivered steer after the turn it was queued in', () => {
+  it('keeps a delivered steer where it was queued', () => {
     const state = run(
       ev('assistant_chunk', { text: 'first' }, 1),
       ev('steer_queued', { id: 'q3', text: 'hold on' }, 2),
@@ -94,7 +94,7 @@ describe('feed reducer', () => {
       ev('tool_finished', { id: 't1', output: 'ok' }, 4),
       ev('steer_delivered', { id: 'q3', route: 'injected' }, 5)
     );
-    expect(state.items.map((item) => item.kind)).toEqual(['assistant', 'tool', 'steer']);
+    expect(state.items.map((item) => item.kind)).toEqual(['assistant', 'steer', 'tool']);
   });
 
   it('keeps a queued steer out of the streaming row', () => {
@@ -423,3 +423,86 @@ describe('steer rows that arrive without their queued event', () => {
   });
 });
 
+it('updates an optimistic pending steer in place when its delivered id differs', () => {
+  const seeded = {
+    ...emptyFeedState(),
+    items: [
+      { id: 'a', kind: 'assistant' as const, text: 'first' },
+      { id: 'opt-1', kind: 'steer' as const, text: 'hold on', route: 'pending' as const, optimistic: true, imagesCount: 2 },
+      { id: 'b', kind: 'assistant' as const, text: 'last' }
+    ]
+  };
+  const next = applyEvent(seeded, ev('steer_delivered', { id: 'srv-1', kind: 'steer', text: 'hold on', route: 'injected' }, 2));
+  expect(next.items).toHaveLength(3);
+  expect(next.items[1]).toMatchObject({ id: 'srv-1', kind: 'steer', text: 'hold on', route: 'injected', optimistic: false, imagesCount: 2 });
+});
+
+it('matches a delivered optimistic steer when a saved attachment line is appended', () => {
+  const attachment = '\nAttached file saved at .wick/files/s1/notes.pdf';
+  const seeded = {
+    ...emptyFeedState(),
+    items: [
+      { id: 'a', kind: 'assistant' as const, text: 'first' },
+      { id: 'opt-1', kind: 'steer' as const, text: 'and this', route: 'pending' as const, optimistic: true },
+      { id: 'b', kind: 'assistant' as const, text: 'last' }
+    ]
+  };
+  const next = applyEvent(seeded, ev('steer_delivered', { id: 'srv-2', kind: 'steer', text: `and this${attachment}`, route: 'injected' }, 2));
+  expect(next.items).toHaveLength(3);
+  expect(next.items[1]).toMatchObject({ id: 'srv-2', kind: 'steer', text: `and this${attachment}`, route: 'injected', optimistic: false });
+});
+
+it('does not duplicate a steer when its queued event repeats or arrives late', () => {
+  const repeated = run(
+    ev('steer_queued', { id: 'q1', text: 'hold on' }),
+    ev('steer_queued', { id: 'q1', text: 'hold on' }, 2)
+  );
+  expect(repeated.items).toHaveLength(1);
+
+  const late = run(
+    ev('steer_delivered', { id: 'q2', kind: 'steer', text: 'hold on', route: 'injected' }),
+    ev('steer_queued', { id: 'q2', text: 'hold on' }, 2)
+  );
+  expect(late.items).toHaveLength(1);
+  expect(late.items[0]).toMatchObject({ id: 'q2', route: 'injected', optimistic: false });
+});
+
+it('normalizes server steer route names', () => {
+  const cases: Array<[string, string]> = [
+    ['sent at idle', 'idle'],
+    ['response head', 'injected'],
+    ['woken', 'injected'],
+    ['unexpected', 'injected']
+  ];
+  for (const [serverRoute, expected] of cases) {
+    const state = run(ev('steer_delivered', { id: `r-${serverRoute}`, kind: 'steer', text: 'hold on', route: serverRoute }));
+    expect(state.items[0].route).toBe(expected);
+  }
+});
+
+
+it('matches exact ids before text fallback for duplicate queued steers', () => {
+  const seeded = {
+    ...emptyFeedState(),
+    items: [
+      { id: 'srv-1', kind: 'steer' as const, text: 'hold on', route: 'pending' as const },
+      { id: 'srv-2', kind: 'steer' as const, text: 'hold on', route: 'pending' as const }
+    ]
+  };
+  const delivered = applyEvent(seeded, ev('steer_delivered', { id: 'srv-1', kind: 'steer', text: 'hold on', route: 'injected' }, 2));
+  expect(delivered.items).toHaveLength(2);
+  expect(delivered.items[0]).toMatchObject({ id: 'srv-1', route: 'injected' });
+  expect(delivered.items[1]).toMatchObject({ id: 'srv-2', route: 'pending' });
+
+  const optimistic = {
+    ...emptyFeedState(),
+    items: [
+      { id: 'opt-1', kind: 'steer' as const, text: 'hold on', route: 'pending' as const, optimistic: true },
+      { id: 'srv-2', kind: 'steer' as const, text: 'hold on', route: 'pending' as const }
+    ]
+  };
+  const queued = applyEvent(optimistic, ev('steer_queued', { id: 'srv-2', text: 'hold on' }, 2));
+  expect(queued.items).toHaveLength(2);
+  expect(queued.items[0]).toMatchObject({ id: 'opt-1', optimistic: true });
+  expect(queued.items[1]).toMatchObject({ id: 'srv-2', optimistic: false });
+});

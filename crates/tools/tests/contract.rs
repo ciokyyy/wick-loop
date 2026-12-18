@@ -409,7 +409,7 @@ const LEGACY_DENIED: [(Role, &[&str]); 5] = [
         Role::Scout,
         &["spawn", "steer", "stop", "result", "edit", "write", "build"],
     ),
-    (Role::Worker, &["spawn", "steer", "stop", "result", "build"]),
+    (Role::Worker, &["build"]),
     (
         Role::Goldfish,
         &[

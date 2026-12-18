@@ -1,0 +1,74 @@
+<div data-el="b15-root" class="flex overflow-hidden bg-[#090A0F] font-ibm-plex-sans text-[#F3F4F8]" style="width:1440px;height:900px">
+  <x-partial src="wl-sidebar"></x-partial>
+  <main data-el="b15-main" class="relative flex min-w-0 flex-1 flex-col bg-[#090A0F]">
+    <header data-el="b15-hdr" class="flex w-full flex-col border-b border-white/[0.08] bg-[#0D0F16]/95 backdrop-blur-xl">
+  <div data-el="b15-htop" class="flex items-center justify-between gap-4 px-6 pb-3.5 pt-4">
+    <div data-el="b15-hl" class="flex items-center gap-3 rounded-2xl border border-[#FF7A3D]/30 bg-[#151926] py-2 pl-2.5 pr-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+      <span data-el="b15-hbdg" class="relative grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#FF7A3D]/18 font-space-grotesk text-[15px] font-bold text-[#FF9461] ring-1 ring-[#FF7A3D]/35">
+        E<span data-el="b15-hdot" class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#151926] bg-[#3ECF8E]"></span>
+      </span>
+      <div data-el="b15-hm">
+        <div data-el="b15-hr" class="flex items-center gap-2">
+          <span data-el="b15-hn" class="font-space-grotesk text-[16px] font-bold tracking-[-0.025em] text-[#F3F4F8]">emberloop-rs</span>
+          <span data-el="b15-hs" class="rounded-md bg-[#FF7A3D]/15 px-1.5 py-0.5 font-ibm-plex-mono text-[9.5px] font-semibold uppercase tracking-[0.06em] text-[#FFB37A]">LOCAL</span>
+          <svg data-el="b15-hc" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-[#98A0BA] stroke-2"><path d="m6 9 6 6 6-6" data-el="path"/></svg>
+        </div>
+        <div data-el="b15-hp" class="mt-0.5 font-ibm-plex-mono text-[11px] text-[#7A819A]">~/projects/emberloop-rs · master · 2 active</div>
+      </div>
+    </div>
+    <div data-el="b15-hr2" class="flex items-center gap-2.5">
+      <div data-el="b15-sw" class="inline-flex items-center rounded-xl bg-[#131620] p-1 ring-1 ring-white/[0.08]">
+        <span data-el="b15-swl" class="flex items-center gap-1.5 rounded-lg bg-[#281E1D] px-3 py-1.5 font-space-grotesk text-[12px] font-semibold text-[#FFB37A] ring-1 ring-[#FF7A3D]/35"><span data-el="b15-swld" class="h-1.5 w-1.5 rounded-full bg-[#FF7A3D]"></span>Local project</span>
+        <span data-el="b15-swg" class="flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-space-grotesk text-[12px] font-medium text-[#8D94AD]"><span data-el="b15-swgd" class="h-1.5 w-1.5 rounded-full bg-[#60A5FA]"></span>Global host</span>
+      </div>
+      <span data-el="b15-new" class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#FF7A3D] px-4 font-space-grotesk text-[12.5px] font-semibold text-[#090A0F] shadow-[0_8px_20px_-6px_rgba(255,122,61,0.75)]">+ New session</span>
+    </div>
+  </div>
+  <nav data-el="b15-tabs" class="flex items-center justify-between px-6">
+    <div data-el="b15-tl" class="flex items-center gap-6 text-[13px]">
+      <span data-el="b15-t1" class="flex items-center gap-1.5 border-b-2 border-[#FF7A3D] pb-2.5 font-space-grotesk font-semibold text-[#F3F4F8]">Sessions<span data-el="b15-tb1" class="rounded-md bg-[#FF7A3D]/15 px-1.5 py-px font-ibm-plex-mono text-[10.5px] text-[#FFB37A]">74</span></span>
+      <span data-el="b15-t2" class="flex items-center gap-1.5 pb-2.5 text-[#8D94AD]">General</span>
+      <span data-el="b15-t3" class="flex items-center gap-1.5 pb-2.5 text-[#8D94AD]">Rules<span data-el="b15-tb3" class="h-1.5 w-1.5 rounded-full bg-[#FF7A3D]"></span></span>
+      <span data-el="b15-t4" class="flex items-center gap-1.5 pb-2.5 text-[#8D94AD]">MCP tools<span data-el="b15-tb4" class="font-ibm-plex-mono text-[10.5px] text-[#69708A]">5</span></span>
+      <span data-el="b15-t5" class="flex items-center gap-1.5 pb-2.5 text-[#8D94AD]">Env<span data-el="b15-tb5" class="font-ibm-plex-mono text-[10.5px] text-[#69708A]">4</span></span>
+      <span data-el="b15-t6" class="flex items-center gap-1.5 pb-2.5 text-[#8D94AD]">Skills<span data-el="b15-tb6" class="font-ibm-plex-mono text-[10.5px] text-[#69708A]">38</span></span>
+    </div>
+    <span data-el="b15-hint" class="pb-2.5 font-ibm-plex-mono text-[11px] text-[#69708A]">74 sessions · 2 running · Local project scope</span>
+  </nav>
+</header>
+    <div data-el="b15-pop" class="absolute left-6 top-[78px] z-30">
+      <x-partial src="wl-project-switcher"></x-partial>
+    </div>
+    <div data-el="b15-body" class="grid flex-1 grid-cols-12 gap-6 p-6">
+      <div data-el="b15-l" class="col-span-4 flex flex-col justify-end">
+        <div data-el="b15-note" class="rounded-2xl border border-[#FF7A3D]/25 bg-[#121520] p-4">
+          <div data-el="b15-nk" class="font-ibm-plex-mono text-[10px] uppercase tracking-[0.08em] text-[#FFB37A]">⌘P Project Switcher</div>
+          <div data-el="b15-nt" class="mt-1 font-space-grotesk text-[14.5px] font-semibold">Switch repos without losing context</div>
+          <p data-el="b15-nd" class="mt-1 text-[12.5px] leading-relaxed text-[#8D94AD]">Live running badges let you jump between emberloop-rs, wick-docs, and proxy-bench in one keystroke.</p>
+        </div>
+      </div>
+      <div data-el="b15-r" class="col-span-8 flex flex-col gap-3">
+        <div data-el="b15-rh" class="flex items-center justify-between">
+          <span data-el="b15-rt" class="font-space-grotesk text-[15px] font-semibold">Recent Sessions in emberloop-rs</span>
+          <div data-el="b15-rf" class="flex gap-2 font-ibm-plex-mono text-[11px]">
+            <span data-el="b15-f1" class="rounded-lg bg-[#1F2435] px-2.5 py-1 text-[#F3F4F8]">All</span>
+            <span data-el="b15-f2" class="rounded-lg px-2.5 py-1 text-[#FFB37A]">● Running (2)</span>
+            <span data-el="b15-f3" class="rounded-lg px-2.5 py-1 text-[#7A819A]">Today</span>
+          </div>
+        </div>
+        <div data-el="b15-s1" class="flex items-center justify-between rounded-2xl border border-[#FF7A3D]/30 bg-[#131722] p-4">
+          <div data-el="b15-s1l"><div data-el="b15-s1t" class="font-space-grotesk text-[14.5px] font-semibold">Wick Ember Instrument Redesign</div><div data-el="b15-s1m" class="mt-1 font-ibm-plex-mono text-[11px] text-[#8D94AD]">Gemini 4 Neon · 2 subagents · 41% ctx · now</div></div>
+          <span data-el="b15-s1b" class="rounded-full bg-[#FF7A3D]/15 px-3 py-1 font-ibm-plex-mono text-[10.5px] font-semibold text-[#FFB37A]">● Running</span>
+        </div>
+        <div data-el="b15-s2" class="flex items-center justify-between rounded-2xl border border-white/[0.08] bg-[#121520] p-4">
+          <div data-el="b15-s2l"><div data-el="b15-s2t" class="font-space-grotesk text-[14.5px] font-semibold">Proxy License &amp; OpenAPI Sync</div><div data-el="b15-s2m" class="mt-1 font-ibm-plex-mono text-[11px] text-[#8D94AD]">DeepSeek V4.1 1214 · 19% ctx · 4m ago</div></div>
+          <span data-el="b15-s2b" class="rounded-full bg-[#3ECF8E]/15 px-3 py-1 font-ibm-plex-mono text-[10.5px] text-[#5CE0A4]">Active</span>
+        </div>
+        <div data-el="b15-s3" class="flex items-center justify-between rounded-2xl border border-white/[0.08] bg-[#121520] p-4">
+          <div data-el="b15-s3l"><div data-el="b15-s3t" class="font-space-grotesk text-[14.5px] font-semibold">Phase 3 UI SDK Migration (Waves 1–8)</div><div data-el="b15-s3m" class="mt-1 font-ibm-plex-mono text-[11px] text-[#8D94AD]">DeepSeek V4.1 1214 · 8 commits · 2h ago</div></div>
+          <span data-el="b15-s3b" class="font-ibm-plex-mono text-[11px] text-[#69708A]">598 tests ✓</span>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>

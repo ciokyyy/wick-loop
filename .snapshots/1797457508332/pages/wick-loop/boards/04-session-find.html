@@ -1,0 +1,42 @@
+<div data-el="b04-root" class="flex overflow-hidden bg-[#090A0F] font-ibm-plex-sans text-[#F3F4F8]" style="width:1440px;height:900px">
+  <x-partial src="wl-sidebar"></x-partial>
+  <main data-el="b04-main" class="relative flex min-w-0 flex-1 flex-col bg-[#090A0F]">
+    <x-partial src="wl-header"></x-partial>
+
+    <div data-el="b04-find" class="absolute right-8 top-[68px] z-30 flex items-center gap-2 rounded-2xl border border-[#FF7A3D]/35 bg-[#151926]/95 px-3.5 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_20px_50px_-14px_rgba(0,0,0,0.92)] backdrop-blur-2xl">
+      <svg data-el="b04-fi" viewBox="0 0 24 24" class="h-3.5 w-3.5 fill-none stroke-[#FF7A3D] stroke-2"><circle cx="11" cy="11" r="7" data-el="circle"/><path d="m20 20-3.5-3.5" data-el="path"/></svg>
+      <span data-el="b04-fq" class="w-40 font-ibm-plex-mono text-[12.5px] text-[#F3F4F8]">createSpring</span>
+      <span data-el="b04-fc" class="rounded-md bg-[#FF7A3D]/15 px-2 py-0.5 font-ibm-plex-mono text-[10.5px] font-semibold text-[#FFB37A]">2 / 5</span>
+      <span data-el="b04-fp" class="grid h-6 w-6 place-items-center rounded-md bg-[#1F2435] font-ibm-plex-mono text-[11px] text-[#D6DAEA]">↑</span>
+      <span data-el="b04-fn" class="grid h-6 w-6 place-items-center rounded-md bg-[#1F2435] font-ibm-plex-mono text-[11px] text-[#D6DAEA]">↓</span>
+      <span data-el="b04-sep" class="h-4 w-px bg-white/[0.1]"></span>
+      <span data-el="b04-turns" class="rounded-lg border border-white/[0.1] bg-[#1C2132] px-2.5 py-0.5 font-space-grotesk text-[11px] font-medium text-[#CBD0E2]">Turns (6) ▾</span>
+      <kbd data-el="b04-esc" class="rounded border border-white/[0.1] bg-[#0F121B] px-1.5 py-0.5 font-ibm-plex-mono text-[9.5px] text-[#7A819A]">ESC</kbd>
+    </div>
+
+    <div data-el="b04-feed" class="min-h-0 flex-1 overflow-hidden">
+      <div data-el="b04-in" class="mx-auto flex w-full max-w-[780px] flex-col gap-5 px-7 pt-16">
+        <div data-el="b04-u1" class="flex justify-end">
+          <div data-el="b04-u1b" class="max-w-[78%] rounded-2xl rounded-br-md border border-white/[0.11] bg-[#181C28] px-4 py-3 text-[13.5px] text-[#F3F4F8]">
+            Use <mark data-el="b04-m1" class="rounded bg-[#FF7A3D]/25 px-1 text-[#FFD2B8]">createSpring</mark> from <code data-el="b04-c0" class="font-ibm-plex-mono text-[12px]">$lib/motion</code> on ContextRing so the arc glides.
+          </div>
+        </div>
+        <div data-el="b04-hit" class="rounded-2xl border border-[#FF7A3D]/55 bg-[#121622] p-4 shadow-[0_0_0_3px_rgba(255,122,61,0.12)]">
+          <div data-el="b04-hh" class="mb-2 flex items-center justify-between font-ibm-plex-mono text-[11px]">
+            <span data-el="b04-hf" class="text-[#FFB37A]">Active Match 2 of 5 · ContextRing.svelte</span>
+            <span data-el="b04-hl" class="text-[#7A819A]">Turn 4 · jumped</span>
+          </div>
+          <div data-el="b04-hc" class="rounded-xl bg-[#0A0C12] p-3 font-ibm-plex-mono text-[11.5px] leading-[1.6] text-[#CBD0E2]">
+            <div data-el="b04-l1">const springPct = <mark data-el="b04-m2" class="rounded bg-[#FF7A3D] px-1 font-semibold text-[#090A0F]">createSpring</mark>(0, 'snappy');</div>
+            <div data-el="b04-l2">$effect(() =&gt; &#123; springPct.target = pct; &#125;);</div>
+          </div>
+        </div>
+        <x-partial src="wl-workfold"></x-partial>
+      </div>
+    </div>
+
+    <div data-el="b04-comp" class="border-t border-white/[0.06] bg-gradient-to-t from-[#090A0F] via-[#090A0F]/95 to-transparent px-6 pb-5 pt-3">
+      <x-partial src="wl-composer"></x-partial>
+    </div>
+  </main>
+</div>

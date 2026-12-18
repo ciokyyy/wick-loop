@@ -20,7 +20,10 @@ shown on the design canvas.
 Phones have no rail: the Sessions tab of the Project screen (`ProjectBar` over
 `ProjectPage`) is the way in, and the Session header's back link returns to it.
 The right inspector opens as a sheet below `lg`, carrying the four core tabs
-`Context | Files | Spec | Cache` plus external plugin slots.
+`Context | Files | Spec | Cache` plus external plugin slots. On desktop it slides in from
+the right at `--dur-standard`; below `lg` it appears instantly with no slide. A frameless
+plugin keeps no host header, so the desktop host draws a `× Close` pill in the panel's
+top-right corner while the phone keeps the session header's Back control.
 
 Rules:
 
@@ -99,7 +102,7 @@ preferences and prompts use the same Field/Input/Textarea/Button/Collapsible kit
 ## Ember Instrument (Phase 3)
 
 - **Motion system:** `web/src/lib/motion.ts` is the Svelte-first layer (`motionParams`, `slide`, `rise`, `slideUp`, `slideDown`, `fadeAt`, `collapse`, `intentSwap`, `arrive`, `launch`, `popPanel`, `viewSwap`, `sheetSlide`, `springConfig`/`createSpring`, `staggerDelay`, `MOTION_CLASS`), reading the duration and easing tokens above and returning zero/instant values under reduced motion. Popup and drawer states also use the CSS classes from `@ui-sdk/svelte` (`ui-popup`, `ui-backdrop`, `ui-drawer-bottom`, `ui-drawer-right`) and `ui-press`.
-- **Navigation:** `Sidebar.svelte` auto-collapses to the 62 px rail on Global settings routes (`settings`, `providers`, `usage`, `status`, `plugins`, `prompts`) and non-Sessions project tabs; active tone is Global blue there and Local ember on Project / Session routes. `ProjectSwitcher.svelte` is the searchable Project picker (name over root, live counts, Add project folder) with a `⌘P` keycap. The right inspector (`SessionSplitPane.svelte`) holds the four core tabs `Context | Files | Spec | Cache` plus external `session.rightPanel` plugin slots.
+- **Navigation:** `Sidebar.svelte` auto-collapses to the 62 px rail on Global settings routes (`settings`, `providers`, `usage`, `status`, `plugins`, `prompts`) and non-Sessions project tabs; its Show sidebar button expands the rail for the current route without changing the saved preference, and active tone is Global blue there and Local ember on Project / Session routes. `ProjectSwitcher.svelte` is the searchable Project picker (name over root, live counts, Add project folder) with a `⌘P` keycap. The right inspector (`SessionSplitPane.svelte`) holds the four core tabs `Context | Files | Spec | Cache` plus external `session.rightPanel` plugin slots.
 - **Plugin hydration:** `+layout.svelte` keeps `pluginsReady` false until `refreshPlugins()` settles, then exposes plugin-owned navigation, header actions, composer actions, right panels and commands, so the SPA hydrates without empty-slot flashes.
 - **Phone shell:** root layout is `h-[100dvh] min-h-[100dvh]`; Tailwind `@utility safe-pt`, `safe-pb`, `safe-pl` and `safe-pr` apply `env(safe-area-inset-*)` (`safe-pb` keeps a 0.75rem floor) to top headers, the composer footer, bottom sheets (`SessionDialog`, `AddMcpServer`) and the mobile right-inspector sheet. The installed app is edge-to-edge (`viewport-fit=cover`, `apple-mobile-web-app-status-bar-style=black-translucent`), and `theme-color` plus the manifest `theme_color`/`background_color` stay on `--surface-0` (`#090A0F`) so the frosted header paints the status bar and home indicator with no colour seam. At `max-width: 639.98px`, primary controls and all `.btn`, `.icon-btn`, `.field` and `.seg` targets are at least 44px.
 - **OpenUI:** assistant Markdown fenced ` ```openui ` blocks are parsed by `web/src/lib/openui/parser.ts`, registered in `library.ts` (`MetricGrid`, `DataTable`, `Callout`, `BarChart`, `ActionBar`, `Grill`) and rendered directly by `OpenUIBlock.svelte` through `@openuidev/svelte-lang` without a generic OPENUI header or Rendered/Raw controls; unclosed streaming blocks show a skeleton and invalid closed blocks fall back to raw source.
@@ -228,4 +231,5 @@ desktop: while a turn runs the feed shows one live line (intent, latest call, el
 replaced in place; a failed call turns it red; when the turn ends everything folds into
 one `Worked for …` hairline, with the answer and diff outside the fold. The row list above
 is what the hairline opens to.
+The `Session right panel · editor close` page (`2164663517185`) holds `Session · desktop · Editor open` (`2164663517186`): a frameless Wickslate Editor fills the right panel with no plugin header, and the host draws a `× Close` pill at its top-right corner (`#262626`, border `#3B3B3B`, radius 10). Desktop panels slide in from the right at `--dur-standard`; phone panels appear instantly with no slide, and phones keep the header Back control.
 Change the mock and the code in the same pass, and keep this file's table true.

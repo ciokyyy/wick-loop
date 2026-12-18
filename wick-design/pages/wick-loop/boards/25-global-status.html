@@ -1,0 +1,50 @@
+<div data-el="b25-root" class="flex overflow-hidden bg-[#090A0F] font-ibm-plex-sans text-[#F3F4F8]" style="width:1440px;height:900px">
+  <x-partial src="wl-sidebar"></x-partial>
+  <main data-el="b25-main" class="flex min-w-0 flex-1 flex-col bg-[#090A0F]">
+    <header data-el="b25-ghdr" class="flex w-full flex-col border-b border-white/[0.08] bg-[#0D0F16]/95 backdrop-blur-xl">
+  <div data-el="b25-ghtop" class="flex items-center justify-between gap-4 px-6 pb-3.5 pt-4">
+    <div data-el="b25-ghl" class="flex items-center gap-3 rounded-2xl border border-[#60A5FA]/30 bg-[#111726] py-2 pl-2.5 pr-4 shadow-[inset_0_1px_0_rgba(96,165,250,0.12)]">
+      <span data-el="b25-ghb" class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#60A5FA]/15 font-space-grotesk text-[15px] font-bold text-[#93C5FD] ring-1 ring-[#60A5FA]/35">G</span>
+      <div data-el="b25-ghm">
+        <div data-el="b25-ghr" class="flex items-center gap-2">
+          <span data-el="b25-ghn" class="font-space-grotesk text-[16px] font-bold tracking-[-0.025em] text-[#F3F4F8]">Global Host Settings</span>
+          <span data-el="b25-ghs" class="rounded-md bg-[#60A5FA]/15 px-1.5 py-0.5 font-ibm-plex-mono text-[9.5px] font-semibold uppercase tracking-[0.06em] text-[#93C5FD]">GLOBAL</span>
+        </div>
+        <div data-el="b25-ghp" class="mt-0.5 font-ibm-plex-mono text-[11px] text-[#7A819A]">Applies to all 4 projects unless overridden locally · wick 0.0.193</div>
+      </div>
+    </div>
+    <div data-el="b25-gsw" class="inline-flex items-center rounded-xl bg-[#131620] p-1 ring-1 ring-white/[0.08]">
+      <span data-el="b25-gswl" class="flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-space-grotesk text-[12px] font-medium text-[#8D94AD]"><span data-el="b25-gswld" class="h-1.5 w-1.5 rounded-full bg-[#FF7A3D]"></span>Local · emberloop-rs</span>
+      <span data-el="b25-gswg" class="flex items-center gap-1.5 rounded-lg bg-[#1D273B] px-3 py-1.5 font-space-grotesk text-[12px] font-semibold text-[#93C5FD] ring-1 ring-[#60A5FA]/35"><span data-el="b25-gswgd" class="h-1.5 w-1.5 rounded-full bg-[#60A5FA]"></span>Global host</span>
+    </div>
+  </div>
+  <nav data-el="b25-gtabs" class="flex items-center justify-between px-6">
+    <div data-el="b25-gtl" class="flex items-center gap-6 text-[13px]">
+      <span data-el="b25-gt1" class="pb-2.5 text-[#8D94AD]">Preferences</span>
+      <span data-el="b25-gt2" class="pb-2.5 text-[#8D94AD]">Providers</span>
+      <span data-el="b25-gt3" class="pb-2.5 text-[#8D94AD]">Plugins</span>
+      <span data-el="b25-gt4" class="pb-2.5 text-[#8D94AD]">Usage</span>
+      <span data-el="b25-gt5" class="border-b-2 border-[#60A5FA] pb-2.5 font-space-grotesk font-semibold text-[#F3F4F8]">Status</span>
+      <span data-el="b25-gt6" class="pb-2.5 text-[#8D94AD]">Prompts</span>
+    </div>
+    <span data-el="b25-ghint" class="pb-2.5 font-ibm-plex-mono text-[11px] text-[#69708A]">Host telemetry + December 2026 token ledger</span>
+  </nav>
+</header>
+    <div data-el="b25-body" class="mx-auto flex w-full max-w-[1000px] flex-1 flex-col gap-5 p-7">
+      <x-partial src="wl-status-widgets"></x-partial>
+
+      <div data-el="b25-tbl" class="flex flex-1 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121520]">
+        <div data-el="b25-th" class="flex items-center justify-between border-b border-white/[0.07] px-5 py-3">
+          <span data-el="b25-tt" class="font-space-grotesk text-[14.5px] font-semibold">Token Ledger · Dec 2026</span>
+          <div data-el="b25-ta" class="flex gap-2 font-ibm-plex-mono text-[11px]"><span data-el="b25-tf" class="rounded-lg border border-white/[0.09] px-2.5 py-1 text-[#CBD0E2]">Filters (2)</span><span data-el="b25-tc" class="rounded-lg border border-white/[0.09] px-2.5 py-1 text-[#93C5FD]">Export CSV</span></div>
+        </div>
+        <div data-el="b25-rows" class="divide-y divide-white/[0.06] font-ibm-plex-mono text-[12px]">
+          <div data-el="b25-r0" class="grid grid-cols-5 bg-[#0F121B] px-5 py-2.5 text-[10.5px] uppercase tracking-[0.06em] text-[#7A819A]"><span data-el="b25-c01">Model</span><span data-el="b25-c02">Harness</span><span data-el="b25-c03">Cached Read</span><span data-el="b25-c04">Output</span><span data-el="b25-c05" class="text-right">Cost</span></div>
+          <div data-el="b25-r1" class="grid grid-cols-5 px-5 py-3"><span data-el="b25-c11" class="font-space-grotesk font-semibold text-[#F3F4F8]">Gemini 4 Neon</span><span data-el="b25-c12" class="text-[#8D94AD]">agy</span><span data-el="b25-c13" class="text-[#5CE0A4]">4.82M</span><span data-el="b25-c14">312k</span><span data-el="b25-c15" class="text-right text-[#F3F4F8]">$2.14</span></div>
+          <div data-el="b25-r2" class="grid grid-cols-5 px-5 py-3"><span data-el="b25-c21" class="font-space-grotesk font-semibold text-[#F3F4F8]">DeepSeek V4.1 1214</span><span data-el="b25-c22" class="text-[#8D94AD]">opencode-go</span><span data-el="b25-c23" class="text-[#5CE0A4]">9.41M</span><span data-el="b25-c24">840k</span><span data-el="b25-c25" class="text-right text-[#F3F4F8]">$0.68</span></div>
+          <div data-el="b25-r3" class="grid grid-cols-5 px-5 py-3"><span data-el="b25-c31" class="font-space-grotesk font-semibold text-[#F3F4F8]">Claude Opus 4.7</span><span data-el="b25-c32" class="text-[#8D94AD]">claude</span><span data-el="b25-c33" class="text-[#5CE0A4]">1.12M</span><span data-el="b25-c34">94k</span><span data-el="b25-c35" class="text-right text-[#F3F4F8]">$3.90</span></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>

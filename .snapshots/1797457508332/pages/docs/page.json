@@ -1,0 +1,12 @@
+{
+  "boards": [
+    {
+      "file": "overview.html",
+      "id": "overview",
+      "title": "Overview",
+      "x": 0,
+      "y": 0
+    }
+  ],
+  "title": "Docs"
+}

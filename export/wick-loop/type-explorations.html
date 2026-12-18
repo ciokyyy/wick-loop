@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wick Loop — type-explorations</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  :root{--brand:#0f172a;--brand-ink:#ffffff;--muted:#64748b;}
+  body { margin: 0; padding: 2rem 1rem; background: #f1f5f9; font-family: ui-sans-serif, system-ui, sans-serif; }
+  .frame { container-type: inline-size; max-width: 100%; margin: 0 auto 2rem; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.1); }
+</style>
+<script src="tailwind.js"></script>
+</head>
+<body>
+<div class="frame" style="width:1440px">
+<div data-el="te-root" class="flex flex-col overflow-hidden bg-[#08090D] p-8 font-ibm-plex-sans text-[#F3F4F8]" style="width:1440px;height:900px">
+  <div data-el="te-hdr" class="flex items-end justify-between border-b border-white/[0.08] pb-5">
+    <div data-el="te-hl">
+      <div data-el="te-ey" class="font-ibm-plex-mono text-[11px] uppercase tracking-[0.09em] text-[#8D94AD]">Typography &amp; Atmosphere Exploration</div>
+      <h1 data-el="te-h1" class="mt-1.5 font-space-grotesk text-[32px] font-bold tracking-[-0.03em] text-[#F3F4F8]">Three Distinct Font &amp; Mood Worlds for Wick</h1>
+    </div>
+    <span data-el="te-tag" class="rounded-full border border-white/[0.1] bg-[#131620] px-3.5 py-1.5 font-ibm-plex-mono text-[11px] text-[#B8BDD0]">Compare before picking production tokens</span>
+  </div>
+
+  <div data-el="te-grid" class="mt-6 grid min-h-0 flex-1 grid-cols-3 gap-6">
+    <section data-el="te-a" class="flex flex-col overflow-hidden rounded-3xl border border-[#FF7A3D]/30 bg-[#090A0F] p-6 shadow-[inset_0_1px_0_rgba(255,122,61,0.18)]">
+      <div data-el="te-a-top" class="flex items-center justify-between">
+        <span data-el="te-a-k" class="rounded-full bg-[#FF7A3D]/15 px-2.5 py-1 font-ibm-plex-mono text-[10.5px] font-medium text-[#FFB37A]">DIRECTION A · RECOMMENDED</span>
+        <span data-el="te-a-hex" class="font-ibm-plex-mono text-[10.5px] text-[#7A819A]">#090A0F / #FF7A3D</span>
+      </div>
+      <h2 data-el="te-a-h" class="mt-4 font-space-grotesk text-[28px] font-bold leading-tight tracking-[-0.03em] text-[#F3F4F8]">
+        Ember <span data-el="te-a-it" class="font-instrument-serif font-normal italic text-[#FFB37A]">Instrument</span>
+      </h2>
+      <p data-el="te-a-p" class="mt-2 font-ibm-plex-sans text-[13.5px] leading-relaxed text-[#98A0BA]">
+        Space Grotesk chrome + IBM Plex Sans prose + Instrument Serif moments + IBM Plex Mono telemetry. Inspired by CopyPasteUI Aether.
+      </p>
+
+      <div data-el="te-a-card" class="mt-5 flex flex-1 flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#121520] p-4">
+        <div data-el="te-a-wf">
+          <div data-el="te-a-wfh" class="flex items-center justify-between">
+            <span data-el="te-a-wft" class="flex items-center gap-2 font-space-grotesk text-[13px] font-semibold text-[#F3F4F8]"><span data-el="te-a-dot" class="h-2 w-2 rounded-full bg-[#FF7A3D]"></span>4 steps · 1 file edited</span>
+            <span data-el="te-a-dur" class="font-ibm-plex-mono text-[11px] text-[#FFB37A]">14.2s</span>
+          </div>
+          <div data-el="te-a-code" class="mt-3 rounded-xl bg-[#0B0D14] p-3 font-ibm-plex-mono text-[11.5px] leading-relaxed text-[#6EE7B7]">
+            + springPct = createSpring(0, 'snappy')<br data-el="br"/>
+            + $effect(() =&gt; springPct.target = pct)
+          </div>
+          <p data-el="te-a-ans" class="mt-3 font-ibm-plex-sans text-[13px] leading-relaxed text-[#CBD0E2]">
+            Calm deep ink surfaces let the warm ember accent signal live work and primary actions without glare.
+          </p>
+          <div data-el="te-a-spec" class="mt-4 flex flex-col gap-2 border-t border-white/[0.07] pt-3.5">
+            <div data-el="te-a-sp1" class="flex items-baseline justify-between"><span data-el="te-a-sp1l" class="font-ibm-plex-mono text-[10px] uppercase text-[#69708A]">Chrome</span><span data-el="te-a-sp1v" class="font-space-grotesk text-[14px] font-semibold text-[#F3F4F8]">Space Grotesk · 600</span></div>
+            <div data-el="te-a-sp2" class="flex items-baseline justify-between"><span data-el="te-a-sp2l" class="font-ibm-plex-mono text-[10px] uppercase text-[#69708A]">Editorial</span><span data-el="te-a-sp2v" class="font-instrument-serif text-[17px] italic text-[#FFB37A]">Instrument Serif Italic</span></div>
+            <div data-el="te-a-sp3" class="flex items-baseline justify-between"><span data-el="te-a-sp3l" class="font-ibm-plex-mono text-[10px] uppercase text-[#69708A]">Prose</span><span data-el="te-a-sp3v" class="font-ibm-plex-sans text-[13px] text-[#CBD0E2]">IBM Plex Sans · 400</span></div>
+            <div data-el="te-a-sw" class="mt-1 flex items-center gap-1.5">
+              <span data-el="te-a-s1" class="h-3.5 flex-1 rounded-md border border-white/10 bg-[#090A0F]"></span>
+              <span data-el="te-a-s2" class="h-3.5 flex-1 rounded-md bg-[#181C28]"></span>
+              <span data-el="te-a-s3" class="h-3.5 flex-1 rounded-md bg-[#FF7A3D]"></span>
+              <span data-el="te-a-s4" class="h-3.5 flex-1 rounded-md bg-[#3ECF8E]"></span>
+            </div>
+          </div>
+        </div>
+        <div data-el="te-a-bar" class="mt-4 flex items-center justify-between rounded-xl border border-white/[0.09] bg-[#181C28] px-3 py-2">
+          <span data-el="te-a-mod" class="font-space-grotesk text-[12px] font-medium text-[#F3F4F8]">Gemini 4 Neon</span>
+          <span data-el="te-a-btn" class="rounded-full bg-[#FF7A3D] px-3 py-1 font-space-grotesk text-[11.5px] font-semibold text-[#090A0F]">Send ↑</span>
+        </div>
+      </div>
+    </section>
+
+    <section data-el="te-b" class="flex flex-col overflow-hidden rounded-3xl border border-[#E6B87D]/25 bg-[#12100E] p-6 shadow-[inset_0_1px_0_rgba(230,184,125,0.14)]">
+      <div data-el="te-b-top" class="flex items-center justify-between">
+        <span data-el="te-b-k" class="rounded-full bg-[#E6B87D]/15 px-2.5 py-1 font-jetbrains-mono text-[10.5px] font-medium text-[#E6B87D]">DIRECTION B · WARM EDITORIAL</span>
+        <span data-el="te-b-hex" class="font-jetbrains-mono text-[10.5px] text-[#9A8F82]">#12100E / #E6B87D</span>
+      </div>
+      <h2 data-el="te-b-h" class="mt-4 font-fraunces text-[28px] leading-tight tracking-[-0.02em] text-[#F6F1E9]">
+        Warm Atelier
+      </h2>
+      <p data-el="te-b-p" class="mt-2 font-plus-jakarta-sans text-[13.5px] leading-relaxed text-[#AFA598]">
+        Fraunces literary headings + Plus Jakarta Sans UI + JetBrains Mono code. Warm espresso charcoal with brushed brass highlights.
+      </p>
+
+      <div data-el="te-b-card" class="mt-5 flex flex-1 flex-col justify-between rounded-2xl border border-[#E6B87D]/15 bg-[#1A1714] p-4">
+        <div data-el="te-b-wf">
+          <div data-el="te-b-wfh" class="flex items-center justify-between">
+            <span data-el="te-b-wft" class="flex items-center gap-2 font-plus-jakarta-sans text-[13px] font-semibold text-[#F6F1E9]"><span data-el="te-b-dot" class="h-2 w-2 rounded-full bg-[#E6B87D]"></span>4 steps · 1 file edited</span>
+            <span data-el="te-b-dur" class="font-jetbrains-mono text-[11px] text-[#E6B87D]">14.2s</span>
+          </div>
+          <div data-el="te-b-code" class="mt-3 rounded-xl bg-[#110F0D] p-3 font-jetbrains-mono text-[11.5px] leading-relaxed text-[#9ED9B4]">
+            + springPct = createSpring(0, 'snappy')<br data-el="br-2"/>
+            + $effect(() =&gt; springPct.target = pct)
+          </div>
+          <p data-el="te-b-ans" class="mt-3 font-plus-jakarta-sans text-[13px] leading-relaxed text-[#D8CFC3]">
+            Soft bookish warmth built for multi-hour reading sessions, architectural specs, and calm focus late at night.
+          </p>
+          <div data-el="te-b-spec" class="mt-4 flex flex-col gap-2 border-t border-[#E6B87D]/15 pt-3.5">
+            <div data-el="te-b-sp1" class="flex items-baseline justify-between"><span data-el="te-b-sp1l" class="font-jetbrains-mono text-[10px] uppercase text-[#8A7E70]">Display</span><span data-el="te-b-sp1v" class="font-fraunces text-[16px] text-[#F6F1E9]">Fraunces Literary</span></div>
+            <div data-el="te-b-sp2" class="flex items-baseline justify-between"><span data-el="te-b-sp2l" class="font-jetbrains-mono text-[10px] uppercase text-[#8A7E70]">UI &amp; Prose</span><span data-el="te-b-sp2v" class="font-plus-jakarta-sans text-[13.5px] font-medium text-[#E6B87D]">Plus Jakarta Sans</span></div>
+            <div data-el="te-b-sp3" class="flex items-baseline justify-between"><span data-el="te-b-sp3l" class="font-jetbrains-mono text-[10px] uppercase text-[#8A7E70]">Code</span><span data-el="te-b-sp3v" class="font-jetbrains-mono text-[12px] text-[#D8CFC3]">JetBrains Mono · 400</span></div>
+            <div data-el="te-b-sw" class="mt-1 flex items-center gap-1.5">
+              <span data-el="te-b-s1" class="h-3.5 flex-1 rounded-md border border-white/10 bg-[#12100E]"></span>
+              <span data-el="te-b-s2" class="h-3.5 flex-1 rounded-md bg-[#231F1B]"></span>
+              <span data-el="te-b-s3" class="h-3.5 flex-1 rounded-md bg-[#E6B87D]"></span>
+              <span data-el="te-b-s4" class="h-3.5 flex-1 rounded-md bg-[#9ED9B4]"></span>
+            </div>
+          </div>
+        </div>
+        <div data-el="te-b-bar" class="mt-4 flex items-center justify-between rounded-xl border border-white/[0.08] bg-[#231F1B] px-3 py-2">
+          <span data-el="te-b-mod" class="font-plus-jakarta-sans text-[12px] font-semibold text-[#F6F1E9]">Gemini 4 Neon</span>
+          <span data-el="te-b-btn" class="rounded-full bg-[#E6B87D] px-3 py-1 font-plus-jakarta-sans text-[11.5px] font-bold text-[#12100E]">Send ↑</span>
+        </div>
+      </div>
+    </section>
+
+    <section data-el="te-c" class="flex flex-col overflow-hidden rounded-3xl border border-[#38BDF8]/25 bg-[#06080B] p-6 shadow-[inset_0_1px_0_rgba(56,189,248,0.16)]">
+      <div data-el="te-c-top" class="flex items-center justify-between">
+        <span data-el="te-c-k" class="rounded-full bg-[#38BDF8]/15 px-2.5 py-1 font-ibm-plex-mono text-[10.5px] font-medium text-[#7DD3FC]">DIRECTION C · TECHNICAL LAB</span>
+        <span data-el="te-c-hex" class="font-ibm-plex-mono text-[10.5px] text-[#64748B]">#06080B / #38BDF8</span>
+      </div>
+      <h2 data-el="te-c-h" class="mt-4 font-syne text-[26px] font-extrabold leading-tight tracking-[-0.03em] text-[#F8FAFC]">
+        SIGNAL CORE
+      </h2>
+      <p data-el="te-c-p" class="mt-2 font-bricolage-grotesque text-[13.5px] leading-relaxed text-[#94A3B8]">
+        Syne wide display + Bricolage Grotesque body + IBM Plex Mono instruments. High-voltage aerospace telemetry aesthetic.
+      </p>
+
+      <div data-el="te-c-card" class="mt-5 flex flex-1 flex-col justify-between rounded-2xl border border-[#38BDF8]/15 bg-[#0D1118] p-4">
+        <div data-el="te-c-wf">
+          <div data-el="te-c-wfh" class="flex items-center justify-between">
+            <span data-el="te-c-wft" class="flex items-center gap-2 font-bricolage-grotesque text-[13px] font-semibold text-[#F8FAFC]"><span data-el="te-c-dot" class="h-2 w-2 rounded-full bg-[#38BDF8]"></span>4 steps · 1 file edited</span>
+            <span data-el="te-c-dur" class="font-ibm-plex-mono text-[11px] text-[#7DD3FC]">14.2s</span>
+          </div>
+          <div data-el="te-c-code" class="mt-3 rounded-xl bg-[#070A0F] p-3 font-ibm-plex-mono text-[11.5px] leading-relaxed text-[#A3E635]">
+            + springPct = createSpring(0, 'snappy')<br data-el="br-3"/>
+            + $effect(() =&gt; springPct.target = pct)
+          </div>
+          <p data-el="te-c-ans" class="mt-3 font-bricolage-grotesque text-[13px] leading-relaxed text-[#CBD5E1]">
+            Razor-contrast laboratory instrumentation with kinetic personality and unmistakable command presence.
+          </p>
+          <div data-el="te-c-spec" class="mt-4 flex flex-col gap-2 border-t border-[#38BDF8]/15 pt-3.5">
+            <div data-el="te-c-sp1" class="flex items-baseline justify-between"><span data-el="te-c-sp1l" class="font-ibm-plex-mono text-[10px] uppercase text-[#64748B]">Display</span><span data-el="te-c-sp1v" class="font-syne text-[14px] font-extrabold text-[#F8FAFC]">SYNE WIDE · 800</span></div>
+            <div data-el="te-c-sp2" class="flex items-baseline justify-between"><span data-el="te-c-sp2l" class="font-ibm-plex-mono text-[10px] uppercase text-[#64748B]">UI &amp; Prose</span><span data-el="te-c-sp2v" class="font-bricolage-grotesque text-[14px] font-semibold text-[#7DD3FC]">Bricolage Grotesque</span></div>
+            <div data-el="te-c-sp3" class="flex items-baseline justify-between"><span data-el="te-c-sp3l" class="font-ibm-plex-mono text-[10px] uppercase text-[#64748B]">Telemetry</span><span data-el="te-c-sp3v" class="font-ibm-plex-mono text-[12px] text-[#A3E635]">IBM Plex Mono · 500</span></div>
+            <div data-el="te-c-sw" class="mt-1 flex items-center gap-1.5">
+              <span data-el="te-c-s1" class="h-3.5 flex-1 rounded-md border border-white/10 bg-[#06080B]"></span>
+              <span data-el="te-c-s2" class="h-3.5 flex-1 rounded-md bg-[#131A24]"></span>
+              <span data-el="te-c-s3" class="h-3.5 flex-1 rounded-md bg-[#38BDF8]"></span>
+              <span data-el="te-c-s4" class="h-3.5 flex-1 rounded-md bg-[#A3E635]"></span>
+            </div>
+          </div>
+        </div>
+        <div data-el="te-c-bar" class="mt-4 flex items-center justify-between rounded-xl border border-white/[0.09] bg-[#131A24] px-3 py-2">
+          <span data-el="te-c-mod" class="font-bricolage-grotesque text-[12px] font-semibold text-[#F8FAFC]">Gemini 4 Neon</span>
+          <span data-el="te-c-btn" class="rounded-full bg-[#38BDF8] px-3 py-1 font-syne text-[11px] font-bold text-[#06080B]">SEND ↑</span>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+</div>
+</body>
+</html>

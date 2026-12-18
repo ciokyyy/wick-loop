@@ -4,17 +4,17 @@ Wick's daemon owns a plugin kernel and manages built-in plugins at runtime. Buil
 
 ## Built-in plugins
 
-Sixteen built-in plugins ship in the daemon, all enabled by default. Disabling a built-in persists in `<config_root>/plugins.json` and takes effect without a restart. Routes owned by a disabled plugin answer `404 Not Found`.
+Fifteen built-in plugins ship in the daemon, all enabled by default. Disabling a built-in persists in `<config_root>/plugins.json` and takes effect without a restart. Routes owned by a disabled plugin answer `404 Not Found`.
 
 View and workspace plugins:
 
-- `plugin.design`: owns the FigCraft route family. While disabled, `/figcraft/*`, `/api/figcraft/live/`, and `/api/projects/{id}/design` return `404 Not Found`; `/craft/*` and `/api/craft` are not affected.
+- `plugin.craft`: owns the Craft route family `/craft/*`, `/api/craft` and the FigCraft routes `/figcraft/*`, `/api/figcraft/live/` and `/api/projects/{id}/design`. While disabled they return `404 Not Found`, and Skills from external plugins are hidden. The Craft and FigCraft MCP servers keep following their `mcp.json` `enabled` flag. FigCraft was `plugin.design` before; a leftover `plugin.design` entry in `disabled` still turns off the FigCraft routes only.
 - `plugin.usage`: gates `/api/providers/{provider}/usage`.
 - `plugin.status`: gates `/api/status/system`, `/api/status/binaries`, and `/api/status/tokens`; `/api/status/sessions/events` stays available.
 - `plugin.cache`: gates `/api/sessions/{id}/usage`.
 - `plugin.spec`: gates `/api/builds` and `/api/sessions/{id}/build`.
 - `plugin.skills`: gates `/api/skills`, `/api/skills/{name}`, and `/api/skills/{name}/history`.
-- `plugin.craft`: owns the Craft route family `/craft/*` and `/api/craft`.
+- `plugin.craft` (see above): also gates `/craft/*` and `/api/craft`.
 - `plugin.prompts`: gates `/api/prompts` and `/api/prompts/{id}`.
 - `plugin.personas`: gates `/api/personas` and rejects a Subagent `spawn` that names a persona with `400` and `plugin.personas is disabled`.
 
@@ -40,7 +40,7 @@ Global plugin state lives in `<config_root>/plugins.json` (default `~/.config/wi
 ```json
 {
   "version": 1,
-  "disabled": ["plugin.design"],
+  "disabled": ["plugin.craft"],
   "external": [{ "path": "/srv/wick/my-plugin", "devMode": false }]
 }
 ```
@@ -76,7 +76,7 @@ External plugins live in `<config_root>/plugins/*/plugin.json` (directory discov
 }
 ```
 
-`schemaVersion` must be `1` and `id` must match `^[a-z0-9][a-z0-9-]{0,63}$`. A manifest must define `server`, `mcp`, or both. `capabilities` is an optional string list; only `projects.read` is allowed and any other name rejects the manifest, and the accepted list appears in the plugin status summary. Commands are argv arrays and never pass through a shell. `server` defaults: `healthPath` `/health`, `lazy` true, `idleTimeoutMs` 900000 (`0` disables idle reaping), `maxWsBytes` 16 MiB capped at 64 MiB. `server.devUrl` must be an `http` or `https` loopback URL (`127.0.0.1`, `::1`, or `localhost`); it is used only when the plugin's `devMode` is true. Server command, `cwd`, and `env` expand `${WICK_PLUGIN_PORT}`, `${WICK_PLUGIN_DIR}`, `${WICK_CONFIG_ROOT}`, and `${WICK_HOST_API}`; `mcp` expands `${WICK_PLUGIN_DIR}` and `${WICK_CONFIG_ROOT}` and rewrites `${PROJECT_ROOT}` to `{root}` for Session-root expansion. Unknown `${...}` placeholders are rejected. `ui` is preserved verbatim on the plugin status summary.
+`schemaVersion` must be `1` and `id` must match `^[a-z0-9][a-z0-9-]{0,63}$`. A manifest must define `server`, `mcp`, `skills`, or any mix. `skills` is the name of one folder inside the plugin directory (no `/`, `..` or empty name) that holds Skill folders; the daemon adds it as a read-only Skill root while the plugin is enabled (see [Skills](skills.md)). `capabilities` is an optional string list; only `projects.read` is allowed and any other name rejects the manifest, and the accepted list appears in the plugin status summary. Commands are argv arrays and never pass through a shell. `server` defaults: `healthPath` `/health`, `lazy` true, `idleTimeoutMs` 900000 (`0` disables idle reaping), `maxWsBytes` 16 MiB capped at 64 MiB. `server.devUrl` must be an `http` or `https` loopback URL (`127.0.0.1`, `::1`, or `localhost`); it is used only when the plugin's `devMode` is true. Server command, `cwd`, and `env` expand `${WICK_PLUGIN_PORT}`, `${WICK_PLUGIN_DIR}`, `${WICK_CONFIG_ROOT}`, and `${WICK_HOST_API}`; `mcp` expands `${WICK_PLUGIN_DIR}` and `${WICK_CONFIG_ROOT}` and rewrites `${PROJECT_ROOT}` to `{root}` for Session-root expansion. Unknown `${...}` placeholders are rejected. `ui` is preserved verbatim on the plugin status summary.
 
 ### Example: wickslate
 
@@ -149,12 +149,12 @@ Enabled external plugins with an `mcp` block are synced into `<config_root>/mcp.
 Example: disable the Design plugin, then enable it again:
 
 ```sh
-curl -X PUT http://127.0.0.1:3000/api/plugins/plugin.design   -H 'content-type: application/json'   -d '{"enabled":false}'
+curl -X PUT http://127.0.0.1:3000/api/plugins/plugin.craft   -H 'content-type: application/json'   -d '{"enabled":false}'
 
-curl -X PUT http://127.0.0.1:3000/api/plugins/plugin.design   -H 'content-type: application/json'   -d '{"enabled":true}'
+curl -X PUT http://127.0.0.1:3000/api/plugins/plugin.craft   -H 'content-type: application/json'   -d '{"enabled":true}'
 ```
 
-Disabling persists `plugin.design` in `plugins.json`, makes the FigCraft routes answer `404`, and increments `generation`. Re-enabling restores the routes immediately without restarting. Each toggle publishes a global `plugins_changed` event (`{"pluginId": "plugin.design", "generation": N}`), and the SSE stream at `/api/status/sessions/events` forwards it as a named `plugins_changed` frame. Manage plugins live in **Settings -> Plugins** (`/plugins`), including global switches, `devMode`, reload, logs, and external plugin add/remove.
+Disabling persists `plugin.craft` in `plugins.json`, makes the Craft and FigCraft routes answer `404`, and increments `generation`. Re-enabling restores the routes immediately without restarting. Each toggle publishes a global `plugins_changed` event (`{"pluginId": "plugin.craft", "generation": N}`), and the SSE stream at `/api/status/sessions/events` forwards it as a named `plugins_changed` frame. Manage plugins live in **Settings -> Plugins** (`/plugins`), including global switches, `devMode`, reload, logs, and external plugin add/remove.
 
 ## Wave 2 Web UI plugins
 

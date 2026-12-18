@@ -23,6 +23,7 @@ it('wears the Local scope, its five tabs and a Global host twin', () => {
   expect(active?.textContent?.trim()).toBe('Local · Pi');
   expect(active?.className).toContain('ring-[var(--accent-local)]');
   expect(scope.querySelector('a[href="/settings"]')?.getAttribute('aria-current')).toBeNull();
+  expect(screen.queryByLabelText('Back to Sessions')).toBeNull();
 });
 
 it('switches to the Global scope with the same grammar and its own routes', () => {
@@ -40,6 +41,7 @@ it('switches to the Global scope with the same grammar and its own routes', () =
   expect(scope.querySelectorAll('a')).toHaveLength(1);
   expect(scope.querySelector('a')?.textContent?.trim()).toBe('Global host');
   expect(scope.querySelector('a')?.className).toContain('ring-[var(--accent-global)]');
+  expect(screen.queryByLabelText('Back to Sessions')).toBeNull();
 });
 
 it('uses 44px tabs and the Local orange underline in Project scope', () => {

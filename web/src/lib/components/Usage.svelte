@@ -3,7 +3,6 @@
   import UsageWindow from './UsageWindow.svelte';
   import { onMount } from 'svelte';
   import { api } from '$lib/api';
-  import { rise } from '$lib/motion';
   import type { ProviderView, UsageView } from '$lib/api/types';
 
   let providers = $state<ProviderView[]>([]);
@@ -51,13 +50,9 @@
 </script>
 
 
-<section
-  class="h-full overflow-y-auto p-4 [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)] md:p-6"
-  in:rise|global
->
-  <div class="mx-auto flex max-w-[920px] flex-col gap-3">
-    <div class="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-border bg-surface-1/85 px-3 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]">
-      <span class="text-[12px] text-fg-3 tabular-nums">
+<section class="flex flex-col gap-6 p-4 [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)] sm:gap-7 sm:p-6">
+    <div class="flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface-1/85 px-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:px-6">
+      <span class="text-[13px] text-fg-4 tabular-nums">
         {refreshed ? `Refreshed ${ago(refreshed)} · cached 60 s` : 'Reading usage · cached 60 s'}
       </span>
       <button class="btn btn-outline ui-press shrink-0" disabled={loading} onclick={() => void refresh(true)}>
@@ -66,18 +61,18 @@
     </div>
 
     {#if error}
-      <p class="rounded-xl border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-[13px] text-failed-fg" role="alert">{error}</p>
+      <p class="rounded-2xl border border-status-failed/40 bg-status-failed/10 px-4 py-3 text-[13px] text-failed-fg" role="alert">{error}</p>
     {/if}
 
     {#each providers as provider (provider.id)}
       {@const usage = values[provider.id]}
       {@const flag = badge(provider)}
-      <div class="rounded-xl border border-border bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
-        <div class="flex min-h-10 items-center justify-between gap-3 px-3.5 py-1.5">
+      <div class="rounded-2xl border border-border/80 bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
+        <div class="flex min-h-12 items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div class="flex min-w-0 items-center gap-2">
             <Brand id={provider.id} size={20} />
-            <span class="truncate text-[12px] font-semibold text-fg-1">{provider.name}</span>
-            <span class="shrink-0 text-[10px] text-fg-3">
+            <span class="truncate text-[13px] font-semibold text-fg-1">{provider.name}</span>
+            <span class="shrink-0 text-[12px] text-fg-4">
               {subscription(provider.id) ? 'Subscription' : 'API key'}
             </span>
           </div>
@@ -87,16 +82,16 @@
           </span>
         </div>
 
-        <div class="border-t border-border/70 px-3.5 pb-2.5 pt-1">
+        <div class="border-t border-border/60 px-4 pb-4 pt-2 sm:px-6">
           {#if !provider.signedIn}
-            <p class="py-2 text-[12px] text-fg-3">
+            <p class="py-2 text-[13px] text-fg-4">
               Not connected.
               <a class="font-medium text-[var(--accent-global)] underline decoration-[var(--accent-global)]/40 underline-offset-2 hover:decoration-[var(--accent-global)]" href="/providers">Connect it on Providers</a>
               to read usage.
             </p>
           {:else if usage?.error}
-            <p class="py-2 text-[12px] text-fg-3" role="status">{usage.error}</p>
-            <a class="mb-1 inline-block py-1 text-[12px] font-medium text-[var(--accent-global)] underline decoration-[var(--accent-global)]/40 underline-offset-2 hover:decoration-[var(--accent-global)]" href="/providers">Open Providers</a>
+            <p class="py-2 text-[13px] text-fg-4" role="status">{usage.error}</p>
+            <a class="mb-1 inline-block py-1 text-[13px] font-medium text-[var(--accent-global)] underline decoration-[var(--accent-global)]/40 underline-offset-2 hover:decoration-[var(--accent-global)]" href="/providers">Open Providers</a>
           {:else if usage}
             {#each usage.windows as window}
               <UsageWindow {window} />
@@ -105,17 +100,16 @@
               <p class="pt-1.5 text-[18px] font-semibold tabular-nums">
                 {usage.balance.currency} {usage.balance.remaining.toFixed(2)} remaining
               </p>
-              <p class="text-[10px] text-fg-4">Balance read from the provider.</p>
+              <p class="text-[12px] text-fg-4">Balance read from the provider.</p>
             {/if}
           {:else}
-            <p class="py-2 text-[12px] text-fg-3">Reading usage…</p>
+            <p class="py-2 text-[13px] text-fg-4">Reading usage…</p>
           {/if}
         </div>
       </div>
     {/each}
 
     {#if providers.length === 0 && !loading}
-      <p class="text-[12px] text-fg-3">No providers reported by the daemon.</p>
+      <p class="text-[13px] text-fg-4">No providers reported by the daemon.</p>
     {/if}
-  </div>
 </section>

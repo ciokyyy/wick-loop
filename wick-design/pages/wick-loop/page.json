@@ -1,0 +1,305 @@
+{
+  "boards": [
+    {
+      "file": "01-launchpad.html",
+      "id": "01-launchpad",
+      "title": "01 · /new Launchpad & Starter Chips",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "file": "02-session-feed.html",
+      "id": "02-session-feed",
+      "title": "02 · Session Feed (Full Reading View)",
+      "x": 1580,
+      "y": 0
+    },
+    {
+      "file": "03-session-collapsed-rail.html",
+      "id": "03-session-collapsed-rail",
+      "title": "03 · Session w/ Collapsed 62px Sidebar Rail & Tooltip",
+      "x": 3160,
+      "y": 0
+    },
+    {
+      "file": "04-session-find.html",
+      "id": "04-session-find",
+      "title": "04 · Session w/ ⌘F In-Session Find & Match Highlights",
+      "x": 4740,
+      "y": 0
+    },
+    {
+      "file": "05-right-context.html",
+      "id": "05-right-context",
+      "title": "05 · Right Panel · Context Window & Folds",
+      "x": 0,
+      "y": 1080
+    },
+    {
+      "file": "06-right-files.html",
+      "id": "06-right-files",
+      "title": "06 · Right Panel · Files Touched & Inline Diffs",
+      "x": 1580,
+      "y": 1080
+    },
+    {
+      "file": "07-right-spec.html",
+      "id": "07-right-spec",
+      "title": "07 · Right Panel · Spec & BuildLine",
+      "x": 3160,
+      "y": 1080
+    },
+    {
+      "file": "08-right-cache.html",
+      "id": "08-right-cache",
+      "title": "08 · Right Panel · Prompt Cache & Compressed Blocks",
+      "x": 4740,
+      "y": 1080
+    },
+    {
+      "file": "10-int-hover-states.html",
+      "id": "10-int-hover-states",
+      "title": "10 · Interactions · Hover States (Row, Dock, Tool, Handle, Message)",
+      "x": 0,
+      "y": 2160
+    },
+    {
+      "file": "11-int-right-click.html",
+      "id": "11-int-right-click",
+      "title": "11 · Interactions · Right-Click Context Menus (Sidebar & Feed)",
+      "x": 1580,
+      "y": 2160
+    },
+    {
+      "file": "12-int-model-picker.html",
+      "id": "12-int-model-picker",
+      "title": "12 · Interactions · Model Picker, Effort & Quota Popover",
+      "x": 3160,
+      "y": 2160
+    },
+    {
+      "file": "13-int-palette.html",
+      "id": "13-int-palette",
+      "title": "13 · Interactions · ⌘K Command Palette & Toast",
+      "x": 4740,
+      "y": 2160
+    },
+    {
+      "file": "14-int-dialogs.html",
+      "id": "14-int-dialogs",
+      "title": "14 · Interactions · Modals, Delete AlertDialog & Toasts",
+      "x": 6320,
+      "y": 2160
+    },
+    {
+      "file": "15-proj-sessions.html",
+      "id": "15-proj-sessions",
+      "title": "15 · Project (Local) · Sessions & Open ⌘P Project Switcher",
+      "x": 0,
+      "y": 3240
+    },
+    {
+      "file": "16-proj-general.html",
+      "id": "16-proj-general",
+      "title": "16 · Project (Local) · General & Model Override",
+      "x": 1580,
+      "y": 3240
+    },
+    {
+      "file": "17-proj-rules.html",
+      "id": "17-proj-rules",
+      "title": "17 · Project (Local) · Rules (AGENTS.md Editor)",
+      "x": 3160,
+      "y": 3240
+    },
+    {
+      "file": "18-proj-mcp.html",
+      "id": "18-proj-mcp",
+      "title": "18 · Project (Local) · MCP Tools & Craft Apps",
+      "x": 4740,
+      "y": 3240
+    },
+    {
+      "file": "19-proj-env.html",
+      "id": "19-proj-env",
+      "title": "19 · Project (Local) · Env Secrets (Write-Only)",
+      "x": 6320,
+      "y": 3240
+    },
+    {
+      "file": "20-proj-skills.html",
+      "id": "20-proj-skills",
+      "title": "20 · Project (Local) · Skills Library & Detail View",
+      "x": 7900,
+      "y": 3240
+    },
+    {
+      "file": "21-global-prefs.html",
+      "height": 900,
+      "id": "21-global-prefs",
+      "title": "21 · Global · Preferences, Subagent Tiers & Save Dock",
+      "width": 1440,
+      "x": 0,
+      "y": 4320
+    },
+    {
+      "file": "22-global-providers.html",
+      "height": 900,
+      "id": "22-global-providers",
+      "title": "22 · Global · Providers & Harnesses",
+      "width": 1440,
+      "x": 1580,
+      "y": 4320
+    },
+    {
+      "file": "23-global-plugins.html",
+      "height": 900,
+      "id": "23-global-plugins",
+      "title": "23 · Global · Plugins Manager & Logs",
+      "width": 1440,
+      "x": 3160,
+      "y": 4320
+    },
+    {
+      "file": "24-global-usage.html",
+      "height": 900,
+      "id": "24-global-usage",
+      "title": "24 · Global · Usage & Quota Windows",
+      "width": 1440,
+      "x": 4740,
+      "y": 4320
+    },
+    {
+      "file": "25-global-status.html",
+      "height": 900,
+      "id": "25-global-status",
+      "title": "25 · Global · Status (System Telemetry & Ledger)",
+      "width": 1440,
+      "x": 6320,
+      "y": 4320
+    },
+    {
+      "file": "26-global-prompts.html",
+      "height": 900,
+      "id": "26-global-prompts",
+      "title": "26 · Global · Prompts & Templates",
+      "width": 1440,
+      "x": 7900,
+      "y": 4320
+    },
+    {
+      "file": "27-page-cache.html",
+      "height": 900,
+      "id": "27-page-cache",
+      "title": "27 · Full Page · Prompt Cache & Compression",
+      "width": 1440,
+      "x": 0,
+      "y": 5400
+    },
+    {
+      "file": "28-page-spec.html",
+      "height": 900,
+      "id": "28-page-spec",
+      "title": "28 · Full Page · Spec & BuildLine Pipeline",
+      "width": 1440,
+      "x": 1580,
+      "y": 5400
+    },
+    {
+      "file": "29-phone-session.html",
+      "height": 844,
+      "id": "29-phone-session",
+      "title": "29 · Phone (390px) · Session Feed & Composer",
+      "width": 390,
+      "x": 3200,
+      "y": 5400
+    },
+    {
+      "file": "30-phone-sessions.html",
+      "height": 844,
+      "id": "30-phone-sessions",
+      "title": "30 · Phone (390px) · Sessions & Long-Press Sheet",
+      "width": 390,
+      "x": 3700,
+      "y": 5400
+    },
+    {
+      "file": "31-phone-menu.html",
+      "height": 844,
+      "id": "31-phone-menu",
+      "title": "31 · Phone (390px) · Project Switcher & Gear Menu",
+      "width": 390,
+      "x": 4200,
+      "y": 5400
+    },
+    {
+      "file": "32-phone-right.html",
+      "height": 844,
+      "id": "32-phone-right",
+      "title": "32 · Phone (390px) · Right Inspector Sheet (Context)",
+      "width": 390,
+      "x": 4700,
+      "y": 5400
+    },
+    {
+      "file": "33-phone-settings.html",
+      "height": 844,
+      "id": "33-phone-settings",
+      "title": "33 · Phone (390px) · Local vs Global Settings",
+      "width": 390,
+      "x": 5200,
+      "y": 5400
+    },
+    {
+      "file": "34-wide-session.html",
+      "height": 1080,
+      "id": "34-wide-session",
+      "title": "34 · Wide (1920×1080) · Session + Inspector + Split",
+      "width": 1920,
+      "x": 0,
+      "y": 6480
+    },
+    {
+      "file": "35-laptop-session.html",
+      "height": 800,
+      "id": "35-laptop-session",
+      "title": "35 · Laptop (1280×800) · Compact Session Workbench",
+      "width": 1280,
+      "x": 2080,
+      "y": 6480
+    },
+    {
+      "file": "36-laptop-settings.html",
+      "height": 800,
+      "id": "36-laptop-settings",
+      "title": "36 · Laptop (1280×800) · Global vs Local Settings",
+      "width": 1280,
+      "x": 3520,
+      "y": 6480
+    },
+    {
+      "file": "37-openui-blocks.html",
+      "id": "37-openui-blocks",
+      "title": "37 · OpenUI Generative Blocks, SubagentReport & Live Steer",
+      "x": 4900,
+      "y": 6480
+    },
+    {
+      "file": "38-motion-spec.html",
+      "id": "38-motion-spec",
+      "title": "38 · Motion Design System (Svelte 5 Native First)",
+      "x": 6480,
+      "y": 6480
+    },
+    {
+      "file": "39-phone-compact-tool-feed.html",
+      "height": 844,
+      "id": "39-phone-compact-tool-feed",
+      "title": "39 · Phone · Compact Tool Feed",
+      "width": 390,
+      "x": 9400,
+      "y": 0
+    }
+  ],
+  "title": "Wick Loop"
+}

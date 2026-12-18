@@ -129,7 +129,11 @@ fn read_skill(
     limit: usize,
 ) -> ToolResult<ToolOutput> {
     if matches!(target, skillpath::SkillPath::Index) {
-        let index = skills::index(toolbox.global_skills(), toolbox.root());
+        let index = skills::index_in(
+            toolbox.global_skills(),
+            toolbox.root(),
+            &toolbox.skill_scope(),
+        );
         if index.is_empty() {
             let text = "No skills found.\n".to_string();
             return Ok(ToolOutput::structured(

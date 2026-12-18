@@ -1,0 +1,50 @@
+{
+  "boards": [
+    {
+      "file": "hero.html",
+      "height": 900,
+      "id": "hero",
+      "title": "Hero",
+      "width": 1440,
+      "x": 0,
+      "y": 0
+    },
+    {
+      "file": "selected-work.html",
+      "height": 2520,
+      "id": "selected-work",
+      "title": "Selected work",
+      "width": 1440,
+      "x": 1520,
+      "y": 0
+    },
+    {
+      "file": "experience.html",
+      "height": 1480,
+      "id": "experience",
+      "title": "Experience",
+      "width": 1440,
+      "x": 3040,
+      "y": 0
+    },
+    {
+      "file": "toolkit.html",
+      "height": 900,
+      "id": "toolkit",
+      "title": "Toolkit",
+      "width": 1440,
+      "x": 4560,
+      "y": 0
+    },
+    {
+      "file": "contact.html",
+      "height": 760,
+      "id": "contact",
+      "title": "Contact",
+      "width": 1440,
+      "x": 6080,
+      "y": 0
+    }
+  ],
+  "title": "Portfolio"
+}

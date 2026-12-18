@@ -3,16 +3,14 @@
   import { MOTION_CLASS } from '$lib/motion';
   import { projectPath, type ProjectTab } from '$lib/route';
   import { cn } from '$lib/utils';
-  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import '$lib/plugins/builtins';
   import { resolveSlot } from '$lib/plugins/slots.svelte';
   import type { TabSlotItem } from '$lib/plugins/types';
 
-  let { scope, project = null, tab, back = '' }: {
+  let { scope, project = null, tab }: {
     scope: 'project' | 'global';
     project?: Project | null;
     tab: string;
-    back?: string;
   } = $props();
 
   const items = $derived(resolveSlot(scope === 'project' ? 'project.tabs' : 'settings.tabs'));
@@ -64,17 +62,6 @@
 
 <div class="shrink-0 border-b border-border/80 bg-surface-0/60">
   <div class="mx-auto flex w-full max-w-[920px] flex-wrap items-center gap-2 px-4 pt-3 sm:px-6">
-    {#if back}
-      <a
-        class={cn(
-          'grid size-9 max-sm:size-11 shrink-0 place-items-center rounded-xl border border-border/70 bg-surface-1/70 text-fg-2 transition-colors duration-[var(--dur-instant)] hover:border-border-strong hover:bg-surface-2 hover:text-fg-1',
-          MOTION_CLASS.press
-        )}
-        href={back}
-        aria-label="Back to Sessions"
-        title="Sessions"
-      ><ChevronLeft class="size-4" /></a>
-    {/if}
     <div
       class="inline-flex max-w-full shrink-0 items-center gap-0.5 rounded-xl border border-border/80 bg-surface-0/80 p-0.5 shadow-[inset_0_1px_2px_rgb(0_0_0/0.35),inset_0_1px_0_rgb(255_255_255/0.04)]"
       role="group"

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wick Loop — phone-sessions</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  :root{--brand:#0f172a;--brand-ink:#ffffff;--muted:#64748b;}
+  body { margin: 0; padding: 2rem 1rem; background: #f1f5f9; font-family: ui-sans-serif, system-ui, sans-serif; }
+  .frame { container-type: inline-size; max-width: 100%; margin: 0 auto 2rem; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.1); }
+</style>
+<script src="tailwind.js"></script>
+</head>
+<body>
+<div class="frame" style="width:390px">
+<div data-el="pm-root" class="relative flex flex-col overflow-hidden bg-[#090A0F] font-ibm-plex-sans text-[#F3F4F8]" style="width:390px;height:844px">
+  <header data-el="pm-hdr" class="flex h-[56px] shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#0D0F16] px-4">
+    <div data-el="pm-proj" class="flex items-center gap-2.5">
+      <span data-el="pm-badge" class="grid h-7 w-7 place-items-center rounded-lg bg-[#FF7A3D]/15 font-space-grotesk text-[12px] font-bold text-[#FF9461] ring-1 ring-[#FF7A3D]/35">E</span>
+      <span data-el="pm-name" class="font-space-grotesk text-[15px] font-semibold tracking-[-0.02em]">emberloop-rs</span>
+      <svg data-el="pm-chev" viewBox="0 0 24 24" class="h-3.5 w-3.5 fill-none stroke-[#7A819A] stroke-2"><path d="m6 9 6 6 6-6" data-el="path"/></svg>
+    </div>
+    <div data-el="pm-hdr-r" class="flex items-center gap-2">
+      <span data-el="pm-new" class="grid h-9 w-9 place-items-center rounded-xl bg-[#FF7A3D] text-[#090A0F] shadow-[0_6px_18px_-6px_rgba(255,122,61,0.8)]">
+        <svg data-el="pm-new-i" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[2.4]" stroke-linecap="round"><path d="M5 12h14" data-el="path-2"/><path d="M12 5v14" data-el="path-3"/></svg>
+      </span>
+      <span data-el="pm-set" class="grid h-9 w-9 place-items-center rounded-xl border border-white/[0.08] bg-[#141824] text-[#CBD0E2]">
+        <svg data-el="pm-set-i" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" stroke-linecap="round"><circle cx="12" cy="12" r="3" data-el="circle"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z" data-el="path-4"/></svg>
+      </span>
+    </div>
+  </header>
+
+  <div data-el="pm-ctrl" class="px-4 pb-3 pt-3.5">
+    <div data-el="pm-search" class="flex h-10 items-center gap-2.5 rounded-xl border border-white/[0.09] bg-[#131620] px-3.5 text-[13px] text-[#7A819A]">
+      <svg data-el="pm-s-i" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-[#7A819A] stroke-2"><circle cx="11" cy="11" r="7" data-el="circle-2"/><path d="m20 20-3.5-3.5" data-el="path-5"/></svg>
+      Search 74 sessions…
+    </div>
+    <div data-el="pm-seg" class="mt-2.5 grid grid-cols-4 gap-1 rounded-xl bg-[#131620] p-1 ring-1 ring-white/[0.06]">
+      <span data-el="pm-t1" class="flex h-7 items-center justify-center rounded-lg bg-[#1F2435] font-space-grotesk text-[11.5px] font-semibold text-[#F3F4F8]">All</span>
+      <span data-el="pm-t2" class="flex h-7 items-center justify-center gap-1 rounded-lg text-[11.5px] text-[#8D94AD]"><span data-el="pm-t2d" class="h-1.5 w-1.5 rounded-full bg-[#FF7A3D]"></span>Live</span>
+      <span data-el="pm-t3" class="flex h-7 items-center justify-center rounded-lg text-[11.5px] text-[#8D94AD]">Today</span>
+      <span data-el="pm-t4" class="flex h-7 items-center justify-center rounded-lg text-[11.5px] text-[#8D94AD]">7d</span>
+    </div>
+  </div>
+
+  <div data-el="pm-cards" class="flex flex-1 flex-col gap-2.5 px-4">
+    <div data-el="pm-c1" class="relative flex items-center gap-3 rounded-2xl border border-[#FF7A3D]/30 bg-[#151926] p-3.5">
+      <span data-el="pm-c1-bar" class="absolute inset-y-3 left-0 w-[3px] rounded-r-full bg-[#FF7A3D]"></span>
+      <div data-el="pm-c1-b" class="min-w-0 flex-1 pl-1">
+        <div data-el="pm-c1-t" class="truncate font-space-grotesk text-[14px] font-semibold text-[#F3F4F8]">Wick Ember Instrument Redesign</div>
+        <div data-el="pm-c1-m" class="mt-1 flex items-center gap-2 font-ibm-plex-mono text-[11px] text-[#98A0BA]">
+          <span data-el="pm-c1-d" class="h-1.5 w-1.5 rounded-full bg-[#FF7A3D]"></span>Gemini 4 Neon · active
+        </div>
+      </div>
+      <span data-el="pm-c1-act" class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#1F2435] text-[#CBD0E2]">⋯</span>
+    </div>
+
+    <div data-el="pm-c2" class="flex items-center gap-3 rounded-2xl border border-white/[0.07] bg-[#11141E] p-3.5">
+      <span data-el="pm-c2-bar" class="h-7 w-[3px] shrink-0 rounded-full bg-[#60A5FA]"></span>
+      <div data-el="pm-c2-b" class="min-w-0 flex-1">
+        <div data-el="pm-c2-t" class="truncate font-space-grotesk text-[14px] font-medium text-[#E2E6F3]">Plugin System Wave 3 (Daemon)</div>
+        <div data-el="pm-c2-m" class="mt-1 font-ibm-plex-mono text-[11px] text-[#69708A]">DeepSeek V4.1 · 2h ago</div>
+      </div>
+      <span data-el="pm-c2-act" class="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[#7A819A]">⋯</span>
+    </div>
+
+    <div data-el="pm-c3" class="flex items-center gap-3 rounded-2xl border border-white/[0.07] bg-[#11141E] p-3.5">
+      <span data-el="pm-c3-bar" class="h-7 w-[3px] shrink-0 rounded-full bg-[#FBBF24]"></span>
+      <div data-el="pm-c3-b" class="min-w-0 flex-1">
+        <div data-el="pm-c3-t" class="truncate font-space-grotesk text-[14px] font-medium text-[#E2E6F3]">Agent-Browser MCP Protocol</div>
+        <div data-el="pm-c3-m" class="mt-1 font-ibm-plex-mono text-[11px] text-[#69708A]">Claude Sonnet · 5h ago</div>
+      </div>
+      <span data-el="pm-c3-act" class="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[#7A819A]">⋯</span>
+    </div>
+  </div>
+
+  <div data-el="pm-sheet" class="mt-auto rounded-t-[26px] border-t border-white/[0.14] bg-[#151926]/95 px-5 pb-6 pt-3 shadow-[0_-24px_60px_rgba(0,0,0,0.85)] backdrop-blur-2xl">
+    <div data-el="pm-handle" class="mx-auto mb-3.5 h-1 w-10 rounded-full bg-white/[0.2]"></div>
+    <div data-el="pm-sh-t" class="font-space-grotesk text-[14px] font-semibold text-[#F3F4F8]">Wick Ember Instrument Redesign</div>
+    <div data-el="pm-sh-sub" class="font-ibm-plex-mono text-[11px] text-[#7A819A]">ses_73591da8f14e · 41% context</div>
+    <div data-el="pm-sh-list" class="mt-3.5 flex flex-col gap-1">
+      <div data-el="pm-sh-1" class="flex h-11 items-center justify-between rounded-xl bg-[#1D2234] px-3.5 text-[13.5px] font-medium text-[#F3F4F8]">
+        <span data-el="pm-sh-1l">Rename session</span><span data-el="pm-sh-1r" class="font-ibm-plex-mono text-[11px] text-[#8D94AD]">✎</span>
+      </div>
+      <div data-el="pm-sh-2" class="flex h-11 items-center justify-between rounded-xl px-3.5 text-[13.5px] text-[#D6DAEA]">
+        <span data-el="pm-sh-2l">Copy session link</span><span data-el="pm-sh-2r" class="font-ibm-plex-mono text-[11px] text-[#8D94AD]">⌘C</span>
+      </div>
+      <div data-el="pm-sh-3" class="flex h-11 items-center justify-between rounded-xl px-3.5 text-[13.5px] text-[#D6DAEA]">
+        <span data-el="pm-sh-3l">Open Cache &amp; Compression</span><span data-el="pm-sh-3r" class="font-ibm-plex-mono text-[11px] text-[#5CE0A4]">96.4%</span>
+      </div>
+      <div data-el="pm-sh-4" class="mt-1 flex h-11 items-center justify-between rounded-xl bg-[#F87171]/10 px-3.5 text-[13.5px] font-medium text-[#FCA5A5]">
+        <span data-el="pm-sh-4l">Delete session</span><span data-el="pm-sh-4r" class="font-ibm-plex-mono text-[11px]">⌫</span>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+</body>
+</html>

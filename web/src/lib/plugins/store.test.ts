@@ -41,8 +41,8 @@ async function fresh() {
 beforeEach(() => {
   vi.clearAllMocks();
   listPlugins.mockResolvedValue([]);
-  updatePlugin.mockResolvedValue(entry('plugin.design'));
-  reloadPlugin.mockResolvedValue(entry('plugin.design'));
+  updatePlugin.mockResolvedValue(entry('plugin.craft'));
+  reloadPlugin.mockResolvedValue(entry('plugin.craft'));
   getPluginLogs.mockResolvedValue({ lines: ['started'] });
   addExternalPlugin.mockResolvedValue(entry('demo', { kind: 'external' }));
   removeExternalPlugin.mockResolvedValue(undefined as never);
@@ -51,9 +51,9 @@ beforeEach(() => {
 describe('plugin store', () => {
   it('loads plugins, tracks generation and defaults unloaded plugins to enabled', async () => {
     const { pluginStore, refreshPlugins } = await fresh();
-    expect(pluginStore.isEnabled('plugin.design')).toBe(true);
+    expect(pluginStore.isEnabled('plugin.craft')).toBe(true);
     listPlugins.mockResolvedValue([
-      entry('plugin.design', { generation: 2, enabled: true }),
+      entry('plugin.craft', { generation: 2, enabled: true }),
       entry('harness.pi', { generation: 5, enabled: false })
     ]);
     await refreshPlugins();
@@ -61,15 +61,15 @@ describe('plugin store', () => {
     expect(pluginStore.generation).toBe(5);
     expect(pluginStore.loading).toBe(false);
     expect(pluginStore.error).toBeNull();
-    expect(pluginStore.isEnabled('plugin.design')).toBe(true);
+    expect(pluginStore.isEnabled('plugin.craft')).toBe(true);
     expect(pluginStore.isEnabled('harness.pi')).toBe(false);
     expect(pluginStore.isEnabled('missing')).toBe(false);
   });
 
   it('toggles enabled and dev mode through updatePlugin and refreshes', async () => {
     const { pluginStore, togglePlugin, setDevMode } = await fresh();
-    await togglePlugin('plugin.design', false);
-    expect(updatePlugin).toHaveBeenCalledWith('plugin.design', { enabled: false });
+    await togglePlugin('plugin.craft', false);
+    expect(updatePlugin).toHaveBeenCalledWith('plugin.craft', { enabled: false });
     expect(listPlugins).toHaveBeenCalledTimes(1);
     await setDevMode('demo', true);
     expect(updatePlugin).toHaveBeenCalledWith('demo', { devMode: true });
@@ -79,15 +79,15 @@ describe('plugin store', () => {
 
   it('reloads, adds and removes external plugins, and fetches logs', async () => {
     const { reloadPlugin: reload, addExternal, removeExternal, fetchLogs } = await fresh();
-    await reload('plugin.design');
-    expect(reloadPlugin).toHaveBeenCalledWith('plugin.design');
+    await reload('plugin.craft');
+    expect(reloadPlugin).toHaveBeenCalledWith('plugin.craft');
     await addExternal('/tmp/demo');
     expect(addExternalPlugin).toHaveBeenCalledWith('/tmp/demo');
     await removeExternal('demo');
     expect(removeExternalPlugin).toHaveBeenCalledWith('demo');
     expect(listPlugins).toHaveBeenCalledTimes(3);
-    await expect(fetchLogs('plugin.design')).resolves.toEqual({ lines: ['started'] });
-    expect(getPluginLogs).toHaveBeenCalledWith('plugin.design');
+    await expect(fetchLogs('plugin.craft')).resolves.toEqual({ lines: ['started'] });
+    expect(getPluginLogs).toHaveBeenCalledWith('plugin.craft');
   });
 
   it('updates generation from plugins_changed and refetches', async () => {

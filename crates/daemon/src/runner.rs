@@ -42,6 +42,7 @@ pub struct SessionRunner {
     models: Option<Arc<api::models::ModelCatalogue>>,
     config_root: Option<std::path::PathBuf>,
     global_skills: Option<std::path::PathBuf>,
+    plugins: Option<Arc<dyn api::plugins::PluginController>>,
     prompts: Option<Arc<PromptStore>>,
     supervision: Arc<AtomicBool>,
     clock: Arc<dyn Clock>,
@@ -129,6 +130,7 @@ impl SessionRunner {
             titles_enabled: Arc::new(AtomicBool::new(true)),
             models: None,
             config_root: None,
+            plugins: None,
             global_skills: None,
             prompts: None,
             supervision: Arc::new(AtomicBool::new(true)),
@@ -319,6 +321,11 @@ impl SessionRunner {
         self
     }
 
+    pub(crate) fn with_plugins(mut self, plugins: Arc<dyn api::plugins::PluginController>) -> Self {
+        self.plugins = Some(plugins);
+        self
+    }
+
     pub fn with_prompts(mut self, prompts: Arc<PromptStore>) -> Self {
         self.prompts = Some(prompts);
         self
@@ -392,9 +399,16 @@ impl SessionRunner {
         log_failure(saved.err(), "could not store the resume token");
     }
 
+    fn plugin_skills(&self) -> Vec<std::path::PathBuf> {
+        self.plugins
+            .as_ref()
+            .map(|plugins| plugins.skill_roots())
+            .unwrap_or_default()
+    }
+
     /// Writes the Session's skill catalog once, before its harness starts. A skill made later
     /// reaches the next Session, never this one.
-    fn freeze_catalog(&self, session_id: &str, project_root: &std::path::Path) {
+    fn freeze_catalog(&self, session_id: &str, project_root: &std::path::Path, tools: &[String]) {
         let dir = self.data_root.session_dir(session_id);
         let path = dir.join("skill-catalog.md");
         if path.exists() {
@@ -406,7 +420,15 @@ impl SessionRunner {
             .and_then(|store| store.text(prompts::SKILL_CATALOG))
             .unwrap_or_default();
         let global = self.global_skills.as_deref();
-        let text = tools::skills::catalog(&intro, global, project_root);
+        let mcp_file = self.config_root.as_ref().map(|root| root.join("mcp.json"));
+        let scope = tools::skills::Scope {
+            extra: self.plugin_skills(),
+            servers: Some(tools::mcpclient::McpRegistry::visible(
+                mcp_file.as_deref(),
+                Some(tools),
+            )),
+        };
+        let text = tools::skills::catalog_in(&intro, global, project_root, &scope);
         let written = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, text));
         if let Err(error) = written {
             tracing::warn!(%error, %session_id, "could not write the skill catalog");
@@ -444,8 +466,10 @@ impl SessionRunner {
             proxy_token: &self.proxy.token_for(session_id),
             supervision: Arc::clone(&self.supervision),
         });
+        let launch = launch.with_plugin_skills(self.plugin_skills());
         let wiring = launch.wiring();
-        self.freeze_catalog(session_id, &project.root);
+        let tools: Vec<String> = project.enabled_tools().map(str::to_string).collect();
+        self.freeze_catalog(session_id, &project.root, &tools);
         let session = Arc::<dyn HarnessSession>::from(
             self.harness_router
                 .spawn(session_id, wiring)

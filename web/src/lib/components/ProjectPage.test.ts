@@ -58,9 +58,9 @@ it('puts the Session list on the Sessions tab without a settings tab bar', () =>
   expect(screen.queryByRole('tab')).toBeNull();
 });
 
-it('offers a way back to Sessions and a Project/Global scope switch', () => {
+it('offers a Project/Global scope switch without a back chevron', () => {
   render(ProjectPage, { project, tab: 'general' });
-  expect(screen.getByLabelText('Back to Sessions').getAttribute('href')).toBe('/p/p/project/sessions');
+  expect(screen.queryByLabelText('Back to Sessions')).toBeNull();
   const scope = screen.getByRole('group', { name: 'Settings scope' });
   expect(scope.querySelector('a[aria-current="page"]')?.textContent?.trim()).toBe('Local · Pi');
   expect(scope.querySelectorAll('a')[1]?.getAttribute('href')).toBe('/settings');

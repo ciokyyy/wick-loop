@@ -25,12 +25,18 @@ it('names the Project in the header select instead of a brand heading', () => {
   expect(screen.getByRole('combobox').textContent).toContain('Pi');
 });
 
-it('opens the Settings popover with the Project and Global groups', async () => {
+it('opens the Settings sheet with the shared project sections and rows', async () => {
   const onproject = vi.fn();
   const onsettings = vi.fn();
   const onproviders = vi.fn();
   const onusage = vi.fn();
   const onstatus = vi.fn();
+  const oneditor = vi.fn();
+  const onissues = vi.fn();
+  const onprompts = vi.fn();
+  const onskills = vi.fn();
+  const onplugins = vi.fn();
+  const onpalette = vi.fn();
   render(ProjectBar, {
     ...base,
     onproject,
@@ -38,32 +44,44 @@ it('opens the Settings popover with the Project and Global groups', async () => 
     onproviders,
     onusage,
     onstatus,
+    oneditor,
+    onissues,
+    onprompts,
+    onskills,
+    onplugins,
+    onpalette,
     projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
     projectId: 'p'
   });
   expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull();
-  const open = () => fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  const open = () => fireEvent.click(screen.getByLabelText('Settings'));
   await open();
-  expect(within(screen.getByRole('navigation', { name: 'Menu' })).getAllByRole('button').map((item) => item.textContent?.replace('›', '').trim())).toEqual([
-    'Project settings',
-    'Settings',
-    'Providers',
-    'Usage',
-    'Status'
-  ]);
-  expect(screen.getByText('Project · P')).toBeTruthy();
-  expect(screen.getByText('Global')).toBeTruthy();
+  const nav = screen.getByRole('navigation', { name: 'Menu' });
+  expect(within(nav).getByText('P')).toBeTruthy();
+  expect(within(nav).getByText('Project workspace')).toBeTruthy();
+  expect(within(nav).getByRole('button', { name: 'Jump to a page or setting' })).toBeTruthy();
+  expect(within(nav).queryByText('Project · P')).toBeNull();
+  expect(within(nav).queryByText('Global')).toBeNull();
+  for (const name of ['Project settings', 'Editor', 'Issues', 'Prompts', 'Skills', 'Plugins', 'Settings', 'Providers', 'Usage', 'Status', 'Commands']) {
+    expect(within(nav).getByRole('button', { name: new RegExp(`^${name}`) })).toBeTruthy();
+  }
   await fireEvent.keyDown(window, { key: 'Escape' });
   expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull();
   for (const [name, call] of [
     ['Project settings', onproject],
+    ['Editor', oneditor],
+    ['Issues', onissues],
+    ['Prompts', onprompts],
+    ['Skills', onskills],
+    ['Plugins', onplugins],
     ['Settings', onsettings],
     ['Providers', onproviders],
     ['Usage', onusage],
-    ['Status', onstatus]
+    ['Status', onstatus],
+    ['Commands', onpalette]
   ] as const) {
     if (!screen.queryByRole('navigation', { name: 'Menu' })) await open();
-    await fireEvent.click(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('button', { name }));
+    await fireEvent.click(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('button', { name: new RegExp(`^${name}`) }));
     expect(call).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull();
   }
@@ -77,9 +95,13 @@ it('marks the Project settings row while a Project tab is open', async () => {
     projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
     projectId: 'p'
   });
-  await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-  expect(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('button', { name: 'Project settings' }).className).toContain('bg-surface-1');
-  expect(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('button', { name: 'Settings' }).className).not.toContain('bg-surface-1');
+  await fireEvent.click(screen.getByLabelText('Settings'));
+  const nav = screen.getByRole('navigation', { name: 'Menu' });
+  const project = within(nav).getByRole('button', { name: /^Project settings/ });
+  expect(project.getAttribute('aria-current')).toBe('page');
+  expect(project.className).toContain('border-[#FF7A3D]/35');
+  expect(project.className).toContain('bg-[#181C28]');
+  expect(within(nav).getByRole('button', { name: 'Settings' }).getAttribute('aria-current')).toBeNull();
 });
 
 it('tells Projects with the same name apart by root in the switcher', async () => {
@@ -142,4 +164,18 @@ it('offers the command palette from its menu when the header has no magnifier', 
   await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
   await fireEvent.click(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('button', { name: 'Commands' }));
   expect(onpalette).toHaveBeenCalledTimes(1);
+});
+
+
+it('forwards disabled reasons to the Editor and Issues rows', async () => {
+  render(ProjectBar, {
+    ...base,
+    editorDisabledReason: 'No session yet',
+    issuesDisabledReason: 'No session yet',
+    projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+    projectId: 'p'
+  });
+  await fireEvent.click(screen.getByLabelText('Settings'));
+  const nav = screen.getByRole('navigation', { name: 'Menu' });
+  expect(within(nav).getAllByText('No session yet')).toHaveLength(2);
 });

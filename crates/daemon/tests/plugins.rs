@@ -124,7 +124,7 @@ async fn next_plugin_frame(
 }
 
 #[tokio::test]
-async fn toggling_design_plugin_persists_gates_routes_and_emits_generations() {
+async fn toggling_craft_plugin_persists_gates_routes_and_emits_generations() {
     let env = harness().await;
     let app = env.daemon.router();
     let root = env._dir.path().join("project");
@@ -137,7 +137,7 @@ async fn toggling_design_plugin_persists_gates_routes_and_emits_generations() {
         .as_array()
         .unwrap()
         .iter()
-        .any(|plugin| plugin["id"] == "plugin.design" && plugin["enabled"] == true));
+        .any(|plugin| plugin["id"] == "plugin.craft" && plugin["enabled"] == true));
 
     let response = app
         .clone()
@@ -158,7 +158,7 @@ async fn toggling_design_plugin_persists_gates_routes_and_emits_generations() {
     let (status, dto) = send_json(
         &app,
         Method::PUT,
-        "/api/plugins/plugin.design",
+        "/api/plugins/plugin.craft",
         Some(json!({"enabled": false})),
     )
     .await;
@@ -168,7 +168,7 @@ async fn toggling_design_plugin_persists_gates_routes_and_emits_generations() {
     assert_eq!(dto["state"], "disabled");
     assert_eq!(dto["generation"], 1);
     let frame = next_plugin_frame(&mut stream, &mut buffer, 1).await;
-    assert_eq!(frame["pluginId"], "plugin.design");
+    assert_eq!(frame["pluginId"], "plugin.craft");
     assert_eq!(frame["generation"], 1);
 
     let saved: Value = serde_json::from_str(
@@ -176,23 +176,23 @@ async fn toggling_design_plugin_persists_gates_routes_and_emits_generations() {
     )
     .unwrap();
     assert_eq!(saved["version"], 1);
-    assert_eq!(saved["disabled"], json!(["plugin.design"]));
+    assert_eq!(saved["disabled"], json!(["plugin.craft"]));
 
     for uri in [
         "/figcraft/".to_string(),
+        "/craft/".to_string(),
+        "/api/craft".to_string(),
         "/api/figcraft/live/?file=test&token=test".to_string(),
         format!("/api/projects/{project_id}/design"),
     ] {
         let (status, _) = send(&app, Method::GET, &uri, None).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
     }
-    let (status, _) = send(&app, Method::GET, "/api/craft", None).await;
-    assert_eq!(status, StatusCode::OK);
 
     let (status, dto) = send_json(
         &app,
         Method::PUT,
-        "/api/plugins/plugin.design",
+        "/api/plugins/plugin.craft",
         Some(json!({"enabled": true})),
     )
     .await;
@@ -202,7 +202,7 @@ async fn toggling_design_plugin_persists_gates_routes_and_emits_generations() {
     assert_eq!(dto["state"], "running");
     assert_eq!(dto["generation"], 2);
     let frame = next_plugin_frame(&mut stream, &mut buffer, 2).await;
-    assert_eq!(frame["pluginId"], "plugin.design");
+    assert_eq!(frame["pluginId"], "plugin.craft");
     assert_eq!(frame["generation"], 2);
 
     let (status, _) = send(&app, Method::GET, "/figcraft/", None).await;
@@ -223,6 +223,30 @@ async fn toggling_design_plugin_persists_gates_routes_and_emits_generations() {
     )
     .await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+}
+
+#[tokio::test]
+async fn a_stale_design_id_in_plugins_json_turns_only_figcraft_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let config_root = dir.path().join("config");
+    std::fs::create_dir_all(&config_root).unwrap();
+    std::fs::write(
+        config_root.join("plugins.json"),
+        r#"{"version":1,"disabled":["plugin.design"],"external":[]}"#,
+    )
+    .unwrap();
+    let daemon = Daemon::open(config(dir.path(), config_root)).await.unwrap();
+    let app = daemon.router();
+    let (status, _) = send(&app, Method::GET, "/figcraft/", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = send(&app, Method::GET, "/api/craft", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, plugins) = send_json(&app, Method::GET, "/api/plugins", None).await;
+    assert!(!plugins
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|plugin| plugin["id"] == "plugin.design"));
 }
 
 #[tokio::test]
@@ -392,20 +416,13 @@ async fn corrupt_or_future_plugins_json_fails_daemon_open_naming_the_file() {
 async fn builtin_plugin_reload_is_a_bad_request_and_logs_are_empty() {
     let env = harness().await;
     let app = env.daemon.router();
-    let (status, body) = send(
-        &app,
-        Method::POST,
-        "/api/plugins/plugin.design/reload",
-        None,
-    )
-    .await;
+    let (status, body) = send(&app, Method::POST, "/api/plugins/plugin.craft/reload", None).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(
         body,
         "built-in plugins cannot be reloaded; toggle enabled instead"
     );
-    let (status, logs) =
-        send_json(&app, Method::GET, "/api/plugins/plugin.design/logs", None).await;
+    let (status, logs) = send_json(&app, Method::GET, "/api/plugins/plugin.craft/logs", None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(logs, json!({"lines": []}));
 }

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wick Loop — 21-global-prefs</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  :root{--brand:#0f172a;--brand-ink:#ffffff;--muted:#64748b;}
+  body { margin: 0; padding: 2rem 1rem; background: #f1f5f9; font-family: ui-sans-serif, system-ui, sans-serif; }
+  .frame { container-type: inline-size; max-width: 100%; margin: 0 auto 2rem; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.1); }
+</style>
+<script src="tailwind.js"></script>
+</head>
+<body>
+<div class="frame" style="width:1440px">
+<div data-el="b21-root" class="flex overflow-hidden bg-[#090A0F] font-ibm-plex-sans text-[#F3F4F8]" style="width:1440px;height:900px">
+  <aside data-el="wsb-root" class="flex h-full w-[276px] shrink-0 flex-col border-r border-white/[0.08] bg-[#0D0F16] font-ibm-plex-sans text-[#F3F4F8]">
+  <div data-el="wsb-top" class="flex h-[54px] shrink-0 items-center gap-2 border-b border-white/[0.07] px-3.5">
+    <button data-el="wsb-proj" type="button" class="flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-white/[0.09] bg-[#151823] px-2.5 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+      <span data-el="wsb-proj-badge" class="relative grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-[#FF7A3D]/15 font-space-grotesk text-[11px] font-bold text-[#FF9461] ring-1 ring-[#FF7A3D]/35">
+        E
+        <span data-el="wsb-proj-live" class="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border-2 border-[#151823] bg-[#3ECF8E]"></span>
+      </span>
+      <span data-el="wsb-proj-name" class="min-w-0 flex-1 truncate font-space-grotesk text-[13.5px] font-semibold tracking-[-0.02em] text-[#F3F4F8]">emberloop-rs</span>
+      <svg data-el="wsb-proj-chev" viewBox="0 0 24 24" class="h-3.5 w-3.5 shrink-0 fill-none stroke-[#7A819A] stroke-2"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <button data-el="wsb-new" type="button" class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#FF7A3D] text-[#090A0F] shadow-[0_6px_18px_-6px_rgba(255,122,61,0.75)]">
+      <svg data-el="wsb-new-ico" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[2.4]" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+    </button>
+  </div>
+
+  <div data-el="wsb-controls" class="shrink-0 px-3 pb-2.5 pt-3">
+    <div data-el="wsb-search" class="flex h-9 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#131620] px-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
+      <svg data-el="wsb-search-ico" viewBox="0 0 24 24" class="h-3.5 w-3.5 shrink-0 fill-none stroke-[#7A819A] stroke-2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <span data-el="wsb-search-ph" class="min-w-0 flex-1 truncate text-[12.5px] text-[#7A819A]">Jump or filter sessions…</span>
+      <kbd data-el="wsb-search-k" class="rounded-md border border-white/[0.1] bg-[#1C2030] px-1.5 py-0.5 font-ibm-plex-mono text-[10px] font-medium text-[#B8BDD0]">⌘K</kbd>
+    </div>
+
+    <div data-el="wsb-tabs" class="mt-2.5 grid grid-cols-4 gap-0.5 rounded-xl bg-[#131620] p-1 ring-1 ring-white/[0.06]">
+      <span data-el="wsb-tab-all" class="flex h-6 items-center justify-center rounded-lg bg-[#1F2435] font-space-grotesk text-[11px] font-semibold text-[#F3F4F8] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">All</span>
+      <span data-el="wsb-tab-live" class="flex h-6 items-center justify-center gap-1 rounded-lg text-[11px] font-medium text-[#7A819A]">
+        <span data-el="wsb-tab-live-dot" class="h-1.5 w-1.5 rounded-full bg-[#FF7A3D]"></span>Live
+      </span>
+      <span data-el="wsb-tab-day" class="flex h-6 items-center justify-center rounded-lg text-[11px] font-medium text-[#7A819A]">Today</span>
+      <span data-el="wsb-tab-7d" class="flex h-6 items-center justify-center rounded-lg text-[11px] font-medium text-[#7A819A]">7d</span>
+    </div>
+  </div>
+
+  <div data-el="wsb-list" class="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden px-2.5 py-1">
+    <div data-el="wsb-r1" class="relative flex items-center gap-2.5 rounded-xl border border-[#FF7A3D]/25 bg-[#181C28] px-3 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+      <span data-el="wsb-r1-glow" class="absolute inset-y-2.5 left-0 w-[3px] rounded-r-full bg-[#FF7A3D] shadow-[0_0_12px_#FF7A3D]"></span>
+      <div data-el="wsb-r1-body" class="min-w-0 flex-1 pl-1">
+        <div data-el="wsb-r1-t" class="truncate font-space-grotesk text-[13px] font-semibold tracking-[-0.01em] text-[#F3F4F8]">Wick Ember Instrument Redesign</div>
+        <div data-el="wsb-r1-m" class="mt-0.5 flex items-center gap-1.5 font-ibm-plex-mono text-[10.5px] text-[#98A0BA]">
+          <span data-el="wsb-r1-dot" class="h-1.5 w-1.5 rounded-full bg-[#FF7A3D]"></span>
+          <span data-el="wsb-r1-mod" class="truncate">Gemini 4 Neon</span>
+          <span data-el="wsb-r1-age" class="text-[#69708A]">· now</span>
+        </div>
+      </div>
+      <span data-el="wsb-r1-cnt" class="rounded-md bg-[#FF7A3D]/15 px-1.5 py-0.5 font-ibm-plex-mono text-[10px] font-medium text-[#FFB37A]">2</span>
+    </div>
+
+    <div data-el="wsb-r1c" class="relative ml-5 flex items-center gap-2.5 rounded-lg px-2.5 py-2">
+      <span data-el="wsb-r1c-line" class="absolute -left-2.5 -top-1 bottom-2 w-px bg-white/[0.1]"></span>
+      <span data-el="wsb-r1c-tick" class="absolute -left-2.5 top-1/2 h-px w-2.5 bg-white/[0.1]"></span>
+      <span data-el="wsb-r1c-bar" class="h-4 w-[2px] shrink-0 rounded-full bg-[#60A5FA]"></span>
+      <div data-el="wsb-r1c-body" class="min-w-0 flex-1">
+        <div data-el="wsb-r1c-t" class="truncate text-[12.5px] font-medium text-[#CBD0E2]">Wave 5–8: UI SDK migration</div>
+        <div data-el="wsb-r1c-m" class="truncate font-ibm-plex-mono text-[10px] text-[#69708A]">DeepSeek V4.1 · 14m</div>
+      </div>
+    </div>
+
+    <div data-el="wsb-r2" class="flex items-center gap-2.5 rounded-xl px-3 py-2">
+      <span data-el="wsb-r2-bar" class="h-5 w-[2.5px] shrink-0 rounded-full bg-[#FBBF24]/80"></span>
+      <div data-el="wsb-r2-body" class="min-w-0 flex-1">
+        <div data-el="wsb-r2-t" class="truncate text-[13px] font-medium text-[#D6DAEA]">Agent-Browser MCP Protocol</div>
+        <div data-el="wsb-r2-m" class="truncate font-ibm-plex-mono text-[10.5px] text-[#69708A]">Claude Sonnet · 2h ago</div>
+      </div>
+    </div>
+
+    <div data-el="wsb-r3" class="flex items-center gap-2.5 rounded-xl px-3 py-2">
+      <span data-el="wsb-r3-bar" class="h-5 w-[2.5px] shrink-0 rounded-full bg-[#60A5FA]/80"></span>
+      <div data-el="wsb-r3-body" class="min-w-0 flex-1">
+        <div data-el="wsb-r3-t" class="truncate text-[13px] font-medium text-[#D6DAEA]">Plugin System Wave 2 (Slots &amp; DS)</div>
+        <div data-el="wsb-r3-m" class="truncate font-ibm-plex-mono text-[10.5px] text-[#69708A]">DeepSeek V4.1 · 5h ago</div>
+      </div>
+    </div>
+
+    <div data-el="wsb-r4" class="flex items-center gap-2.5 rounded-xl px-3 py-2">
+      <span data-el="wsb-r4-bar" class="h-5 w-[2.5px] shrink-0 rounded-full bg-[#FBBF24]/80"></span>
+      <div data-el="wsb-r4-body" class="min-w-0 flex-1">
+        <div data-el="wsb-r4-t" class="truncate text-[13px] font-medium text-[#D6DAEA]">DeepSeek Inline Tool Compression</div>
+        <div data-el="wsb-r4-m" class="truncate font-ibm-plex-mono text-[10.5px] text-[#69708A]">Claude Opus · 6h ago</div>
+      </div>
+    </div>
+
+    <div data-el="wsb-sep" class="px-3 pb-0.5 pt-3 font-ibm-plex-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[#5B627B]">Yesterday</div>
+
+    <div data-el="wsb-r5" class="flex items-center gap-2.5 rounded-xl px-3 py-2">
+      <span data-el="wsb-r5-bar" class="h-5 w-[2.5px] shrink-0 rounded-full bg-[#3ECF8E]/80"></span>
+      <div data-el="wsb-r5-body" class="min-w-0 flex-1">
+        <div data-el="wsb-r5-t" class="truncate text-[13px] font-medium text-[#B8BDD0]">Status API SWR Storage Walk</div>
+        <div data-el="wsb-r5-m" class="truncate font-ibm-plex-mono text-[10.5px] text-[#69708A]">Gemini 4 Neon · yesterday</div>
+      </div>
+    </div>
+
+    <div data-el="wsb-r6" class="flex items-center gap-2.5 rounded-xl px-3 py-2">
+      <span data-el="wsb-r6-bar" class="h-5 w-[2.5px] shrink-0 rounded-full bg-[#60A5FA]/80"></span>
+      <div data-el="wsb-r6-body" class="min-w-0 flex-1">
+        <div data-el="wsb-r6-t" class="truncate text-[13px] font-medium text-[#B8BDD0]">Plugin System Wave 3 (Daemon)</div>
+        <div data-el="wsb-r6-m" class="truncate font-ibm-plex-mono text-[10.5px] text-[#69708A]">DeepSeek V4.1 · yesterday</div>
+      </div>
+    </div>
+  </div>
+
+  <div data-el="wsb-foot" class="shrink-0 border-t border-white/[0.07] p-2.5">
+    <nav data-el="wsb-dock" class="flex h-10 items-center justify-between rounded-xl bg-[#131620] px-1.5 ring-1 ring-white/[0.06]">
+      <div data-el="wsb-dock-l" class="flex items-center gap-0.5">
+        <span data-el="wsb-d-usage" class="grid h-8 w-8 place-items-center rounded-lg text-[#8D94AD]">
+          <svg data-el="wsb-d-usage-i" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" stroke-linecap="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+        </span>
+        <span data-el="wsb-d-prov" class="grid h-8 w-8 place-items-center rounded-lg text-[#8D94AD]">
+          <svg data-el="wsb-d-prov-i" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" stroke-linecap="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
+        </span>
+        <span data-el="wsb-d-stat" class="grid h-8 w-8 place-items-center rounded-lg text-[#8D94AD]">
+          <svg data-el="wsb-d-stat-i" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" stroke-linecap="round"><path d="M22 12h-2.5l-2.3 8.4L10 3.6 7.5 12H2"/></svg>
+        </span>
+        <span data-el="wsb-d-des" class="grid h-8 w-8 place-items-center rounded-lg text-[#8D94AD]">
+        </span>
+      </div>
+      <span data-el="wsb-dock-sep" class="h-4 w-px bg-white/[0.08]"></span>
+      <div data-el="wsb-dock-r" class="flex items-center gap-0.5">
+        <span data-el="wsb-d-proj" class="grid h-8 w-8 place-items-center rounded-lg text-[#8D94AD]">
+          <svg data-el="wsb-d-proj-i" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" stroke-linecap="round"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/></svg>
+        </span>
+        <span data-el="wsb-d-set" class="grid h-8 w-8 place-items-center rounded-lg bg-[#1F2435] text-[#F3F4F8]">
+          <svg data-el="wsb-d-set-i" viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+        </span>
+      </div>
+    </nav>
+  </div>
+</aside>
+  <main data-el="b21-main" class="relative flex min-w-0 flex-1 flex-col bg-[#090A0F]">
+    <header data-el="b21-ghdr" class="flex w-full flex-col border-b border-white/[0.08] bg-[#0D0F16]/95 backdrop-blur-xl">
+  <div data-el="b21-ghtop" class="flex items-center justify-between gap-4 px-6 pb-3.5 pt-4">
+    <div data-el="b21-ghl" class="flex items-center gap-3 rounded-2xl border border-[#60A5FA]/30 bg-[#111726] py-2 pl-2.5 pr-4 shadow-[inset_0_1px_0_rgba(96,165,250,0.12)]">
+      <span data-el="b21-ghb" class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#60A5FA]/15 font-space-grotesk text-[15px] font-bold text-[#93C5FD] ring-1 ring-[#60A5FA]/35">G</span>
+      <div data-el="b21-ghm">
+        <div data-el="b21-ghr" class="flex items-center gap-2">
+          <span data-el="b21-ghn" class="font-space-grotesk text-[16px] font-bold tracking-[-0.025em] text-[#F3F4F8]">Global Host Settings</span>
+          <span data-el="b21-ghs" class="rounded-md bg-[#60A5FA]/15 px-1.5 py-0.5 font-ibm-plex-mono text-[9.5px] font-semibold uppercase tracking-[0.06em] text-[#93C5FD]">GLOBAL</span>
+        </div>
+        <div data-el="b21-ghp" class="mt-0.5 font-ibm-plex-mono text-[11px] text-[#7A819A]">Applies to all 4 projects unless overridden locally · wick 0.0.193</div>
+      </div>
+    </div>
+    <div data-el="b21-gsw" class="inline-flex items-center rounded-xl bg-[#131620] p-1 ring-1 ring-white/[0.08]">
+      <span data-el="b21-gswl" class="flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-space-grotesk text-[12px] font-medium text-[#8D94AD]"><span data-el="b21-gswld" class="h-1.5 w-1.5 rounded-full bg-[#FF7A3D]"></span>Local · emberloop-rs</span>
+      <span data-el="b21-gswg" class="flex items-center gap-1.5 rounded-lg bg-[#1D273B] px-3 py-1.5 font-space-grotesk text-[12px] font-semibold text-[#93C5FD] ring-1 ring-[#60A5FA]/35"><span data-el="b21-gswgd" class="h-1.5 w-1.5 rounded-full bg-[#60A5FA]"></span>Global host</span>
+    </div>
+  </div>
+  <nav data-el="b21-gtabs" class="flex items-center justify-between px-6">
+    <div data-el="b21-gtl" class="flex items-center gap-6 text-[13px]">
+      <span data-el="b21-gt1" class="border-b-2 border-[#60A5FA] pb-2.5 font-space-grotesk font-semibold text-[#F3F4F8]">Preferences</span>
+      <span data-el="b21-gt2" class="pb-2.5 text-[#8D94AD]">Providers</span>
+      <span data-el="b21-gt3" class="pb-2.5 text-[#8D94AD]">Plugins</span>
+      <span data-el="b21-gt4" class="pb-2.5 text-[#8D94AD]">Usage</span>
+      <span data-el="b21-gt5" class="pb-2.5 text-[#8D94AD]">Status</span>
+      <span data-el="b21-gt6" class="pb-2.5 text-[#8D94AD]">Prompts</span>
+    </div>
+    <span data-el="b21-ghint" class="pb-2.5 font-ibm-plex-mono text-[11px] text-[#69708A]">Host defaults · inherited by all workspaces</span>
+  </nav>
+</header>
+    <div data-el="b21-body" class="mx-auto flex w-full max-w-[920px] flex-1 flex-col gap-4 p-7">
+      <div data-el="b21-c1" class="rounded-2xl border border-white/[0.08] bg-[#121520] p-5">
+        <div data-el="b21-c1h" class="flex items-center justify-between"><span data-el="b21-c1t" class="font-space-grotesk text-[15px] font-semibold">Default Model &amp; Subagent Intelligence Tiers</span><span data-el="b21-c1b" class="rounded-md bg-[#60A5FA]/15 px-2 py-0.5 font-ibm-plex-mono text-[10px] text-[#93C5FD]">Host default</span></div>
+        <div data-el="b21-tiers" class="mt-4 grid grid-cols-3 gap-3">
+          <div data-el="b21-t1" class="rounded-xl border border-[#FF7A3D]/30 bg-[#0D1018] p-3.5"><div data-el="b21-t1l" class="font-ibm-plex-mono text-[10px] text-[#FFB37A]">HIGH · ADVISOR</div><div data-el="b21-t1v" class="mt-1 font-space-grotesk text-[14px] font-semibold">Gemini 4 Neon</div><div data-el="b21-t1m" class="mt-0.5 font-ibm-plex-mono text-[10.5px] text-[#7A819A]">effort: high</div></div>
+          <div data-el="b21-t2" class="rounded-xl border border-[#60A5FA]/30 bg-[#0D1018] p-3.5"><div data-el="b21-t2l" class="font-ibm-plex-mono text-[10px] text-[#93C5FD]">MID · WORKER</div><div data-el="b21-t2v" class="mt-1 font-space-grotesk text-[14px] font-semibold">DeepSeek V4.1 1214</div><div data-el="b21-t2m" class="mt-0.5 font-ibm-plex-mono text-[10.5px] text-[#7A819A]">effort: max</div></div>
+          <div data-el="b21-t3" class="rounded-xl border border-white/[0.08] bg-[#0D1018] p-3.5"><div data-el="b21-t3l" class="font-ibm-plex-mono text-[10px] text-[#8D94AD]">LOW · SCOUT</div><div data-el="b21-t3v" class="mt-1 font-space-grotesk text-[14px] font-semibold">Claude Haiku 4.5</div><div data-el="b21-t3m" class="mt-0.5 font-ibm-plex-mono text-[10.5px] text-[#7A819A]">effort: low</div></div>
+        </div>
+      </div>
+
+      <div data-el="b21-c2" class="grid grid-cols-2 gap-4">
+        <div data-el="b21-c2a" class="rounded-2xl border border-white/[0.08] bg-[#121520] p-5">
+          <div data-el="b21-c2at" class="font-space-grotesk text-[15px] font-semibold">Web Search &amp; Fetch Keys</div>
+          <div data-el="b21-c2af" class="mt-3 flex items-center justify-between rounded-xl border border-white/[0.09] bg-[#0B0E16] px-3.5 py-2.5 font-ibm-plex-mono text-[12px] text-[#CBD0E2]"><span data-el="b21-k">EXA_API_KEY · ••••••••8f2a</span><span data-el="b21-ke" class="text-[#7A819A]">Show</span></div>
+        </div>
+        <div data-el="b21-c2b" class="rounded-2xl border border-white/[0.08] bg-[#121520] p-5">
+          <div data-el="b21-c2bt" class="font-space-grotesk text-[15px] font-semibold">Compression Pressure Band</div>
+          <div data-el="b21-sl" class="mt-4 h-2 rounded-full bg-[#1F2435]"><span data-el="b21-slf" class="block h-full w-[72%] rounded-full bg-[#60A5FA]"></span></div>
+          <div data-el="b21-slv" class="mt-2 flex justify-between font-ibm-plex-mono text-[11px] text-[#8D94AD]"><span data-el="b21-sl1">Nudge at 72% context</span><span data-el="b21-sl2" class="text-[#93C5FD]">Balanced</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div data-el="b21-dock" class="absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-4 rounded-2xl border border-[#60A5FA]/35 bg-[#121827]/95 px-5 py-3 shadow-[0_24px_60px_-14px_rgba(0,0,0,0.92)] backdrop-blur-2xl">
+      <span data-el="b21-dd" class="h-2 w-2 rounded-full bg-[#60A5FA]"></span>
+      <span data-el="b21-dt" class="font-space-grotesk text-[13px] font-medium">2 unsaved Global changes</span>
+      <span data-el="b21-dc" class="rounded-xl border border-white/[0.1] px-3 py-1.5 font-space-grotesk text-[12px] text-[#CBD0E2]">Discard</span>
+      <span data-el="b21-ds" class="rounded-xl bg-[#60A5FA] px-4 py-1.5 font-space-grotesk text-[12px] font-semibold text-[#090A0F]">Save Global</span>
+    </div>
+  </main>
+</div>
+</div>
+</body>
+</html>

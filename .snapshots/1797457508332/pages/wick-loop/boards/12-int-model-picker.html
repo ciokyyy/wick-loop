@@ -1,0 +1,63 @@
+<div data-el="b12-root" class="relative flex overflow-hidden bg-[#090A0F] font-ibm-plex-sans text-[#F3F4F8]" style="width:1440px;height:900px">
+  <x-partial src="wl-sidebar"></x-partial>
+  <main data-el="b12-main" class="relative flex min-w-0 flex-1 flex-col bg-[#090A0F]">
+    <x-partial src="wl-header"></x-partial>
+    <div data-el="b12-feed" class="min-h-0 flex-1 overflow-hidden opacity-45">
+      <x-partial src="wl-session-feed"></x-partial>
+    </div>
+
+    <div data-el="b12-mp" class="absolute bottom-[168px] left-[190px] z-40 w-[370px] overflow-hidden rounded-2xl border border-white/[0.14] bg-[#131722]/98 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_30px_70px_-14px_rgba(0,0,0,0.95)] backdrop-blur-2xl">
+      <div data-el="b12-mps" class="flex items-center gap-2 border-b border-white/[0.08] px-3.5 py-2.5">
+        <svg data-el="b12-mpi" viewBox="0 0 24 24" class="h-3.5 w-3.5 fill-none stroke-[#7A819A] stroke-2"><circle cx="11" cy="11" r="7" data-el="circle"/><path d="m20 20-3.5-3.5" data-el="path"/></svg>
+        <span data-el="b12-mpt" class="flex-1 text-[12.5px] text-[#7A819A]">Filter models across 6 providers…</span>
+        <kbd data-el="b12-mpk" class="rounded border border-white/[0.1] bg-[#1B2030] px-1.5 py-0.5 font-ibm-plex-mono text-[9.5px] text-[#98A0BA]">⌘M</kbd>
+      </div>
+      <div data-el="b12-mpl" class="flex flex-col gap-1 p-2">
+        <div data-el="b12-g1" class="px-2 py-1 font-ibm-plex-mono text-[9.5px] uppercase tracking-[0.08em] text-[#69708A]">Antigravity</div>
+        <div data-el="b12-m1" class="flex items-center justify-between rounded-xl border border-[#FF7A3D]/30 bg-[#1B2030] px-2.5 py-2">
+          <div data-el="b12-m1l"><div data-el="b12-m1n" class="font-space-grotesk text-[13px] font-semibold text-[#F3F4F8]">Gemini 4 Neon</div><div data-el="b12-m1s" class="font-ibm-plex-mono text-[10px] text-[#FFB37A]">Active · 1M ctx · Advisor</div></div>
+          <span data-el="b12-m1c" class="font-ibm-plex-mono text-[11px] text-[#FF7A3D]">✓</span>
+        </div>
+        <div data-el="b12-g2" class="mt-1 px-2 py-1 font-ibm-plex-mono text-[9.5px] uppercase tracking-[0.08em] text-[#69708A]">OpenCode Go</div>
+        <div data-el="b12-m2" class="flex items-center justify-between rounded-xl px-2.5 py-2">
+          <div data-el="b12-m2l"><div data-el="b12-m2n" class="font-space-grotesk text-[13px] text-[#D6DAEA]">DeepSeek V4.1 Flash 1214</div><div data-el="b12-m2s" class="font-ibm-plex-mono text-[10px] text-[#7A819A]">1M ctx · $0.003 cache read</div></div>
+          <span data-el="b12-m2c" class="rounded bg-[#1F2435] px-1.5 py-0.5 font-ibm-plex-mono text-[9.5px] text-[#98A0BA]">Worker</span>
+        </div>
+        <div data-el="b12-g3" class="mt-1 px-2 py-1 font-ibm-plex-mono text-[9.5px] uppercase tracking-[0.08em] text-[#69708A]">Anthropic Direct</div>
+        <div data-el="b12-m3" class="flex items-center justify-between rounded-xl px-2.5 py-2">
+          <div data-el="b12-m3l"><div data-el="b12-m3n" class="font-space-grotesk text-[13px] text-[#D6DAEA]">Claude Opus 4.7</div><div data-el="b12-m3s" class="font-ibm-plex-mono text-[10px] text-[#7A819A]">200k ctx · Extended thinking</div></div>
+        </div>
+      </div>
+      <div data-el="b12-eff" class="flex items-center justify-between border-t border-white/[0.08] bg-[#0E111A] px-3 py-2.5">
+        <span data-el="b12-efl" class="font-ibm-plex-mono text-[10.5px] uppercase tracking-[0.06em] text-[#7A819A]">Reasoning</span>
+        <div data-el="b12-efg" class="inline-flex rounded-lg bg-[#161A27] p-0.5 font-ibm-plex-mono text-[10.5px]">
+          <span data-el="b12-e1" class="rounded-md px-2 py-0.5 text-[#7A819A]">Low</span>
+          <span data-el="b12-e2" class="rounded-md bg-[#FF7A3D]/20 px-2 py-0.5 font-semibold text-[#FFB37A]">Med</span>
+          <span data-el="b12-e3" class="rounded-md px-2 py-0.5 text-[#7A819A]">High</span>
+          <span data-el="b12-e4" class="rounded-md px-2 py-0.5 text-[#7A819A]">Max</span>
+        </div>
+      </div>
+    </div>
+
+    <div data-el="b12-qp" class="absolute bottom-[168px] right-[185px] z-40 w-[310px] overflow-hidden rounded-2xl border border-white/[0.14] bg-[#131722]/98 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_30px_70px_-14px_rgba(0,0,0,0.95)] backdrop-blur-2xl">
+      <div data-el="b12-qh" class="flex items-center justify-between border-b border-white/[0.08] pb-2.5">
+        <span data-el="b12-qt" class="font-space-grotesk text-[13.5px] font-semibold">Live Quota Windows</span>
+        <span data-el="b12-ql" class="font-ibm-plex-mono text-[10.5px] text-[#93C5FD]">Usage →</span>
+      </div>
+      <div data-el="b12-qlist" class="mt-3 flex flex-col gap-3">
+        <div data-el="b12-q1">
+          <div data-el="b12-q1h" class="flex justify-between text-[11.5px]"><span data-el="b12-q1n" class="text-[#F3F4F8]">Gemini 4 · 5h</span><span data-el="b12-q1v" class="font-ibm-plex-mono text-[#5CE0A4]">18% · 3h 42m</span></div>
+          <div data-el="b12-q1b" class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#1F2435]"><span data-el="b12-q1f" class="block h-full w-[18%] rounded-full bg-[#3ECF8E]"></span></div>
+        </div>
+        <div data-el="b12-q2">
+          <div data-el="b12-q2h" class="flex justify-between text-[11.5px]"><span data-el="b12-q2n" class="text-[#F3F4F8]">Claude · 5h</span><span data-el="b12-q2v" class="font-ibm-plex-mono text-[#FCD34D]">74% · 2h 10m</span></div>
+          <div data-el="b12-q2b" class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#1F2435]"><span data-el="b12-q2f" class="block h-full w-[74%] rounded-full bg-[#FBBF24]"></span></div>
+        </div>
+      </div>
+    </div>
+
+    <div data-el="b12-comp" class="border-t border-white/[0.06] bg-[#090A0F] px-6 pb-5 pt-3">
+      <x-partial src="wl-composer"></x-partial>
+    </div>
+  </main>
+</div>

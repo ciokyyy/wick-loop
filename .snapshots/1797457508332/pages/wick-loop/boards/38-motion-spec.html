@@ -1,0 +1,100 @@
+<div data-el="b38-root" style="width:1440px;height:900px" class="flex flex-col gap-5 overflow-hidden bg-[#090A0F] p-8 font-ibm-plex-sans text-[#F3F4F8]">
+  <div data-el="b38-hdr" class="flex items-end justify-between border-b border-white/[0.08] pb-4">
+    <div data-el="b38-hl">
+      <div data-el="b38-kicker" class="font-ibm-plex-mono text-[11px] uppercase tracking-[0.10em] text-[#FFB37A]">Ember Motion Design System · Svelte 5 Native First</div>
+      <h1 data-el="b38-h1" class="mt-1 font-space-grotesk text-[28px] font-bold tracking-[-0.03em] text-[#F3F4F8]">Where, What &amp; How Every Surface Moves</h1>
+    </div>
+    <div data-el="b38-hr" class="flex items-center gap-2 font-ibm-plex-mono text-[11px]">
+      <span data-el="b38-p1" class="rounded-lg border border-[#FF7A3D]/30 bg-[#FF7A3D]/12 px-2.5 py-1 text-[#FFB37A]">Ugoki: Anticipation · Stagger · Velocity Blur</span>
+      <span data-el="b38-p2" class="rounded-lg border border-[#60A5FA]/30 bg-[#60A5FA]/12 px-2.5 py-1 text-[#93C5FD]">Reduced Motion = 0ms Instant</span>
+    </div>
+  </div>
+
+  <!-- Row 1: Timing & Spring Curves -->
+  <div data-el="b38-r1" class="grid grid-cols-4 gap-4">
+    <div data-el="b38-c1" class="rounded-2xl border border-white/[0.08] bg-[#121520] p-4">
+      <div data-el="b38-c1k" class="font-ibm-plex-mono text-[10.5px] uppercase text-[#8D94AD]">--dur-micro · Press &amp; Hover</div>
+      <div data-el="b38-c1v" class="mt-1 font-space-grotesk text-[24px] font-bold text-[#F3F4F8]">90ms</div>
+      <div data-el="b38-c1s" class="mt-1 font-ibm-plex-mono text-[11px] text-[#FFB37A]">scale(0.95) recoil</div>
+      <p data-el="b38-c1d" class="mt-2 text-[12px] text-[#8D94AD]">Send anticipation, icon buttons, dock toggles, Copy-&gt;✓ morph.</p>
+    </div>
+    <div data-el="b38-c2" class="rounded-2xl border border-white/[0.08] bg-[#121520] p-4">
+      <div data-el="b38-c2k" class="font-ibm-plex-mono text-[10.5px] uppercase text-[#8D94AD]">--dur-exit · Fast Dismiss</div>
+      <div data-el="b38-c2v" class="mt-1 font-space-grotesk text-[24px] font-bold text-[#F3F4F8]">140ms</div>
+      <div data-el="b38-c2s" class="mt-1 font-ibm-plex-mono text-[11px] text-[#60A5FA]">cubic-bezier(0.4, 0, 1, 1)</div>
+      <p data-el="b38-c2d" class="mt-2 text-[12px] text-[#8D94AD]">Exits ALWAYS faster than entrances: popovers, find bar, toasts, sheets.</p>
+    </div>
+    <div data-el="b38-c3" class="rounded-2xl border border-[#FF7A3D]/25 bg-[#121520] p-4">
+      <div data-el="b38-c3k" class="font-ibm-plex-mono text-[10.5px] uppercase text-[#FFB37A]">--dur-enter · Exponential Out</div>
+      <div data-el="b38-c3v" class="mt-1 font-space-grotesk text-[24px] font-bold text-[#F3F4F8]">220ms</div>
+      <div data-el="b38-c3s" class="mt-1 font-ibm-plex-mono text-[11px] text-[#FFB37A]">cubic-bezier(0.16, 1, 0.3, 1)</div>
+      <p data-el="b38-c3d" class="mt-2 text-[12px] text-[#8D94AD]">Popovers, menus, intentSwap (+6px + 1.5px blur), OpenUI reveal.</p>
+    </div>
+    <div data-el="b38-c4" class="rounded-2xl border border-white/[0.08] bg-[#121520] p-4">
+      <div data-el="b38-c4k" class="font-ibm-plex-mono text-[10.5px] uppercase text-[#8D94AD]">Svelte 5 Spring · Physics</div>
+      <div data-el="b38-c4v" class="mt-1 font-space-grotesk text-[24px] font-bold text-[#F3F4F8]">0.24 / 0.82</div>
+      <div data-el="b38-c4s" class="mt-1 font-ibm-plex-mono text-[11px] text-[#3ECF8E]">stiffness / damping</div>
+      <p data-el="b38-c4d" class="mt-2 text-[12px] text-[#8D94AD]">ContextRing SVG arc, Sidebar 276↔62px rail, Meter fills, Tab indicator.</p>
+    </div>
+  </div>
+
+  <!-- Row 2: Explicit Component Motion Matrix -->
+  <div data-el="b38-tbl" class="flex-1 overflow-hidden rounded-2xl border border-white/[0.09] bg-[#11141E]">
+    <div data-el="b38-th" class="grid grid-cols-12 border-b border-white/[0.08] bg-[#161A27] px-5 py-3 font-ibm-plex-mono text-[10.5px] uppercase tracking-[0.08em] text-[#8D94AD]">
+      <span data-el="b38-h-s" class="col-span-3">Surface / Component</span>
+      <span data-el="b38-h-m" class="col-span-2">Engine</span>
+      <span data-el="b38-h-p" class="col-span-3">Symbol / Class</span>
+      <span data-el="b38-h-b" class="col-span-4">Exact Movement &amp; Settle</span>
+    </div>
+    <div data-el="b38-rows" class="divide-y divide-white/[0.06] text-[12.5px]">
+      <div data-el="b38-row1" class="grid grid-cols-12 items-center px-5 py-3">
+        <span data-el="b38-r1s" class="col-span-3 font-space-grotesk font-semibold">Sidebar Rail (276px ↔ 62px)</span>
+        <span data-el="b38-r1m" class="col-span-2 font-ibm-plex-mono text-[11px] text-[#3ECF8E]">Svelte Spring + CSS</span>
+        <span data-el="b38-r1p" class="col-span-3 font-ibm-plex-mono text-[11px] text-[#FFB37A]">railCollapse / 240ms expo</span>
+        <span data-el="b38-r1b" class="col-span-4 text-[#C6CCE0]">Width glides 276↔62px; labels crossfade 120ms; auto-collapses on Settings.</span>
+      </div>
+      <div data-el="b38-row2" class="grid grid-cols-12 items-center px-5 py-3">
+        <span data-el="b38-r2s" class="col-span-3 font-space-grotesk font-semibold">Feed User Prompt &amp; Steer</span>
+        <span data-el="b38-r2m" class="col-span-2 font-ibm-plex-mono text-[11px] text-[#3ECF8E]">Svelte in:launch</span>
+        <span data-el="b38-r2p" class="col-span-3 font-ibm-plex-mono text-[11px] text-[#FFB37A]">launch(node) · 260ms</span>
+        <span data-el="b38-r2b" class="col-span-4 text-[#C6CCE0]">10px rise + scale(0.97→1) + blur(1.5px→0); ml-auto right-aligned.</span>
+      </div>
+      <div data-el="b38-row3" class="grid grid-cols-12 items-center px-5 py-3">
+        <span data-el="b38-r3s" class="col-span-3 font-space-grotesk font-semibold">WorkFold Live Step &amp; Timeline</span>
+        <span data-el="b38-r3m" class="col-span-2 font-ibm-plex-mono text-[11px] text-[#3ECF8E]">Svelte intentSwap</span>
+        <span data-el="b38-r3p" class="col-span-3 font-ibm-plex-mono text-[11px] text-[#FFB37A]">intentSwap + staggerDelay</span>
+        <span data-el="b38-r3b" class="col-span-4 text-[#C6CCE0]">6px upward blur-snap per step; 24ms/row rail stagger (capped 180ms); radar pulse.</span>
+      </div>
+      <div data-el="b38-row4" class="grid grid-cols-12 items-center px-5 py-3">
+        <span data-el="b38-r4s" class="col-span-3 font-space-grotesk font-semibold">Composer Working Beam &amp; Send</span>
+        <span data-el="b38-r4m" class="col-span-2 font-ibm-plex-mono text-[11px] text-[#60A5FA]">CSS Keyframe + Press</span>
+        <span data-el="b38-r4p" class="col-span-3 font-ibm-plex-mono text-[11px] text-[#FFB37A]">.composer-beam · .ui-press</span>
+        <span data-el="b38-r4b" class="col-span-4 text-[#C6CCE0]">1.5px travelling ember sweep ONLY when working; Send recoils 0.94 on active.</span>
+      </div>
+      <div data-el="b38-row5" class="grid grid-cols-12 items-center px-5 py-3">
+        <span data-el="b38-r5s" class="col-span-3 font-space-grotesk font-semibold">Popovers, Menus, Palette, Dialogs</span>
+        <span data-el="b38-r5m" class="col-span-2 font-ibm-plex-mono text-[11px] text-[#60A5FA]">@ui-sdk CSS states</span>
+        <span data-el="b38-r5p" class="col-span-3 font-ibm-plex-mono text-[11px] text-[#FFB37A]">.ui-popup / .ui-backdrop</span>
+        <span data-el="b38-r5b" class="col-span-4 text-[#C6CCE0]">[data-starting-style] scale(0.96) y(-4px)→1 in 180ms; [data-ending-style] out 120ms.</span>
+      </div>
+      <div data-el="b38-row6" class="grid grid-cols-12 items-center px-5 py-3">
+        <span data-el="b38-r6s" class="col-span-3 font-space-grotesk font-semibold">Mobile Sheets &amp; Right Inspector</span>
+        <span data-el="b38-r6m" class="col-span-2 font-ibm-plex-mono text-[11px] text-[#3ECF8E]">Svelte sheetSlide</span>
+        <span data-el="b38-r6p" class="col-span-3 font-ibm-plex-mono text-[11px] text-[#FFB37A]">sheetSlide(axis: x|y)</span>
+        <span data-el="b38-r6b" class="col-span-4 text-[#C6CCE0]">translateX/Y 100%→0% (260ms in / 160ms out) + backdrop blur fade; 100dvh safe-area.</span>
+      </div>
+      <div data-el="b38-row7" class="grid grid-cols-12 items-center px-5 py-3">
+        <span data-el="b38-r7s" class="col-span-3 font-space-grotesk font-semibold">OpenUI Blocks &amp; SubagentReport</span>
+        <span data-el="b38-r7m" class="col-span-2 font-ibm-plex-mono text-[11px] text-[#3ECF8E]">Svelte arrive + flip</span>
+        <span data-el="b38-r7p" class="col-span-3 font-ibm-plex-mono text-[11px] text-[#FFB37A]">openuiReveal / 240ms</span>
+        <span data-el="b38-r7b" class="col-span-4 text-[#C6CCE0]">Progressive block entry with 8px settle + inner bar Spring fill; zero layout jump.</span>
+      </div>
+      <div data-el="b38-row8" class="grid grid-cols-12 items-center px-5 py-3">
+        <span data-el="b38-r8s" class="col-span-3 font-space-grotesk font-semibold">SessionList &amp; Settings Dock</span>
+        <span data-el="b38-r8m" class="col-span-2 font-ibm-plex-mono text-[11px] text-[#3ECF8E]">Svelte flip + popPanel</span>
+        <span data-el="b38-r8p" class="col-span-3 font-ibm-plex-mono text-[11px] text-[#FFB37A]">flipAnimation + popPanel</span>
+        <span data-el="b38-r8b" class="col-span-4 text-[#C6CCE0]">Live session reorders glide via animate:flip; Save dock springs up only when dirty.</span>
+      </div>
+    </div>
+  </div>
+</div>

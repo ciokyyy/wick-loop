@@ -104,10 +104,10 @@ it('keeps the global navigation in one compact dock', () => {
   expect(screen.getByRole('button', { name: 'Status' }).getAttribute('aria-current')).toBe('page');
 });
 
-it('shows Design and hides it reactively when plugin.design is disabled', () => {
+it('shows Design and hides it reactively when plugin.craft is disabled', () => {
   pluginStore.loaded = true;
   pluginStore.plugins = [{
-    id: 'plugin.design', kind: 'builtin', enabled: true, devMode: false, active: true,
+    id: 'plugin.craft', kind: 'builtin', enabled: true, devMode: false, active: true,
     state: 'running', generation: 0, error: null, manifest: null
   }];
   const ondesign = vi.fn();

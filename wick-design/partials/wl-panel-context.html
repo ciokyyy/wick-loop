@@ -1,0 +1,45 @@
+<aside data-el="wpc-root" class="flex h-full w-full flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0D0F16] font-ibm-plex-sans text-[#F3F4F8]">
+  <div data-el="wpc-tabs" class="grid grid-cols-4 gap-1 border-b border-white/[0.07] p-2">
+    <span data-el="wpc-t1" class="rounded-lg bg-[#1F2435] py-1.5 text-center font-space-grotesk text-[11px] font-semibold text-[#F3F4F8]">Context</span>
+    <span data-el="wpc-t2" class="rounded-lg py-1.5 text-center text-[11px] text-[#7A819A]">Files</span>
+    <span data-el="wpc-t3" class="rounded-lg py-1.5 text-center text-[11px] text-[#7A819A]">Spec</span>
+    <span data-el="wpc-t4" class="rounded-lg py-1.5 text-center text-[11px] text-[#7A819A]">Cache</span>
+  </div>
+  <div data-el="wpc-body" class="flex flex-1 flex-col gap-4 p-4">
+    <div data-el="wpc-card" class="rounded-2xl border border-white/[0.08] bg-[#121520] p-4">
+      <div data-el="wpc-top" class="flex items-baseline justify-between">
+        <span data-el="wpc-lbl" class="font-ibm-plex-mono text-[10.5px] uppercase tracking-[0.08em] text-[#7A819A]">Context Window</span>
+        <span data-el="wpc-val" class="font-space-grotesk text-[24px] font-bold text-[#F3F4F8]">41%</span>
+      </div>
+      <div data-el="wpc-tok" class="font-ibm-plex-mono text-[11px] text-[#8D94AD]">82,140 / 200,000 tokens</div>
+      <div data-el="wpc-bar" class="mt-3 flex h-2 overflow-hidden rounded-full bg-[#1F2435]">
+        <span data-el="wpc-s1" class="w-[14%] bg-[#60A5FA]"></span>
+        <span data-el="wpc-s2" class="w-[19%] bg-[#FF7A3D]"></span>
+        <span data-el="wpc-s3" class="w-[8%] bg-[#3ECF8E]"></span>
+      </div>
+      <div data-el="wpc-leg" class="mt-3.5 flex flex-col gap-2 font-ibm-plex-mono text-[11px]">
+        <div data-el="wpc-l1" class="flex justify-between"><span data-el="wpc-l1n" class="flex items-center gap-1.5 text-[#CBD0E2]"><span data-el="wpc-l1d" class="h-2 w-2 rounded-full bg-[#60A5FA]"></span>System &amp; skills</span><span data-el="wpc-l1v">28.1k</span></div>
+        <div data-el="wpc-l2" class="flex justify-between"><span data-el="wpc-l2n" class="flex items-center gap-1.5 text-[#CBD0E2]"><span data-el="wpc-l2d" class="h-2 w-2 rounded-full bg-[#FF7A3D]"></span>Tools &amp; diffs</span><span data-el="wpc-l2v">38.4k</span></div>
+        <div data-el="wpc-l3" class="flex justify-between"><span data-el="wpc-l3n" class="flex items-center gap-1.5 text-[#CBD0E2]"><span data-el="wpc-l3d" class="h-2 w-2 rounded-full bg-[#3ECF8E]"></span>Folded blocks</span><span data-el="wpc-l3v">15.6k</span></div>
+      </div>
+    </div>
+
+    <div data-el="wpc-comp" class="rounded-2xl border border-white/[0.08] bg-[#121520] p-3.5">
+      <div data-el="wpc-ch" class="flex items-center justify-between">
+        <span data-el="wpc-ct" class="font-space-grotesk text-[13px] font-semibold">Billion-Context Folds</span>
+        <span data-el="wpc-cb" class="rounded-md bg-[#3ECF8E]/15 px-1.5 py-0.5 font-ibm-plex-mono text-[10px] text-[#5CE0A4]">11 blocks</span>
+      </div>
+      <p data-el="wpc-cd" class="mt-1.5 text-[12px] leading-relaxed text-[#8D94AD]">148k raw tokens compressed into 15.6k summary tokens. Searchable via <code data-el="wpc-cc" class="font-ibm-plex-mono text-[11px] text-[#F3F4F8]">search_context</code>.</p>
+      <div data-el="wpc-ca" class="mt-3 flex gap-2">
+        <span data-el="wpc-b1" class="flex-1 rounded-xl border border-white/[0.1] bg-[#1A1F2E] py-1.5 text-center font-space-grotesk text-[11.5px] font-medium text-[#F3F4F8]">Inspect blocks</span>
+        <span data-el="wpc-b2" class="rounded-xl bg-[#FF7A3D]/15 px-3 py-1.5 font-space-grotesk text-[11.5px] font-semibold text-[#FFB37A]">Fold now</span>
+      </div>
+    </div>
+
+    <div data-el="wpc-kv" class="mt-auto rounded-2xl border border-white/[0.07] bg-[#10131C] p-3.5 font-ibm-plex-mono text-[11px]">
+      <div data-el="wpc-k1" class="flex justify-between text-[#8D94AD]"><span data-el="wpc-k1l">Harness</span><span data-el="wpc-k1v" class="text-[#F3F4F8]">agy / gemini-4</span></div>
+      <div data-el="wpc-k2" class="mt-1.5 flex justify-between text-[#8D94AD]"><span data-el="wpc-k2l">Cache hit</span><span data-el="wpc-k2v" class="text-[#5CE0A4]">96.4%</span></div>
+      <div data-el="wpc-k3" class="mt-1.5 flex justify-between text-[#8D94AD]"><span data-el="wpc-k3l">Turn cost</span><span data-el="wpc-k3v" class="text-[#F3F4F8]">$0.042</span></div>
+    </div>
+  </div>
+</aside>

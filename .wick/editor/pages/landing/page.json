@@ -1,0 +1,37 @@
+{
+  "title": "Landing",
+  "boards": [
+    {
+      "file": "hero.html",
+      "id": "hero",
+      "title": "Hero",
+      "x": 0,
+      "y": 0,
+      "width": 1440
+    },
+    {
+      "file": "why-wick.html",
+      "id": "why-wick",
+      "title": "Why Wick",
+      "x": 1513,
+      "y": 0,
+      "width": 1440
+    },
+    {
+      "file": "install.html",
+      "id": "install",
+      "title": "Install",
+      "x": 0,
+      "y": 970,
+      "width": 1440
+    },
+    {
+      "file": "system.html",
+      "id": "system",
+      "title": "System",
+      "x": 1513,
+      "y": 970,
+      "width": 1440
+    }
+  ]
+}

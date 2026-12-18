@@ -2,7 +2,6 @@
   import { onMount } from 'svelte';
   import { api } from '$lib/api';
   import type { BinariesStatus, SystemStatus, TokenStatus } from '$lib/api/types';
-  import { rise } from '$lib/motion';
   import { Tabs, TabsIndicator, TabsList, TabsTab } from '@ui-sdk/svelte/tabs';
   import StatusSystem from './StatusSystem.svelte';
   import StatusTokens from './StatusTokens.svelte';
@@ -91,33 +90,32 @@
   onValueChange={(next) => {
     if (next === 'system' || next === 'tokens') switchTab(next);
   }}
-  class="h-full [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)]"
+  class="[--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)]"
 >
-  <section class="h-full overflow-y-auto p-4 md:p-6" in:rise|global>
-    <div class="mx-auto flex max-w-[1040px] flex-col gap-3">
-      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
+  <section class="flex flex-col gap-6 p-4 sm:gap-7 sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <TabsList
           aria-label="Status sections"
-          class="relative inline-flex rounded-xl border border-border bg-surface-1/85 p-1 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]"
+          class="relative inline-flex rounded-2xl border border-border/80 bg-surface-1/85 p-1 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]"
         >
           <TabsIndicator
             class="pointer-events-none absolute top-[var(--active-tab-top)] left-[var(--active-tab-left)] h-[var(--active-tab-height)] w-[var(--active-tab-width)] rounded-lg border border-[var(--accent-global)]/45 bg-[var(--accent-global-soft)] shadow-[0_0_16px_rgb(96_165_250/0.22)] transition-[left,top,width,height] duration-[var(--dur-enter)] ease-[var(--ease-in-out-quint)]"
           />
           <TabsTab
             value="system"
-            class="ui-press relative z-10 min-h-11 rounded-lg px-3.5 py-1.5 text-[12px] font-medium text-fg-3 transition-colors hover:text-fg-1 aria-selected:text-fg-1 sm:min-h-8"
+            class="ui-press relative z-10 min-h-11 rounded-lg px-3.5 py-1.5 text-[13px] font-medium text-fg-3 transition-colors hover:text-fg-1 aria-selected:text-fg-1 sm:min-h-8"
           >
             System
           </TabsTab>
           <TabsTab
             value="tokens"
-            class="ui-press relative z-10 min-h-11 rounded-lg px-3.5 py-1.5 text-[12px] font-medium text-fg-3 transition-colors hover:text-fg-1 aria-selected:text-fg-1 sm:min-h-8"
+            class="ui-press relative z-10 min-h-11 rounded-lg px-3.5 py-1.5 text-[13px] font-medium text-fg-3 transition-colors hover:text-fg-1 aria-selected:text-fg-1 sm:min-h-8"
           >
             Tokens
           </TabsTab>
         </TabsList>
 
-        <span class="text-[11px] text-fg-3">
+        <span class="text-[13px] text-fg-4">
           {tab === 'system' ? 'Host, process & storage telemetry' : 'Subscription token & latency ledger'}
         </span>
       </div>
@@ -125,13 +123,13 @@
       {#if tab === 'system'}
         {#if systemError}
           <div
-            class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-[13px] text-failed-fg shadow-card"
+            class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-status-failed/40 bg-status-failed/10 px-4 py-3 text-[13px] text-failed-fg shadow-card"
             role="alert"
           >
             <span>{systemError}</span>
             <button
               type="button"
-              class="btn ui-press h-7 shrink-0 px-2.5 text-[11px]"
+              class="btn ui-press h-7 shrink-0 px-2.5 text-[12px] max-sm:min-h-11"
               onclick={() => void loadSystem(true)}
             >
               Retry
@@ -153,13 +151,13 @@
       {:else}
         {#if tokenError}
           <div
-            class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-[13px] text-failed-fg shadow-card"
+            class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-status-failed/40 bg-status-failed/10 px-4 py-3 text-[13px] text-failed-fg shadow-card"
             role="alert"
           >
             <span>{tokenError}</span>
             <button
               type="button"
-              class="btn ui-press h-7 shrink-0 px-2.5 text-[11px]"
+              class="btn ui-press h-7 shrink-0 px-2.5 text-[12px] max-sm:min-h-11"
               onclick={() => void loadTokens(selectedMonth)}
             >
               Retry
@@ -184,20 +182,20 @@
             </div>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {#each [0, 1, 2, 3] as card (card)}
-                <div class="rounded-xl border border-border bg-surface-1/85 p-3 shadow-card">
+                <div class="rounded-2xl border border-border/80 bg-surface-1/85 p-3 shadow-card">
                   <div class="live-shimmer h-3 w-24 rounded bg-surface-2"></div>
                   <div class="skeleton-shimmer mt-3 h-6 w-20 rounded bg-surface-3"></div>
                   <div class="skeleton-shimmer mt-2 h-3 w-16 rounded bg-surface-3"></div>
                 </div>
               {/each}
             </div>
-            <div class="rounded-xl border border-border bg-surface-1/85 p-3 shadow-card">
+            <div class="rounded-2xl border border-border/80 bg-surface-1/85 p-3 shadow-card">
               <div class="skeleton-shimmer h-8 rounded-lg bg-surface-3"></div>
             </div>
-            <div class="overflow-hidden rounded-xl border border-border bg-surface-1/85 shadow-card">
+            <div class="overflow-hidden rounded-2xl border border-border/80 bg-surface-1/85 shadow-card">
               <div class="skeleton-shimmer h-8 border-b border-border bg-surface-3"></div>
               {#each [0, 1, 2, 3, 4] as row (row)}
-                <div class="flex items-center gap-3 border-b border-border px-3 py-2 last:border-b-0">
+                <div class="flex items-center gap-3 border-b border-border/70 px-4 py-3 last:border-b-0">
                   <div class="live-shimmer h-3 w-40 rounded bg-surface-3"></div>
                   <div class="live-shimmer ml-auto h-3 w-16 rounded bg-surface-3"></div>
                   <div class="live-shimmer h-3 w-12 rounded bg-surface-3"></div>
@@ -208,6 +206,5 @@
           </div>
         {/if}
       {/if}
-    </div>
   </section>
 </Tabs>

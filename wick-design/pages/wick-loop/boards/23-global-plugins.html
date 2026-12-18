@@ -1,0 +1,65 @@
+<div data-el="b23-root" class="flex overflow-hidden bg-[#090A0F] font-ibm-plex-sans text-[#F3F4F8]" style="width:1440px;height:900px">
+  <x-partial src="wl-sidebar"></x-partial>
+  <main data-el="b23-main" class="flex min-w-0 flex-1 flex-col bg-[#090A0F]">
+    <header data-el="b23-ghdr" class="flex w-full flex-col border-b border-white/[0.08] bg-[#0D0F16]/95 backdrop-blur-xl">
+  <div data-el="b23-ghtop" class="flex items-center justify-between gap-4 px-6 pb-3.5 pt-4">
+    <div data-el="b23-ghl" class="flex items-center gap-3 rounded-2xl border border-[#60A5FA]/30 bg-[#111726] py-2 pl-2.5 pr-4 shadow-[inset_0_1px_0_rgba(96,165,250,0.12)]">
+      <span data-el="b23-ghb" class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#60A5FA]/15 font-space-grotesk text-[15px] font-bold text-[#93C5FD] ring-1 ring-[#60A5FA]/35">G</span>
+      <div data-el="b23-ghm">
+        <div data-el="b23-ghr" class="flex items-center gap-2">
+          <span data-el="b23-ghn" class="font-space-grotesk text-[16px] font-bold tracking-[-0.025em] text-[#F3F4F8]">Global Host Settings</span>
+          <span data-el="b23-ghs" class="rounded-md bg-[#60A5FA]/15 px-1.5 py-0.5 font-ibm-plex-mono text-[9.5px] font-semibold uppercase tracking-[0.06em] text-[#93C5FD]">GLOBAL</span>
+        </div>
+        <div data-el="b23-ghp" class="mt-0.5 font-ibm-plex-mono text-[11px] text-[#7A819A]">Applies to all 4 projects unless overridden locally · wick 0.0.193</div>
+      </div>
+    </div>
+    <div data-el="b23-gsw" class="inline-flex items-center rounded-xl bg-[#131620] p-1 ring-1 ring-white/[0.08]">
+      <span data-el="b23-gswl" class="flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-space-grotesk text-[12px] font-medium text-[#8D94AD]"><span data-el="b23-gswld" class="h-1.5 w-1.5 rounded-full bg-[#FF7A3D]"></span>Local · emberloop-rs</span>
+      <span data-el="b23-gswg" class="flex items-center gap-1.5 rounded-lg bg-[#1D273B] px-3 py-1.5 font-space-grotesk text-[12px] font-semibold text-[#93C5FD] ring-1 ring-[#60A5FA]/35"><span data-el="b23-gswgd" class="h-1.5 w-1.5 rounded-full bg-[#60A5FA]"></span>Global host</span>
+    </div>
+  </div>
+  <nav data-el="b23-gtabs" class="flex items-center justify-between px-6">
+    <div data-el="b23-gtl" class="flex items-center gap-6 text-[13px]">
+      <span data-el="b23-gt1" class="pb-2.5 text-[#8D94AD]">Preferences</span>
+      <span data-el="b23-gt2" class="pb-2.5 text-[#8D94AD]">Providers</span>
+      <span data-el="b23-gt3" class="border-b-2 border-[#60A5FA] pb-2.5 font-space-grotesk font-semibold text-[#F3F4F8]">Plugins</span>
+      <span data-el="b23-gt4" class="pb-2.5 text-[#8D94AD]">Usage</span>
+      <span data-el="b23-gt5" class="pb-2.5 text-[#8D94AD]">Status</span>
+      <span data-el="b23-gt6" class="pb-2.5 text-[#8D94AD]">Prompts</span>
+    </div>
+    <span data-el="b23-ghint" class="pb-2.5 font-ibm-plex-mono text-[11px] text-[#69708A]">16 built-in + 1 external plugin · 9 workbench slots</span>
+  </nav>
+</header>
+    <div data-el="b23-body" class="mx-auto flex w-full max-w-[980px] flex-1 flex-col gap-4 p-7">
+      <div data-el="b23-bar" class="flex items-center justify-between gap-3">
+        <div data-el="b23-s" class="flex-1 rounded-xl border border-white/[0.09] bg-[#121622] px-3.5 py-2 text-[13px] text-[#7A819A]">Filter plugins by name or slot…</div>
+        <div data-el="b23-seg" class="inline-flex rounded-xl bg-[#131620] p-1 font-space-grotesk text-[12px]">
+          <span data-el="b23-k1" class="rounded-lg bg-[#1D273B] px-3 py-1 font-semibold text-[#93C5FD]">All (17)</span>
+          <span data-el="b23-k2" class="whitespace-nowrap px-3 py-1 text-[#8D94AD]">Built-in</span>
+          <span data-el="b23-k3" class="whitespace-nowrap px-3 py-1 text-[#8D94AD]">External</span>
+        </div>
+        <span data-el="b23-add" class="rounded-xl bg-[#60A5FA] px-3.5 py-2 font-space-grotesk text-[12px] font-semibold text-[#090A0F]">+ Load external</span>
+      </div>
+
+      <div data-el="b23-grid" class="grid grid-cols-2 gap-3.5">
+        <div data-el="b23-p1" class="flex items-start justify-between rounded-2xl border border-white/[0.08] bg-[#121520] p-4">
+          <div data-el="b23-p1b"><div data-el="b23-p1h" class="flex items-center gap-2"><span data-el="b23-p1d" class="h-2 w-2 rounded-full bg-[#3ECF8E]"></span><span data-el="b23-p1n" class="font-space-grotesk text-[14.5px] font-semibold">plugin.spec</span><span data-el="b23-p1t" class="rounded bg-[#1F2435] px-1.5 py-0.5 font-ibm-plex-mono text-[9.5px] text-[#98A0BA]">built-in</span></div><p data-el="b23-p1p" class="mt-1 text-[12.5px] text-[#8D94AD]">Spec &amp; BuildLine ticket pipeline in session header and right panel.</p></div>
+          <span data-el="b23-p1sw" class="relative h-6 w-10 shrink-0 rounded-full bg-[#60A5FA]"><span data-el="b23-p1th" class="absolute right-1 top-1 h-4 w-4 rounded-full bg-[#090A0F]"></span></span>
+        </div>
+        <div data-el="b23-p2" class="flex items-start justify-between rounded-2xl border border-white/[0.08] bg-[#121520] p-4">
+          <div data-el="b23-p2b"><div data-el="b23-p2h" class="flex items-center gap-2"><span data-el="b23-p2d" class="h-2 w-2 rounded-full bg-[#3ECF8E]"></span><span data-el="b23-p2n" class="font-space-grotesk text-[14.5px] font-semibold">plugin.cache</span><span data-el="b23-p2t" class="rounded bg-[#1F2435] px-1.5 py-0.5 font-ibm-plex-mono text-[9.5px] text-[#98A0BA]">built-in</span></div><p data-el="b23-p2p" class="mt-1 text-[12.5px] text-[#8D94AD]">Prompt cache trend sparkline, fold inspector &amp; savings KPI.</p></div>
+          <span data-el="b23-p2sw" class="relative h-6 w-10 shrink-0 rounded-full bg-[#60A5FA]"><span data-el="b23-p2th" class="absolute right-1 top-1 h-4 w-4 rounded-full bg-[#090A0F]"></span></span>
+        </div>
+      </div>
+
+      <div data-el="b23-log" class="flex flex-1 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0B0D14]">
+        <div data-el="b23-lh" class="flex items-center justify-between border-b border-white/[0.07] bg-[#121520] px-4 py-2.5 font-ibm-plex-mono text-[11px]"><span data-el="b23-lt" class="text-[#93C5FD]">Live Plugin Runtime Log · 17 loaded</span><span data-el="b23-lc" class="rounded bg-[#1F2435] px-2 py-0.5 text-[#CBD0E2]">Copy log</span></div>
+        <div data-el="b23-lb" class="flex-1 p-4 font-ibm-plex-mono text-[11.5px] leading-[1.7] text-[#98A0BA]">
+          <div data-el="b23-l1"><span data-el="b23-l1t" class="text-[#5CE0A4]">[23:01:12]</span> mounted plugin.spec → slots [sidebar.nav, session.rightPanel]</div>
+          <div data-el="b23-l2"><span data-el="b23-l2t" class="text-[#5CE0A4]">[23:01:12]</span> mounted plugin.cache → slots [session.header.actions, page.view]</div>
+          <div data-el="b23-l3"><span data-el="b23-l3t" class="text-[#5CE0A4]">[23:01:12]</span> mounted plugin.spec → slots [session.header.actions, session.rightPanel]</div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>

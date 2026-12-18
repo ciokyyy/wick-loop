@@ -82,16 +82,17 @@ pub async fn session_events_handler(
         }));
 
     let target_session = session_id.clone();
-    let live_stream = BroadcastStream::new(rx).filter_map(move |res| match res {
-        Ok(ev) if ev.session_id == target_session && Some(ev.seq) > high_water => {
-            high_water = Some(ev.seq);
-            serde_json::to_string(&ev)
-                .ok()
-                .map(|json| Ok(Event::default().data(json)))
-        }
-        _ => None,
-    });
-
+    let live_stream = BroadcastStream::new(rx)
+        .take_while(|res| res.is_ok())
+        .filter_map(move |res| match res {
+            Ok(ev) if ev.session_id == target_session && Some(ev.seq) > high_water => {
+                high_water = Some(ev.seq);
+                serde_json::to_string(&ev)
+                    .ok()
+                    .map(|json| Ok(Event::default().data(json)))
+            }
+            _ => None,
+        });
     let stream: Pin<Box<dyn Stream<Item = Result<Event, Infallible>> + Send>> =
         Box::pin(initial_stream.chain(live_stream));
     Sse::new(stream).keep_alive(KeepAlive::default())

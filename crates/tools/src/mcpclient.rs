@@ -3,7 +3,7 @@
 //! reach the model only through `execute`; the harness tool list is fixed, so a
 //! server is never visible as a tool of its own.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -284,6 +284,10 @@ impl McpRegistry {
         Self::load_with(root, file, project_tools)
     }
 
+    pub fn visible(file: Option<&Path>, project_tools: Option<&[String]>) -> BTreeSet<String> {
+        Self::load(Path::new("."), file, project_tools).visible_servers()
+    }
+
     pub fn load_with(root: &Path, file: Option<&Path>, project_tools: Option<&[String]>) -> Self {
         let mut registry = Self {
             root: root.to_path_buf(),
@@ -532,6 +536,17 @@ impl McpRegistry {
             }
             other => other,
         }
+    }
+
+    pub fn visible_servers(&self) -> BTreeSet<String> {
+        if self.error.is_some() {
+            return BTreeSet::new();
+        }
+        self.servers
+            .iter()
+            .filter(|server| server.error.is_none())
+            .map(|server| server.name.clone())
+            .collect()
     }
 
     /// Whether `name` is a configured server that has not failed to load.

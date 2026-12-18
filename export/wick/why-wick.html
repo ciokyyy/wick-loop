@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wick — why-wick</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  :root{--brand:#0f172a;--brand-ink:#ffffff;--muted:#64748b;}
+  body { margin: 0; padding: 2rem 1rem; background: #f1f5f9; font-family: ui-sans-serif, system-ui, sans-serif; }
+  .frame { container-type: inline-size; max-width: 100%; margin: 0 auto 2rem; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.1); }
+</style>
+<script src="tailwind.js"></script>
+</head>
+<body>
+<div class="frame" style="width:1440px">
+<section data-el="ww-root" class="relative flex h-full w-full flex-col overflow-hidden bg-[#0B0D12] font-instrument-sans text-[#F2E8D5]" style="width:1440px;height:900px">
+  <div data-el="ww-bg-grid" class="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#181D28_1px,transparent_1px),linear-gradient(to_bottom,#181D28_1px,transparent_1px)] bg-[size:56px_56px] opacity-50"></div>
+  <div data-el="ww-glow-blue" class="pointer-events-none absolute -left-24 top-16 h-[440px] w-[440px] rounded-full bg-[#5B7CFF]/10 blur-[140px]"></div>
+  <div data-el="ww-glow-amber" class="pointer-events-none absolute -right-20 bottom-0 h-[440px] w-[440px] rounded-full bg-[#FFC24B]/10 blur-[140px]"></div>
+
+  <header data-el="ww-header" class="relative z-10 flex items-end justify-between gap-10 px-[56px] pb-[18px] pt-[32px]">
+    <h2 data-el="ww-title" class="font-bricolage-grotesque text-[62px] font-extrabold leading-[0.93] tracking-[-0.055em] text-[#F2E8D5]">
+      One host.<br>
+      Your subscriptions.<br>
+      <span data-el="ww-title-accent" class="mt-2 inline-block -rotate-1 bg-[#5B7CFF] px-3 pb-1.5 pt-0.5 text-[#0B0D12]">Less token burn.</span>
+    </h2>
+    <p data-el="ww-lede" class="mb-2 max-w-[370px] shrink-0 text-[15.5px] leading-[1.55] text-[#B4B8C2]">One host for the harnesses you already run. Your Claude, Codex and Antigravity plans keep working. Context folds as it grows, so long sessions stop resending the whole pile.</p>
+  </header>
+
+  <main data-el="ww-main" class="relative z-10 flex min-h-0 flex-1 px-[56px] pb-[18px]">
+    <div data-el="ww-sheet" class="relative flex h-full w-full rounded-[28px] bg-[#F2E8D5] p-3 text-[#0B0D12] shadow-[10px_10px_0_#5B7CFF]">
+      <div data-el="ww-compare" class="flex h-full min-w-0 flex-1 flex-col pl-5 pr-3">
+        <div data-el="ww-col-heads" class="grid h-[112px] shrink-0 grid-cols-[128px_1fr_1fr_1fr] items-end gap-x-3 pb-3">
+          <div data-el="ww-compare-stub" class="flex h-full items-end pb-0.5">
+            <span data-el="ww-compare-stub-text" class="font-jetbrains-mono text-[10px] font-medium leading-[1.5] tracking-[0.14em] text-[#0B0D12]/45">COMPARE<br>THE FIELD</span>
+          </div>
+          <div data-el="ww-col-single" class="flex flex-col gap-1 pr-3">
+            <div data-el="ww-col-single-label" class="flex items-center gap-2">
+              <span data-el="ww-col-single-dot" class="h-2 w-2 rounded-full bg-[#E58A7A]"></span>
+              <span data-el="ww-col-single-type" class="font-jetbrains-mono text-[10px] font-medium uppercase tracking-[0.13em] text-[#0B0D12]/55">Single harness</span>
+            </div>
+            <span data-el="ww-col-single-title" class="font-bricolage-grotesque text-[19px] font-bold leading-[1.05] tracking-[-0.025em]">One vendor's loop</span>
+            <span data-el="ww-col-single-names" class="text-[11.5px] leading-[1.35] text-[#0B0D12]/55">Claude Code · Codex CLI · Gemini CLI</span>
+          </div>
+          <div data-el="ww-col-gateway" class="flex flex-col gap-1 pr-3">
+            <div data-el="ww-col-gateway-label" class="flex items-center gap-2">
+              <span data-el="ww-col-gateway-dot" class="h-2 w-2 rounded-full bg-[#5B7CFF]"></span>
+              <span data-el="ww-col-gateway-type" class="font-jetbrains-mono text-[10px] font-medium uppercase tracking-[0.13em] text-[#0B0D12]/55">Model gateway</span>
+            </div>
+            <span data-el="ww-col-gateway-title" class="font-bricolage-grotesque text-[19px] font-bold leading-[1.05] tracking-[-0.025em]">Routes the wire</span>
+            <span data-el="ww-col-gateway-names" class="text-[11.5px] leading-[1.35] text-[#0B0D12]/55">Pansy · Keyway</span>
+          </div>
+          <div data-el="ww-col-orch" class="flex flex-col gap-1 pr-3">
+            <div data-el="ww-col-orch-label" class="flex items-center gap-2">
+              <span data-el="ww-col-orch-dot" class="h-2 w-2 rounded-full bg-[#FFC24B]"></span>
+              <span data-el="ww-col-orch-type" class="font-jetbrains-mono text-[10px] font-medium uppercase tracking-[0.13em] text-[#0B0D12]/55">Orchestrator</span>
+            </div>
+            <span data-el="ww-col-orch-title" class="font-bricolage-grotesque text-[19px] font-bold leading-[1.05] tracking-[-0.025em]">Juggles worktrees</span>
+            <span data-el="ww-col-orch-names" class="text-[11.5px] leading-[1.35] text-[#0B0D12]/55">Conductor · Claude Squad</span>
+          </div>
+        </div>
+        <div data-el="ww-rows" class="flex min-h-0 flex-1 flex-col">
+          <div data-el="ww-row-1" class="grid flex-1 grid-cols-[128px_1fr_1fr_1fr] items-center gap-x-3 border-t border-[#0B0D12]/15">
+            <span data-el="ww-row-1-label" class="font-jetbrains-mono text-[10px] font-medium uppercase tracking-[0.11em] text-[#0B0D12]/50">Workspace</span>
+            <span data-el="ww-row-1-single" class="pr-3 text-[12.5px] leading-[1.35] text-[#0B0D12]/60">One CLI per vendor</span>
+            <span data-el="ww-row-1-gateway" class="pr-3 text-[12.5px] leading-[1.35] text-[#0B0D12]/60">Agents stay in their CLIs</span>
+            <span data-el="ww-row-1-orch" class="pr-3 text-[12.5px] leading-[1.35] text-[#0B0D12]/60">A worktree per run</span>
+          </div>
+          <div data-el="ww-row-2" class="grid flex-1 grid-cols-[128px_1fr_1fr_1fr] items-center gap-x-3 border-t border-[#0B0D12]/15">
+            <span data-el="ww-row-2-label" class="font-jetbrains-mono text-[10px] font-medium uppercase tracking-[0.11em] text-[#0B0D12]/50">Subscriptions</span>
+            <span data-el="ww-row-2-single" class="pr-3 text-[12.5px] leading-[1.35] text-[#0B0D12]/60">One vendor's plan</span>
+            <span data-el="ww-row-2-gateway" class="pr-3 text-[12.5px] leading-[1.35] text-[#0B0D12]/60">Pools plans + API keys</span>
+            <span data-el="ww-row-2-orch" class="pr-3 text-[12.5px] leading-[1.35] text-[#0B0D12]/60">Via the harnesses it runs</span>
+          </div>
+          <div data-el="ww-row-3" class="grid flex-1 grid-cols-[128px_1fr_1fr_1fr] items-center gap-x-3 border-t border-[#0B0D12]/15">
+            <span data-el="ww-row-3-label" class="font-jetbrains-mono text-[10px] font-medium uppercase tracking-[0.11em] text-[#0B0D12]/50">Tools &amp; skills</span>
+            <span data-el="ww-row-3-single" class="pr-3 text-[12.5px] leading-[1.35] text-[#0B0D12]/60">Wired per shell</span>
+            <span data-el="ww-row-3-gateway" class="pr-3 text-[12.5px] leading-[1.35] text-[#0B0D12]/60">Outside the gateway</span>
+            <span data-el="ww-row-3-orch" class="pr-3 text-[12.5px] leading-[1.35] text-[#0B0D12]/60">Each harness's own</span>
+          </div>
+          <div data-el="ww-row-4" class="grid flex-1 grid-cols-[128px_1fr_1fr_1fr] items-center gap-x-3 border-t border-[#0B0D12]/15">
+            <span data-el="ww-row-4-label" class="font-jetbrains-mono text-[10px] font-medium uppercase tracking-[0.11em] text-[#0B0D12]/50">Long sessions</span>
+            <span data-el="ww-row-4-single" class="pr-3 text-[12.5px] leading-[1.35] text-[#0B0D12]/60">Vendor compaction</span>
+            <span data-el="ww-row-4-gateway" class="pr-3 text-[12.5px] leading-[1.35] text-[#0B0D12]/60">Pass-through</span>
+            <span data-el="ww-row-4-orch" class="pr-3 text-[12.5px] leading-[1.35] text-[#0B0D12]/60">Pass-through</span>
+          </div>
+          <div data-el="ww-row-5" class="grid flex-1 grid-cols-[128px_1fr_1fr_1fr] items-center gap-x-3 border-t border-[#0B0D12]/15">
+            <span data-el="ww-row-5-label" class="font-jetbrains-mono text-[10px] font-medium uppercase tracking-[0.11em] text-[#0B0D12]/50">Model switch</span>
+            <span data-el="ww-row-5-single" class="pr-3 text-[12.5px] leading-[1.35] text-[#0B0D12]/60">Start a new thread</span>
+            <span data-el="ww-row-5-gateway" class="pr-3 text-[12.5px] leading-[1.35] text-[#0B0D12]/60">Per request</span>
+            <span data-el="ww-row-5-orch" class="pr-3 text-[12.5px] leading-[1.35] text-[#0B0D12]/60">Separate threads</span>
+          </div>
+        </div>
+      </div>
+
+      <div data-el="ww-wick-card" class="relative flex h-full w-[410px] shrink-0 flex-col rounded-[22px] bg-[#0B0D12] text-[#F2E8D5]">
+        <span data-el="ww-wick-sticker" class="absolute -right-3 -top-3 z-20 rotate-2 rounded-md border border-[#0B0D12] bg-[#E58A7A] px-3 py-1.5 font-jetbrains-mono text-[10px] font-semibold text-[#0B0D12] shadow-[3px_3px_0_#0B0D12]">Your plans stay.</span>
+        <div data-el="ww-wick-head" class="flex h-[112px] shrink-0 flex-col justify-end gap-0.5 px-6 pb-3">
+          <span data-el="ww-wick-head-label" class="font-jetbrains-mono text-[10px] font-medium tracking-[0.16em] text-[#FFC24B]">WITH WICK</span>
+          <span data-el="ww-wick-head-title" class="font-bricolage-grotesque text-[28px] font-extrabold leading-[1] tracking-[-0.04em] text-[#F2E8D5]">One local host.</span>
+          <span data-el="ww-wick-head-sub" class="text-[12px] leading-[1.4] text-[#A9AFBC]">Harnesses, tools and UI are plugins.</span>
+        </div>
+        <div data-el="ww-wick-rows" class="flex min-h-0 flex-1 flex-col">
+          <div data-el="ww-wick-row-1" class="flex flex-1 items-center gap-3 border-t border-[#F2E8D5]/10 px-6">
+            <span data-el="ww-wick-check-1" class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFC24B] text-[11px] font-bold text-[#0B0D12]">✓</span>
+            <div data-el="ww-wick-body-1" class="flex flex-col">
+              <span data-el="ww-wick-title-1" class="text-[13.5px] font-semibold text-[#F2E8D5]">One workspace</span>
+              <span data-el="ww-wick-text-1" class="text-[11.5px] leading-[1.35] text-[#A9AFBC]">Every harness, one feed</span>
+            </div>
+          </div>
+          <div data-el="ww-wick-row-2" class="flex flex-1 items-center gap-3 border-t border-[#F2E8D5]/10 px-6">
+            <span data-el="ww-wick-check-2" class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFC24B] text-[11px] font-bold text-[#0B0D12]">✓</span>
+            <div data-el="ww-wick-body-2" class="flex flex-col">
+              <span data-el="ww-wick-title-2" class="text-[13.5px] font-semibold text-[#F2E8D5]">Your subscriptions</span>
+              <span data-el="ww-wick-text-2" class="text-[11.5px] leading-[1.35] text-[#A9AFBC]">Claude · Codex · Antigravity + keys</span>
+            </div>
+          </div>
+          <div data-el="ww-wick-row-3" class="flex flex-1 items-center gap-3 border-t border-[#F2E8D5]/10 px-6">
+            <span data-el="ww-wick-check-3" class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFC24B] text-[11px] font-bold text-[#0B0D12]">✓</span>
+            <div data-el="ww-wick-body-3" class="flex flex-col">
+              <span data-el="ww-wick-title-3" class="text-[13.5px] font-semibold text-[#F2E8D5]">Shared tools</span>
+              <span data-el="ww-wick-text-3" class="text-[11.5px] leading-[1.35] text-[#A9AFBC]">One MCP server, skills, subagents</span>
+            </div>
+          </div>
+          <div data-el="ww-wick-row-4" class="flex flex-1 items-center gap-3 border-t border-[#F2E8D5]/10 px-6">
+            <span data-el="ww-wick-check-4" class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFC24B] text-[11px] font-bold text-[#0B0D12]">✓</span>
+            <div data-el="ww-wick-body-4" class="flex flex-col">
+              <span data-el="ww-wick-title-4" class="text-[13.5px] font-semibold text-[#F2E8D5]">Less token burn</span>
+              <span data-el="ww-wick-text-4" class="text-[11.5px] leading-[1.35] text-[#A9AFBC]">Folds stale turns, spills big output</span>
+            </div>
+          </div>
+          <div data-el="ww-wick-row-5" class="flex flex-1 items-center gap-3 border-t border-[#F2E8D5]/10 px-6">
+            <span data-el="ww-wick-check-5" class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFC24B] text-[11px] font-bold text-[#0B0D12]">✓</span>
+            <div data-el="ww-wick-body-5" class="flex flex-col">
+              <span data-el="ww-wick-title-5" class="text-[13.5px] font-semibold text-[#F2E8D5]">Switch mid-thread</span>
+              <span data-el="ww-wick-text-5" class="text-[11.5px] leading-[1.35] text-[#A9AFBC]">History carries across models</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer data-el="ww-footer" class="relative z-10 flex h-[64px] shrink-0 items-center justify-between border-t border-[#F2E8D5]/12 px-[56px]">
+    <span data-el="ww-footer-title" class="font-bricolage-grotesque text-[16px] font-bold tracking-[-0.02em] text-[#F2E8D5]">Same plans. One host.</span>
+    <div data-el="ww-footer-items" class="flex items-center gap-6 text-[12px] font-medium text-[#C9C1AE]">
+      <span data-el="ww-footer-plugins" class="flex items-center gap-2"><span data-el="ww-footer-plugins-dot" class="h-1.5 w-1.5 rounded-full bg-[#FFC24B]"></span>16 plugins built in</span>
+      <span data-el="ww-footer-harnesses" class="flex items-center gap-2"><span data-el="ww-footer-harnesses-dot" class="h-1.5 w-1.5 rounded-full bg-[#5B7CFF]"></span>4 harnesses</span>
+      <span data-el="ww-footer-wires" class="flex items-center gap-2"><span data-el="ww-footer-wires-dot" class="h-1.5 w-1.5 rounded-full bg-[#7BE0A3]"></span>4 model wires</span>
+    </div>
+    <span data-el="ww-footer-license" class="font-jetbrains-mono text-[10.5px] tracking-[0.06em] text-[#9BA1AE]">MIT or Apache-2.0</span>
+  </footer>
+</section>
+
+</div>
+</body>
+</html>

@@ -15,7 +15,7 @@ const sidebar: SidebarNavItem[] = [
   { id: 'core.sidebar.usage', pluginId: 'plugin.usage', order: 10, label: 'Usage', icon: 'chart-column', view: 'usage' },
   { id: 'core.sidebar.providers', pluginId: 'core', order: 20, label: 'Providers', icon: 'plug', view: 'providers' },
   { id: 'core.sidebar.status', pluginId: 'plugin.status', order: 30, label: 'Status', icon: 'activity', view: 'status' },
-  { id: 'core.sidebar.design', pluginId: 'plugin.design', order: 40, label: 'Design', icon: 'sparkles', view: 'design' },
+  { id: 'core.sidebar.design', pluginId: 'plugin.craft', order: 40, label: 'Design', icon: 'sparkles', view: 'design' },
   { id: 'core.sidebar.project', pluginId: 'core', order: 50, label: 'Project settings', icon: 'wrench', view: 'project' },
   { id: 'core.sidebar.settings', pluginId: 'core', order: 60, label: 'Settings', icon: 'settings', view: 'settings' }
 ];

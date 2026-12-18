@@ -400,6 +400,9 @@ pub enum Command {
         /// Global skills root, readable beyond the project root; omit for none.
         #[arg(long)]
         global_skills: Option<PathBuf>,
+        /// A skill root of an enabled plugin, readable like the global root; repeat per plugin.
+        #[arg(long)]
+        plugin_skills: Vec<PathBuf>,
         /// Comma-separated names of the Project's enabled tools; empty hides every gated server.
         #[arg(long)]
         project_tools: Option<String>,
@@ -609,6 +612,7 @@ impl Daemon {
             ))
             .with_titles_enabled(Arc::clone(&service_flags.titles))
             .with_supervision(Arc::clone(&service_flags.supervision))
+            .with_plugins(plugin_manager.clone())
             .with_models(Arc::clone(&app_state.models))
             .with_config_root(config.config_root.clone())
             .with_global_skills(config.global_skills.clone())
@@ -713,8 +717,7 @@ impl Daemon {
                 "/figcraft",
                 tower_http::services::ServeDir::new("/usr/local/share/figcraft"),
             )
-            .layer(axum::middleware::from_fn(api::plugins::require_plugin(
-                "plugin.design",
+            .layer(axum::middleware::from_fn(api::plugins::require_figcraft(
                 self.app_state.clone(),
             )));
         let craft = Router::new()
@@ -902,6 +905,7 @@ pub async fn run_mcp(
     spill: PathBuf,
     config_root: PathBuf,
     global_skills: Option<PathBuf>,
+    plugin_skills: Vec<PathBuf>,
     project_tools: Option<String>,
 ) -> anyhow::Result<()> {
     let project_tools = project_tools.map(|list| {
@@ -912,13 +916,9 @@ pub async fn run_mcp(
             .collect()
     });
     let descriptions = tool_descriptions(&PromptStore::new(config_root.join("prompts")));
-    let toolbox = Toolbox::new(mcp_tool_config(
-        root,
-        spill,
-        &config_root,
-        global_skills,
-        project_tools,
-    ))?;
+    let mut config = mcp_tool_config(root, spill, &config_root, global_skills, project_tools);
+    config.plugin_skills = plugin_skills;
+    let toolbox = Toolbox::new(config)?;
     toolbox.flush_notices().await?;
     Arc::new(McpServer::new(Arc::new(toolbox)).with_descriptions(descriptions))
         .serve_stdio()
@@ -1358,6 +1358,7 @@ pub async fn run_cli(
             root,
             spill,
             global_skills,
+            plugin_skills,
             project_tools,
         }) => {
             run_mcp(
@@ -1365,6 +1366,7 @@ pub async fn run_cli(
                 spill,
                 config.config_root.clone(),
                 global_skills,
+                plugin_skills,
                 project_tools,
             )
             .await

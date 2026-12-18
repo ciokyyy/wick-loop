@@ -20,6 +20,7 @@ struct Driver {
     outcomes: Mutex<std::collections::VecDeque<Result<(), String>>>,
     sessions: Option<SessionsStore>,
     fail_cancel: bool,
+    fail_cancel_ids: Mutex<Vec<String>>,
 }
 #[async_trait]
 impl SessionDriver for Driver {
@@ -35,7 +36,14 @@ impl SessionDriver for Driver {
         Ok(())
     }
     async fn cancel(&self, id: &str) -> Result<(), String> {
-        if self.fail_cancel {
+        if self.fail_cancel
+            || self
+                .fail_cancel_ids
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|failed| failed == id)
+        {
             return Err("harness cancel failed".into());
         }
         self.cancelled.lock().unwrap().push(id.into());
@@ -527,13 +535,19 @@ async fn worker_spawn_creates_fresh_sessions_and_steer_reuses_cache() {
     assert_eq!(driver.prompts.lock().unwrap().len(), 3);
     assert_eq!(state.steers.queue(&id1).entries().await.len(), 1);
     state.steers.queue(&id1).set_turn_active(false).await;
-    for blocked in [
+    let (nested_st, nested_body) = call(
+        &state,
+        &id1,
         json!({"action":"spawn","role":"worker","text":"nested"}),
+    )
+    .await;
+    assert_eq!(nested_st, StatusCode::BAD_REQUEST, "{nested_body}");
+    for blocked in [
         json!({"action":"steer","id":id2,"text":"nested"}),
         json!({"action":"stop","id":id2}),
         json!({"action":"result","id":id2}),
     ] {
-        assert_eq!(call(&state, &id1, blocked).await.0, StatusCode::BAD_REQUEST);
+        assert_eq!(call(&state, &id1, blocked).await.0, StatusCode::NOT_FOUND);
     }
 
     let (sub_status, _) = call(
@@ -1332,6 +1346,38 @@ async fn a_text_only_turn_is_nudged_and_an_accepted_submit_ends_the_nudges() {
     let entries = state.steers.queue("parent").entries().await;
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].report.as_ref().unwrap().status, "done");
+    watcher.abort();
+}
+
+#[tokio::test]
+async fn a_worker_idle_on_an_open_reviewer_is_not_nudged_to_submit() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, driver) = setup(dir.path()).await;
+    let watcher = state.supervisor.start(state.clone()).expect("watcher");
+    let worker = spawn_worker(&state, "work").await;
+    let (status, body) = call(
+        &state,
+        &worker,
+        json!({"action":"spawn","role":"spec","ticketPath":"ticket.md","startingPoint":"abc123"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let before = driver.prompts.lock().unwrap().len();
+    emit(
+        &state,
+        &worker,
+        1,
+        EventKind::Status,
+        json!({"state":"idle"}),
+    );
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        driver.prompts.lock().unwrap().len(),
+        before,
+        "no nudge while a reviewer is open"
+    );
     watcher.abort();
 }
 
@@ -2320,4 +2366,133 @@ async fn an_oauth_refresh_error_is_hard_and_never_retries() {
     assert_eq!(reports[0].status, "error");
     assert_eq!(driver.prompts.lock().unwrap().len(), 1, "no retry");
     watcher.abort();
+}
+
+#[tokio::test]
+async fn workers_get_their_own_reviewers_and_stopping_a_worker_cancels_them_quietly() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, driver) = setup(dir.path()).await;
+    let w1 = spawn_worker(&state, "first").await;
+    let w2 = spawn_worker(&state, "second").await;
+    let (status, body) = call(
+        &state,
+        &w1,
+        json!({"action":"spawn","role":"spec","ticketPath":"ticket.md","startingPoint":"abc123"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let r1 = body["id"].as_str().unwrap().to_string();
+    let (status, body) = call(
+        &state,
+        &w2,
+        json!({"action":"spawn","role":"spec","ticketPath":"ticket.md","startingPoint":"abc123"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let r2 = body["id"].as_str().unwrap().to_string();
+    assert_ne!(r1, r2);
+    let (status, body) = call(
+        &state,
+        &w1,
+        json!({"action":"spawn","role":"spec","ticketPath":"ticket.md","startingPoint":"abc123"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["id"], r1.as_str());
+    let (status, body) = call(
+        &state,
+        &w1,
+        json!({"action":"steer","id":r1,"ticketPath":"ticket.md","startingPoint":"abc123","text":"look closer"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, _) = call(&state, &w1, json!({"action":"result","id":r1})).await;
+    assert_eq!(status, StatusCode::OK);
+    for body in [
+        json!({"action":"steer","id":r1,"ticketPath":"ticket.md","startingPoint":"abc123","text":"more"}),
+        json!({"action":"stop","id":r1}),
+        json!({"action":"result","id":r1}),
+    ] {
+        let (status, error) = call(&state, "parent", body).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{error}");
+    }
+    state.steers.queue(&w1).set_turn_active(true).await;
+    state.steers.queue(&r1).set_turn_active(true).await;
+    let (status, body) = call(&state, "parent", json!({"action":"stop","id":w1})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        *driver.cancelled.lock().unwrap(),
+        vec![r1.clone(), w1.clone()]
+    );
+    assert!(state.steers.queue(&w1).entries().await.is_empty());
+}
+
+#[tokio::test]
+async fn cascade_cancel_continues_to_the_target_when_a_child_cancel_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, driver) = setup(dir.path()).await;
+    let worker = spawn_worker(&state, "work").await;
+    let (status, body) = call(
+        &state,
+        &worker,
+        json!({"action":"spawn","role":"spec","ticketPath":"ticket.md","startingPoint":"abc123"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let reviewer = body["id"].as_str().unwrap().to_string();
+    driver.fail_cancel_ids.lock().unwrap().push(reviewer);
+    let (status, body) = call(&state, "parent", json!({"action":"stop","id":worker})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(*driver.cancelled.lock().unwrap(), vec![worker]);
+}
+
+#[tokio::test]
+async fn a_stopped_worker_cannot_spawn_a_reviewer_after_cancel() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, _) = setup(dir.path()).await;
+    let worker = spawn_worker(&state, "work").await;
+    let (status, body) = call(&state, "parent", json!({"action":"stop","id":worker})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let before = state.sessions.list(Some("p")).await.len();
+    let (status, body) = call(
+        &state,
+        &worker,
+        json!({"action":"spawn","role":"spec","ticketPath":"ticket.md","startingPoint":"abc123"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "Subagent is no longer active");
+    assert_eq!(state.sessions.list(Some("p")).await.len(), before);
+}
+
+#[tokio::test]
+async fn a_reviewer_submit_after_cascade_cancel_does_not_wake_the_worker() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, driver) = setup(dir.path()).await;
+    let worker = spawn_worker(&state, "work").await;
+    let (status, body) = call(
+        &state,
+        &worker,
+        json!({"action":"spawn","role":"spec","ticketPath":"ticket.md","startingPoint":"abc123"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let reviewer = body["id"].as_str().unwrap().to_string();
+    let (status, body) = call(&state, "parent", json!({"action":"stop","id":worker})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let prompts = driver.prompts.lock().unwrap().len();
+    let (status, body) = call(
+        &state,
+        &reviewer,
+        json!({"action":"submit","status":"done","summary":"done","report":"details"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "Subagent is no longer active");
+    assert_eq!(
+        driver.prompts.lock().unwrap().len(),
+        prompts,
+        "no wake for the stopped worker"
+    );
+    assert!(state.steers.queue(&worker).entries().await.is_empty());
 }

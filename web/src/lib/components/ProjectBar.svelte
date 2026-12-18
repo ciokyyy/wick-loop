@@ -11,32 +11,48 @@
     sessions = [],
     statuses = {},
     sidebarOpen = false,
+    settingsOpen = $bindable(false),
     onselectproject,
     onnew,
     onnewproject,
     onproject,
     onsettings,
+    oneditor = () => {},
+    onissues = () => {},
+    onprompts = () => {},
+    onskills = () => {},
+    onplugins = () => {},
     onstatus = () => {},
     onproviders,
     onusage,
     onpalette,
-    active = ''
+    active = '',
+    editorDisabledReason = '',
+    issuesDisabledReason = ''
   }: {
     projects: Project[];
     projectId?: string | null;
     sessions?: Session[];
     statuses?: Record<string, SessionStatus>;
     sidebarOpen?: boolean;
+    settingsOpen?: boolean;
     onselectproject: (id: string) => void;
     onnew: () => void;
     onnewproject: () => void;
     onproject?: () => void;
     onsettings: () => void;
+    oneditor?: () => void;
+    onissues?: () => void;
+    onprompts?: () => void;
+    onskills?: () => void;
+    onplugins?: () => void;
     onstatus?: () => void;
     onproviders: () => void;
     onusage: () => void;
     onpalette?: () => void;
     active?: string;
+    editorDisabledReason?: string;
+    issuesDisabledReason?: string;
   } = $props();
 
   const projectOf = (id: string | null) => projects.find((project) => project.id === id);
@@ -57,5 +73,24 @@
     <Plus class="hidden size-4 max-sm:block" />
     <span class="max-sm:hidden">New session</span>
   </button>
-  <div class={cn(sidebarOpen ? 'lg:hidden' : 'lg:block')}><SettingsMenu {onsettings} {onproject} projectName={projectOf(projectId)?.name ?? ''} {onstatus} {onproviders} {onusage} {onpalette} {active} /></div>
+  <div class={cn(sidebarOpen ? 'lg:hidden' : 'lg:block')}>
+    <SettingsMenu
+      bind:open={settingsOpen}
+      {onsettings}
+      {onproject}
+      {oneditor}
+      {onissues}
+      {onprompts}
+      {onskills}
+      {onplugins}
+      projectName={projectOf(projectId)?.name ?? ''}
+      {onstatus}
+      {onproviders}
+      {onusage}
+      {onpalette}
+      {active}
+      {editorDisabledReason}
+      {issuesDisabledReason}
+    />
+  </div>
 </div>

@@ -17,5 +17,6 @@ One page per feature, for agents and users in other projects. A page says what t
 - [Status page](status-page.md): read the daemon's host, process, storage and external-binary telemetry, and the monthly token ledger with its cache-hit and latency filters.
 - [Providers and Usage](providers-and-usage.md): connect a key or account on Providers, search the available providers, and read each quota window's coloured bar, reset line and balance on Usage.
 - [Settings page](settings-page.md): jump between the Settings sections with the chip bar, use the slider presets, and read the sticky dirty-state save bar.
-- [Plugins](plugins.md): toggle the sixteen built-in plugins (Design, the workspace plugins, the service plugins, and the three harness plugins), read `<config_root>/plugins.json`, and call the `/api/plugins` endpoints.
+- [Plugins](plugins.md): toggle the fifteen built-in plugins (the workspace plugins, the service plugins, and the three harness plugins), read `<config_root>/plugins.json`, and call the `/api/plugins` endpoints.
 - [Issues](issues.md): file a bug from the Session right panel, accept agent proposals and questions, preview Markdown with OpenUI blocks, CodeDiff and live read-only Board embeds, and press Fix to insert the fix instruction into the composer.
+- [Skills](skills.md): the three Skill roots, plugin Skill folders, and `requires-mcp` to show a Skill only while its MCP server is on.
