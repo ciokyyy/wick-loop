@@ -1,12 +1,9 @@
 <script lang="ts">
-  import { onDestroy, setContext, untrack } from 'svelte';
+  import { onDestroy, onMount, setContext, untrack } from 'svelte';
   import Check from '@lucide/svelte/icons/check';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import Eye from '@lucide/svelte/icons/eye';
   import FileText from '@lucide/svelte/icons/file-text';
-  import Image from '@lucide/svelte/icons/image';
   import Mic from '@lucide/svelte/icons/mic';
-  import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
@@ -15,17 +12,13 @@
   import type { IssueDto, IssueSummaryDto } from '$lib/api/types';
   import { pollVisible } from '$lib/buildPoll';
   import { insertIntoComposer } from '$lib/composerInsert.svelte';
-  import { MAX_IMAGE_BYTES } from '$lib/images';
+  import { toPromptFile } from '$lib/images';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import { insertAt } from '$lib/voice';
   import { createVoiceInput } from '$lib/voiceInput.svelte';
-  import { acceptIssueText, appendGrillAnswers, fixText, previewText } from '$lib/issues';
-  import { renderMarkdown } from '$lib/markdown';
-  import OpenUIBlock from '$lib/openui/OpenUIBlock.svelte';
+  import { acceptIssueText, appendGrillAnswers, fixText, joinFront, previewText, splitFront } from '$lib/issues';
   import { ISSUE_CONTEXT } from '$lib/openui/issueContext';
-  import { issueLibrary, parseIssueOpenUI } from '$lib/openui/issueLibrary';
-  import { splitOpenUIBlocks } from '$lib/openui/parser';
-  import ImageMarker from './ImageMarker.svelte';
+  import IssueStatusBadge from './IssueStatusBadge.svelte';
 
   let {
     sessionId,
@@ -45,24 +38,30 @@
   let title = $state('');
   let isNew = $state(false);
   let showDetail = $state(false);
-  let preview = $state(false);
+  let sourceMode = $state(false);
   let dirty = $state(false);
   let conflict = $state(false);
   let changedOnDisk = $state(false);
   let errorMessage = $state('');
-  let pickedFile = $state<File | null>(null);
   let saving = $state(false);
-  let fileInput = $state<HTMLInputElement | null>(null);
   let titleInput = $state<HTMLInputElement | null>(null);
   let textInput = $state<HTMLTextAreaElement | null>(null);
+  let editorWrap = $state<HTMLDivElement | null>(null);
+  let editorRef = $state<{ insertText(text: string): void } | null>(null);
+  let EditorComponent = $state<typeof import('./IssueEditor.svelte')['default'] | null>(null);
   let voiceTarget = $state<'title' | 'text'>('text');
+  let uploadSaveChain: Promise<void> = Promise.resolve();
+  let pendingUploadSaves = 0;
+  let activeSave: Promise<void> | null = null;
   const transcribeEnabled = $derived(pluginStore.loaded && pluginStore.isEnabled('plugin.transcribe'));
   const wickslateEnabled = $derived(pluginStore.loaded ? pluginStore.isEnabled('wickslate') : true);
-  setContext(ISSUE_CONTEXT, {
+  const issueContext = {
     get projectId() { return projectId; },
     get wickslateEnabled() { return wickslateEnabled; },
     get openEditor() { return openEditor; }
-  });
+  };
+  const issueContextMap = new Map([[ISSUE_CONTEXT, issueContext]]);
+  setContext(ISSUE_CONTEXT, issueContext);
   const voice = createVoiceInput({
     insert: (spoken) => {
       if (voiceTarget === 'title') {
@@ -70,17 +69,29 @@
         const end = titleInput?.selectionEnd ?? title.length;
         title = insertAt(title, start, end, spoken);
         titleInput?.focus();
-      } else {
+      } else if (sourceMode) {
         const start = textInput?.selectionStart ?? text.length;
         const end = textInput?.selectionEnd ?? text.length;
         text = insertAt(text, start, end, spoken);
         textInput?.focus();
+      } else {
+        editorRef?.insertText(spoken);
+        editorWrap?.querySelector<HTMLElement>('.ProseMirror')?.focus();
       }
       dirty = true;
     },
     onError: (message) => { errorMessage = message; }
   });
   onDestroy(() => voice.cancel());
+  onMount(() => {
+    let cancelled = false;
+    void import('./IssueEditor.svelte').then((module) => {
+      if (!cancelled) EditorComponent = module.default;
+    });
+    return () => {
+      cancelled = true;
+    };
+  });
 
   function dictate(target: 'title' | 'text') {
     if (voice.recording && voiceTarget !== target) return;
@@ -88,9 +99,24 @@
     void voice.toggle();
   }
 
+  function toggleSource() {
+    voice.cancel();
+    sourceMode = !sourceMode;
+  }
+
   const issueFolder = $derived(current?.path ? current.path.replace(/\/issue\.md$/, '') : '');
-  const previewSource = $derived(issueFolder ? previewText(text, issueFolder) : text);
-  const previewParts = $derived(splitOpenUIBlocks(previewSource));
+  const editorBody = $derived(splitFront(text).body);
+  const resolveSrc = $derived.by(() => {
+    const folder = issueFolder;
+    const fileBase = sessionFileBase(sessionId);
+    return (path: string) => {
+      if (!folder) return path;
+      const rewritten = previewText(`![image](${path})`, folder);
+      const prefix = '![image](file://';
+      if (!rewritten.startsWith(prefix) || !rewritten.endsWith(')')) return path;
+      return `${fileBase}?path=${rewritten.slice(prefix.length, -1)}`;
+    };
+  });
 
   function messageOf(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
@@ -171,30 +197,30 @@
   function startNew() {
     if (!confirmDiscard()) return;
     voice.cancel();
+    pendingUploadSaves = 0;
     current = null;
     isNew = true;
     showDetail = true;
-    preview = false;
+    sourceMode = false;
     title = '';
     text = '';
     dirty = false;
     conflict = false;
     changedOnDisk = false;
     errorMessage = '';
-    pickedFile = null;
   }
 
   function backToList() {
     if (!confirmDiscard()) return;
     voice.cancel();
+    pendingUploadSaves = 0;
     showDetail = false;
     current = null;
     isNew = false;
-    preview = false;
+    sourceMode = false;
     conflict = false;
     changedOnDisk = false;
     errorMessage = '';
-    pickedFile = null;
     dirty = false;
   }
 
@@ -213,13 +239,14 @@
   async function openIssue(id: string) {
     if (!confirmDiscard()) return;
     voice.cancel();
+    pendingUploadSaves = 0;
     errorMessage = '';
     conflict = false;
     changedOnDisk = false;
     try {
       const loaded = await api.issue(projectId, id);
       applySaved(loaded);
-      preview = false;
+      sourceMode = false;
       dirty = false;
     } catch (error) {
       setFailure(error);
@@ -227,21 +254,41 @@
   }
 
   async function saveCurrent(force = false) {
+    if (activeSave) await activeSave;
     if (!current || saving) return;
-    saving = true;
-    errorMessage = '';
-    conflict = false;
+    const issue = current;
+    const sentText = text;
+    const run = (async () => {
+      saving = true;
+      errorMessage = '';
+      conflict = false;
+      try {
+        const saved = await api.saveIssue(projectId, issue.id, {
+          text: sentText,
+          baseVersion: issue.version,
+          ...(force ? { force: true } : {})
+        });
+        if (text === sentText) {
+          applySaved(saved);
+        } else {
+          current = { ...saved, text };
+          dirty = true;
+          conflict = false;
+          changedOnDisk = false;
+          errorMessage = '';
+          upsertSummary(saved);
+        }
+      } catch (error) {
+        setFailure(error);
+      } finally {
+        saving = false;
+      }
+    })();
+    activeSave = run;
     try {
-      const saved = await api.saveIssue(projectId, current.id, {
-        text,
-        baseVersion: current.version,
-        ...(force ? { force: true } : {})
-      });
-      applySaved(saved);
-    } catch (error) {
-      setFailure(error);
+      await run;
     } finally {
-      saving = false;
+      if (activeSave === run) activeSave = null;
     }
   }
 
@@ -297,6 +344,12 @@
       errorMessage = 'Save the issue before answering.';
       return;
     }
+    await uploadSaveChain;
+    if (saving) return;
+    if (!current || isNew) {
+      errorMessage = 'Save the issue before answering.';
+      return;
+    }
     const nextText = appendGrillAnswers(text, prompt);
     text = nextText;
     dirty = true;
@@ -338,83 +391,31 @@
 
   async function ensureIssue(): Promise<IssueDto | null> {
     if (current && !isNew) return current;
-    if (!title.trim()) {
-      errorMessage = 'Title is required.';
-      return null;
-    }
+    if (!title.trim()) return null;
     const created = await api.createIssue(projectId, { title: title.trim(), body: text });
     applySaved(created);
     return created;
   }
 
-  function toBase64(blob: Blob): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const value = typeof reader.result === 'string' ? reader.result : '';
-        const comma = value.indexOf(',');
-        resolve(comma >= 0 ? value.slice(comma + 1) : value);
-      };
-      reader.onerror = () => reject(reader.error ?? new Error('Could not read image.'));
-      reader.readAsDataURL(blob);
-    });
-  }
-
-  function imageStem(path: string): string {
-    const name = path.split('/').pop() ?? path;
-    return name.replace(/\.[^.]+$/, '') || name;
-  }
-
-  async function onBake(result: {
-    name: string;
-    bytes: Blob;
-    original?: { name: string; file: File };
-  }) {
-    if (saving) return;
+  async function upload(file: File): Promise<string> {
+    await uploadSaveChain;
     errorMessage = '';
-    if (result.bytes.size > MAX_IMAGE_BYTES || (result.original && result.original.file.size > MAX_IMAGE_BYTES)) {
-      errorMessage = 'Image is too large (max 10 MiB).';
-      return;
-    }
-    saving = true;
-    try {
-      const issue = await ensureIssue();
-      if (!issue) return;
-      const baseText = current && current.id === issue.id ? text : issue.text;
-      const payload = {
-        name: result.name,
-        imageBase64: await toBase64(result.bytes),
-        ...(result.original
-          ? { originalName: result.original.name, originalBase64: await toBase64(result.original.file) }
-          : {})
-      };
-      const attached = await api.attachIssueImage(projectId, issue.id, payload);
-      pickedFile = null;
-      const line = `![${imageStem(attached.path)}](${attached.path})`;
-      const nextText = baseText.trim() ? `${baseText.trimEnd()}\n\n${line}\n` : `${line}\n`;
-      text = nextText;
-      dirty = true;
-      try {
-        const saved = await api.saveIssue(projectId, issue.id, {
-          text: nextText,
-          baseVersion: issue.version
-        });
-        applySaved(saved);
-      } catch (error) {
-        setFailure(error);
-      }
-    } catch (error) {
-      setFailure(error);
-    } finally {
-      saving = false;
-    }
+    const issue = await ensureIssue();
+    if (!issue) throw new Error('Add a title first');
+    const { name, dataBase64 } = await toPromptFile(file);
+    const attached = await api.attachIssueImage(projectId, issue.id, { name, imageBase64: dataBase64 });
+    pendingUploadSaves += 1;
+    return attached.path;
   }
 
-  function onFileChange(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    if (file) pickedFile = file;
-    input.value = '';
+  function handleBodyChange(body: string) {
+    const { front } = splitFront(text);
+    text = joinFront(front, body);
+    dirty = true;
+    if (pendingUploadSaves > 0) {
+      pendingUploadSaves -= 1;
+      uploadSaveChain = uploadSaveChain.then(() => saveCurrent(false));
+    }
   }
 </script>
 
@@ -467,7 +468,7 @@
               <FileText class="size-5" />
             </span>
             <p class="font-display text-[13px] font-medium text-fg-2">No issues yet</p>
-            <p class="max-w-[280px] text-[11.5px] leading-relaxed text-[#8D94AD]">File a bug with New. Attach a screenshot and draw on it if it helps.</p>
+            <p class="max-w-[280px] text-[11.5px] leading-relaxed text-[#8D94AD]">File a bug with New. Paste or drop a screenshot if it helps.</p>
           </div>
         {:else}
           <div class="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11141D] shadow-card">
@@ -481,7 +482,10 @@
                   {item.id.split('-')[0]}
                 </span>
                 <span class="min-w-0 flex-1">
-                  <span class="block truncate font-display text-[13px] font-medium text-fg-1">{item.title}</span>
+                  <span class="flex min-w-0 items-center gap-2">
+                    <span class="min-w-0 truncate font-display text-[13px] font-medium text-fg-1">{item.title}</span>
+                    <IssueStatusBadge status={item.status} />
+                  </span>
                   <span class="mt-0.5 block truncate font-mono text-[10px] text-[#7A819A]">.wick/issues/{item.id}</span>
                 </span>
                 <ChevronRight class="size-3.5 shrink-0 text-[#6F7690] transition-colors group-hover:text-[#FFB37A]" />
@@ -499,33 +503,26 @@
             <p class="font-mono text-[9.5px] tracking-[0.1em] text-[#7A819A] uppercase">
               {isNew ? 'New issue' : current ? `Issue ${current.id.split('-')[0]}` : 'Issue'}
             </p>
-            <h2 class="mt-0.5 truncate font-display text-[18px] font-semibold tracking-[-0.01em]">
-              {isNew ? 'New issue' : current?.title ?? 'Issue'}
-            </h2>
+            <div class="mt-0.5 flex min-w-0 items-center gap-2">
+              <h2 class="truncate font-display text-[18px] font-semibold tracking-[-0.01em]">
+                {isNew ? 'New issue' : current?.title ?? 'Issue'}
+              </h2>
+              {#if current && !isNew}
+                <IssueStatusBadge status={current.status} />
+              {/if}
+            </div>
             {#if current && !isNew}
               <p class="mt-0.5 truncate font-mono text-[10px] text-[#6F7690]">{current.path}</p>
             {/if}
           </div>
-          <div class="flex shrink-0 items-center gap-1 rounded-xl border border-white/[0.08] bg-[#0E1119] p-1" role="group" aria-label="Issue view">
-            <button
-              type="button"
-              class="ui-press inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium transition-colors {!preview ? 'bg-[#1A1F2E] text-fg-1 shadow-sm' : 'text-[#8D94AD] hover:text-fg-1'}"
-              aria-pressed={!preview}
-              onclick={() => { voice.cancel(); preview = false; }}
-            >
-              <Pencil class="size-3.5" />
-              Edit
-            </button>
-            <button
-              type="button"
-              class="ui-press inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium transition-colors {preview ? 'bg-[#1A1F2E] text-fg-1 shadow-sm' : 'text-[#8D94AD] hover:text-fg-1'}"
-              aria-pressed={preview}
-              onclick={() => { voice.cancel(); preview = true; }}
-            >
-              <Eye class="size-3.5" />
-              Preview
-            </button>
-          </div>
+          <button
+            type="button"
+            class="ui-press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.08] px-2.5 text-[12px] font-medium transition-colors max-sm:min-h-11 {sourceMode ? 'bg-[#1A1F2E] text-fg-1 shadow-sm' : 'bg-[#0E1119] text-[#8D94AD] hover:text-fg-1'}"
+            aria-pressed={sourceMode}
+            onclick={toggleSource}
+          >
+            Source
+          </button>
         </header>
 
         <div class="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/[0.07] bg-[#0E1119] p-1.5">
@@ -548,23 +545,6 @@
             <Wrench class="size-3.5" />
             Fix
           </button>
-          <button
-            type="button"
-            class="ui-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#10131C] px-2.5 text-[12px] font-medium text-[#B5BBD0] transition-colors hover:border-white/[0.14] hover:text-fg-1 disabled:opacity-50 max-sm:min-h-11"
-            disabled={saving}
-            onclick={() => fileInput?.click()}
-          >
-            <Image class="size-3.5" />
-            Attach image
-          </button>
-          <input
-            bind:this={fileInput}
-            type="file"
-            accept="image/*"
-            class="hidden"
-            aria-label="Choose image"
-            onchange={onFileChange}
-          />
           <span class="min-w-0 flex-1"></span>
           <button
             type="button"
@@ -621,37 +601,6 @@
           </p>
         {/if}
 
-        {#if pickedFile}
-          <div class="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11141D] p-3 shadow-card">
-            <ImageMarker
-              file={pickedFile}
-              onbake={onBake}
-              oncancel={() => (pickedFile = null)}
-            />
-          </div>
-        {/if}
-
-        {#if preview}
-          <div class="min-w-0 rounded-2xl border border-white/[0.08] bg-[#11141D] p-4 text-[13px] shadow-card sm:p-5" data-testid="issue-preview">
-            <div class="flex min-w-0 flex-col gap-4">
-              {#each previewParts as part, index (index)}
-                {#if part.kind === 'markdown'}
-                  <article class="md min-w-0">{@html renderMarkdown(part.text, sessionFileBase(sessionId))}</article>
-                {:else}
-                  <div class="min-w-0">
-                    <OpenUIBlock
-                      source={part.source}
-                      closed={part.closed}
-                      onaction={handleOpenUIAction}
-                      library={issueLibrary}
-                      parse={parseIssueOpenUI}
-                    />
-                  </div>
-                {/if}
-              {/each}
-            </div>
-          </div>
-        {:else}
           <div class="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-[#11141D] p-3 shadow-card sm:p-4">
             {#if voice.state !== 'idle'}
               <div class="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-white/[0.08] bg-[#0B0D14] px-2.5 py-2 text-[12px]" role="status" aria-live="polite">
@@ -735,19 +684,38 @@
                   </button>
                 {/if}
               </div>
-              <textarea
-                bind:this={textInput}
-                aria-label="Issue text"
-                class="min-h-[320px] w-full resize-y rounded-xl border border-white/[0.08] bg-[#0B0D14] px-3 py-2.5 font-mono text-base leading-6 text-fg outline-none transition-colors focus:border-[#FF7A3D]/50 sm:text-[13px]"
-                bind:value={text}
-                oninput={() => (dirty = true)}
-              ></textarea>
+              {#if sourceMode}
+                <textarea
+                  bind:this={textInput}
+                  aria-label="Issue text"
+                  class="min-h-[320px] w-full resize-y rounded-xl border border-white/[0.08] bg-[#0B0D14] px-3 py-2.5 font-mono text-base leading-6 text-fg outline-none transition-colors focus:border-[#FF7A3D]/50 sm:text-[13px]"
+                  bind:value={text}
+                  oninput={() => (dirty = true)}
+                ></textarea>
+              {:else}
+                <div bind:this={editorWrap} class="min-h-[320px] rounded-xl border border-white/[0.08] bg-[#0B0D14] px-3 py-2.5">
+                  {#if EditorComponent}
+                    <EditorComponent
+                      bind:this={editorRef}
+                      value={editorBody}
+                      onchange={handleBodyChange}
+                      upload={upload}
+                      onerror={(message) => { errorMessage = message; }}
+                      onuploadcancel={() => { pendingUploadSaves = Math.max(0, pendingUploadSaves - 1); }}
+                      resolveSrc={resolveSrc}
+                      onaction={handleOpenUIAction}
+                      context={issueContextMap}
+                    />
+                  {:else}
+                    <p class="py-8 text-center text-[12.5px] text-[#8D94AD]" role="status">Loading editor…</p>
+                  {/if}
+                </div>
+              {/if}
             </div>
             {#if changedOnDisk}
               <p class="text-[11.5px] text-[#8D94AD]">Saving writes your text over the disk version.</p>
             {/if}
           </div>
-        {/if}
       </div>
     </div>
   {/if}

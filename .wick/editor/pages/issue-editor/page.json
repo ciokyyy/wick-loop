@@ -1,0 +1,29 @@
+{
+  "title": "Issue editor \u00b7 design",
+  "boards": [
+    {
+      "id": "01-list-status",
+      "title": "01 \u00b7 List with status badges",
+      "file": "01-list-status.html",
+      "x": 0,
+      "y": 0,
+      "width": 560
+    },
+    {
+      "id": "02-block-editor",
+      "title": "02 \u00b7 Block editor",
+      "file": "02-block-editor.html",
+      "x": 600,
+      "y": 0,
+      "width": 760
+    },
+    {
+      "id": "03-phone",
+      "title": "03 \u00b7 Phone",
+      "file": "03-phone.html",
+      "x": 1400,
+      "y": 0,
+      "width": 390
+    }
+  ]
+}

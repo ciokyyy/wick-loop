@@ -53,6 +53,11 @@ HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
   return { x: 0, y: 0, top: 0, left: 0, right: width, bottom: height, width, height, toJSON: () => ({}) };
 };
 
+const emptyRect = { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}) } as DOMRect;
+Range.prototype.getClientRects = () => ({ 0: emptyRect, length: 1, item: () => emptyRect, [Symbol.iterator]: () => [emptyRect][Symbol.iterator]() }) as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect = () => emptyRect;
+Object.defineProperty(document, 'elementFromPoint', { configurable: true, writable: true, value: () => document.body });
+
 Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.releasePointerCapture ??= () => {};
 Element.prototype.scrollIntoView ??= () => {};
