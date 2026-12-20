@@ -95,14 +95,14 @@
                   value={model.id}
                   label={model.label}
                   keywords={[model.id, model.provider, windowLabel(model)]}
-                  class="flex max-sm:min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-transparent px-2 py-2 text-[13px] text-fg-1 outline-none data-highlighted:border-[#FF7A3D]/30 data-highlighted:bg-[#1B2030] {value === model.id ? 'border-[#FF7A3D]/30 bg-[#1B2030]' : ''}"
+                  class="flex max-sm:min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-transparent px-2 py-2 text-[13px] text-fg-1 outline-none data-highlighted:border-[#EB5324]/30 data-highlighted:bg-[#1B2030] {value === model.id ? 'border-[#EB5324]/30 bg-[#1B2030]' : ''}"
                 >
                   <Brand id={modelIconId(model)} size={16} />
                   <span class="min-w-0 flex-1">
                     <span class="block truncate">{model.label} · {windowLabel(model)}{model.stale ? ' · stale' : ''}</span>
                     {#if priceLabel(model.cost)}<span class="block font-mono text-[10px] text-fg-4">{priceLabel(model.cost)}</span>{/if}
                   </span>
-                  {#if value === model.id}<Check class="size-3.5 shrink-0 text-[#FFB37A]" />{/if}
+                  {#if value === model.id}<Check class="size-3.5 shrink-0 text-[#EEA78C]" />{/if}
                 </CommandItem>
               {/each}
             </CommandGroup>
@@ -117,7 +117,7 @@
               <button
                 type="button"
                 aria-pressed={effort === option}
-                class="rounded-md px-2 py-0.5 transition-colors {effort === option ? 'bg-[#FF7A3D]/20 font-semibold text-[#FFB37A]' : 'text-[#7A819A] hover:text-fg-1'}"
+                class="rounded-md px-2 py-0.5 transition-colors {effort === option ? 'bg-[#EB5324]/20 font-semibold text-[#EEA78C]' : 'text-[#7A819A] hover:text-fg-1'}"
                 onclick={() => oneffort?.(option)}
               >{option}</button>
             {/each}

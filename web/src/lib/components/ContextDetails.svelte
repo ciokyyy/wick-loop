@@ -142,7 +142,7 @@
           <svg viewBox="0 0 32 32" class="size-8 -rotate-90" aria-hidden="true">
             <circle cx="16" cy="16" r={R} fill="none" stroke="var(--track)" stroke-width="3" />
             {#if hit !== null}
-              <circle cx="16" cy="16" r={R} fill="none" stroke="#FF7A3D" stroke-width="3" stroke-linecap="round"
+              <circle cx="16" cy="16" r={R} fill="none" stroke="#EB5324" stroke-width="3" stroke-linecap="round"
                 stroke-dasharray={C} stroke-dashoffset={C * (1 - hit / 100)} />
             {/if}
           </svg>
@@ -187,7 +187,7 @@
         </p>
         <button
           type="button"
-          class="ui-press inline-flex items-center gap-1.5 rounded-full border border-[#FF7A3D]/30 bg-[#FF7A3D]/15 px-2.5 py-1 text-[11px] font-medium text-[#FFB37A] transition-colors hover:bg-[#FF7A3D]/20 disabled:opacity-50"
+          class="ui-press inline-flex items-center gap-1.5 rounded-full border border-[#EB5324]/30 bg-[#EB5324]/15 px-2.5 py-1 text-[11px] font-medium text-[#EEA78C] transition-colors hover:bg-[#EB5324]/20 disabled:opacity-50"
           disabled={folding}
           onclick={() => void foldNow()}
         >{folding ? 'Folding…' : 'Fold now'}</button>

@@ -175,7 +175,7 @@
 
   <section class="grid gap-3">
     <h2 class="text-[14px] font-semibold text-fg-1">Model defaults</h2>
-    <div class="grid gap-4 rounded-2xl border border-[#FF7A3D]/35 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_0_24px_rgb(255_122_61/0.06)] sm:p-6">
+    <div class="grid gap-4 rounded-2xl border border-[#EB5324]/35 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_0_24px_rgb(255_122_61/0.06)] sm:p-6">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="grid min-w-0 flex-1 gap-1">
           <span class="text-[15px] font-semibold text-fg-1">Default Model Override</span>
@@ -183,7 +183,7 @@
         </div>
         <span
           class={overridden
-            ? 'chip border-[#FF7A3D]/35 bg-[var(--accent-local-soft)] font-mono text-[11px] font-semibold text-[#FFB37A]'
+            ? 'chip border-[#EB5324]/35 bg-[var(--accent-local-soft)] font-mono text-[11px] font-semibold text-[#EEA78C]'
             : 'chip border-border bg-surface-2 font-mono text-[11px] text-fg-3'}
         >{overridden ? 'Overrides Global' : 'Inherits Global default'}</span>
       </div>

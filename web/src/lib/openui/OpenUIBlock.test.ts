@@ -64,7 +64,7 @@ describe('OpenUIBlock component rendering', () => {
     expect(screen.getByText('Saved')).toBeTruthy();
     expect(screen.getByText('42%')).toBeTruthy();
     expect(screen.getByText('$0.12')).toBeTruthy();
-    expect(screen.getByText('-8%').className).toContain('text-[#FFB37A]');
+    expect(screen.getByText('-8%').className).toContain('text-[#EEA78C]');
     expect(screen.getByText('+3').className).toContain('text-status-done');
     expect(view.container.querySelector('.grid')?.className).toContain('sm:grid-cols-2');
   });

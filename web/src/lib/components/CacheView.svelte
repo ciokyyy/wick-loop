@@ -81,7 +81,7 @@
       </div>
       <div class="col-span-2 rounded-2xl border border-white/[0.08] bg-[#0F121B] p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:col-span-1">
         <p class="text-[12px] text-[#8D94AD]">Saved with cache</p>
-        <p class="mt-1 text-[30px] leading-tight font-semibold tracking-tight text-[#FFB37A] tabular-nums" data-testid="cache-saved">{priced ? `$${savedUsd.toFixed(2)}` : '—'}</p>
+        <p class="mt-1 text-[30px] leading-tight font-semibold tracking-tight text-[#EEA78C] tabular-nums" data-testid="cache-saved">{priced ? `$${savedUsd.toFixed(2)}` : '—'}</p>
         <p class="mt-1 text-[12px] text-fg-4">{priced ? 'Provider-reported savings' : 'No priced requests yet'}</p>
       </div>
     </section>
@@ -140,7 +140,7 @@
           <ScrollList label="Compressed blocks" maxHeight="max-h-[220px]">
             {#each blocks.blocks as block (block.blockId)}
               <div class="flex min-w-0 items-start gap-3 border-b border-white/[0.06] px-3 py-2.5 last:border-0">
-                <span class="mt-0.5 shrink-0 rounded-md border border-[#FF7A3D]/25 bg-[#FF7A3D]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#FFB37A]">−{block.savedTokens}</span>
+                <span class="mt-0.5 shrink-0 rounded-md border border-[#EB5324]/25 bg-[#EB5324]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#EEA78C]">−{block.savedTokens}</span>
                 <div class="min-w-0 flex-1">
                   <p class="truncate text-[12.5px] font-medium text-fg-1">{block.topic || block.blockId}</p>
                   <p class="line-clamp-2 text-[11.5px] text-[#8D94AD]">{block.summary}</p>

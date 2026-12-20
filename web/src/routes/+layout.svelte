@@ -1103,13 +1103,13 @@
               <span class="hidden sm:inline">{projectOf.name} · {projectOf.root}</span>
               <button
                 type="button"
-                class="inline-flex min-w-0 items-center gap-1.5 font-mono text-[10px] font-medium tracking-[0.02em] text-[#FFB37A] sm:hidden"
+                class="inline-flex min-w-0 items-center gap-1.5 font-mono text-[10px] font-medium tracking-[0.02em] text-[#EEA78C] sm:hidden"
                 aria-label="Open context details"
                 title="Context usage"
                 onpointerdown={(event) => event.stopPropagation()}
                 onclick={(event) => { event.stopPropagation(); detailsTab = 'context'; detailsOpen = true; }}
               >
-                <span class="size-1.5 shrink-0 rounded-full bg-[#FF7A3D] shadow-[0_0_8px_rgba(255,122,61,0.8)]" aria-hidden="true"></span>
+                <span class="size-1.5 shrink-0 rounded-full bg-[#EB5324] shadow-[0_0_8px_rgba(235,83,36,0.8)]" aria-hidden="true"></span>
                 <span class="truncate">{projectOf.name} · {contextPctValue}% ctx</span>
               </button>
             {/if}
@@ -1124,7 +1124,7 @@
             aria-label="Open session menu"
             aria-expanded={rightPanelOpen}
             class="ui-press grid size-11 shrink-0 place-items-center rounded-xl border transition-colors sm:hidden {rightPanelOpen
-              ? 'border-[#FF7A3D]/35 bg-[#1E2334] text-[#FFB37A]'
+              ? 'border-[#EB5324]/35 bg-[#1E2334] text-[#EEA78C]'
               : 'border-white/[0.08] bg-[#131620] text-fg-4'}"
             onclick={toggleSessionMenu}
           >
@@ -1156,7 +1156,7 @@
                 label={action.label}
                 pressed={actionActive}
                 class="grid size-8 max-sm:size-11 shrink-0 place-items-center rounded-lg transition-colors {actionActive
-                  ? 'bg-[#1E2334] text-[#FFB37A]'
+                  ? 'bg-[#1E2334] text-[#EEA78C]'
                   : 'text-fg-4 hover:bg-[#1E2334] hover:text-fg-1'}"
                 onclick={action.run}
               >
@@ -1168,7 +1168,7 @@
                 label="Toggle session panel"
                 pressed={rightPanelOpen}
                 class="grid size-8 max-sm:size-11 shrink-0 place-items-center rounded-lg transition-colors {rightPanelOpen
-                  ? 'bg-[#1E2334] text-[#FFB37A]'
+                  ? 'bg-[#1E2334] text-[#EEA78C]'
                   : 'text-fg-4 hover:bg-[#1E2334] hover:text-fg-1'}"
                 onclick={toggleRightPanel}
               >
@@ -1182,7 +1182,7 @@
               shortcut="⌘F"
               pressed={findOpen}
               class="ui-press grid size-8 max-sm:size-11 shrink-0 place-items-center rounded-lg transition-colors {findOpen
-                ? 'bg-[#1E2334] text-[#FFB37A]'
+                ? 'bg-[#1E2334] text-[#EEA78C]'
                 : 'text-fg-4 hover:bg-[#1E2334] hover:text-fg-1'}"
               onclick={() => (findOpen = !findOpen)}
             >

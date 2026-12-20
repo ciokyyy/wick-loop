@@ -152,7 +152,7 @@
       }}
     >
       <div class="flex h-12 shrink-0 items-center gap-2.5 border-b border-white/[0.07] px-4">
-        <Search class="size-4 shrink-0 text-[#FF7A3D]" />
+        <Search class="size-4 shrink-0 text-[#EB5324]" />
         <CommandInput
           aria-label="Search Sessions and commands"
           placeholder="Search Sessions, views, actions…"
@@ -173,7 +173,7 @@
                 value={row.key}
                 label={row.label}
                 keywords={row.keywords}
-                class="palette-row group relative flex h-10 max-sm:min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 text-left text-[13px] text-[#C6CCE0] transition-colors before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-full before:bg-[#FF7A3D] before:opacity-0 data-[highlighted]:bg-[#1F2537] data-[highlighted]:text-fg-1 data-[highlighted]:before:opacity-100"
+                class="palette-row group relative flex h-10 max-sm:min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 text-left text-[13px] text-[#C6CCE0] transition-colors before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-full before:bg-[#EB5324] before:opacity-0 data-[highlighted]:bg-[#1F2537] data-[highlighted]:text-fg-1 data-[highlighted]:before:opacity-100"
               >
                 {#if Icon}
                   <CommandItemIcon class="grid size-6 shrink-0 place-items-center rounded-md border border-white/[0.08] bg-[#161A27] text-[#8D94AD]">

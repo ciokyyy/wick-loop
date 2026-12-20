@@ -38,7 +38,7 @@
   const cardClass = $derived(
     `w-full overflow-hidden rounded-2xl border bg-[#11141D] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-colors duration-200 ${
       live && !line.failed
-        ? 'border-[#FF7A3D]/35'
+        ? 'border-[#EB5324]/35'
         : failed
           ? 'border-[#F87171]/35'
           : 'border-white/[0.08] hover:border-white/[0.14]'
@@ -132,12 +132,12 @@
       {#if live}
         <span class="relative flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
           <span
-            class="{MOTION_CLASS.radarRing} absolute inset-0 rounded-full {line.failed ? 'bg-[#F87171]/25' : 'bg-[#FF7A3D]/25'}"
+            class="{MOTION_CLASS.radarRing} absolute inset-0 rounded-full {line.failed ? 'bg-[#F87171]/25' : 'bg-[#EB5324]/25'}"
           ></span>
           <span
             class="{MOTION_CLASS.radarCore} relative h-2 w-2 rounded-full {line.failed
               ? 'bg-[#F87171] shadow-[0_0_8px_#F87171]'
-              : 'bg-[#FF7A3D] shadow-[0_0_10px_#FF7A3D]'}"
+              : 'bg-[#EB5324] shadow-[0_0_10px_#EB5324]'}"
             data-testid="live-core"
           ></span>
         </span>
@@ -163,7 +163,7 @@
         <span
           class="shrink-0 rounded-md bg-[#181C28] px-2 py-0.5 font-mono text-[11px] tabular-nums {line.failed
             ? 'text-[#FCA5A5]'
-            : 'text-[#FFB37A]'}"
+            : 'text-[#EEA78C]'}"
         >{elapsed}</span>
         <ChevronUp
           class="h-3.5 w-3.5 shrink-0 text-fg-4 transition-transform duration-250 ease-[var(--ease-fluid)] {open

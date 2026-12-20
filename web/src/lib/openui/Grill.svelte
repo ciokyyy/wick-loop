@@ -100,8 +100,8 @@
   data-testid="grill"
 >
   <div class="flex min-w-0 items-center gap-2 border-b border-white/[0.06] px-3 py-2">
-    <span class="size-1.5 shrink-0 rounded-full bg-[#FF7A3D]" aria-hidden="true"></span>
-    <span class="shrink-0 font-mono text-[10px] font-medium tracking-[0.12em] text-[#FFB37A] uppercase">Grill</span>
+    <span class="size-1.5 shrink-0 rounded-full bg-[#EB5324]" aria-hidden="true"></span>
+    <span class="shrink-0 font-mono text-[10px] font-medium tracking-[0.12em] text-[#EEA78C] uppercase">Grill</span>
     <span class="min-w-0 flex-1 truncate font-display text-[13px] font-semibold text-fg-1">{title}</span>
     <span class="shrink-0 font-mono text-[10px] text-fg-3 tabular-nums">
       {submitted ? `${questions.length}/${questions.length} sent` : `${answeredCount}/${questions.length} answered`}
@@ -114,7 +114,7 @@
         class="h-1 min-w-0 flex-1 rounded-full {submitted || index < step || answers[index]?.skipped || answers[index]?.choice !== null || answers[index]?.text.trim()
           ? 'bg-[#3ECF8E]'
           : index === step
-            ? 'bg-[#FF7A3D]'
+            ? 'bg-[#EB5324]'
             : 'bg-white/[0.10]'}"
       ></span>
     {/each}
@@ -137,14 +137,14 @@
         </p>
       {/if}
     {:else if atFinal}
-      <div class="mb-2 font-mono text-[10px] tracking-[0.08em] text-[#FFB37A] uppercase">Before you send</div>
+      <div class="mb-2 font-mono text-[10px] tracking-[0.08em] text-[#EEA78C] uppercase">Before you send</div>
       <label class="block text-[14px] leading-snug font-semibold text-fg-1" for="grill-final">
         Anything else to clarify?
       </label>
       <p class="mt-1 text-[12px] leading-5 text-fg-3">Optional broader context not tied to a single question.</p>
       <textarea
         id="grill-final"
-        class="mt-2 min-h-20 w-full resize-none rounded-xl border border-white/[0.10] bg-[#0D0F16] px-2.5 py-2 text-[13px] leading-5 text-fg-1 outline-none placeholder:text-fg-4 focus:border-[#FF7A3D]/60"
+        class="mt-2 min-h-20 w-full resize-none rounded-xl border border-white/[0.10] bg-[#0D0F16] px-2.5 py-2 text-[13px] leading-5 text-fg-1 outline-none placeholder:text-fg-4 focus:border-[#EB5324]/60"
         placeholder="Type a broader clarification…"
         bind:value={finalText}
       ></textarea>
@@ -153,12 +153,12 @@
         <span class="min-w-0 flex-1"></span>
         <button
           type="button"
-          class="min-h-9 rounded-lg bg-[#FF7A3D] px-3.5 text-[12.5px] font-semibold text-[#1A0F08]"
+          class="min-h-9 rounded-lg bg-[#EB5324] px-3.5 text-[12.5px] font-semibold text-[#1A0F08]"
           onclick={submit}
         >Send all answers</button>
       </div>
     {:else if current}
-      <div class="font-mono text-[10px] tracking-[0.08em] text-[#FFB37A] uppercase">
+      <div class="font-mono text-[10px] tracking-[0.08em] text-[#EEA78C] uppercase">
         Question {step + 1} of {questions.length}
       </div>
       <h3 class="mt-1 font-display text-[15px] leading-snug font-semibold text-fg-1">{current.question}</h3>
@@ -172,21 +172,21 @@
           <button
             type="button"
             class="flex w-full min-w-0 items-start gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors {selected
-              ? 'border-[#FF7A3D]/60 bg-[#1A1512]'
+              ? 'border-[#EB5324]/60 bg-[#1A1512]'
               : 'border-white/[0.08] bg-[#0D0F16] hover:border-white/[0.16]'}"
             aria-pressed={selected}
             onclick={() => choose(index)}
           >
             <span
               class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md font-mono text-[10px] font-semibold {selected
-                ? 'bg-[#FF7A3D] text-[#1A0F08]'
+                ? 'bg-[#EB5324] text-[#1A0F08]'
                 : 'bg-white/[0.07] text-fg-2'}"
             >{optionLetter(index)}</span>
             <span class="min-w-0 flex-1">
               <span class="flex min-w-0 flex-wrap items-center gap-1.5">
                 <span class="text-[13px] font-medium text-fg-1">{option.label}</span>
                 {#if option.recommended}
-                  <span class="inline-flex items-center gap-1 rounded-full bg-[#FF7A3D]/15 px-1.5 py-0.5 font-mono text-[9px] font-medium text-[#FFB37A]">
+                  <span class="inline-flex items-center gap-1 rounded-full bg-[#EB5324]/15 px-1.5 py-0.5 font-mono text-[9px] font-medium text-[#EEA78C]">
                     ✦ Recommended
                   </span>
                 {/if}
@@ -197,14 +197,14 @@
             </span>
             <span
               class="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border {selected
-                ? 'border-[#FF7A3D] bg-[#FF7A3D] text-[9px] text-[#1A0F08]'
+                ? 'border-[#EB5324] bg-[#EB5324] text-[9px] text-[#1A0F08]'
                 : 'border-white/[0.22]'}"
             >{selected ? '✓' : ''}</span>
           </button>
         {/each}
       </div>
 
-      <div class="mt-2.5 flex min-w-0 items-center gap-2 rounded-xl border border-white/[0.10] bg-[#0D0F16] px-2.5 py-1.5 focus-within:border-[#FF7A3D]/60">
+      <div class="mt-2.5 flex min-w-0 items-center gap-2 rounded-xl border border-white/[0.10] bg-[#0D0F16] px-2.5 py-1.5 focus-within:border-[#EB5324]/60">
         <span class="shrink-0 text-[12px] text-fg-3" aria-hidden="true">✎</span>
         <input
           type="text"
@@ -226,7 +226,7 @@
         <button
           type="button"
           class="min-h-9 rounded-lg px-3.5 text-[12.5px] font-semibold {canSend
-            ? 'bg-[#FF7A3D] text-[#1A0F08]'
+            ? 'bg-[#EB5324] text-[#1A0F08]'
             : 'cursor-not-allowed bg-white/[0.07] text-fg-4'}"
           disabled={!canSend}
           onclick={send}

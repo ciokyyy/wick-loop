@@ -63,9 +63,9 @@
 />
 
 <div class="fixed top-[62px] right-4 z-30 w-[min(460px,calc(100vw-2rem))] sm:top-[68px] sm:right-8" data-testid="session-find" transition:popPanel>
-  <div class="overflow-hidden rounded-2xl border border-[#FF7A3D]/35 bg-[#151926]/95 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl">
+  <div class="overflow-hidden rounded-2xl border border-[#EB5324]/35 bg-[#151926]/95 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl">
     <div class="flex h-11 items-center gap-2 px-3">
-      <Search class="size-4 shrink-0 text-[#FFB37A]" />
+      <Search class="size-4 shrink-0 text-[#EEA78C]" />
       <input
         class="min-w-0 flex-1 bg-transparent text-[13px] text-fg-1 outline-none placeholder:text-fg-4"
         placeholder="Find in session — prompts, messages, tools"
@@ -76,7 +76,7 @@
         onkeydown={onkey}
         use:autofocus
       />
-      <span class="shrink-0 rounded-full bg-[#FF7A3D]/15 px-2 py-0.5 font-mono text-[11px] text-[#FFB37A] tabular-nums">
+      <span class="shrink-0 rounded-full bg-[#EB5324]/15 px-2 py-0.5 font-mono text-[11px] text-[#EEA78C] tabular-nums">
         {query.trim()
           ? `${cursor >= 0 ? `${cursor + 1} / ` : ''}${total} match${total === 1 ? '' : 'es'}`
           : `${total} prompt${total === 1 ? '' : 's'}`}
@@ -116,7 +116,7 @@
                   class="flex w-full max-sm:min-h-11 items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-[#1F2435] {cursor === index ? 'bg-[#1F2537]' : ''}"
                   onclick={() => pick(index)}
                 >
-                  <span class="shrink-0 rounded-md border border-white/10 bg-[#1F2435] px-1.5 py-0.5 font-mono text-[9.5px] text-[#FFB37A]">{hit.label}</span>
+                  <span class="shrink-0 rounded-md border border-white/10 bg-[#1F2435] px-1.5 py-0.5 font-mono text-[9.5px] text-[#EEA78C]">{hit.label}</span>
                   <span class="min-w-0 flex-1 truncate text-[12px] {cursor === index ? 'text-fg-1' : 'text-fg-2'}">{hit.snippet}</span>
                 </button>
               </li>

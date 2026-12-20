@@ -409,7 +409,7 @@
       {#if !panel.component}
         <button
           type="button"
-          class="ui-press inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-[#FFB37A]"
+          class="ui-press inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-[#EEA78C]"
           title="Reload panel"
           aria-label="Reload panel"
           onclick={() => onreload?.(panelPluginId(panel))}
@@ -436,7 +436,7 @@
       {#if coreMode}
         <button
           type="button"
-          class="ui-press inline-flex size-9 max-sm:size-11 shrink-0 items-center justify-center rounded-xl bg-[#181C28] text-fg-1 transition-colors hover:text-[#FFB37A]"
+          class="ui-press inline-flex size-9 max-sm:size-11 shrink-0 items-center justify-center rounded-xl bg-[#181C28] text-fg-1 transition-colors hover:text-[#EEA78C]"
           title="Back"
           aria-label="Back"
           onclick={back}
@@ -455,7 +455,7 @@
         {/if}
         <button
           type="button"
-          class="ui-press inline-flex size-7 max-sm:size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-[#FFB37A]"
+          class="ui-press inline-flex size-7 max-sm:size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-[#EEA78C]"
           title="Reload panel"
           aria-label="Reload panel"
           onclick={() => onreload?.(activePluginId)}
@@ -492,7 +492,7 @@
           type="button"
           role="tab"
           aria-selected={!visibleMobilePanel}
-          class="ui-press inline-flex min-h-11 min-w-0 flex-1 items-center justify-center truncate rounded-lg px-3 py-2 font-display text-[12px] font-semibold transition-colors {!visibleMobilePanel ? 'bg-[#1B2030] text-[#FFB37A] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]' : 'text-[#7A819A] hover:text-fg-2'}"
+          class="ui-press inline-flex min-h-11 min-w-0 flex-1 items-center justify-center truncate rounded-lg px-3 py-2 font-display text-[12px] font-semibold transition-colors {!visibleMobilePanel ? 'bg-[#1B2030] text-[#EEA78C] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]' : 'text-[#7A819A] hover:text-fg-2'}"
           onclick={() => (open = false)}
         >Session</button>
         {#each mobilePanels as panel (panel.id)}
@@ -500,7 +500,7 @@
             type="button"
             role="tab"
             aria-selected={visibleMobilePanel?.id === panel.id}
-            class="ui-press inline-flex min-h-11 min-w-0 flex-1 items-center justify-center truncate rounded-lg px-3 py-2 font-display text-[12px] font-semibold transition-colors {visibleMobilePanel?.id === panel.id ? 'bg-[#1B2030] text-[#FFB37A] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]' : 'text-[#7A819A] hover:text-fg-2'}"
+            class="ui-press inline-flex min-h-11 min-w-0 flex-1 items-center justify-center truncate rounded-lg px-3 py-2 font-display text-[12px] font-semibold transition-colors {visibleMobilePanel?.id === panel.id ? 'bg-[#1B2030] text-[#EEA78C] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]' : 'text-[#7A819A] hover:text-fg-2'}"
             onclick={() => { activeId = panel.id; open = true; }}
           >{panel.title}</button>
         {/each}
@@ -546,7 +546,7 @@
           class="group relative w-px shrink-0 cursor-col-resize bg-white/8 transition-colors hover:bg-white/14 data-[dragging]:bg-brand/70"
         >
           <span
-            class="pointer-events-none absolute top-1/2 left-1/2 h-8 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/14 transition-all group-hover:bg-fg-3/70 group-data-[dragging]:h-12 group-data-[dragging]:bg-brand group-data-[dragging]:shadow-[0_0_12px_rgba(255,122,61,0.55)]"
+            class="pointer-events-none absolute top-1/2 left-1/2 h-8 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/14 transition-all group-hover:bg-fg-3/70 group-data-[dragging]:h-12 group-data-[dragging]:bg-brand group-data-[dragging]:shadow-[0_0_12px_rgba(235,83,36,0.55)]"
           ></span>
         </ResizableHandle>
         <ResizablePanel

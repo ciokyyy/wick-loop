@@ -19,7 +19,7 @@
   let { props }: ComponentRenderProps<typeof schema> = $props();
 
   const FILLS = [
-    'linear-gradient(90deg, #FF7A3D, #FF8F58)',
+    'linear-gradient(90deg, #EB5324, #EF6A40)',
     'linear-gradient(90deg, #60A5FA, #93C5FD)',
     'linear-gradient(90deg, #3ECF8E, #6EE7B7)',
     'linear-gradient(90deg, #F5A524, #FBBF24)'

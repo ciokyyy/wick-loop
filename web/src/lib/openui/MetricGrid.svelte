@@ -22,7 +22,7 @@
   function deltaTone(delta: string) {
     const trimmed = delta.trim();
     if (trimmed.startsWith('+')) return 'border-status-done/30 bg-status-done/10 text-status-done';
-    if (trimmed.startsWith('-')) return 'border-brand/30 bg-brand/10 text-[#FFB37A]';
+    if (trimmed.startsWith('-')) return 'border-brand/30 bg-brand/10 text-[#EEA78C]';
     return 'border-border-strong/70 bg-surface-2 text-fg-3';
   }
 </script>

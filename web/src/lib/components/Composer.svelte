@@ -360,9 +360,9 @@
 </script>
 
 {#snippet modelPillContent()}
-  {#if providerIcon}<span class="shrink-0"><Brand id={providerIcon} size={16} /></span>{:else}<Sparkles class="size-3.5 shrink-0 text-[#FF7A3D]" />{/if}
+  {#if providerIcon}<span class="shrink-0"><Brand id={providerIcon} size={16} /></span>{:else}<Sparkles class="size-3.5 shrink-0 text-[#EB5324]" />{/if}
   <span class="min-w-0 truncate">{model || 'Model'}</span>
-  {#if effort}<span class="hidden shrink-0 rounded-full bg-[#242A3E] px-1.5 py-px font-mono text-[9.5px] font-medium tracking-[0.04em] text-[#FFB37A] uppercase min-[410px]:inline">{effort}</span>{/if}
+  {#if effort}<span class="hidden shrink-0 rounded-full bg-[#242A3E] px-1.5 py-px font-mono text-[9.5px] font-medium tracking-[0.04em] text-[#EEA78C] uppercase min-[410px]:inline">{effort}</span>{/if}
 {/snippet}
 
 <div class="mx-auto w-full max-w-[820px] px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
@@ -459,7 +459,7 @@
       </div>
     {/if}
     <div
-      class={cn('composer-card relative rounded-2xl border border-white/[0.13] bg-[#121520]/95 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_20px_50px_-24px_rgba(0,0,0,0.9)] backdrop-blur-xl transition-[border-color,box-shadow] focus-within:border-[#FF7A3D]/45', dragging && 'border-brand')}
+      class={cn('composer-card relative rounded-2xl border border-white/[0.13] bg-[#121520]/95 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_20px_50px_-24px_rgba(0,0,0,0.9)] backdrop-blur-xl transition-[border-color,box-shadow] focus-within:border-[#EB5324]/45', dragging && 'border-brand')}
       role="group"
       ondragover={(event) => {
         event.preventDefault();
@@ -561,14 +561,14 @@
                             value={entry.id}
                             label={entry.label}
                             keywords={[entry.id, entry.provider, windowLabel(entry)]}
-                            class="flex max-sm:min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-transparent px-2.5 py-2 text-[13px] text-fg-1 outline-none data-highlighted:border-[#FF7A3D]/30 data-highlighted:bg-[#1B2030] {pickerActive?.id === entry.id ? 'border-[#FF7A3D]/30 bg-[#1B2030]' : ''}"
+                            class="flex max-sm:min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-transparent px-2.5 py-2 text-[13px] text-fg-1 outline-none data-highlighted:border-[#EB5324]/30 data-highlighted:bg-[#1B2030] {pickerActive?.id === entry.id ? 'border-[#EB5324]/30 bg-[#1B2030]' : ''}"
                           >
                             <Brand id={modelIconId(entry)} size={16} />
                             <span class="min-w-0 flex-1">
                               <span class="block truncate font-display text-[12.5px] font-medium">{entry.label} · {windowLabel(entry)}{entry.stale ? ' · stale' : ''}</span>
                               {#if priceLabel(entry.cost)}<span class="mt-0.5 inline-flex rounded-md border border-white/[0.06] bg-white/[0.04] px-1.5 py-px font-mono text-[9.5px] text-fg-4">{priceLabel(entry.cost)}</span>{/if}
                             </span>
-                            {#if pickerActive?.id === entry.id}<Check class="size-3.5 shrink-0 text-[#FFB37A]" />{/if}
+                            {#if pickerActive?.id === entry.id}<Check class="size-3.5 shrink-0 text-[#EEA78C]" />{/if}
                           </CommandItem>
                         {/each}
                       </CommandGroup>
@@ -584,7 +584,7 @@
                         <button
                           type="button"
                           aria-pressed={effort === option}
-                          class="rounded-md px-2 py-0.5 transition-colors {effort === option ? 'bg-[#FF7A3D]/20 font-semibold text-[#FFB37A]' : 'text-[#7A819A] hover:text-fg-1'}"
+                          class="rounded-md px-2 py-0.5 transition-colors {effort === option ? 'bg-[#EB5324]/20 font-semibold text-[#EEA78C]' : 'text-[#7A819A] hover:text-fg-1'}"
                           onclick={() => chooseEffort(option)}
                         >{option}</button>
                       {/each}
@@ -676,7 +676,7 @@
             label={action === 'steer' ? 'Steer' : 'Send'}
             shortcut="↵"
             side="top"
-            class={cn('ui-press inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#FF7A3D] px-0 font-display text-[12.5px] font-semibold text-[#090A0F] shadow-[0_8px_22px_-6px_rgba(255,122,61,0.8)] transition-colors group hover:bg-[#FF8F58] sm:h-8 sm:w-auto sm:px-3.5', MOTION_CLASS.press, 'active:scale-90 disabled:scale-90 disabled:opacity-40 aria-disabled:scale-90 aria-disabled:opacity-40 max-sm:disabled:scale-100 max-sm:aria-disabled:scale-100')}
+            class={cn('ui-press inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#EB5324] px-0 font-display text-[12.5px] font-semibold text-[#090A0F] shadow-[0_8px_22px_-6px_rgba(235,83,36,0.8)] transition-colors group hover:bg-[#EF6A40] sm:h-8 sm:w-auto sm:px-3.5', MOTION_CLASS.press, 'active:scale-90 disabled:scale-90 disabled:opacity-40 aria-disabled:scale-90 aria-disabled:opacity-40 max-sm:disabled:scale-100 max-sm:aria-disabled:scale-100')}
             disabled={!canSend}
             onclick={() => void submit()}
           >

@@ -56,7 +56,7 @@
 
 {#snippet modelItem(item: Model)}
   <button type="button" aria-pressed={picked === item.id} disabled={disabled || busy}
-    class="row flex w-full max-sm:min-h-11 items-center gap-2 rounded-lg border px-2 py-2 text-left {picked === item.id ? 'sel border-[#FF7A3D]/30 bg-[#1B2030]' : 'border-transparent'}"
+    class="row flex w-full max-sm:min-h-11 items-center gap-2 rounded-lg border px-2 py-2 text-left {picked === item.id ? 'sel border-[#EB5324]/30 bg-[#1B2030]' : 'border-transparent'}"
     onclick={() => (picked = item.id)}>
     <Brand id={modelIconId(item)} size={16} />
     <span class="min-w-0 flex-1 truncate text-[13px] text-fg-1">{item.label}</span>

@@ -126,7 +126,7 @@
       <p class="text-[12px] text-status-failed">{error}</p>
     {/if}
     <div class="flex gap-2">
-      <input class="field border-[#FF7A3D]/45 bg-[#0B0E16]" placeholder="New folder" aria-label="New folder name" bind:value={newName} />
+      <input class="field border-[#EB5324]/45 bg-[#0B0E16]" placeholder="New folder" aria-label="New folder name" bind:value={newName} />
       <button class="btn ui-press shrink-0 border-white/[0.10] bg-[#1B2030]" type="button" disabled={!path || !newName.trim()} onclick={create}>Create</button>
     </div>
     <AlertDialog.Footer>

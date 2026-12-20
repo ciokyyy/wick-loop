@@ -114,7 +114,7 @@
     </span>
     <span class="flex shrink-0 items-center gap-2 font-mono text-[9.5px] tracking-[0.08em] text-fg-4 uppercase">
       <span>Read-only</span>
-      <span class="text-[#FFB37A]">Open in Editor</span>
+      <span class="text-[#EEA78C]">Open in Editor</span>
     </span>
   </button>
   {#if status === 'error'}

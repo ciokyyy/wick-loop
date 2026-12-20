@@ -94,7 +94,7 @@
         <button
           type="button"
           class="ui-press rounded-lg px-3 py-1.5 text-[12px] font-medium transition-colors {source === item.value
-            ? 'bg-[#1B2030] text-[#FFB37A] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+            ? 'bg-[#1B2030] text-[#EEA78C] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
             : 'text-[#7A819A] hover:text-fg-2'}"
           aria-pressed={source === item.value}
           onclick={() => (source = item.value)}
@@ -151,7 +151,7 @@
               {@const open = expanded.has(entry.path)}
               <li
                 class="overflow-hidden rounded-2xl border bg-[#11141D] transition-colors {open
-                  ? 'border-[#FF7A3D]/30'
+                  ? 'border-[#EB5324]/30'
                   : 'border-white/[0.08] hover:border-white/[0.14]'}"
               >
                 <button

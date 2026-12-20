@@ -151,7 +151,7 @@
 {#snippet stateDot(running: boolean, failed: boolean)}
   <span class="flex h-4 w-2 shrink-0 items-center justify-center" aria-hidden="true">
     <span
-      class="h-2 w-2 rounded-full {failed ? 'bg-[#F87171]' : running ? 'bg-[#FF7A3D]' : 'bg-[#3ECF8E]'}"
+      class="h-2 w-2 rounded-full {failed ? 'bg-[#F87171]' : running ? 'bg-[#EB5324]' : 'bg-[#3ECF8E]'}"
       data-tool-dot
       data-tool-state={failed ? 'failed' : running ? 'running' : 'completed'}
     ></span>

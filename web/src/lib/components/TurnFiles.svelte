@@ -15,7 +15,7 @@
   };
   const tint = (path: string) =>
     /\.svelte$/i.test(path)
-      ? 'text-[#FFB37A] bg-[#FF7A3D]/10'
+      ? 'text-[#EEA78C] bg-[#EB5324]/10'
       : /\.(?:ts|tsx|js|jsx)$/i.test(path)
         ? 'text-[#7BB8FF] bg-[#60A5FA]/10'
         : 'text-[#98A0BA] bg-white/[0.06]';

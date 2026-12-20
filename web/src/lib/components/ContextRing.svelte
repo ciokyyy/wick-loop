@@ -34,7 +34,7 @@
         cy="10"
         r={R}
         fill="none"
-        stroke="#FF7A3D"
+        stroke="#EB5324"
         stroke-width="2.4"
         stroke-linecap="round"
         stroke-dasharray={C}

@@ -89,11 +89,11 @@
               <span class="block truncate font-mono text-[10.5px] text-fg-4">{project.root}</span>
             </span>
             {#if live > 0}
-              <span class="shrink-0 rounded-full border border-[#FF7A3D]/25 bg-[#FF7A3D]/12 px-1.5 py-0.5 font-mono text-[9.5px] text-[#FFB37A]">{live} live</span>
+              <span class="shrink-0 rounded-full border border-[#EB5324]/25 bg-[#EB5324]/12 px-1.5 py-0.5 font-mono text-[9.5px] text-[#EEA78C]">{live} live</span>
             {/if}
             {#if project.id === projectId}
-              <Check class="size-3.5 shrink-0 text-[#FFB37A]" />
-              <span class="absolute top-2 bottom-2 left-0 w-[2px] rounded-r-full bg-[#FF7A3D]" aria-hidden="true"></span>
+              <Check class="size-3.5 shrink-0 text-[#EEA78C]" />
+              <span class="absolute top-2 bottom-2 left-0 w-[2px] rounded-r-full bg-[#EB5324]" aria-hidden="true"></span>
             {/if}
           </CommandItem>
         {/each}
@@ -102,9 +102,9 @@
           value={ADD}
           label="Add project"
           keywords={['add', 'new', 'folder']}
-          class="flex max-sm:min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 text-left text-[12.5px] text-[#FFB37A] transition-colors data-[highlighted]:bg-[#1B2030]"
+          class="flex max-sm:min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 text-left text-[12.5px] text-[#EEA78C] transition-colors data-[highlighted]:bg-[#1B2030]"
         >
-          <span class="grid size-7 shrink-0 place-items-center rounded-lg border border-dashed border-[#FF7A3D]/40 text-[#FFB37A]"><PlusIcon class="size-3.5" /></span>
+          <span class="grid size-7 shrink-0 place-items-center rounded-lg border border-dashed border-[#EB5324]/40 text-[#EEA78C]"><PlusIcon class="size-3.5" /></span>
           <span class="font-medium">Add project folder</span>
         </CommandItem>
       </CommandList>

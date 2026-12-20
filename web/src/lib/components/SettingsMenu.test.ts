@@ -124,13 +124,13 @@ it('uses the shared orange active geometry on the active row', async () => {
   expect(project.getAttribute('aria-current')).toBe('page');
   expect(project.className).toContain('min-h-11');
   expect(project.className).toContain('rounded-xl');
-  expect(project.className).toContain('border-[#FF7A3D]/35');
+  expect(project.className).toContain('border-[#EB5324]/35');
   expect(project.className).toContain('bg-[#181C28]');
-  expect(project.innerHTML).toContain('bg-[#FF7A3D]/15');
-  expect(project.innerHTML).toContain('text-[#FFB37A]');
+  expect(project.innerHTML).toContain('bg-[#EB5324]/15');
+  expect(project.innerHTML).toContain('text-[#EEA78C]');
   const settings = within(nav).getByRole('button', { name: 'Settings' });
   expect(settings.getAttribute('aria-current')).toBeNull();
-  expect(settings.className).not.toContain('border-[#FF7A3D]/35');
+  expect(settings.className).not.toContain('border-[#EB5324]/35');
 });
 
 it('disables Editor and Issues with a short reason when unavailable', async () => {

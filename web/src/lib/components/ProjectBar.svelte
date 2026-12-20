@@ -64,7 +64,7 @@
   <button
     type="button"
     class={cn(
-      'ui-focus-ring ui-press ml-auto h-8 shrink-0 rounded-full border border-[#FF7A3D]/30 bg-[#FF7A3D] px-3 text-[12px] font-semibold text-[#090A0F] shadow-[0_8px_20px_-10px_rgba(255,122,61,0.9)] transition-colors hover:bg-[#FF8F58] max-sm:grid max-sm:size-11 max-sm:place-items-center max-sm:border-0 max-sm:bg-transparent max-sm:px-0 max-sm:text-fg-2 max-sm:shadow-none max-sm:hover:bg-[#161A27] max-sm:hover:text-fg-1',
+      'ui-focus-ring ui-press ml-auto h-8 shrink-0 rounded-full border border-[#EB5324]/30 bg-[#EB5324] px-3 text-[12px] font-semibold text-[#090A0F] shadow-[0_8px_20px_-10px_rgba(235,83,36,0.9)] transition-colors hover:bg-[#EF6A40] max-sm:grid max-sm:size-11 max-sm:place-items-center max-sm:border-0 max-sm:bg-transparent max-sm:px-0 max-sm:text-fg-2 max-sm:shadow-none max-sm:hover:bg-[#161A27] max-sm:hover:text-fg-1',
       sidebarOpen && 'lg:hidden'
     )}
     aria-label="New session"

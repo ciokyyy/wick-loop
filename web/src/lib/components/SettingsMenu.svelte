@@ -128,10 +128,10 @@
       <div class="min-h-0 flex-1 overflow-y-auto px-3 pt-2.5 pb-2">
         <button
           type="button"
-          class="ui-press flex min-h-11 w-full items-center gap-2.5 rounded-2xl border border-[#FF7A3D]/25 bg-[#141826] px-2.5 text-left transition-colors hover:border-[#FF7A3D]/40"
+          class="ui-press flex min-h-11 w-full items-center gap-2.5 rounded-2xl border border-[#EB5324]/25 bg-[#141826] px-2.5 text-left transition-colors hover:border-[#EB5324]/40"
           onclick={() => go(() => onproject?.())}
         >
-          <span class="grid size-7 shrink-0 place-items-center rounded-lg bg-[#FF7A3D] font-display text-[13px] font-bold text-[#090A0F]" aria-hidden="true">W</span>
+          <span class="grid size-7 shrink-0 place-items-center rounded-lg bg-[#EB5324] font-display text-[13px] font-bold text-[#090A0F]" aria-hidden="true">W</span>
           <span class="min-w-0 flex-1">
             <span class="block truncate font-display text-[12.5px] font-semibold text-fg-1">{projectName || 'Project'}</span>
             <span class="block font-mono text-[9px] font-medium tracking-[0.08em] text-[#8D94AD] uppercase">Project workspace</span>
@@ -211,22 +211,22 @@
     aria-current={row.active ? 'page' : undefined}
     disabled={row.disabled}
     class="ui-press flex min-h-11 w-full items-center gap-2.5 rounded-xl border px-2 py-1.5 text-left transition-colors {row.active
-      ? 'border-[#FF7A3D]/35 bg-[#181C28]'
+      ? 'border-[#EB5324]/35 bg-[#181C28]'
       : 'border-transparent hover:border-white/[0.06] hover:bg-[#121520]'} disabled:cursor-not-allowed disabled:opacity-50"
     onclick={() => { if (!row.disabled) go(row.onselect); }}
   >
-    <span class="grid size-7 shrink-0 place-items-center rounded-lg {row.active ? 'bg-[#FF7A3D]/15 text-[#FFB37A]' : 'bg-[#121520] text-[#8D94AD]'}">
+    <span class="grid size-7 shrink-0 place-items-center rounded-lg {row.active ? 'bg-[#EB5324]/15 text-[#EEA78C]' : 'bg-[#121520] text-[#8D94AD]'}">
       <RowIcon class="size-[15px]" />
     </span>
     <span class="min-w-0 flex-1">
-      <span class="block truncate font-display text-[12px] font-medium {row.active ? 'text-[#FFB37A]' : 'text-fg-1'}">{row.title}</span>
+      <span class="block truncate font-display text-[12px] font-medium {row.active ? 'text-[#EEA78C]' : 'text-fg-1'}">{row.title}</span>
       {#if row.desc}
         <span class="block truncate text-[10px] leading-4 text-[#8D94AD]">{row.desc}</span>
       {/if}
     </span>
     {#if row.dot}
-      <span class="size-1.5 shrink-0 rounded-full {row.dot === 'green' ? 'bg-[#34D399]' : 'bg-[#FF7A3D]'}" aria-hidden="true"></span>
+      <span class="size-1.5 shrink-0 rounded-full {row.dot === 'green' ? 'bg-[#34D399]' : 'bg-[#EB5324]'}" aria-hidden="true"></span>
     {/if}
-    <ChevronRight class="size-3.5 shrink-0 {row.active ? 'text-[#FFB37A]' : 'text-[#6F7690]'}" />
+    <ChevronRight class="size-3.5 shrink-0 {row.active ? 'text-[#EEA78C]' : 'text-[#6F7690]'}" />
   </button>
 {/snippet}

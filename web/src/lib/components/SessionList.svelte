@@ -479,7 +479,7 @@
     <div class="relative">
       <svg viewBox="0 0 24 24" class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 fill-none stroke-current stroke-2 text-fg-4" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
       <input
-        class={cn('ui-focus-ring w-full rounded-full border border-white/[0.08] bg-[#0F121B] pl-8 text-[13px] text-fg-1 placeholder:text-fg-4 focus:border-[#FF7A3D]/45', compact ? 'h-8 max-sm:h-11 pr-12' : 'h-9 max-sm:min-h-11 pr-3')}
+        class={cn('ui-focus-ring w-full rounded-full border border-white/[0.08] bg-[#0F121B] pl-8 text-[13px] text-fg-1 placeholder:text-fg-4 focus:border-[#EB5324]/45', compact ? 'h-8 max-sm:h-11 pr-12' : 'h-9 max-sm:min-h-11 pr-3')}
         placeholder="Search sessions"
         aria-label="Search sessions"
         bind:value={query}

@@ -14,7 +14,7 @@ form, the open Session marked) and a one-row 44 px footer dock (Usage, Providers
 Status, Project settings and Settings) whose current route carries `aria-current="page"`.
 The active rail icon and indicator are Global blue (`--accent-global #60A5FA`) on
 Global host pages (`settings`, `providers`, `usage`, `status`, `plugins`, `prompts`)
-and Local ember (`--brand #FF7A3D`) on Project / Session routes. The sidebar is not
+and Local ember (`--brand #EB5324`) on Project / Session routes. The sidebar is not
 shown on the design canvas.
 
 Phones have no rail: the Sessions tab of the Project screen (`ProjectBar` over
@@ -76,7 +76,7 @@ Surfaces use the Ember Instrument scale: `--surface-0` (`#090A0F`) page, `--side
 (`#0B0D14`), `--surface-1` (`#0F121B`) cards, `--surface-2` (`#161A27`) controls and
 `--surface-3` (`#1E2334`) active/hover; text runs `--fg-1 #F3F4F8`, `--fg-2 #C6CCE0`,
 `--fg-3 #A4ACC6`, `--fg-4 #8D94AD` and `--fg-disabled #6D748D`. Local ember is
-`--brand`/`--accent-local #FF7A3D`; Global host blue is `--accent-global #60A5FA`.
+`--brand`/`--accent-local #EB5324`; Global host blue is `--accent-global #60A5FA`.
 Three self-hosted fonts via `@font-face`: `IBM Plex Sans` (`--font-sans`), `Space Grotesk` (`--font-display`) and `IBM Plex Mono` (`--font-mono`). Cards pair
 `--border`/`--border-strong` hairlines with `--shadow-card`, `--shadow-popover` and
 `--shadow-dock` plus a 1 px inset top highlight. Code and log wells use `--code-bg`
