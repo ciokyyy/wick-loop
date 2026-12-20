@@ -1,3 +1,10 @@
+---
+title: Rules
+description: Write standing instructions for a Project, watch the 8 KiB cap, and know when they reach a turn.
+sidebar:
+  order: 2
+---
+
 # Rules
 
 Rules are text a Project sends to the model with every turn, after the system

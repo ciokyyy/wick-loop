@@ -1,0 +1,58 @@
+---
+---
+
+<section id="compression" class="border-t border-line bg-bg">
+  <div class="mx-auto w-full max-w-[1440px] px-5 py-20 sm:px-8 lg:px-10 lg:py-28 xl:px-16">
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-end lg:gap-12">
+      <h2 class="font-display text-[clamp(2rem,4vw,3.75rem)] font-extrabold leading-[1.02] tracking-[-0.04em] text-balance text-fg">The model folds its own history.</h2>
+      <p class="max-w-[400px] text-pretty text-[16px] leading-[1.65] text-fg2">When context fills up, the model folds history it has already consumed. Wick keeps the exact wording on disk so the model can restore it. The design follows <a href="https://www.npmjs.com/package/billion-context" rel="noopener" class="text-link">billion-context</a> on npm.</p>
+    </div>
+
+    <div data-r class="mt-12 rounded-card border border-line bg-bg2/70 p-6 sm:p-8 lg:mt-14 lg:p-10">
+      <div class="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between sm:gap-10">
+        <p class="break-words font-mono text-[13px] leading-[1.75] text-fg sm:text-[16px] xl:text-[18px]">📦 <span data-type>[acp] Compressed turns 11–48 into block b6 · astro scaffold, anime.js+astro skills installed, impeccable context</span></p>
+        <span class="shrink-0 text-[12px] text-fg3">From this site's own Session</span>
+      </div>
+      <p class="mt-5 border-t border-line pt-5 text-[14px] leading-[1.6] text-fg2">That line is real: the Session that designed this page folded its own history while it worked.</p>
+    </div>
+
+    <div data-stagger class="mt-12 lg:mt-16">
+      <div class="grid gap-5 border-t border-line py-8 md:grid-cols-[minmax(0,320px)_minmax(0,1fr)] md:gap-12">
+        <div>
+          <code class="font-mono text-[13px] leading-[1.7] text-fg sm:text-[14px]">compress(start, end, summary, topic)</code>
+        </div>
+        <div class="max-w-[700px]">
+          <p class="text-[15.5px] leading-[1.65] text-fg2 text-pretty">The model itself folds consumed history by calling <code class="inline-code">compress</code>. The originals go to <code class="inline-code">&lt;session&gt;/spill/&lt;block&gt;.json</code>; the turn keeps one marker line.</p>
+        </div>
+      </div>
+
+      <div class="grid gap-5 border-y border-line py-8 md:grid-cols-[minmax(0,320px)_minmax(0,1fr)] md:gap-12">
+        <div class="space-y-2">
+          <code class="block font-mono text-[13px] leading-[1.7] text-fg sm:text-[14px]">decompress(block)</code>
+          <code class="block font-mono text-[13px] leading-[1.7] text-fg sm:text-[14px]">search_context(query)</code>
+        </div>
+        <div class="max-w-[700px]">
+          <p class="text-[15.5px] leading-[1.65] text-fg2 text-pretty">The model can call <code class="inline-code">decompress</code> or <code class="inline-code">search_context</code> to restore the exact wording.</p>
+        </div>
+      </div>
+    </div>
+
+    <div data-stagger class="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-3 lg:mt-12">
+      <div class="border-t border-line pt-5">
+        <div class="font-display text-[48px] font-extrabold leading-none tracking-[-0.04em] text-fg sm:text-[56px]">1 line</div>
+        <div class="mt-4 text-[14px] font-medium text-fg2">Marker</div>
+        <p class="mt-2 text-[14px] leading-[1.6] text-fg3 text-pretty">Each folded run leaves one line in the turn; the exact wording stays on disk.</p>
+      </div>
+      <div class="border-t border-line pt-5">
+        <div class="font-display text-[48px] font-extrabold leading-none tracking-[-0.04em] text-fg sm:text-[56px]"><span data-count="5">5</span></div>
+        <div class="mt-4 text-[14px] font-medium text-fg2">Nudge states</div>
+        <p class="mt-2 text-[14px] leading-[1.6] text-fg3 text-pretty">First, pressure, emergency, tier 2 and tier 3. You set the pressure and emergency bands in Settings.</p>
+      </div>
+      <div class="border-t border-line pt-5">
+        <div class="font-display text-[48px] font-extrabold leading-none tracking-[-0.04em] text-fg sm:text-[56px]"><span data-count="4">4</span>×</div>
+        <div class="mt-4 text-[14px] font-medium text-fg2">Preflight backstop</div>
+        <p class="mt-2 text-[14px] leading-[1.6] text-fg3 text-pretty">When input alone exceeds the window, a preflight backstop folds the oldest run, up to 4 times.</p>
+      </div>
+    </div>
+  </div>
+</section>

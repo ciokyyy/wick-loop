@@ -8,53 +8,89 @@
 [![Release](https://img.shields.io/github/v/release/ciokyyy/wick-loop?logo=github&label=Release)](https://github.com/ciokyyy/wick-loop/releases/latest)
 [![Rust](https://img.shields.io/badge/Rust-stable-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![License: Wick Trusted Use](https://img.shields.io/badge/License-Wick%20Trusted%20Use-blue.svg)](LICENSE)
-[![GitHub stars](https://img.shields.io/github/stars/ciokyyy/wick-loop?style=social)](https://github.com/ciokyyy/wick-loop/stargazers)
 
 **Local coding-agent daemon in Rust where one proxy owns the model wire.**
 
-[Features](#-features) • [Architecture](#-architecture--diagrams) • [Getting Started](#-getting-started) • [CLI & Usage](#-cli--usage) • [Testing & Development](#-testing--development)
+[Website](https://wick.cioky.dev) • [Docs](https://wick.cioky.dev/docs/) • [Install](#-quick-install) • [Usage](#-quick-usage) • [Reference](#-table-of-contents)
 
 </div>
 
 ---
 
-## 👋 Overview
+![Wick proxy wire diagram: Claude Code, Pi and Antigravity connect to the Wick daemon on 127.0.0.1:3000, which folds turns, lands steers, carries history and meters usage between Anthropic Messages, OpenAI Chat, OpenAI Responses and Google GenAI.](docs/readme-hero.png)
 
-`wick-loop` is a local coding-agent daemon written in Rust that serves an embedded SvelteKit UI on loopback, runs Sessions through pluggable agent harnesses (`agy`, `pi`, `claude`, and generic ACP), and routes every model request through one local proxy so context compression, steering, tool policy, prompt pinning, and usage metering live in one place.
+## 👋 Why Wick
 
-Every core capability is owned by one Rust crate. A rule written once in the proxy, tool server, or prompt store applies identically across every harness and model provider without per-agent adapters.
+`wick-loop` is a local coding-agent daemon written in Rust that serves an embedded SvelteKit UI on loopback, runs Sessions through the `agy`, `pi` and `claude` harnesses, and routes every model request through one local proxy so context compression, steering, tool policy, prompt pinning and usage metering live in one place.
 
----
+- **Folds long Sessions** — declares `compress`, `decompress`, `search_context` and `acp_status` on the wire, drives a nudge state machine and preflight overflow backstop, and replaces oversized tool results with `ctx:` spill handles without breaking prompt caches
+- **Lands steers mid-turn byte-identically** — splices queued steers onto their anchor tool-result turns without re-serializing thought signatures
+- **Carries history across model and harness switches** — sanitizes turns (`carry`) when switching harnesses or models mid-Session
+- **Serves one tool server and Python REPL to every harness** — the same `rmcp` tool server and stateful `execute` REPL, with project-jailed file and search tools, shell, background jobs and bounded fan-out
+- **Meters usage** — pins prompt texts and tool descriptions per Session at launch, strips forged proxy markers, and records per-request input/cache usage from each upstream response
 
-## 💡 What This Solves & Why It Matters
+Harnesses run with empty built-in system prompts while the proxy injects Session-pinned policies. Every core capability is owned by one Rust crate, so a rule written once in the proxy, tool server or prompt store applies identically across every harness and model provider without per-agent adapters. Running coding agents directly against providers fragments this infrastructure: each CLI and SDK invents its own compaction, drops or mutates steering messages mid-turn, drifts prompts mid-run (breaking prompt caches), loses history when you switch models or agents and exposes inconsistent filesystem/shell tools. Wick sits at that wire boundary instead.
 
-Running coding agents directly against providers fragments critical infrastructure across every CLI and SDK:
-
-- **Before:** Each harness invents its own context compaction, drops or mutates steering messages mid-turn, drifts prompts mid-run (breaking provider prompt caches), loses history when you switch models or agents, and exposes inconsistent filesystem/shell tools.
-- **After:** `wick-loop` sits at the wire boundary. Harnesses run with empty built-in system prompts while the proxy injects Session-pinned policies, enforces billion-context folding and `ctx:` spill handles without breaking prompt caches, re-attaches queued steers byte-identically, sanitizes turns across harness/model switches (`carry`), and gives every harness the exact same `rmcp` tool server.
-
----
-
-## 🎯 Who It Is For
-
-- **Engineers running long-horizon coding Sessions** across multiple model providers and agent harnesses (`agy`, `pi`, `claude`, ACP) from one self-hosted loopback UI and PWA
-- **Teams standardizing agent workflows** via shared skills (`SKILL.md`), goldfish reviewer personas, fallback model ladders, and automated `scripts/check` verification
+- **For** engineers running long-horizon coding Sessions across multiple model providers and agent harnesses from one self-hosted loopback UI and PWA, and teams standardizing agent workflows via shared skills (`SKILL.md`), goldfish reviewer personas, fallback model ladders and automated `scripts/check` verification
 - **Not for** multi-tenant public SaaS hosting without an authenticating reverse proxy — `wick` assumes a single local operator and binds `127.0.0.1` by default
 
----
+## 🤖 Harnesses
+
+| Harness | ID | Transport | What it runs |
+| --- | --- | --- | --- |
+| **Antigravity ACP** | `agy` | ACP | `agy_acp_server.par` with live model and reasoning-effort discovery |
+| **pi ACP** | `pi` | ACP over SSE | `pi --mode acp` in isolated per-Session `HOME`s for `opencode-go`, `openai-codex` (ChatGPT OAuth) and 29 bundled API-key providers |
+| **Claude Code** | `claude` | `stream-json` | `claude` CLI with OAuth `.credentials.json` rotation sync and `--resume` continuity |
+
+`agy` and `pi` share the internal ACP driver in `crates/harness-acp`, supporting live `configure_model` and `thought_level` changes. The [full provider table](#-subsystem-reference) lists all 29 API-key providers.
+
+## 📦 Quick Install
+
+### 📋 Prerequisites
+
+- [Rust](https://www.rust-lang.org/) (current stable) and `cargo`
+- [Bun](https://bun.sh/) 1.x (the web workspace uses Bun exclusively)
+- `git`
+- Python 3 (for the `execute` REPL bridge)
+- At least one harness binary (`agy`, `pi` or `claude`) on `PATH` or configured via env var
+- Optional companion tools monitored on **Status -> External Binaries**: `rtk` and `figcraft` (`scripts/install-figcraft`)
+
+### ⚡ Three commands from source
+
+```bash
+git clone https://github.com/ciokyyy/wick-loop.git && cd wick-loop
+(cd web && bun install --frozen-lockfile && bun run build)
+cargo build --release -p wick && ./target/release/wick
+```
+
+`wick` embeds `web/build` at compile time via `rust-embed`, so the frontend builds first (a sidecar `--web-dir` or `<exe dir>/web` overrides the embedded bundle at runtime). Success produces `target/release/wick`. The daemon binds `127.0.0.1:3000` quietly; open <http://127.0.0.1:3000> in your browser (or check `curl http://127.0.0.1:3000/health` returns `ok`), then configure provider keys or OAuth login in **Providers**. Full guides live at <https://wick.cioky.dev/docs/> (published from `docs/guide`).
+
+## 🚀 Quick Usage
+
+```bash
+wick                                  # serve the UI and API on http://127.0.0.1:3000
+wick --data-root /tmp/wick-dev        # isolated scratch root for development
+wick mcp --root <PROJECT_DIR> --spill <SPILL_DIR> --global-skills <DIR>
+wick digest --out <DIR>               # secret-redacted Session and skill telemetry
+wick update --check                   # print available release without installing
+```
+
+Run `wick --help` for all flags and subcommands; see [CLI, Flags & Subcommands](#-cli-flags--subcommands) below and the [guides](https://wick.cioky.dev/docs/) for depth.
 
 ## 📖 Table of Contents
 
-- [👋 Overview](#-overview)
-- [💡 What This Solves & Why It Matters](#-what-this-solves--why-it-matters)
-- [🎯 Who It Is For](#-who-it-is-for)
+- [👋 Why Wick](#-why-wick)
+- [🤖 Harnesses](#-harnesses)
+- [📦 Quick Install](#-quick-install)
+- [🚀 Quick Usage](#-quick-usage)
 - [✨ Features](#-features)
 - [🧱 Architecture & Diagrams](#-architecture--diagrams)
-- [🚀 Getting Started](#-getting-started)
-- [💻 CLI & Usage](#-cli--usage)
+- [🔍 Subsystem Reference](#-subsystem-reference)
+- [💻 CLI, Flags & Subcommands](#-cli-flags--subcommands)
 - [🔧 Configuration](#-configuration)
 - [🔄 Upgrading](#-upgrading)
 - [🧪 Testing & Development](#-testing--development)
+- [🩺 Troubleshooting](#-troubleshooting)
 - [📁 Project Structure](#-project-structure)
 - [🧭 Status & Scope](#-status--scope)
 - [🤝 Contributing](#-contributing)
@@ -64,6 +100,9 @@ Running coding agents directly against providers fragments critical infrastructu
 ---
 
 ## ✨ Features
+
+<details>
+<summary><strong>Expand the full feature breakdown and tech stack</strong></summary>
 
 ### 🔌 Model-Wire Proxy (`crates/proxy`)
 
@@ -84,7 +123,7 @@ Running coding agents directly against providers fragments critical infrastructu
 - **Antigravity ACP (`harness-agy`)** — Runs `agy_acp_server.par` with live model and reasoning-effort discovery over ACP
 - **pi ACP (`harness-pi`)** — Drives `pi --mode acp` in isolated per-Session `HOME`s over SSE for `opencode-go`, `openai-codex` (ChatGPT OAuth), and 29 bundled API-key providers
 - **Claude Code (`harness-claude`)** — Drives `claude` over `stream-json` with OAuth `.credentials.json` rotation sync and `--resume` continuity
-- **Generic ACP (`harness-acp`)** — Shared ACP driver supporting live `configure_model` and `thought_level` changes
+- **Shared ACP driver (`harness-acp`)** — Internal ACP session driver shared by `agy` and `pi`, supporting live `configure_model` and `thought_level` changes
 
 ### 👥 Subagents, Tiers & Fallback Ladders (`crates/api`, `crates/daemon`)
 
@@ -96,7 +135,7 @@ Running coding agents directly against providers fragments critical infrastructu
 - **Skill catalog & modules** — Discovers `SKILL.md` bundles from global (`~/.agents/skills`) and project (`.agents/skills`) roots, freezes `skill-catalog.md` at Session start to preserve prompt caches, groups skills via `skill-modules.json`, tracks downloads in `skills-lock.json`, and guards agent-origin edits via `wick://skills/<root>/<name>/...` with 10-version backups and per-skill locks
 - **Telemetry digest** — `wick digest` produces secret-redacted Session and skill usage reports (`index.md` + per-Session files) consumed by `/ember-retro`
 
-### 🗄️ Session Storage & Archive (`crates/store`)
+### 🗃 Session Storage & Archive (`crates/store`)
 
 - **Hot files, cold archive** — A Session idle for 12 hours is folded into `<data-root>/archive.db` by the hourly sweep: `events/`, `splices.jsonl` and `spill/` become zstd blobs (identical bytes stored once, each read back and compared before the hot file is deleted), opening the Session writes them back, and every event (prompts, steers, compressions, tool inputs and outputs, errors, usage) also gets a row for SQL search and retro analysis.
 
@@ -104,7 +143,7 @@ Running coding agents directly against providers fragments critical infrastructu
 
 - **Live operator console** — Embedded into `wick` via `rust-embed` (or served from a sidecar `web/` directory) with live SSE Session streams, collapsible tool/thinking runs, context-ring breakdown, `/cache` prompt-cache analyzer, composer attachments and `/skill` slash expansion, subagent tree/report cards, provider OAuth & API-key settings, usage history, a subscription quota line under the Session header (Claude, Antigravity and Codex models), skills viewer/editor, `/design` FigCraft live viewer, External Binaries status monitor (`agy`, `claude`, `pi`, `rtk`, `figcraft`), and installable PWA Web Push notifications
 
-### 🛠️ Tech Stack
+### 🧰 Tech Stack
 
 **Backend (Rust Workspace)**
 
@@ -125,9 +164,14 @@ Running coding agents directly against providers fragments critical infrastructu
 [![Vite](https://img.shields.io/github/package-json/dependency-version/ciokyyy/wick-loop/dev/vite?filename=web/package.json&logo=vite&logoColor=white&label=Vite)](https://vite.dev/)
 [![Vitest](https://img.shields.io/github/package-json/dependency-version/ciokyyy/wick-loop/dev/vitest?filename=web/package.json&logo=vitest&logoColor=white&label=Vitest)](https://vitest.dev/)
 
+</details>
+
 ---
 
 ## 🧱 Architecture & Diagrams
+
+<details>
+<summary><strong>Show the subsystem table and five Mermaid diagrams</strong></summary>
 
 Four subsystems own almost all behaviour in `wick-loop`, each keeping its state in one place:
 
@@ -147,7 +191,7 @@ flowchart LR
   PR["crates/prompts<br/>Session-pinned texts"] -->|policy & nudges| PX
   PR -->|tool descriptions| TL
 
-  RUN -->|spawns & steers| H["Harness<br/>agy / pi / claude / ACP"]
+  RUN -->|spawns & steers| H["Harness<br/>agy / pi / claude"]
   H -->|POST /proxy/token/wire| PX["Model-Wire Proxy<br/>crates/proxy"]
   PX -->|upstream wire| M["Model Providers<br/>Google / OpenAI / Anthropic"]
   H -->|MCP stdio| TL["MCP Tool Server<br/>crates/tools"]
@@ -206,7 +250,7 @@ flowchart TD
 
 ### 🔧 4. MCP Tool Server, Python `execute` Bridge & Subagent Orchestration
 
-`wick mcp` exposes the workspace `Toolbox` over `rmcp` stdio so ACP and non-ACP harnesses receive identical capabilities, while `spawn`/`steer`/`stop`/`result`/`submit` coordinate six isolated subagent roles:
+`wick mcp` exposes the workspace `Toolbox` over `rmcp` stdio so every harness (`agy`, `pi`, `claude`) receives identical capabilities, while `spawn`/`steer`/`stop`/`result`/`submit` coordinate six isolated subagent roles:
 
 ```mermaid
 flowchart LR
@@ -225,6 +269,7 @@ flowchart LR
   SUB --> R3["scout<br/>read-only + read-only bash allowlist"]
   SUB --> R4["goldfish<br/>stateless persona, execute + submit, Landlock jail"]
   R1 & R2 & R3 & R4 -->|batch barrier + FallbackLadder| ST["Delivered to Parent as Steer"]
+```
 
 ### 📚 5. Skills, Prompt Store & Retrospective Loop
 
@@ -242,11 +287,16 @@ flowchart TD
   DG --> RT["/ember-retro<br/>updates skills on >= 3-session patterns"]
 ```
 
-Further internal notes live in [docs/architecture.md](docs/architecture.md) and [GLOSSARY.md](GLOSSARY.md). Usage guides for agents and users in other projects are indexed in [docs/guide/README.md](docs/guide/README.md).
+Further internal notes live in [docs/architecture.md](docs/architecture.md) and [GLOSSARY.md](GLOSSARY.md). Usage guides for agents and users in other projects are indexed in [docs/guide/README.md](docs/guide/README.md) and published at [wick.cioky.dev/docs/](https://wick.cioky.dev/docs/).
+
+</details>
 
 ---
 
 ## 🔍 Subsystem Reference
+
+<details>
+<summary><strong>Show the tool matrix, harnesses, 29 providers and HTTP/SSE surface</strong></summary>
 
 ### 🧰 MCP Tools, Proxy Wire Tools & Subagent Matrix
 
@@ -273,7 +323,6 @@ Further internal notes live in [docs/architecture.md](docs/architecture.md) and 
 
 - **Antigravity ACP (`agy`)** — `agy_acp_server.par` with live model and reasoning-effort discovery
 - **Claude Code (`claude`)** — `claude` CLI over `stream-json` with OAuth `.credentials.json` sync and `--resume`
-- **Generic ACP (`acp`)** — Any ACP-compatible binary with live model and thought-level selection
 - **pi ACP (`pi`)** — Isolated per-Session `HOME` over SSE supporting `opencode-go`, `openai-codex` (ChatGPT OAuth), and 29 API-key providers in `crates/core/src/providers.rs`:
 
 <details>
@@ -327,57 +376,14 @@ Further internal notes live in [docs/architecture.md](docs/architecture.md) and 
 
 </details>
 
----
-
-## 🚀 Getting Started
-
-### 📋 Prerequisites
-
-Ensure these tools are installed before building:
-
-- [Rust](https://www.rust-lang.org/) (current stable) and `cargo`
-- [Bun](https://bun.sh/) 1.x (web workspace uses Bun exclusively)
-- `git`
-- Python 3 (for the `execute` REPL bridge)
-- At least one agent harness binary (`agy`, `pi`, `claude`, or an ACP agent) on `PATH` or configured via env var
-- Optional companion tools monitored on **Status -> External Binaries**: `rtk` and `figcraft` (`scripts/install-figcraft`)
-
-### 📦 Installation
-
-#### 1. Clone the repository
-
-```bash
-git clone https://github.com/ciokyyy/wick-loop.git
-cd wick-loop
-```
-
-#### 2. Build the embedded web UI
-
-`wick` embeds `web/build` at compile time via `rust-embed`, so build the frontend first (a sidecar `--web-dir` or `<exe dir>/web` overrides the embedded bundle at runtime):
-
-```bash
-cd web && bun install --frozen-lockfile && bun run build && cd ..
-```
-
-#### 3. Build the wick binary
-
-```bash
-cargo build --release -p wick
-```
-
-Success produces `target/release/wick`.
-
-#### 4. Start the daemon and verify
-
-```bash
-./target/release/wick
-```
-
-On success it binds `127.0.0.1:3000` quietly; open <http://127.0.0.1:3000> in your browser (or check `curl http://127.0.0.1:3000/health` returns `ok`), then configure your provider keys or OAuth login in **Providers**.
+</details>
 
 ---
 
-## 💻 CLI & Usage
+## 💻 CLI, Flags & Subcommands
+
+<details>
+<summary><strong>Show daemon flags and the mcp, digest and update subcommands</strong></summary>
 
 ### ⚡ Daemon flags
 
@@ -397,18 +403,25 @@ On success it binds `127.0.0.1:3000` quietly; open <http://127.0.0.1:3000> in yo
 
 ```bash
 # Serve one Session's workspace tools over MCP stdio
-wick mcp --root <PROJECT_DIR> --spill <SPILL_DIR> [--global-skills <DIR>]
+wick mcp --root <PROJECT_DIR> --spill <SPILL_DIR> [--global-skills <DIR>] [--plugin-skills <DIR> ...] [--project-tools <NAMES>]
 
 # Generate LLM-free Session and skill telemetry facts (consumed by /ember-retro)
 wick digest [--since <UNIX_MS>] [--limit <N>] [--session <ID>] [--out <DIR>]
 
 # Check, install, or roll back daemon releases
-wick update [--check] [--rollback] [--manifest <URL>] [--file <PATH>] [--major] [--next-version]
+wick update [--check] [--rollback] [--manifest <URL>] [--session <ID>] [--file <PATH>] [--major] [--next-version]
 ```
+
+`--plugin-skills` repeats per enabled plugin skill root; `--project-tools` is a comma-separated list of the Project's enabled tools (empty hides every gated server). `wick update --file` installs a local build one version up (`--major` steps the first number: 0.0.12 becomes 1.0.0), and `--next-version` prints the version the next release would carry.
+
+</details>
 
 ---
 
 ## 🔧 Configuration
+
+<details>
+<summary><strong>Show data/config roots, settings, keys, mcp.json, env and discovery</strong></summary>
 
 Operator configuration lives under `--data-root` and `--config-root`, never in this repository.
 
@@ -440,9 +453,14 @@ Environment variables:
 - `WICK_BASE_URL` — Same as `--base-url`; seeds `settings.json` when it holds no `base_url`
 - `WICK_WEB_DIR` — Same as `--web-dir`; serve the web UI from this directory
 
+</details>
+
 ---
 
 ## 🔄 Upgrading
+
+<details>
+<summary><strong>Show wick update and local release scripts</strong></summary>
 
 ```bash
 wick update            # install newest GitHub release
@@ -461,9 +479,14 @@ scripts/release --web-only   # rebuild web/ and hot-swap the sidecar web dir; no
 scripts/release --force-web  # rebuild web/ even when web inputs are unchanged
 ```
 
+</details>
+
 ---
 
 ## 🧪 Testing & Development
+
+<details>
+<summary><strong>Show scratch-root runs, scripts/check stages and OpenAPI notes</strong></summary>
 
 Run the daemon against an isolated scratch root while developing:
 
@@ -482,7 +505,14 @@ scripts/check-changed  # only stages touched by the current working tree
 
 > **Note:** The `openapi` stage regenerates [openapi.json](openapi.json) and `web/src/lib/api/schema.d.ts`, and `generated` fails if either has uncommitted diffs. Read [AGENTS.md](AGENTS.md) and any crate-level `AGENTS.md` before changing contracts, and update them in the same commit.
 
-### 🩺 Troubleshooting
+</details>
+
+---
+
+## 🩺 Troubleshooting
+
+<details>
+<summary><strong>Show common startup, binary, cache and CI failures</strong></summary>
 
 | Symptom | Likely Cause | Fix |
 | --- | --- | --- |
@@ -491,9 +521,14 @@ scripts/check-changed  # only stages touched by the current working tree
 | Prompt cache hit rate drops unexpectedly | Mid-run prompt override or unpinned system text | Inspect `/cache` in the UI and set `WICK_PROXY_DUMP=<dir>` to compare incoming vs. wire payloads |
 | `scripts/check` stage fails | Lint, OpenAPI drift, web test, or Rust test failure | Read `target/<stage>.log` for the stage named by `target/<stage>.failed` |
 
+</details>
+
 ---
 
 ## 📁 Project Structure
+
+<details>
+<summary><strong>Show the workspace directory tree</strong></summary>
 
 ```text
 wick-loop/
@@ -512,13 +547,16 @@ wick-loop/
 │   ├── tools/           # rmcp server, Python execute bridge, jail, spill & persona stores
 │   └── wick/            # Leaf wick binary: embedded web bundle + release version stamp
 ├── web/                 # SvelteKit 3 + Svelte 5 + Tailwind v4 + shadcn-svelte PWA (embedded or sidecar)
-├── docs/                # Architecture documentation and brand logo
+├── docs/                # Architecture docs, guides (published at wick.cioky.dev/docs/) and brand logo
+├── site/                # Landing page and Starlight docs site source for wick.cioky.dev
 ├── specs/               # Design and phase specification documents
 ├── scripts/             # check, check-changed, release, icon & wire-diff scripts
 ├── vendor/              # Vendored ember workflow skills
 ├── Cargo.toml           # Workspace manifest and strict clippy lints
 └── openapi.json         # Generated OpenAPI specification
 ```
+
+</details>
 
 ---
 
@@ -536,9 +574,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for workflow, commit format (`type(scope)
 
 ## 📜 License
 
-Free to use for personal, educational, research and other non-commercial purposes.
+**Wick Trusted Use** is a source-available licence. Free to use, copy, modify and distribute for personal, educational, research and other non-commercial purposes.
 
-Commercial use requires emailing [contact@cioky.dev](mailto:contact@cioky.dev) with your name or company, contact details and a short description of your intended use, and receiving confirmation that you have been added to the Trusted by list. See [LICENSE](LICENSE) for the full terms.
+Commercial use — including use in a business, use to provide paid products or services, and use for internal business operations — requires emailing [contact@cioky.dev](mailto:contact@cioky.dev) with your name or company, contact details and a short description of your intended use, and receiving written confirmation (email is sufficient) that you have been added to the "Trusted by" list. The maintainer may approve or decline commercial use at their discretion. See [LICENSE](LICENSE) for the full terms, including attribution and no-warranty conditions.
 
 Unless you state otherwise, any contribution you submit for inclusion in this project is licensed under the same terms.
 

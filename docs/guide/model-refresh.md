@@ -1,3 +1,10 @@
+---
+title: Refreshing the model list
+description: Press Refresh models to pull the pi.dev official model catalogue into pi and opencode-go.
+sidebar:
+  order: 3
+---
+
 # Refreshing the model list
 
 pi ships a fixed model list that only changes with a pi release. pi.dev publishes the official, newer model catalogue for each provider (the one released pi clients pull within hours), so the daemon fetches it and gives the models to pi.

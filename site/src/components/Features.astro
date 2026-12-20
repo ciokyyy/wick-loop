@@ -1,0 +1,112 @@
+---
+const roles = [
+  { name: "worker", desc: "edits, runs the shell" },
+  { name: "scout", desc: "reads only" },
+  { name: "goldfish", desc: "one-shot review, no memory" },
+  { name: "reviewers", desc: "spec, standards, design" },
+];
+---
+
+<section id="features" class="border-t border-line bg-bg">
+  <div class="mx-auto w-full max-w-[1440px] px-5 py-20 sm:px-8 lg:grid lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] lg:gap-16 lg:px-10 lg:py-28 xl:px-16">
+    <div class="grid gap-6 lg:sticky lg:top-28 lg:grid-cols-1 lg:content-start lg:self-start">
+      <h2 class="font-display text-[clamp(2rem,4vw,3.75rem)] font-extrabold leading-[1.02] tracking-[-0.04em] text-balance text-fg">Built for Sessions that run all day.</h2>
+      <p class="max-w-[400px] text-pretty text-[16px] leading-[1.65] text-fg2">A daemon, a proxy and a tool server in one Rust binary, with a web UI on 127.0.0.1. No Wick account and no Wick API key.</p>
+    </div>
+
+    <div data-feature-rows class="relative mt-12 lg:mt-0">
+      <div class="absolute -left-8 bottom-0 top-0 hidden w-px bg-line lg:block" aria-hidden="true"><div data-progress-line class="h-full w-full origin-top scale-y-0 bg-ember"></div></div>
+      <div class="flex items-center justify-between gap-4 border-b border-line pb-3 text-[12px] text-fg3">
+        <span>One Session's day</span>
+        <span>Example Session</span>
+      </div>
+
+      <div data-r class="grid gap-4 border-b border-line py-8 lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-10 lg:py-10">
+        <span class="font-mono text-[12px] leading-[1.7] text-fg3 lg:pt-1.5">session start</span>
+        <div>
+          <h3 class="font-display text-[24px] font-bold leading-[1.15] tracking-[-0.03em] text-fg text-balance">Your plans, not another bill.</h3>
+          <p class="mt-2 max-w-[560px] text-[15px] leading-[1.65] text-fg2 text-pretty">Wick drives the agents you already sign in to. Pick a model and Wick starts the agent that owns it.</p>
+          <ul class="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-[14px] text-fg2">
+            <li><span class="text-fg">Claude Code</span> <code class="inline-code">claude/*</code></li>
+            <li><span class="text-fg">Pi</span> <code class="inline-code">opencode-go/*</code> <code class="inline-code">openai-codex/*</code></li>
+            <li><span class="text-fg">Antigravity</span> fallback for other models</li>
+          </ul>
+        </div>
+      </div>
+
+      <div data-r class="grid gap-4 border-b border-line py-8 lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-10 lg:py-10">
+        <span class="font-mono text-[12px] leading-[1.7] text-fg3 lg:pt-1.5">turn 61 of 96</span>
+        <div>
+          <h3 class="font-display text-[24px] font-bold leading-[1.15] tracking-[-0.03em] text-fg text-balance">Switch model mid-Session.</h3>
+          <p class="mt-2 max-w-[600px] text-[15px] leading-[1.65] text-fg2 text-pretty">After the fold, switch from Claude Code <code class="inline-code whitespace-nowrap">claude-opus</code> to Pi <code class="inline-code whitespace-nowrap">deepseek</code> without starting over. History is the core turns; only what the new wire cannot take is cut.</p>
+          <div class="mt-5 grid max-w-[600px] gap-5 sm:grid-cols-2">
+            <div class="border-t border-cool/50 pt-3">
+              <div class="flex items-center gap-2 text-[13px] font-medium text-fg"><span class="size-[6px] rounded-full bg-cool" aria-hidden="true"></span>Carried</div>
+              <ul class="mt-2 space-y-1 text-[14px] text-fg2">
+                <li>Turns, tool calls, results</li>
+                <li>Folded blocks and <code class="inline-code">ctx:</code> handles</li>
+              </ul>
+            </div>
+            <div class="border-t border-line pt-3">
+              <div class="flex items-center gap-2 text-[13px] font-medium text-fg"><span class="size-[6px] rounded-full bg-fg3" aria-hidden="true"></span>Cut</div>
+              <p class="mt-2 text-[14px] text-fg2">What the new wire cannot take.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div data-r class="grid gap-4 border-b border-line py-8 lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-10 lg:py-10">
+        <span class="font-mono text-[12px] leading-[1.7] text-fg3 lg:pt-1.5">parallel work</span>
+        <div>
+          <h3 class="font-display text-[24px] font-bold leading-[1.15] tracking-[-0.03em] text-fg text-balance">Subagents with real roles.</h3>
+          <p class="mt-2 max-w-[560px] text-[15px] leading-[1.65] text-fg2 text-pretty">Each role runs on a tier with an ordered fallback.</p>
+          <ul class="mt-5 max-w-[560px]">
+            {roles.map((role) => (
+              <li class="grid grid-cols-[92px_minmax(0,1fr)] gap-3 border-t border-line py-2.5 last:border-b">
+                <span class="text-[14px] font-medium text-fg">{role.name}</span>
+                <span class="text-[14px] text-fg2">{role.desc}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      <div data-r class="grid gap-4 border-b border-line py-8 lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-10 lg:py-10">
+        <span class="font-mono text-[12px] leading-[1.7] text-fg3 lg:pt-1.5">skill catalog</span>
+        <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_260px] lg:items-start lg:gap-10">
+          <div>
+            <h3 class="font-display text-[24px] font-bold leading-[1.15] tracking-[-0.03em] text-fg text-balance">Skills are folders.</h3>
+            <p class="mt-2 max-w-[560px] text-[15px] leading-[1.65] text-fg2 text-pretty">A <code class="inline-code">SKILL.md</code> in <code class="inline-code">~/.agents/skills</code> or in your repo. The catalog freezes when a Session starts, so the cache holds.</p>
+          </div>
+          <pre class="overflow-x-auto rounded-card border border-line bg-bg2/70 px-4 py-3 font-mono text-[12px] leading-[1.75] text-fg2" tabindex="0" aria-label="Skill folder layout"><code>.agents/skills/
+  release-checklist/
+    SKILL.md</code></pre>
+        </div>
+      </div>
+
+      <div data-r class="grid gap-4 border-b border-line py-8 lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-10 lg:py-10">
+        <span class="font-mono text-[12px] leading-[1.7] text-fg3 lg:pt-1.5">on your phone</span>
+        <div>
+          <h3 class="font-display text-[24px] font-bold leading-[1.15] tracking-[-0.03em] text-fg text-balance">Install the UI as an app.</h3>
+          <p class="mt-2 max-w-[560px] text-[15px] leading-[1.65] text-fg2 text-pretty">Push notifications reach you when a Session needs you.</p>
+        </div>
+      </div>
+
+      <div data-r class="grid gap-4 border-b border-line py-8 lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-10 lg:py-10">
+        <span class="font-mono text-[12px] leading-[1.7] text-fg3 lg:pt-1.5">idle 12 hours</span>
+        <div>
+          <h3 class="font-display text-[24px] font-bold leading-[1.15] tracking-[-0.03em] text-fg text-balance">Idle Sessions pack away.</h3>
+          <p class="mt-2 max-w-[640px] text-[15px] leading-[1.65] text-fg2 text-pretty">Sessions idle for 12 hours pack into one archive file at the next hourly sweep. Every byte is read back and compared before the hot copy goes; opening the Session writes it back.</p>
+        </div>
+      </div>
+
+      <div data-r class="grid gap-4 py-8 lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-10 lg:py-10">
+        <span class="font-mono text-[12px] leading-[1.7] text-fg3 lg:pt-1.5">every response</span>
+        <div>
+          <h3 class="font-display text-[24px] font-bold leading-[1.15] tracking-[-0.03em] text-fg text-balance">Real usage metering.</h3>
+          <p class="mt-2 max-w-[640px] text-[15px] leading-[1.65] text-fg2 text-pretty">Input, cache and output tokens from every provider response, plus subscription quota, recorded under the Session.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

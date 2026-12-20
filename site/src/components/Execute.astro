@@ -1,0 +1,54 @@
+---
+const lanes = Array.from({ length: 8 }, (_, i) => 11 + i * 14);
+const facts = [
+  { code: "execute", text: "One workspace tool: a persistent Python REPL." },
+  { code: "tools.<name>", text: "Every other tool is a function." },
+  { code: "tools.map / tools.parallel", text: "Fan out up to 16 calls at once." },
+  { code: "exec/<id>.out", text: "Output over 32 KiB spills to disk; the reply keeps head and tail." },
+  { code: "exec #N · tools.run", text: "Every call is saved as exec #N and can be rerun with tools.run." },
+  { code: "mcp.json", text: "MCP servers are callable from the same script." },
+];
+---
+
+<section id="execute" class="border-t border-line bg-bg">
+  <div class="mx-auto w-full max-w-[1440px] px-5 py-20 sm:px-8 lg:px-10 lg:py-28 xl:px-16">
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-end lg:gap-12">
+      <h2 class="font-display text-[clamp(2rem,4vw,3.75rem)] font-extrabold leading-[1.02] tracking-[-0.04em] text-balance text-fg">Many tool calls, one model turn.</h2>
+      <p class="max-w-[400px] text-pretty text-[16px] leading-[1.65] text-fg2">Execute-only mode gives the agent one workspace tool, <code class="inline-code">execute</code>, a persistent Python REPL. Every other tool is a function <code class="inline-code">tools.&lt;name&gt;</code>.</p>
+    </div>
+
+    <div class="mt-12 grid gap-10 lg:mt-16 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-16">
+      <div class="min-w-0">
+        <div data-r class="rounded-card border border-line bg-bg2">
+          <div class="flex items-center justify-between gap-4 border-b border-line px-4 py-3 sm:px-5">
+            <span class="font-mono text-[13px] text-fg">execute</span>
+            <span class="text-[12px] text-fg3">persistent Python REPL</span>
+          </div>
+          <pre class="overflow-x-auto px-4 py-5 font-mono text-[12.5px] leading-[1.9] text-fg2 sm:px-6 sm:text-[14px]" tabindex="0" aria-label="Python code sample"><code data-type>paths = tools.sh("git ls-files 'crates/*.rs'", raw=True).split()
+views = tools.map(tools.read, paths)
+big = [(v.path, v.total_lines) for v in views if v.total_lines > 800]</code></pre>
+        </div>
+        <div class="mt-6 flex items-center gap-3 sm:gap-4" data-fanout aria-hidden="true">
+          <span class="shrink-0 font-mono text-[12.5px] text-fg">execute</span>
+          <svg class="h-[96px] min-w-0 flex-1 sm:h-[120px]" viewBox="0 0 400 120" fill="none">
+            {lanes.map((y) => <path d={`M0 60 C80 60, 90 ${y}, 170 ${y} L230 ${y} C310 ${y}, 320 60, 400 60`} stroke="rgba(198,204,224,0.18)" stroke-width="1" vector-effect="non-scaling-stroke" />)}
+            {lanes.map((y) => <rect data-node x="194" y={y - 4} width="12" height="8" rx="2" fill="#111A33" stroke="rgba(198,204,224,0.22)" vector-effect="non-scaling-stroke" />)}
+            {lanes.map(() => <circle data-dot r="3" fill="#EB5324" opacity="0" />)}
+          </svg>
+          <span class="shrink-0 text-[13px] text-fg2" data-reply>one reply</span>
+        </div>
+        <p class="mt-6 max-w-[560px] text-[15px] leading-[1.65] text-fg2 text-pretty">Many tool calls become one model turn. The script does the fan-out and returns only what the model needs.</p>
+        <a href="/docs/execute-only/" class="text-link mt-5 inline-flex text-[14px] font-medium">Execute-only docs</a>
+      </div>
+
+      <ul data-stagger class="border-b border-line sm:grid sm:grid-cols-2 sm:gap-x-8" aria-label="Execute-only facts">
+        {facts.map((fact) => (
+          <li class="border-t border-line py-4">
+            <code class="font-mono text-[12.5px] leading-[1.6] text-fg">{fact.code}</code>
+            <p class="mt-1 text-[14.5px] leading-[1.6] text-fg2 text-pretty">{fact.text}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </div>
+</section>

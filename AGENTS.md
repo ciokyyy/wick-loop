@@ -13,6 +13,7 @@ Web tooling is bun: `bun`, `bunx` and `bun.lock` everywhere, never npm or anothe
 - Style: concise, current, operational. Broad rules live in parents, concrete names in children. Never duplicate a rule across docs; each rule has one home. No history, no obvious statements, no warnings for dead risks.
 - Closeout: re-check changed paths against the chain, update the owning docs, refresh indexes, run the check when code changed.
 - Guides for outside agents: a change that adds or alters behaviour an agent or user in another project sees (a tool, setting, endpoint, config key, UI feature) needs its page `docs/guide/<feature>.md` in the same task, written for a reader who has no checkout: what it is, how to use it, one working example. Add the page to `docs/guide/README.md`.
+- Public docs: `docs/guide` is published at https://wick.cioky.dev/docs/ via `site/`, so guides must contain no secrets, private paths, internal-only notes or unfinished plans.
 
 ## Check
 

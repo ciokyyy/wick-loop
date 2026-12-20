@@ -1,0 +1,40 @@
+---
+---
+<wick-theme-select class="wk-theme-select">
+  <label>
+    <span class="sr-only">Theme</span>
+    <select aria-label="Theme">
+      <option value="dark">Dark</option>
+      <option value="light">Light</option>
+    </select>
+    <svg class="chevron" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </label>
+</wick-theme-select>
+
+<script is:inline>
+  (() => {
+    const stored = localStorage.getItem('starlight-theme');
+    const theme = stored === 'light' ? 'light' : 'dark';
+    document.querySelectorAll('wick-theme-select select').forEach((select) => { select.value = theme; });
+  })();
+</script>
+
+<script>
+  class WickThemeSelect extends HTMLElement {
+    connectedCallback() {
+      const select = this.querySelector('select');
+      if (!select) return;
+      const stored = localStorage.getItem('starlight-theme');
+      select.value = stored === 'light' ? 'light' : 'dark';
+      select.addEventListener('change', () => {
+        const theme = select.value === 'light' ? 'light' : 'dark';
+        document.documentElement.dataset.theme = theme;
+        localStorage.setItem('starlight-theme', theme);
+        document.querySelectorAll<HTMLSelectElement>('wick-theme-select select').forEach((other) => {
+          other.value = theme;
+        });
+      });
+    }
+  }
+  customElements.define('wick-theme-select', WickThemeSelect);
+</script>

@@ -1,0 +1,93 @@
+---
+const steps = [
+  {
+    n: "01",
+    title: "Your agent sends",
+    body: "Claude Code, Pi or Antigravity points at Wick instead of the provider. Nothing in the agent changes.",
+  },
+  {
+    n: "02",
+    title: "Wick reads it once",
+    body: "Four wire formats become one neutral list of turns. One rule then works for every agent.",
+  },
+  {
+    n: "03",
+    title: "Wick shapes it",
+    ember: true,
+    body: "",
+  },
+  {
+    n: "04",
+    title: "The model answers and you steer",
+    body: "Wick writes the request back in the provider's own format, lands your steer mid-turn byte-identical, and records the real usage.",
+  },
+];
+const sent = Array.from({ length: 58 });
+const kept = Array.from({ length: 10 });
+---
+
+<section id="how" class="border-t border-line bg-bg">
+  <div class="mx-auto w-full max-w-[1440px] px-5 py-20 sm:px-8 lg:px-10 lg:py-28 xl:px-16">
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-end lg:gap-12">
+      <h2 class="font-display text-[clamp(2rem,4vw,3.75rem)] font-extrabold leading-[1.02] tracking-[-0.04em] text-balance text-fg">One turn, through the wire.</h2>
+      <p class="max-w-[400px] text-pretty text-[16px] leading-[1.65] text-fg2">Every request your agent makes passes through one process on your machine. That is where the rules live, so they hold for every agent and every model.</p>
+    </div>
+
+    <ol data-stagger class="mt-12 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:mt-16 lg:grid-cols-4">
+      {steps.map((step) => (
+        <li class={`border-t pt-5 ${step.ember ? "border-ember/70" : "border-line"}`}>
+          <div data-num class={`font-mono text-[12px] ${step.ember ? "text-ember" : "text-fg3"}`}>{step.n}</div>
+          <h3 class="mt-4 font-display text-[22px] font-bold leading-[1.15] tracking-[-0.025em] text-fg text-balance">{step.title}</h3>
+          {step.ember ? (
+            <p class="mt-3 text-[14.5px] leading-[1.6] text-fg2 text-pretty">Consumed turns fold away. Oversized tool output spills to disk; the turn keeps a placeholder naming a <code class="inline-code">ctx:</code> handle that <code class="inline-code">read</code> can fetch back.</p>
+          ) : (
+            <p class="mt-3 text-[14.5px] leading-[1.6] text-fg2 text-pretty">{step.body}</p>
+          )}
+        </li>
+      ))}
+    </ol>
+
+    <div data-fold-viz class="mt-14 rounded-card border border-line bg-bg2/70 p-6 sm:p-8 lg:p-10">
+      <div class="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_400px] lg:gap-10">
+        <div>
+          <div class="flex items-baseline justify-between gap-3">
+            <span class="text-[13px] font-medium text-fg2">What the agent sent</span>
+            <span class="font-mono text-[12px] text-fg3">58 turns</span>
+          </div>
+          <div data-sent class="mt-4 grid h-[160px] grid-cols-[repeat(58,minmax(0,1fr))] gap-[2px]" aria-hidden="true">
+            {sent.map((_, i) => (i >= 10 && i < 48 ? <span data-fold class="h-full w-full rounded-[1px] bg-ember/45"></span> : <span class="h-full w-full rounded-[1px] bg-fg3/35"></span>))}
+          </div>
+        </div>
+
+        <div>
+          <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <span class="text-[13px] font-medium text-fg2">What the model received</span>
+            <span class="font-mono text-[12px] text-fg3">10 turns + 1 block + 10 turns</span>
+          </div>
+          <div class="mt-4 flex h-[160px] flex-col gap-2">
+            <div data-kept class="grid min-h-[24px] flex-1 grid-cols-10 gap-[3px]" aria-hidden="true">
+              {kept.map(() => <span class="h-full w-full rounded-[1px] bg-fg3/50"></span>)}
+            </div>
+            <div data-block class="shrink-0 border-y border-line py-2.5">
+              <div class="flex items-center gap-2">
+                <span class="size-[6px] shrink-0 rounded-full bg-ember shadow-[0_0_8px_rgba(235,83,36,0.8)]" aria-hidden="true"></span>
+                <span data-type class="font-mono text-[12px] leading-[1.4] text-fg">Turns 11–48 folded into block b6</span>
+              </div>
+              <div class="mt-1 pl-[14px] text-[12px] leading-[1.4] text-fg3">astro scaffold, anime.js+astro skills installed, impeccable context</div>
+            </div>
+            <div data-kept class="grid min-h-[24px] flex-1 grid-cols-10 gap-[3px]" aria-hidden="true">
+              {kept.map(() => <span class="h-full w-full rounded-[1px] bg-fg3/50"></span>)}
+            </div>
+          </div>
+        </div>
+
+        <div class="border-t border-line pt-6 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0">
+          <h3 class="font-display text-[26px] font-bold leading-[1.1] tracking-[-0.03em] text-fg text-balance">Sessions that never hit the wall.</h3>
+          <p class="mt-4 text-[15px] leading-[1.65] text-fg2 text-pretty">The model folds work it has finished into its own summary. The system prompt and tool list stay byte-identical, so the cached prefix stays valid.</p>
+          <p class="mt-4 text-[14px] leading-[1.6] text-fg3 text-pretty">The agent never sees the fold. It keeps sending its full history; Wick sends the short one.</p>
+          <span class="mt-6 inline-block text-[12px] text-fg3">Example Session</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

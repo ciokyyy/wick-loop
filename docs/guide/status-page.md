@@ -1,3 +1,10 @@
+---
+title: Status page
+description: Read host, process, storage and external-binary telemetry, and filter the monthly token ledger.
+sidebar:
+  order: 2
+---
+
 # Status page
 
 The Status view (`/status`) has a **System** tab for the daemon's machine and a **Tokens** tab for the subscription token ledger.

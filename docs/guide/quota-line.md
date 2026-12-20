@@ -1,3 +1,10 @@
+---
+title: Quota line
+description: Read a subscription model's 5-hour and weekly quota in a thin line under the Session header.
+sidebar:
+  order: 7
+---
+
 # Quota line
 
 A thin line under a Session's header shows how much of the model's subscription quota is used.

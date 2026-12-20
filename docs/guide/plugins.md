@@ -1,3 +1,10 @@
+---
+title: Plugins
+description: Manage built-in plugins, build external plugins and Web UI panels, and call the plugin host API.
+sidebar:
+  order: 1
+---
+
 # Plugins
 
 Wick's daemon owns a plugin kernel and manages built-in plugins at runtime. Built-in toggles are global, persist in `<config_root>/plugins.json`, and take effect without a restart.

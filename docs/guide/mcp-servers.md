@@ -1,3 +1,10 @@
+---
+title: MCP servers and Craft apps
+description: Add MCP servers to mcp.json, gate them per Project, start servers on first call, and open Craft app editors.
+sidebar:
+  order: 3
+---
+
 # MCP servers and Craft apps
 
 Extra MCP servers reach a Session through the `execute` tool, never as separate tools. A server named `photocraft` answers `tools.call("photocraft.<tool>", ...)` inside `execute`. A server can be global, or gated so that only the Projects that switch it on see it. The Craft apps (`photocraft`, `deckcraft` and the rest of `scripts/verify-craft.tsv`) and FigCraft use the gate.

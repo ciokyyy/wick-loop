@@ -1,3 +1,10 @@
+---
+title: Execute-only mode
+description: Every Session advertises one workspace tool, execute, with typed tools.* wrappers and a shared 32 KiB output spill.
+sidebar:
+  order: 1
+---
+
 # Execute-only mode
 
 Every Session role, including Goldfish, advertises one workspace tool, `execute`. Every other tool (`read`, `edit`, `bash`, `grep` and the rest) stays callable inside a script as `tools.<name>(...)`. A Subagent (Worker, Scout, Reviewer or Goldfish) also keeps `submit`, because it ends its turn with it.

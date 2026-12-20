@@ -1,0 +1,59 @@
+---
+import WickMark from "./WickMark.astro";
+import GithubIcon from "./GithubIcon.astro";
+
+const links = [
+  { href: "#how", label: "How it works" },
+  { href: "#compression", label: "Compression" },
+  { href: "#execute", label: "Execute" },
+  { href: "#plugins", label: "Plugins" },
+  { href: "#install", label: "Install" },
+  { href: "/docs/", label: "Docs" },
+];
+---
+<header class="sticky top-0 z-50 border-b border-line bg-bg/80 backdrop-blur-md">
+  <span data-scroll-progress class="pointer-events-none absolute inset-x-0 -bottom-px h-px origin-left scale-x-0 bg-ember" aria-hidden="true"></span>
+  <div class="mx-auto flex h-[60px] w-full max-w-[1440px] items-center justify-between gap-4 px-5 sm:px-8 lg:h-[72px] lg:px-10 xl:px-16">
+    <a href="#top" class="flex items-center gap-2.5 rounded-sm" aria-label="Wick home">
+      <WickMark class="h-7 w-7 lg:h-8 lg:w-8" />
+      <span class="font-display text-[21px] font-extrabold leading-none tracking-[-0.04em] text-fg lg:text-[24px]">wick</span>
+    </a>
+
+    <nav aria-label="Primary" class="hidden items-center gap-6 text-[14px] font-medium text-fg2 lg:flex xl:gap-8">
+      {links.map((link) => (
+        <a href={link.href} class="transition-colors hover:text-fg">{link.label}</a>
+      ))}
+      <a href="https://github.com/ciokyyy/wick-loop" rel="noopener" class="flex items-center gap-2 rounded-[10px] border border-line px-3.5 py-2 text-fg transition-colors hover:border-fg2/40 hover:bg-bg2">
+        <GithubIcon class="h-4 w-4" />
+        GitHub
+      </a>
+    </nav>
+
+    <div class="flex items-center gap-2 lg:hidden">
+      <a href="https://github.com/ciokyyy/wick-loop" rel="noopener" aria-label="Wick on GitHub" class="flex items-center gap-1.5 rounded-[10px] border border-line px-3 py-2 text-[13px] font-medium text-fg">
+        <GithubIcon class="h-4 w-4" />
+        GitHub
+      </a>
+      <details class="mobile-menu relative">
+        <summary class="flex list-none items-center gap-1.5 rounded-[10px] border border-line px-3 py-2 text-[13px] font-medium text-fg2 [&::-webkit-details-marker]:hidden">
+          <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></svg>
+          Menu
+        </summary>
+        <nav aria-label="Mobile" class="absolute right-0 top-[calc(100%+10px)] w-56 rounded-card border border-line bg-bg2 p-2 shadow-[0_18px_40px_rgba(0,0,0,0.45)]">
+          {links.map((link) => (
+            <a href={link.href} class="block rounded-[10px] px-3 py-2.5 text-[15px] text-fg2 hover:bg-bg3 hover:text-fg">{link.label}</a>
+          ))}
+        </nav>
+      </details>
+    </div>
+  </div>
+</header>
+
+<script>
+  document.querySelectorAll<HTMLDetailsElement>(".mobile-menu").forEach((menu) => {
+    menu.querySelectorAll("a").forEach((link) => link.addEventListener("click", () => (menu.open = false)));
+    document.addEventListener("click", (event) => {
+      if (menu.open && !menu.contains(event.target as Node)) menu.open = false;
+    });
+  });
+</script>

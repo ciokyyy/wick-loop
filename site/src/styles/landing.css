@@ -1,0 +1,150 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #060a17;
+  --color-bg2: #0b1226;
+  --color-bg3: #111a33;
+  --color-line: rgba(198, 204, 224, 0.12);
+  --color-fg: #f3f4f8;
+  --color-fg2: #c6cce0;
+  --color-fg3: #8d94ad;
+  --color-ember: #eb5324;
+  --color-cool: #00978d;
+  --color-cool-hi: #7fd6cf;
+  --color-deep: #051230;
+  --font-display: "Bricolage Grotesque", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius-card: 16px;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    scroll-behavior: smooth;
+    scroll-padding-top: 88px;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: rgba(235, 83, 36, 0.32);
+    color: var(--color-fg);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-fg);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+  a, button, summary { -webkit-tap-highlight-color: transparent; }
+  button, summary { cursor: pointer; }
+  * { scrollbar-width: thin; scrollbar-color: #243152 transparent; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: #243152;
+    border-radius: 999px;
+    border: 2px solid var(--color-bg);
+  }
+  ::-webkit-scrollbar-thumb:hover { background: #33446f; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .dot-grid {
+    background-image: radial-gradient(rgba(198, 204, 224, 0.075) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  @media (max-width: 639px) {
+    .dot-grid { background-size: 20px 20px; }
+  }
+  .skip-link {
+    position: fixed;
+    left: 16px;
+    top: 16px;
+    z-index: 100;
+    transform: translateY(-200%);
+    border-radius: 8px;
+    background: var(--color-fg);
+    color: var(--color-deep);
+    padding: 10px 16px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .skip-link:focus { transform: translateY(0); }
+  .text-link {
+    color: var(--color-fg);
+    text-decoration: underline;
+    text-decoration-color: rgba(198, 204, 224, 0.35);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+    transition: color 0.15s ease, text-decoration-color 0.15s ease;
+  }
+  .text-link:hover {
+    color: var(--color-cool-hi);
+    text-decoration-color: var(--color-cool-hi);
+  }
+  .inline-code {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+    color: var(--color-fg);
+    background: var(--color-bg3);
+    padding: 0.1em 0.35em;
+    border-radius: 4px;
+    overflow-wrap: anywhere;
+  }
+
+  /* Static state is the full ember live path; the pulse layer only shows while the timeline runs. */
+  .wire-pulse {
+    opacity: 0;
+    stroke-dasharray: 18 120;
+    stroke-dashoffset: 0;
+  }
+  .wire-live { opacity: 1; }
+  .wire[data-motion="on"] .wire-live { opacity: 0.75; }
+  @media (prefers-reduced-motion: reduce) {
+    .wire .wire-pulse { display: none; }
+    .wire .wire-live { opacity: 1 !important; }
+  }
+
+  .plugin-switch .switch-track { background: rgba(198, 204, 224, 0.16); }
+  .plugin-switch .switch-knob {
+    background: var(--color-fg3);
+    transform: translateX(2px);
+  }
+  .plugin-switch[aria-checked="true"] .switch-track { background: var(--color-cool); }
+  .plugin-switch[aria-checked="true"] .switch-knob {
+    background: var(--color-cool-hi);
+    transform: translateX(22px);
+  }
+
+  /* Hidden only while motion.ts runs its intro; html.motion is dropped if the module never loads. */
+  .motion :is([data-h], [data-card], [data-hg], [data-hero] svg.wire, [data-r], [data-stagger] > *):not([data-shown]) { visibility: hidden; }
+  .spot {
+    --mx: -400px;
+    --my: -400px;
+    opacity: 0;
+    background-image: radial-gradient(rgba(235, 83, 36, 0.55) 1.2px, transparent 1.2px);
+    background-size: 24px 24px;
+    mask-image: radial-gradient(220px circle at var(--mx) var(--my), #000 0%, transparent 100%);
+  }
+  @media (max-width: 639px) { .spot { background-size: 20px 20px; } }
+  .plugin-switch[data-pre] .switch-track { background: rgba(198, 204, 224, 0.16); }
+  .plugin-switch[data-pre] .switch-knob { background: var(--color-fg3); transform: translateX(2px); }
+  .plugin-switch .switch-track, .plugin-switch .switch-knob { transition: background-color 0.3s ease, transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  [data-feature-rows] > .grid > span:first-child { transition: color 0.4s ease; }
+  .motion [data-feature-rows] > .grid[data-active] > span:first-child { color: var(--color-ember); }
+}

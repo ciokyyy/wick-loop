@@ -113,9 +113,10 @@ record of a folded range, so the model is told to search before restoring.
    - **first** fires at `max(min(75000, window / 2), window / 10)` once there
      is compressible mass, because a fold restarts the provider cache from its
      first turn;
-   - **pressure** fires at `max_context_limit` (75% by default) and
-     **emergency** at `emergency_threshold_percent` (95%); both win over the
-     first nudge and need a benefit of at least `max(5000, window / 100)` tokens;
+   - **pressure** fires at `max_context_limit` and **emergency** at
+     `emergency_threshold_percent` (daemon Settings defaults: 20% and 25%;
+     `NudgeConfig::default` values are 75% and 95%); both win over the first
+     nudge and need a benefit of at least `max(5000, window / 100)` tokens;
    - **tier2** fires when the block summaries hold at least 35000 tokens
      (re-armed after one growth step) or when active blocks reach `tier2_trigger`
      (default 10): the nudge lists runs of adjacent summaries, and until the next

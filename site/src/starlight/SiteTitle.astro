@@ -1,0 +1,8 @@
+---
+import WickMark from "./WickMark.astro";
+const { siteTitle, siteTitleHref } = Astro.locals.starlightRoute;
+---
+<a href={siteTitleHref} class="site-title sl-flex" aria-label="wick home">
+  <WickMark class="wick-mark" />
+  <span class="wick-wordmark" translate="no">{siteTitle}</span>
+</a>

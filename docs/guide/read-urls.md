@@ -1,3 +1,10 @@
+---
+title: Reading URLs
+description: "How read fetches a page: site handlers, user-agent rotation, remote readers, and the keys they use."
+sidebar:
+  order: 2
+---
+
 # Reading URLs
 
 `read` with an `http://`, `https://` or `www.` target fetches the page and returns Markdown. The fetch runs on the `omp-web` reader, which picks the cheapest way that works.
@@ -13,12 +20,12 @@ The header line names the way that won: `[url] 120 lines via jina as text/markdo
 
 ## Keys
 
-Open Settings, Tool keys, and paste a key. No restart needed.
+Open **Settings** and use the **Web search and fetching** section to save a key. The tools read saved keys on their next call; an empty value removes a key. No restart needed.
 
-- Firecrawl: `FIRECRAWL_API_KEY`
-- Parallel: `PARALLEL_API_KEY`
-- Jina: `JINA_API_KEY` (raises its limits)
-- GitHub: `GITHUB_TOKEN` (lifts the 60 requests an hour limit of the GitHub handler)
+- **Firecrawl reader**: `FIRECRAWL_API_KEY`
+- **Parallel reader**: `PARALLEL_API_KEY`
+- **Jina reader**: `JINA_API_KEY` (raises its limits)
+- **GitHub token (reads)**: `GITHUB_TOKEN` (lifts the 60 requests an hour limit of the GitHub handler)
 
 `WICK_EL_FIRECRAWL_ENDPOINT`, `WICK_EL_PARALLEL_ENDPOINT` and `WICK_EL_JINA_ENDPOINT` replace a service's base URL.
 

@@ -1,0 +1,8 @@
+{/* Dark is the default; only an explicit stored choice switches to light. */}
+<script is:inline>
+  (() => {
+    const storedTheme = typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+    const theme = storedTheme === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = theme;
+  })();
+</script>

@@ -1,3 +1,10 @@
+---
+title: Session archive
+description: Idle Sessions move into archive.db; search compressions, tool outputs and errors with SQL and know what is kept.
+sidebar:
+  order: 3
+---
+
 # Session archive
 
 Idle Sessions leave the disk as scattered files and move into one SQLite file, `<data_root>/archive.db`. The same file indexes every Session's events, so you can search them and retros can analyse how agents summarise and which tools fail.
@@ -17,8 +24,9 @@ Every event except assistant and thinking chunks gets one row in table `evt`, wr
 Find compressions and tool errors with any SQLite client (the `sqlite3` CLI may not be installed; Python's `sqlite3` module works):
 
 ```python
-import sqlite3
-db = sqlite3.connect("file:/root/.local/share/wick-loop/archive.db?mode=ro", uri=True)
+import os, sqlite3
+path = os.path.expanduser("~/.local/share/wick-loop/archive.db")
+db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
 print(db.execute("""
   SELECT e.session_id, e.seq, snippet(evt_fts, 0, '[', ']', '...', 12)
   FROM evt_fts JOIN evt e ON e.id = evt_fts.rowid

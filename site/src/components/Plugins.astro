@@ -1,0 +1,84 @@
+---
+const plugins = [
+  { name: "harness.claude", desc: "Claude models through Claude Code", on: true },
+  { name: "harness.pi", desc: "Codex, opencode-go and the provider registry", on: true },
+  { name: "harness.agy", desc: "Antigravity, and every model the others leave", on: true },
+  { name: "plugin.cache", desc: "prompt-cache analyzer for each Session", on: true },
+  { name: "plugin.usage", desc: "provider usage and quotas", on: true },
+  { name: "plugin.supervision", desc: "spawn, steer and stop subagents", on: true },
+  { name: "plugin.push", desc: "Web Push notifications", on: true },
+  { name: "plugin.titles", desc: "automatic Session titles", on: false },
+];
+const manifest = [
+  "{",
+  '  "schemaVersion": 1,',
+  '  "id": "my-plugin",',
+  '  "title": "My Plugin",',
+  '  "version": "0.1.0",',
+  '  "capabilities": ["projects.read"],',
+  '  "server": {',
+  '    "command": ["node", "${WICK_PLUGIN_DIR}/server.js"],',
+  '    "lazy": true',
+  "  }",
+  "}",
+].join("\n");
+---
+
+<section id="plugins" class="border-t border-line bg-bg">
+  <div class="mx-auto w-full max-w-[1440px] px-5 py-20 sm:px-8 lg:px-10 lg:py-28 xl:px-16">
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-end lg:gap-12">
+      <h2 class="font-display text-[clamp(2rem,4vw,3.75rem)] font-extrabold leading-[1.02] tracking-[-0.04em] text-balance text-fg">Everything past the wire is a plugin.</h2>
+      <p class="max-w-[400px] text-pretty text-[16px] leading-[1.65] text-fg2">Fifteen built-ins, all on by default. Turn any of them off while Wick runs, with no restart. Bring your own with one <code class="inline-code">plugin.json</code>.</p>
+    </div>
+
+    <div class="mt-12 grid gap-10 lg:mt-14 lg:grid-cols-[minmax(0,1fr)_480px] lg:gap-12 xl:grid-cols-[minmax(0,1fr)_500px]">
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+          <span class="text-[13px] font-medium text-fg2">8 of 15 built-ins</span>
+          <span class="text-[12px] text-fg3">Toggles apply with no restart.</span>
+        </div>
+        <ul data-stagger>
+          {plugins.map((plugin) => (
+            <li class="flex items-center gap-4 border-b border-line py-3.5">
+              <div class="min-w-0 flex-1">
+                <code class="block font-mono text-[12.5px] leading-[1.6] text-fg">{plugin.name}</code>
+                <span class="mt-0.5 block text-[13.5px] leading-[1.5] text-fg3">{plugin.desc}</span>
+              </div>
+              <button type="button" role="switch" aria-checked={plugin.on ? "true" : "false"} aria-label={`Toggle ${plugin.name}`} class="plugin-switch inline-flex shrink-0 items-center gap-2 rounded-full px-1 py-1">
+                <span class="switch-track relative inline-block h-[22px] w-[40px] rounded-full transition-colors" aria-hidden="true">
+                  <span class="switch-knob absolute left-0 top-[3px] block h-4 w-4 rounded-full transition-transform"></span>
+                </span>
+                <span class="w-[24px] text-left text-[12px] text-fg2" data-switch-text aria-hidden="true">{plugin.on ? "On" : "Off"}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div class="mt-5">
+          <a href="/docs/plugins/" class="text-link text-[14px] font-medium">All 15 built-ins</a>
+        </div>
+      </div>
+
+      <div class="min-w-0">
+        <div data-r class="rounded-card border border-line bg-bg2">
+          <div class="flex items-center justify-between gap-4 border-b border-line px-4 py-3">
+            <span class="font-mono text-[12.5px] text-fg2">plugin.json</span>
+            <span class="text-[12px] text-fg3">external plugin</span>
+          </div>
+          <pre class="overflow-x-auto px-4 py-4 font-mono text-[12px] leading-[1.8] text-fg2 xl:text-[12.5px]" tabindex="0" aria-label="Example plugin.json"><code data-type>{manifest}</code></pre>
+        </div>
+        <p class="mt-5 text-[14px] leading-[1.65] text-fg3 text-pretty">This page was drawn in wickslate, an external plugin: a small Rust server and a panel beside the Session. The agent writes the boards; you watch them render.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>(".plugin-switch").forEach((button) => {
+    button.addEventListener("click", () => {
+      const next = button.getAttribute("aria-checked") !== "true";
+      button.setAttribute("aria-checked", String(next));
+      const label = button.querySelector<HTMLElement>("[data-switch-text]");
+      if (label) label.textContent = next ? "On" : "Off";
+    });
+  });
+</script>

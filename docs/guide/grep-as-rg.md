@@ -1,6 +1,13 @@
+---
+title: grep runs as rg
+description: How bash rewrites plain grep calls to rg, which patterns it translates, and what stays grep.
+sidebar:
+  order: 3
+---
+
 # grep runs as rg
 
-`bash` rewrites a plain `grep` call to `rg` (ripgrep) when an `rg` binary is on the daemon's `PATH`. `rg` skips ignored and binary files (`node_modules`, `.git`, build output) and runs 5-10x faster; on 189 logged commands it also printed 2.3x less output (`.scratch/execute-polish/audit/grep-rg-replay.md`). The model is told to use `rg` and that `grep` is rewritten (`tool.bash.md`).
+`bash` rewrites a plain `grep` call to `rg` (ripgrep) when an `rg` binary is on the daemon's `PATH`. `rg` skips ignored and binary files (`node_modules`, `.git`, build output). The model is told to use `rg` and that `grep` is rewritten (`tool.bash.md`).
 
 ## What changes
 

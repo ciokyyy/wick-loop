@@ -1,3 +1,10 @@
+---
+title: Skills
+description: Write SKILL.md skills, use skill_search, edit skill files safely, and understand provenance and locking.
+sidebar:
+  order: 2
+---
+
 # Skills
 
 A Skill is a folder with a `SKILL.md` (frontmatter `name`, `description`, optional body and `references/`). The Session catalog lists Skills by name and description; the agent reads one on demand with `wick://skills/<name>`.

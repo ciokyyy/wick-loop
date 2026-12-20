@@ -1,3 +1,10 @@
+---
+title: Issues
+description: Track issues in a Project, review an agent report, and hand back a fix with attachments and OpenUI components.
+sidebar:
+  order: 5
+---
+
 # Issues
 
 An Issue is a bug or change you file in the Issues page of a Session's right panel, without leaving the Session. It lives as a folder in the Project:

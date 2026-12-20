@@ -1,3 +1,10 @@
+---
+title: Providers and Usage
+description: Connect provider keys and accounts, refresh models, and read quota windows and balances on Usage.
+sidebar:
+  order: 2
+---
+
 # Providers and Usage
 
 Providers is where accounts and keys live; Usage is where a connected provider's quota windows and balance are read.

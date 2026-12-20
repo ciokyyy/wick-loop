@@ -1,0 +1,24 @@
+---
+import GithubIcon from "./GithubIcon.astro";
+---
+
+<section class="border-t border-line bg-bg" aria-labelledby="cta-heading">
+  <div class="mx-auto w-full max-w-[1440px] px-5 py-16 sm:px-8 lg:px-10 lg:py-20 xl:px-16">
+    <div class="dot-grid relative overflow-hidden rounded-card border border-line bg-bg2 px-6 py-10 sm:px-10 lg:px-14 lg:py-14">
+      <div class="spot pointer-events-none absolute inset-0" data-spot aria-hidden="true"></div>
+      <div class="relative grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end lg:gap-14">
+        <div>
+          <h2 id="cta-heading" class="font-display text-[clamp(1.9rem,3.4vw,3rem)] font-extrabold leading-[1.05] tracking-[-0.04em] text-balance text-fg">Run it on your machine.</h2>
+          <p class="mt-5 max-w-[640px] text-[15.5px] leading-[1.7] text-fg2 text-pretty">Source-available under the <a href="https://github.com/ciokyyy/wick-loop/blob/main/LICENSE" rel="noopener" class="text-link">Wick Trusted Use licence</a>. Free for personal, educational and non-commercial use; commercial use needs a quick email to the maintainer.</p>
+        </div>
+        <div class="flex flex-col gap-3 sm:flex-row lg:flex-col xl:flex-row">
+          <a href="https://github.com/ciokyyy/wick-loop" rel="noopener" data-magnet class="inline-flex items-center justify-center gap-2 rounded-[10px] bg-fg px-4 py-2.5 text-[14px] font-semibold text-deep transition-colors hover:bg-[#e4e7f0]">
+            <GithubIcon class="h-4 w-4" />
+            Star on GitHub
+          </a>
+          <a href="https://github.com/ciokyyy/wick-loop/issues/new" rel="noopener" class="inline-flex items-center justify-center rounded-[10px] border border-line px-4 py-2.5 text-[14px] font-medium text-fg transition-colors hover:border-fg2/40 hover:bg-bg3">Open an issue</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

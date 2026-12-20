@@ -1,3 +1,10 @@
+---
+title: Wake timers
+description: Schedule a zero-process wakeup with background(action="wake") so a Session can end its turn.
+sidebar:
+  order: 4
+---
+
 # Wake timers
 
 Schedule a daemon-managed wakeup for a Session without keeping a foreground sleep loop or background shell alive. A wake timer writes one JSON file in the Session's spill directory, starts no process, and survives a daemon restart.

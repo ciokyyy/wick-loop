@@ -1,0 +1,52 @@
+---
+import "../styles/fonts.css";
+import "../styles/landing.css";
+import Header from "../components/Header.astro";
+import Hero from "../components/Hero.astro";
+import HowItWorks from "../components/HowItWorks.astro";
+import Compression from "../components/Compression.astro";
+import Execute from "../components/Execute.astro";
+import Features from "../components/Features.astro";
+import Plugins from "../components/Plugins.astro";
+import Install from "../components/Install.astro";
+import Cta from "../components/Cta.astro";
+import SiteFooter from "../components/SiteFooter.astro";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wick: one local loop for every coding agent</title>
+    <meta name="description" content="Wick is a local daemon for coding agents: fold long Sessions, steer mid-turn, switch models, and run tools in a persistent Python REPL. Source-available under the Wick Trusted Use licence." />
+    <meta name="theme-color" content="#060A17" />
+    <link rel="preload" href="/fonts/bricolage-grotesque-800.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/ibm-plex-sans-400.woff2" as="font" type="font/woff2" crossorigin />
+    <script is:inline>
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        document.documentElement.classList.add("motion");
+        // If the motion module fails to load, show the page unanimated.
+        setTimeout(() => { if (!document.documentElement.dataset.motion) document.documentElement.classList.remove("motion"); }, 2500);
+      }
+    </script>
+  </head>
+  <body class="min-h-svh bg-bg text-fg">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <Header />
+    <main id="main">
+      <Hero />
+      <HowItWorks />
+      <Compression />
+      <Execute />
+      <Features />
+      <Plugins />
+      <Install />
+      <Cta />
+    </main>
+    <SiteFooter />
+    <script>
+      import "../scripts/motion";
+    </script>
+  </body>
+</html>

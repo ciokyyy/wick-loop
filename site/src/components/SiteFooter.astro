@@ -1,0 +1,42 @@
+---
+import WickMark from "./WickMark.astro";
+
+const links = [
+  { label: "GitHub", href: "https://github.com/ciokyyy/wick-loop" },
+  { label: "Issues", href: "https://github.com/ciokyyy/wick-loop/issues" },
+  { label: "Docs", href: "/docs/" },
+  { label: "Plugins", href: "/docs/plugins/" },
+  { label: "Decisions", href: "https://github.com/ciokyyy/wick-loop/tree/main/docs/adr" },
+  { label: "Licence", href: "https://github.com/ciokyyy/wick-loop/blob/main/LICENSE" },
+];
+---
+
+<footer class="border-t border-line bg-bg">
+  <div class="mx-auto w-full max-w-[1440px] px-5 pt-14 sm:px-8 lg:px-10 xl:px-16">
+    <div class="flex flex-col gap-8 lg:flex-row lg:items-start lg:justify-between">
+      <a href="#top" class="flex w-fit items-center gap-2.5 rounded-sm" aria-label="Wick home">
+        <WickMark class="h-7 w-7" />
+        <span class="font-display text-[21px] font-extrabold leading-none tracking-[-0.04em] text-fg">wick</span>
+      </a>
+      <nav aria-label="Footer">
+        <ul class="flex flex-wrap gap-x-6 gap-y-2 text-[14px] text-fg2">
+          {links.map((link) => (
+            <li>
+              <a href={link.href} rel={link.href.startsWith("http") ? "noopener" : undefined} class="transition-colors hover:text-fg">{link.label}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </div>
+
+    <div class="mt-10 overflow-hidden sm:mt-12" aria-hidden="true">
+      <div class="wordmark flex select-none justify-center font-display text-[clamp(7rem,24vw,18.75rem)] font-extrabold leading-[0.72] tracking-[-0.06em] text-[rgba(198,204,224,0.06)]" data-wordmark="wick">
+        {"wick".split("").map((ch) => <span class="inline-block">{ch}</span>)}
+      </div>
+    </div>
+
+    <div class="mt-8 border-t border-line py-6 text-[13px] text-fg3">
+      <p>Your keys and Sessions stay on your machine.</p>
+    </div>
+  </div>
+</footer>

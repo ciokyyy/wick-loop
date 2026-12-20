@@ -1,0 +1,69 @@
+{
+  "title": "Landing v2",
+  "boards": [
+    {
+      "file": "01b-hero-wire.html",
+      "id": "hero-wire",
+      "title": "1. Hero",
+      "x": 0,
+      "y": 0,
+      "width": 1440
+    },
+    {
+      "file": "02-how-it-works.html",
+      "id": "how-it-works",
+      "title": "2. How it works",
+      "x": 0,
+      "y": 930,
+      "width": 1440
+    },
+    {
+      "file": "03-features.html",
+      "id": "features",
+      "title": "3. Features",
+      "x": 0,
+      "y": 2173,
+      "width": 1440
+    },
+    {
+      "file": "04-plugins.html",
+      "id": "plugins",
+      "title": "4. Plugins",
+      "x": 0,
+      "y": 3733,
+      "width": 1440
+    },
+    {
+      "file": "05-install.html",
+      "id": "install",
+      "title": "5. Install and footer",
+      "x": 0,
+      "y": 5095,
+      "width": 1440
+    },
+    {
+      "file": "06-mobile-hero.html",
+      "id": "mobile-hero",
+      "title": "Mobile hero (390)",
+      "x": 1520,
+      "y": 0,
+      "width": 390
+    },
+    {
+      "file": "01-hero.html",
+      "id": "hero",
+      "title": "Alt: Hero A, app window",
+      "x": 1990,
+      "y": 0,
+      "width": 1440
+    },
+    {
+      "file": "00-palette.html",
+      "id": "palette",
+      "title": "Palette",
+      "x": 1990,
+      "y": 1010,
+      "width": 1440
+    }
+  ]
+}

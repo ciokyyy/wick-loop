@@ -1,3 +1,10 @@
+---
+title: Build status
+description: Link a Session to a ticket spec, read the Session list sub-line and open the spec page.
+sidebar:
+  order: 6
+---
+
 # Build status
 
 A Session can announce the spec it builds. The Session list then shows that spec's ticket progress under the Session row, and a click opens the spec page. The daemon reads the tickets from `<project root>/.scratch/<spec>/issues/`; nothing is stored twice.
