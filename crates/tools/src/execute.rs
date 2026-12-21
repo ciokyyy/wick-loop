@@ -1034,7 +1034,7 @@ while True:
             exec(compile(tree, path, "exec"), _NS)
             value = None
         if value is not None:
-            shown = repr(value)
+            shown = tools._format_auto_return(value)
             if len(shown) > __AUTO_RETURN_CAP__:
                 shown = shown[:__AUTO_RETURN_CAP__] + "\u2026 (+%d chars; use print(...) for full output)" % (len(shown) - __AUTO_RETURN_CAP__)
             print(shown)
@@ -1914,6 +1914,230 @@ def _exchange(payload):
 def _op(op, args):
     return _exchange({"op": op, "args": args}).get("result", "")
 
+_SPECIAL_START = frozenset("[]{}#-?:,|>!&*%@`'\"\\")
+_NUMERIC = _re.compile(r"^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\Z")
+
+def _safe_text(value):
+    try:
+        text = str(value)
+        if isinstance(text, str):
+            return text
+    except BaseException:
+        pass
+    try:
+        text = repr(value)
+        if isinstance(text, str):
+            return text
+    except BaseException:
+        pass
+    try:
+        name = type(value).__name__
+    except BaseException:
+        name = "object"
+    return "<unprintable %s>" % name
+
+def _string_needs_quotes(text, cell):
+    if not text or text != text.strip():
+        return True
+    for ch in text:
+        code = ord(ch)
+        if code < 32 or code == 127:
+            return True
+    if '"' in text or "\\" in text:
+        return True
+    if text.lower() in ("true", "false", "null"):
+        return True
+    if _NUMERIC.match(text):
+        return True
+    if text[0] in _SPECIAL_START:
+        return True
+    if cell and "," in text:
+        return True
+    return False
+
+def _toon_scalar(value, cell=False):
+    if value is None:
+        return "null"
+    if value is True:
+        return "true"
+    if value is False:
+        return "false"
+    if isinstance(value, (int, float)):
+        try:
+            return str(value)
+        except BaseException:
+            pass
+    if isinstance(value, str):
+        if _string_needs_quotes(value, cell):
+            try:
+                return _json.dumps(value, ensure_ascii=False)
+            except BaseException:
+                return _json.dumps(_safe_text(value), ensure_ascii=True)
+        return value
+    return _toon_scalar(_safe_text(value), cell)
+
+def _toon_key(key):
+    text = key if isinstance(key, str) else _safe_text(key)
+    if not text or "\n" in text or "\r" in text:
+        try:
+            return _json.dumps(text, ensure_ascii=False)
+        except BaseException:
+            return _safe_text(text)
+    return text
+
+def _is_toon_scalar(value):
+    return value is None or isinstance(value, (bool, int, float, str))
+
+def _short_flat_list(value):
+    if not value or len(value) > 8:
+        return None
+    for item in value:
+        if not _is_toon_scalar(item):
+            return None
+    try:
+        rendered = "[" + ", ".join(_toon_scalar(item, True) for item in value) + "]"
+    except BaseException:
+        return None
+    return rendered if len(rendered) <= 100 else None
+
+def _table_rows(value):
+    keys = None
+    for item in value:
+        if not isinstance(item, dict):
+            return None
+        item_keys = list(dict.keys(item))
+        if keys is None:
+            keys = item_keys
+            if not keys:
+                return None
+            for key in keys:
+                if not isinstance(key, str) or any(mark in key for mark in "\n\r,{}"):
+                    return None
+        elif item_keys != keys:
+            return None
+        for key in item_keys:
+            try:
+                if not _is_toon_scalar(dict.__getitem__(item, key)):
+                    return None
+            except BaseException:
+                return None
+    return keys
+
+def _toon_value(value, indent, seen):
+    pad = " " * indent
+    if _is_toon_scalar(value):
+        return pad + _toon_scalar(value)
+    if isinstance(value, dict):
+        if id(value) in seen:
+            return pad + "{...}"
+        keys = list(dict.keys(value))
+        if not keys:
+            return pad + "{}"
+        seen.add(id(value))
+        try:
+            lines = []
+            for key in keys:
+                item = dict.__getitem__(value, key)
+                name = _toon_key(key)
+                if _is_toon_scalar(item):
+                    lines.append(pad + name + ": " + _toon_scalar(item))
+                elif isinstance(item, dict):
+                    if id(item) in seen or len(item) == 0:
+                        lines.append(pad + name + ": " + _toon_value(item, 0, seen))
+                    else:
+                        lines.append(pad + name + ":")
+                        lines.append(_toon_value(item, indent + 2, seen))
+                elif isinstance(item, list):
+                    if id(item) in seen or len(item) == 0:
+                        lines.append(pad + name + ": " + _toon_value(item, 0, seen))
+                    else:
+                        inline = _short_flat_list(item)
+                        if inline is not None:
+                            lines.append(pad + name + ": " + inline)
+                        else:
+                            lines.append(pad + name + ":")
+                            lines.append(_toon_value(item, indent + 2, seen))
+                else:
+                    lines.append(pad + name + ": " + _toon_scalar(item))
+            return "\n".join(lines)
+        finally:
+            seen.discard(id(value))
+    if isinstance(value, list):
+        if id(value) in seen:
+            return pad + "[...]"
+        if not value:
+            return pad + "[]"
+        seen.add(id(value))
+        try:
+            keys = _table_rows(value)
+            if keys is not None:
+                lines = [pad + "[%d]{%s}:" % (len(value), ",".join(keys))]
+                row_pad = " " * (indent + 2)
+                for row in value:
+                    cells = []
+                    for key in keys:
+                        try:
+                            item = dict.__getitem__(row, key)
+                        except BaseException:
+                            item = None
+                        cells.append(_toon_scalar(item, True))
+                    lines.append(row_pad + ",".join(cells))
+                return "\n".join(lines)
+            inline = _short_flat_list(value)
+            if inline is not None:
+                return pad + inline
+            lines = []
+            for item in value:
+                if isinstance(item, (dict, list)):
+                    if id(item) in seen or len(item) == 0:
+                        lines.append(pad + "- " + _toon_value(item, 0, seen))
+                    else:
+                        nested = _toon_value(item, indent + 2, seen).split("\n")
+                        first = nested[0][indent + 2:] if len(nested[0]) >= indent + 2 else nested[0].lstrip()
+                        lines.append(pad + "- " + first)
+                        lines.extend(nested[1:])
+                else:
+                    lines.append(pad + "- " + _toon_scalar(item))
+            return "\n".join(lines)
+        finally:
+            seen.discard(id(value))
+    return pad + _toon_scalar(value)
+
+def to_toon(value, indent=0):
+    try:
+        indent = max(0, int(indent))
+    except BaseException:
+        indent = 0
+    try:
+        return _toon_value(value, indent, set())
+    except BaseException:
+        try:
+            return _toon_scalar(_safe_text(value))
+        except BaseException:
+            return "<unprintable>"
+
+class ToonList(list):
+    def __getitem__(self, item):
+        if isinstance(item, slice):
+            return ToonList(super().__getitem__(item))
+        return super().__getitem__(item)
+    def __str__(self):
+        return to_toon(list(self))
+    def __repr__(self):
+        return str(self)
+
+def _looks_like_json_container(text):
+    if not isinstance(text, str):
+        return False
+    stripped = text.lstrip()
+    if not stripped.startswith(("{", "[")):
+        return False
+    try:
+        parsed = _json.loads(text)
+    except BaseException:
+        return False
+    return isinstance(parsed, (dict, list))
+
 class AttrDict(dict):
     def __getattr__(self, name):
         try:
@@ -1922,7 +2146,11 @@ class AttrDict(dict):
             raise AttributeError(name)
     def __str__(self):
         text = getattr(self, "_text", None)
-        return text if text is not None else dict.__repr__(self)
+        if text is not None and not _looks_like_json_container(text):
+            return text
+        return to_toon(self)
+    def __repr__(self):
+        return str(self)
 
 def _wrap(value):
     if isinstance(value, AttrDict):
@@ -1933,7 +2161,7 @@ def _wrap(value):
             dict.__setitem__(obj, key, _wrap(item))
         return obj
     if isinstance(value, list):
-        return [_wrap(item) for item in value]
+        return ToonList(_wrap(item) for item in value)
     return value
 
 def _new_dict(cls, data, text=None):
@@ -1991,6 +2219,25 @@ class FileView(str):
     def __str__(self):
         values = {key: getattr(self, key) for key in self._FIELDS}
         return _file_render(values, getattr(self, "_result_text", None))
+    def __repr__(self):
+        label = str(self.path)
+        if self.tag is not None:
+            label += '#%s' % self.tag
+        if self.plain:
+            meta = "plain"
+            if self.kind == "file":
+                meta += ", lines %d-%d/%d" % (self.offset, self.end_line, self.total_lines)
+        elif self.kind == "file":
+            meta = "lines %d-%d/%d" % (self.offset, self.end_line, self.total_lines)
+        elif self.kind == "image":
+            meta = str(self.mime)
+        elif self.entries:
+            meta = "%d entries" % len(self.entries)
+        else:
+            meta = self.kind or "view"
+        if self.truncated:
+            meta += ", truncated"
+        return "FileView(%s, %s)" % (label, meta)
     def __format__(self, spec):
         return format(str(self), spec)
     def edit(self, ops):
@@ -2041,6 +2288,16 @@ class BashResult(dict):
             if self.get("stderr_truncated"):
                 out += "\n[stderr truncated]\n"
         return out
+    def __repr__(self):
+        return str(self)
+
+def _slice_list(cls, items, source, *attrs):
+    obj = cls.__new__(cls)
+    list.__init__(obj, items)
+    for name in attrs:
+        object.__setattr__(obj, name, getattr(source, name))
+    object.__setattr__(obj, "_text", None)
+    return obj
 
 class GrepResult(list):
     def __init__(self, data, text=None):
@@ -2061,8 +2318,15 @@ class GrepResult(list):
     @property
     def truncated(self):
         return self._truncated
+    def __getitem__(self, item):
+        if isinstance(item, slice):
+            return _slice_list(type(self), list.__getitem__(self, item), self,
+                               "_files", "_tags", "_truncated")
+        return list.__getitem__(self, item)
     def __str__(self):
-        return self._text if self._text is not None else ""
+        return self._text if self._text is not None else to_toon(list(self))
+    def __repr__(self):
+        return str(self)
 
 class FindResult(list):
     def __init__(self, data, text=None):
@@ -2089,8 +2353,15 @@ class FindResult(list):
     @property
     def graph(self):
         return self._graph
+    def __getitem__(self, item):
+        if isinstance(item, slice):
+            return _slice_list(type(self), list.__getitem__(self, item), self,
+                               "_mode", "_paths", "_graph")
+        return list.__getitem__(self, item)
     def __str__(self):
-        return self._text if self._text is not None else ""
+        return self._text if self._text is not None else to_toon(list(self))
+    def __repr__(self):
+        return str(self)
 
 class WebSearchResult(list):
     def __init__(self, data, text=None):
@@ -2103,8 +2374,15 @@ class WebSearchResult(list):
     @property
     def provider(self):
         return self._provider
+    def __getitem__(self, item):
+        if isinstance(item, slice):
+            return _slice_list(type(self), list.__getitem__(self, item), self,
+                               "_provider")
+        return list.__getitem__(self, item)
     def __str__(self):
-        return self._text if self._text is not None else ""
+        return self._text if self._text is not None else to_toon(list(self))
+    def __repr__(self):
+        return str(self)
 
 class SkillSearchResult(list):
     def __init__(self, data, text=None):
@@ -2113,8 +2391,14 @@ class SkillSearchResult(list):
     @property
     def matches(self):
         return self
+    def __getitem__(self, item):
+        if isinstance(item, slice):
+            return _slice_list(type(self), list.__getitem__(self, item), self)
+        return list.__getitem__(self, item)
     def __str__(self):
-        return self._text if self._text is not None else ""
+        return self._text if self._text is not None else to_toon(list(self))
+    def __repr__(self):
+        return str(self)
 
 class EditResult(AttrDict):
     pass
@@ -2125,8 +2409,27 @@ class WriteResult(AttrDict):
 class BackgroundResult(AttrDict):
     pass
 
+def _format_auto_return(value):
+    if isinstance(value, (FileView, BashResult, GrepResult, FindResult,
+                          WebSearchResult, SkillSearchResult, AttrDict, ToonList)):
+        return str(value)
+    if isinstance(value, dict):
+        return to_toon(value)
+    if isinstance(value, list) and value and any(isinstance(item, (dict, list)) for item in value):
+        return to_toon(value)
+    return repr(value)
+
 def _hydrate(tool, result, data, args=None):
     if data is None:
+        if isinstance(result, str) and result.lstrip().startswith(("{", "[")):
+            try:
+                parsed = _json.loads(result)
+            except BaseException:
+                parsed = None
+            if isinstance(parsed, dict):
+                return _new_dict(AttrDict, parsed, None)
+            if isinstance(parsed, list):
+                return ToonList(_wrap(item) for item in parsed)
         return result if result is not None else ""
     if tool == "read":
         return FileView(data, result)
@@ -2153,7 +2456,7 @@ def _hydrate(tool, result, data, args=None):
     if tool == "write":
         return _new_dict(WriteResult, data, result)
     if tool in ("spawn", "steer", "stop", "result"):
-        return _new_dict(AttrDict, data, result)
+        return _new_dict(AttrDict, data, None)
     return result if result is not None else ""
 
 def _call(tool, args):
@@ -4458,5 +4761,205 @@ print('TAIL_END', file=sys.stderr)
         );
         let out = run(tb, &json!({"code": read_back})).await.unwrap();
         assert!(out.contains("goldfish readback ok"), "{out}");
+    }
+
+    #[tokio::test]
+    async fn python_to_toon_formats_compact_and_safe() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        let tb = basic_toolbox(dir.path(), spill.path());
+        let script = r##"
+import json, tools
+rows = [
+    {"path": "a.txt", "line": 1, "text": "alpha"},
+    {"path": "b.txt", "line": 2, "text": "beta"},
+]
+toon = tools.to_toon(rows)
+assert toon == "[2]{path,line,text}:\n  a.txt,1,alpha\n  b.txt,2,beta", toon
+raw = json.dumps(rows)
+assert len(toon) < len(raw) and len(toon.encode()) < len(raw.encode()), (len(toon), len(raw))
+nested = {"title": "x", "meta": {"count": 2, "ok": True, "flag": None}, "tags": ["a", "b"], "empty_map": {}, "empty_list": []}
+assert tools.to_toon(nested) == "title: x\nmeta:\n  count: 2\n  ok: true\n  flag: null\ntags: [a, b]\nempty_map: {}\nempty_list: []", tools.to_toon(nested)
+mixed = [1, "two", {"a": 1}, {"b": 2}, [3, 4], None, True]
+assert tools.to_toon(mixed) == "- 1\n- two\n- a: 1\n- b: 2\n- [3, 4]\n- null\n- true", tools.to_toon(mixed)
+esc = tools.to_toon([
+    {"a": "a,b", "b": "line1\nline2", "c": "true", "d": 123},
+    {"a": "123", "b": 'say "hi"', "c": "x\\y", "d": "456"},
+])
+assert esc.startswith("[2]{a,b,c,d}:\n  "), esc
+assert '"a,b"' in esc and '"line1\\nline2"' in esc and '"true"' in esc, esc
+assert '"123"' in esc and '"say \\"hi\\""' in esc and '"x\\\\y"' in esc, esc
+assert ',"456"' in esc and esc.count("\n") == 2, esc
+assert tools.to_toon([]) == "[]" and tools.to_toon({}) == "{}"
+assert tools.to_toon(None) == "null" and tools.to_toon(True) == "true" and tools.to_toon(False) == "false"
+assert tools.to_toon(5) == "5" and tools.to_toon(1.5) == "1.5"
+assert tools.to_toon("plain") == "plain"
+assert tools.to_toon("true") == '"true"' and tools.to_toon("42") == '"42"' and tools.to_toon("  pad") == '"  pad"'
+assert tools.to_toon("a,b") == "a,b" and tools.to_toon({"s": "a,b"}) == "s: a,b"
+assert tools.to_toon([{"s": "a,b"}]) == '[1]{s}:\n  "a,b"'
+assert tools.to_toon([{"a,b": 1}, {"a,b": 2}]) == "- a,b: 1\n- a,b: 2"
+assert tools.to_toon([{"a{b": 1}, {"a{b": 2}]) == "- a{b: 1\n- a{b: 2"
+assert tools.to_toon([{"a}b": 1}, {"a}b": 2}]) == "- a}b: 1\n- a}b: 2"
+class StrFail:
+    def __str__(self): raise RuntimeError("no str")
+    def __repr__(self): return "<repr-ok>"
+assert "repr-ok" in tools.to_toon({"obj": StrFail()})
+class BothFail:
+    def __str__(self): raise RuntimeError("no str")
+    def __repr__(self): raise RuntimeError("no repr")
+assert "BothFail" in tools.to_toon(BothFail())
+assert tools.to_toon({"raw": b"hi"}).startswith("raw: ")
+cyc = {}
+cyc["self"] = cyc
+assert "self: {...}" in tools.to_toon(cyc)
+lst = []
+lst.append(lst)
+assert tools.to_toon(lst) == "- [...]"
+assert isinstance(tools.to_toon({"a": {"b": cyc}}), str)
+print("toon ok")
+"##;
+        let out = run(tb, &json!({"code": script})).await.unwrap();
+        assert!(out.contains("toon ok"), "got: {out}");
+    }
+
+    #[tokio::test]
+    async fn python_wrapper_reprs_and_slices_use_compact_rendering() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("note.txt"),
+            "alpha one\nalpha two\nalpha three\n",
+        )
+        .unwrap();
+        let tb = basic_toolbox(dir.path(), spill.path());
+        let script = r##"
+import tools
+v = tools.read('note.txt')
+rv = repr(v)
+assert rv.startswith('FileView(') and 'note.txt#' in rv and v.tag in rv, rv
+assert 'lines 1-3/3' in rv and '\n' not in rv, rv
+plain = tools.read('note.txt', plain=True)
+assert repr(plain).startswith('FileView(') and '\n' not in repr(plain), repr(plain)
+dv = tools.read('.')
+assert repr(dv) == 'FileView(%s, %d entries)' % (dv.path, len(dv.entries)) and '\n' not in repr(dv), repr(dv)
+g = tools.grep('alpha')
+assert type(g).__name__ == 'GrepResult' and len(g) >= 2, len(g)
+s = g[:2]
+assert type(s).__name__ == 'GrepResult' and s.matches is s and len(s) == 2 and s._text is None
+assert s.tags == g.tags and s.files == g.files and s.truncated == g.truncated
+assert str(s).startswith('[2]{'), str(s)
+assert repr(s) == str(s) and "{'path':" not in str(s), str(s)
+assert 'path' in str(s) and 'note.txt' in str(s)
+empty = g[:0]
+assert type(empty).__name__ == 'GrepResult' and len(empty) == 0 and empty._text is None, type(empty)
+assert empty.tags == g.tags and empty.files == g.files and empty.truncated == g.truncated
+assert str(empty) == '[]' and repr(empty) == '[]', (str(empty), repr(empty))
+assert repr(g[0]).startswith('path: ') and "{'path':" not in repr(g[0]), repr(g[0])
+assert repr(g[0]) == str(g[0])
+f = tools.find('alpha', path='.')
+assert type(f).__name__ == 'FindResult' and len(f) >= 1
+fslice = f[:1]
+assert type(fslice).__name__ == 'FindResult' and fslice.hits is fslice and len(fslice) == 1 and fslice._text is None
+assert fslice.mode == f.mode and fslice.paths == f.paths and fslice.graph == f.graph
+assert str(fslice).startswith('[1]{') and repr(fslice) == str(fslice) and "{'path':" not in str(fslice), str(fslice)
+ws = tools._hydrate('websearch', 'cached', {'items': [{'title': 'T', 'url': 'https://example.com', 'snippet': 'S', 'published': ''}], 'provider': 'brave'})
+w = ws[:1]
+assert type(w).__name__ == 'WebSearchResult' and w.items is w and w._text is None and w.provider == 'brave'
+assert str(w).startswith('[1]{') and repr(w) == str(w) and "{'title':" not in str(w), str(w)
+sk = tools._hydrate('skill_search', 'text', {'matches': [{'name': 'demo', 'module': 'm', 'description': 'd', 'path': 'p', 'uri': 'u'}]})
+ss = sk[:1]
+assert type(ss).__name__ == 'SkillSearchResult' and ss.matches is ss and ss._text is None
+assert str(ss).startswith('[1]{') and repr(ss) == str(ss) and "{'name':" not in str(ss), str(ss)
+r = tools.bash('printf out', raw=True)
+assert repr(r) == str(r) and "{'code':" not in repr(r)
+wr = tools.write('written.txt', 'one\ntwo\n')
+assert type(wr).__name__ == 'WriteResult' and repr(wr) == str(wr) and "{'path':" not in repr(wr)
+er = v.edit([(2, 'ALPHA TWO')])
+assert type(er).__name__ == 'EditResult' and repr(er) == str(er) and "{'files':" not in repr(er)
+bg = tools.background('list')
+assert type(bg).__name__ == 'BackgroundResult' and repr(bg) == str(bg) and "{'action':" not in repr(bg)
+attr = tools._new_dict(tools.AttrDict, {'a': 1, 'b': 'x'}, None)
+assert str(attr) == 'a: 1\nb: x' and repr(attr) == str(attr)
+print('reprs ok')
+"##;
+        let out = run(tb, &json!({"code": script})).await.unwrap();
+        assert!(out.contains("reprs ok"), "got: {out}");
+    }
+
+    #[tokio::test]
+    async fn auto_return_renders_file_views_and_structured_lists_without_escaping() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("note.txt"), "one\ntwo\n").unwrap();
+        let tb = basic_toolbox(dir.path(), spill.path());
+
+        let view = run(
+            Arc::clone(&tb),
+            &json!({"code": "import tools\ntools.read('note.txt')"}),
+        )
+        .await
+        .unwrap();
+        assert!(
+            view.contains("note.txt#") && view.contains("(lines 1-2)"),
+            "{view}"
+        );
+        assert!(
+            view.contains("1\u{2192}one") && view.contains("2\u{2192}two"),
+            "{view}"
+        );
+        assert!(!view.contains("\\n"), "{view}");
+
+        let toon = run(
+            Arc::clone(&tb),
+            &json!({"code": "[{'a': 1, 'b': 'x'}, {'a': 2, 'b': 'y'}]"}),
+        )
+        .await
+        .unwrap();
+        assert!(toon.contains("[2]{a,b}:"), "{toon}");
+        assert!(toon.contains("\n  1,x\n  2,y"), "{toon}");
+        assert!(!toon.contains("{'a':"), "{toon}");
+
+        let flat = run(Arc::clone(&tb), &json!({"code": "[1, 'two']"}))
+            .await
+            .unwrap();
+        assert!(flat.contains("[1, 'two']"), "{flat}");
+    }
+
+    #[tokio::test]
+    async fn external_mcp_json_hydrates_to_typed_wrappers_and_plain_text_stays_string() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        let tb = basic_toolbox(dir.path(), spill.path());
+        let script = r##"
+import tools
+obj = tools._hydrate('figcraft.inspect', ' {"name": "frame", "count": 2, "frames": [{"id": 1}]} ', None)
+assert isinstance(obj, tools.AttrDict)
+assert obj.name == 'frame' and obj['count'] == 2 and obj.frames[0].id == 1
+assert str(obj) == 'name: frame\ncount: 2\nframes:\n  [1]{id}:\n    1', str(obj)
+assert repr(obj) == str(obj)
+items = tools._hydrate('figcraft.list', '[{"name": "a", "n": 1}, {"name": "b", "n": 2}]', None)
+assert isinstance(items, tools.ToonList) and items[0].name == 'a' and items[1]['n'] == 2
+assert str(items) == '[2]{name,n}:\n  a,1\n  b,2' and repr(items) == str(items), str(items)
+part = items[:1]
+assert isinstance(part, tools.ToonList) and isinstance(part, list) and len(part) == 1
+assert str(part) == '[1]{name,n}:\n  a,1' and repr(part) == str(part), (str(part), repr(part))
+assert isinstance(obj.frames, tools.ToonList) and isinstance(obj.frames, list)
+frame = obj.frames[:5]
+assert isinstance(frame, tools.ToonList) and repr(frame) == '[1]{id}:\n  1', repr(frame)
+plain = tools._hydrate('fast.ping', 'ping:{"x":1}', None)
+assert type(plain) is str and plain == 'ping:{"x":1}'
+bad = tools._hydrate('fast.bad', '{not json', None)
+assert type(bad) is str and bad == '{not json'
+assert tools._hydrate('fast.empty', '', None) == ''
+print(obj)
+print('mcp-hydrate-ok')
+"##;
+        let out = run(tb, &json!({"code": script})).await.unwrap();
+        assert!(out.contains("mcp-hydrate-ok"), "got: {out}");
+        assert!(
+            out.contains("name: frame") && out.contains("frames:"),
+            "got: {out}"
+        );
+        assert!(!out.contains("{'name'"), "got: {out}");
     }
 }
