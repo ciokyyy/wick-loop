@@ -980,8 +980,10 @@ _CTRL_OUT = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
 os.dup2(os.open(os.devnull, os.O_RDWR), 0)
 _STDOUT, _STDERR = sys.stdout, sys.stderr
 import tools
+_TOOLS_MOD = tools
 __WICK_GOLDFISH_HOOK__
 _NS = {"__name__": "__main__", "tools": tools}
+tools._bind_namespace(_NS)
 
 
 def _vars():
@@ -1020,6 +1022,9 @@ while True:
     out = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
     err = os.fdopen(os.dup(2), "w", encoding="utf-8", buffering=1)
     sys.stdout, sys.stderr = out, err
+    if _NS.get("tools") is not _TOOLS_MOD:
+        _NS["tools"] = _TOOLS_MOD
+        print("[note: restored shadowed tools module]", file=sys.stderr)
     path = req["exec_path"]
     exit_code = 0
     try:
@@ -1076,12 +1081,14 @@ struct ReplReply {
 
 pub(crate) struct ReplRuntime {
     worker: AsyncMutex<Option<ReplWorker>>,
+    had_turn: AtomicBool,
 }
 
 impl ReplRuntime {
     pub(crate) fn new() -> Self {
         Self {
             worker: AsyncMutex::new(None),
+            had_turn: AtomicBool::new(false),
         }
     }
 }
@@ -1375,10 +1382,12 @@ async fn run_repl(
     let exec_dir = session_exec_dir(toolbox.spill_dir());
     let exec_slot = std::sync::Mutex::new(None);
     let acquired = AtomicBool::new(false);
+    let restarted = AtomicBool::new(false);
     let attempt = tokio::time::timeout(Duration::from_secs(timeout_secs), async {
         let mut guard = runtime.worker.lock().await;
         acquired.store(true, Ordering::SeqCst);
         if args.reset {
+            runtime.had_turn.store(false, Ordering::SeqCst);
             *guard = None;
             if args.code.trim().is_empty() {
                 return Ok(None);
@@ -1386,17 +1395,24 @@ async fn run_repl(
         }
         if guard.is_none() {
             *guard = Some(ReplWorker::spawn(toolbox, mcp).await?);
+            if runtime.had_turn.load(Ordering::SeqCst) && !args.reset {
+                restarted.store(true, Ordering::SeqCst);
+            }
         }
         let worker = match guard.as_mut() {
             Some(worker) => worker,
             None => return Err(ToolError::msg("the repl worker vanished")),
         };
+        runtime.had_turn.store(true, Ordering::SeqCst);
         repl_turn(worker, toolbox, &args.code, mcp, &exec_slot)
             .await
             .map(Some)
     })
     .await;
     let mut prefix = String::new();
+    if restarted.load(Ordering::SeqCst) {
+        prefix.push_str("[repl restarted: prior variables cleared]\n");
+    }
     if args.reset {
         prefix.push_str("[repl reset]\n");
     }
@@ -1830,6 +1846,10 @@ _next_id = 0
 _lock = _threading.Lock()
 _tls = _threading.local()
 _run_depth = 0
+_REPL_NS = None
+def _bind_namespace(ns):
+    global _REPL_NS
+    _REPL_NS = ns
 
 _BUILTINS = __BUILTINS__
 _BUILTIN_NAMES = frozenset(_BUILTINS)
@@ -2138,12 +2158,15 @@ def _looks_like_json_container(text):
         return False
     return isinstance(parsed, (dict, list))
 
+def _missing_attr(obj, name, available):
+    names = ", ".join(available) if available else "(none)"
+    raise AttributeError("%s has no attribute %s; available: %s" % (type(obj).__name__, name, names))
 class AttrDict(dict):
     def __getattr__(self, name):
         try:
             return self[name]
         except KeyError:
-            raise AttributeError(name)
+            _missing_attr(self, name, sorted(self))
     def __str__(self):
         text = getattr(self, "_text", None)
         if text is not None and not _looks_like_json_container(text):
@@ -2216,6 +2239,8 @@ class FileView(str):
     @property
     def lines(self):
         return self.content.splitlines()
+    def __getattr__(self, name):
+        _missing_attr(self, name, ("path", "tag", "content", "lines", "offset", "end_line", "total_lines", "truncated", "plain", "entries", "mime", "edit", "kind"))
     def __str__(self):
         values = {key: getattr(self, key) for key in self._FIELDS}
         return _file_render(values, getattr(self, "_result_text", None))
@@ -2261,7 +2286,7 @@ class BashResult(dict):
         try:
             return self[name]
         except KeyError:
-            raise AttributeError(name)
+            _missing_attr(self, name, sorted(set(self) | {"output", "check"}))
     @property
     def output(self):
         return (self.get("stdout") or "") + (self.get("stderr") or "")
@@ -2318,6 +2343,8 @@ class GrepResult(list):
     @property
     def truncated(self):
         return self._truncated
+    def __getattr__(self, name):
+        _missing_attr(self, name, ("matches", "files", "tags", "truncated"))
     def __getitem__(self, item):
         if isinstance(item, slice):
             return _slice_list(type(self), list.__getitem__(self, item), self,
@@ -2353,6 +2380,8 @@ class FindResult(list):
     @property
     def graph(self):
         return self._graph
+    def __getattr__(self, name):
+        _missing_attr(self, name, ("mode", "hits", "paths", "graph"))
     def __getitem__(self, item):
         if isinstance(item, slice):
             return _slice_list(type(self), list.__getitem__(self, item), self,
@@ -2374,6 +2403,8 @@ class WebSearchResult(list):
     @property
     def provider(self):
         return self._provider
+    def __getattr__(self, name):
+        _missing_attr(self, name, ("items", "provider"))
     def __getitem__(self, item):
         if isinstance(item, slice):
             return _slice_list(type(self), list.__getitem__(self, item), self,
@@ -2391,6 +2422,8 @@ class SkillSearchResult(list):
     @property
     def matches(self):
         return self
+    def __getattr__(self, name):
+        _missing_attr(self, name, ("matches",))
     def __getitem__(self, item):
         if isinstance(item, slice):
             return _slice_list(type(self), list.__getitem__(self, item), self)
@@ -2461,6 +2494,7 @@ def _hydrate(tool, result, data, args=None):
 
 def _call(tool, args):
     _count_call()
+    args = {k: v for k, v in (args or {}).items() if v is not None}
     if tool in ("edit", "write") and getattr(_tls, "in_parallel", False):
         raise ToolError("%s is refused inside tools.parallel: two writes can race on one file" % tool)
     resp = _exchange({"tool": tool, "args": args})
@@ -2698,16 +2732,28 @@ def run(name, **args):
             source = f.read()
         label = name
         _linecache.checkcache(name)
+        scope = _REPL_NS if _REPL_NS is not None else {}
     else:
         source = _json.loads(_op("script", {"name": name})).get("source", "")
         label = "<script %s>" % name
-    scope = {"tools": _sys.modules[__name__], "args": args, "result": None}
+        scope = {}
+    saved = None
+    if scope is _REPL_NS:
+        saved = {key: scope[key] for key in ("tools", "args", "result") if key in scope}
+    scope["tools"] = _sys.modules[__name__]
+    scope["args"] = args
+    scope["result"] = None
     _run_depth += 1
     try:
         exec(compile(source, label, "exec"), scope)
+        value = scope.get("result")
     finally:
         _run_depth -= 1
-    return scope.get("result")
+        if saved is not None:
+            for key in ("tools", "args", "result"):
+                scope.pop(key, None)
+            scope.update(saved)
+    return value
 
 def _parse_exec_id(exec_id):
     try:
@@ -4961,5 +5007,180 @@ print('mcp-hydrate-ok')
             "got: {out}"
         );
         assert!(!out.contains("{'name'"), "got: {out}");
+    }
+    #[tokio::test]
+    async fn none_kwargs_are_stripped_before_bridge_validation() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("notes.txt"), "foo\nbar\n").unwrap();
+        let tb = basic_toolbox(dir.path(), spill.path());
+        let out = run(
+            Arc::clone(&tb),
+            &json!({
+                "code": "import tools\ng = tools.grep(pattern='foo', path=None, glob=None)\nprint(type(g).__name__, len(g), g.matches[0].path)"
+            }),
+        )
+        .await
+        .unwrap();
+        assert!(out.contains("GrepResult 1 notes.txt"), "got: {out}");
+    }
+
+    #[tokio::test]
+    async fn shadowed_tools_is_restored_on_the_next_turn_with_a_note() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("a.txt"), "hello\n").unwrap();
+        let tb = basic_toolbox(dir.path(), spill.path());
+        let shadow = run(
+            Arc::clone(&tb),
+            &json!({"code": "tools = 123\nprint(tools)"}),
+        )
+        .await
+        .unwrap();
+        assert!(shadow.contains("123"), "{shadow}");
+        let out = run(
+            Arc::clone(&tb),
+            &json!({"code": "line = tools.read('a.txt').lines[0]\nprint(line)"}),
+        )
+        .await
+        .unwrap();
+        assert!(out.contains("hello"), "got: {out}");
+        assert_eq!(
+            out.matches("[note: restored shadowed tools module]")
+                .count(),
+            1,
+            "got: {out}"
+        );
+        let quiet = run(Arc::clone(&tb), &json!({"code": "print('again')"}))
+            .await
+            .unwrap();
+        assert!(!quiet.contains("restored shadowed tools module"), "{quiet}");
+    }
+
+    #[tokio::test]
+    async fn repl_restart_is_announced_after_timeout_and_crash_but_not_first_call_or_reset() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        let tb = basic_toolbox(dir.path(), spill.path());
+        let first = run(Arc::clone(&tb), &json!({"code": "x = 7\nprint('first')"}))
+            .await
+            .unwrap();
+        assert!(!first.contains("[repl restarted:"), "{first}");
+        let reset = run(
+            Arc::clone(&tb),
+            &json!({"reset": true, "code": "print('after reset')"}),
+        )
+        .await
+        .unwrap();
+        assert!(reset.starts_with("[repl reset]\n"), "{reset}");
+        assert!(!reset.contains("[repl restarted:"), "{reset}");
+        run(Arc::clone(&tb), &json!({"code": "y = 8"}))
+            .await
+            .unwrap();
+        let slow = run(
+            Arc::clone(&tb),
+            &json!({"code": "import time\ntime.sleep(30)", "timeout": 1}),
+        )
+        .await
+        .unwrap();
+        assert!(slow.contains("[timed out after 1s"), "{slow}");
+        let after_timeout = run(
+            Arc::clone(&tb),
+            &json!({"code": "print('x' in globals(), 'y' in globals())"}),
+        )
+        .await
+        .unwrap();
+        assert!(
+            after_timeout.contains("[repl restarted: prior variables cleared]"),
+            "{after_timeout}"
+        );
+        assert!(after_timeout.contains("False False"), "{after_timeout}");
+        let crash = run(Arc::clone(&tb), &json!({"code": "import os\nos._exit(1)"}))
+            .await
+            .unwrap();
+        assert!(crash.contains("[exit status -1"), "{crash}");
+        let after_crash = run(Arc::clone(&tb), &json!({"code": "print('back')"}))
+            .await
+            .unwrap();
+        assert!(
+            after_crash.contains("[repl restarted: prior variables cleared]"),
+            "{after_crash}"
+        );
+        assert!(after_crash.contains("back"), "{after_crash}");
+    }
+
+    #[tokio::test]
+    async fn python_exec_files_share_repl_globals_and_named_scripts_stay_scoped() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        let tb = basic_toolbox(dir.path(), spill.path());
+        let first = run(
+            Arc::clone(&tb),
+            &json!({"code": "base = 40\nargs = 'outer-args'\nresult = 'outer-result'"}),
+        )
+        .await
+        .unwrap();
+        assert!(!first.contains("exit status 1"), "{first}");
+        let script = r#"import tools
+p = tools.exec_path(1)
+open(p, 'w').write('result = base + 2\n')
+print('exec', tools.run(p))
+print('restored', args, result)
+tools.save('double_x', 'result = args["x"] * 2', 'double x')
+print('named', tools.run('double_x', x=21))
+print('after', args, result)
+"#;
+        let out = run(Arc::clone(&tb), &json!({"code": script}))
+            .await
+            .unwrap();
+        for needle in [
+            "exec 42",
+            "restored outer-args outer-result",
+            "named 42",
+            "after outer-args outer-result",
+        ] {
+            assert!(out.contains(needle), "missing {needle}: {out}");
+        }
+    }
+
+    #[tokio::test]
+    async fn wrapper_attribute_errors_list_available_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("notes.txt"), "alpha\nbeta\n").unwrap();
+        let tb = basic_toolbox(dir.path(), spill.path());
+        let script = r#"import tools
+checks = []
+def check(obj, cls, *names):
+    try:
+        getattr(obj, "definitely_missing")
+    except AttributeError as e:
+        text = str(e)
+        assert cls in text, text
+        assert "definitely_missing" in text, text
+        for name in names:
+            assert name in text, (cls, name, text)
+        checks.append(cls)
+    else:
+        raise AssertionError(cls + " did not raise")
+v = tools.read("notes.txt")
+check(v, "FileView", "path", "tag", "content", "lines", "offset", "end_line", "total_lines", "truncated", "plain", "entries", "mime", "edit")
+check(tools.grep("alpha"), "GrepResult", "matches", "files", "tags", "truncated")
+check(tools.find("alpha", path="."), "FindResult", "mode", "hits", "paths", "graph")
+check(tools.bash("printf hi"), "BashResult", "output", "check", "code", "stdout")
+ws = tools._hydrate("websearch", "cached", {"items": [], "provider": "brave"})
+check(ws, "WebSearchResult", "items", "provider")
+ss = tools._hydrate("skill_search", "cached", {"matches": []})
+check(ss, "SkillSearchResult", "matches")
+d = tools.AttrDict({"alpha": 1, "beta": 2})
+check(d, "AttrDict", "alpha", "beta")
+plain = tools.read("notes.txt", plain=True)
+assert isinstance(plain.plain, bool) and plain.plain is True
+print("attr-ok", len(checks))
+"#;
+        let out = run(Arc::clone(&tb), &json!({"code": script}))
+            .await
+            .unwrap();
+        assert!(out.contains("attr-ok 7"), "got: {out}");
     }
 }

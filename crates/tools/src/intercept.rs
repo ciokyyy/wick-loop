@@ -404,12 +404,17 @@ fn validate_scout_argv(words: &[String]) -> Result<(), String> {
     let cmd = words.first().map(String::as_str).unwrap_or_default();
     if cmd.is_empty() || cmd.contains('=') || cmd.contains('/') {
         return Err(format!(
-            "command `{cmd}` is not allowed in read-only scout bash"
+            "command `{cmd}` is not allowed in read-only scout bash; use execute with Python for other read-only inspection"
         ));
     }
     let args = &words[1..];
     match cmd {
-        "ls" | "grep" | "cat" | "head" | "tail" | "wc" | "stat" | "which" | "pwd" | "jq" => Ok(()),
+        "ls" | "grep" | "cat" | "head" | "tail" | "wc" | "stat" | "which" | "pwd" | "jq"
+        | "cut" | "tr" | "echo" | "printf" | "dirname" | "basename" | "realpath" | "diff"
+        | "comm" | "nl" | "true" | "false" | "cd" => Ok(()),
+        "sort" => validate_scout_sort(args),
+        "uniq" => validate_scout_uniq(args),
+        "sed" => validate_scout_sed(args),
         "tree" => validate_scout_tree(args),
         "file" => validate_scout_file(args),
         "rg" => validate_scout_rg(args),
@@ -419,7 +424,7 @@ fn validate_scout_argv(words: &[String]) -> Result<(), String> {
         "cargo" => validate_scout_cargo(args),
         "rtk" => validate_scout_rtk(args),
         other => Err(format!(
-            "command `{other}` is not allowed in read-only scout bash"
+            "command `{other}` is not allowed in read-only scout bash; use execute with Python for other read-only inspection"
         )),
     }
 }
@@ -543,7 +548,7 @@ fn validate_scout_git(args: &[String]) -> Result<(), String> {
             Err("git grep -O is not allowed for scout Sessions".into())
         }
         "status" | "diff" | "log" | "show" | "rev-parse" | "ls-files" | "blame" | "grep"
-        | "ls-tree" | "cat-file" => Ok(()),
+        | "ls-tree" | "cat-file" | "check-ignore" => Ok(()),
         "branch" => validate_scout_git_branch(rest),
         other => Err(format!(
             "git subcommand `{other}` is not allowed for scout Sessions"
@@ -602,4 +607,158 @@ fn validate_scout_cargo(args: &[String]) -> Result<(), String> {
         return Err("cargo --config is not allowed for scout Sessions".into());
     }
     Ok(())
+}
+
+fn validate_scout_sort(args: &[String]) -> Result<(), String> {
+    if args
+        .iter()
+        .any(|a| has_short_flag(a, 'o') || a.starts_with("--o") || a.starts_with("--co"))
+    {
+        return Err(
+            "sort -o/--output and --compress-program are not allowed for scout Sessions".into(),
+        );
+    }
+    Ok(())
+}
+
+fn validate_scout_uniq(args: &[String]) -> Result<(), String> {
+    let mut positional = 0;
+    let mut end_of_options = false;
+    for arg in args {
+        if !end_of_options && arg == "--" {
+            end_of_options = true;
+        } else if end_of_options || arg == "-" || !arg.starts_with('-') {
+            positional += 1;
+        }
+    }
+    if positional > 1 {
+        return Err(
+            "uniq accepts at most one input file and no output file for scout Sessions".into(),
+        );
+    }
+    Ok(())
+}
+
+fn validate_scout_sed(args: &[String]) -> Result<(), String> {
+    if args.iter().any(|a| {
+        a == "--in-place"
+            || a.starts_with("--in-place=")
+            || a == "--file"
+            || a.starts_with("--file=")
+            || has_short_flag(a, 'i')
+            || has_short_flag(a, 'f')
+    }) {
+        return Err("sed -i/--in-place and -f/--file are not allowed for scout Sessions".into());
+    }
+    if args.first().map(String::as_str) != Some("-n") {
+        return Err("sed is allowed only with -n and pure print scripts for scout Sessions".into());
+    }
+    let Some(script) = args.get(1) else {
+        return Err("sed -n requires a print script for scout Sessions".into());
+    };
+    if args[2..].iter().any(|a| a != "-" && a.starts_with('-')) {
+        return Err("sed options after the print script are not allowed for scout Sessions".into());
+    }
+    if !is_scout_sed_print_script(script) {
+        return Err("sed is allowed only for pure print scripts for scout Sessions".into());
+    }
+    Ok(())
+}
+
+fn is_scout_sed_print_script(script: &str) -> bool {
+    let mut rest = script.trim();
+    if rest.is_empty() {
+        return false;
+    }
+    loop {
+        rest = rest.trim_start();
+        if let Some(after) = skip_scout_sed_address(rest) {
+            rest = after.trim_start();
+            if let Some(after_comma) = rest.strip_prefix(',') {
+                let Some(after) = skip_scout_sed_address(after_comma.trim_start()) else {
+                    return false;
+                };
+                rest = after.trim_start();
+            }
+        }
+        let Some(after) = rest.strip_prefix('p') else {
+            return false;
+        };
+        rest = after.trim_start();
+        if rest.is_empty() {
+            return true;
+        }
+        let Some(after) = rest.strip_prefix(';') else {
+            return false;
+        };
+        rest = after.trim_start();
+        if rest.is_empty() {
+            return true;
+        }
+    }
+}
+
+fn skip_scout_sed_address(text: &str) -> Option<&str> {
+    if let Some(rest) = text.strip_prefix('$') {
+        return Some(rest);
+    }
+    let digits = text.bytes().take_while(|b| b.is_ascii_digit()).count();
+    if digits == 0 {
+        None
+    } else {
+        Some(&text[digits..])
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::scout_blocked;
+
+    #[test]
+    fn scout_allows_read_only_inspection_expansions() {
+        for command in [
+            "sort",
+            "sort -rn",
+            "uniq -c",
+            "cut -d: -f1",
+            "tr a-z A-Z",
+            "sed -n '1,20p' foo.rs",
+            "cd crates && ls",
+            "git check-ignore foo",
+        ] {
+            let blocked = scout_blocked(command);
+            assert!(
+                blocked.is_none(),
+                "expected {command} to be allowed: {blocked:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn scout_rejects_writes_in_new_read_only_commands() {
+        for command in [
+            "sort -o out.txt",
+            "sort --output out.txt",
+            "sort --output=out.txt",
+            "sort --compress-program wc",
+            "sort --compress-program=wc",
+            "sort --co=wc",
+            "sort --out=out.txt",
+            "sort --o out.txt",
+            "uniq in.txt out.txt",
+            "uniq - out.txt",
+            "sed -i 's/a/b/' foo.rs",
+            "sed --in-place 's/a/b/' foo.rs",
+            "sed -f script.sed foo.rs",
+            "sed --file=script.sed foo.rs",
+            "sed '1w out.txt' foo.rs",
+            "sed -n '1,20w out.txt' foo.rs",
+            "sed -n '1,20p;1e touch x' foo.rs",
+            "cd crates && rm foo",
+        ] {
+            assert!(
+                scout_blocked(command).is_some(),
+                "expected {command} to be blocked"
+            );
+        }
+    }
 }
