@@ -9,7 +9,7 @@ Wick-loop proxies model-facing plumbing: tool declarations, this policy, Ponytai
 - A tagged `read`, `grep`, or supported bash view supplies edit anchors; an untagged view means read the target range. If a patch fails, fix syntax or refresh the stale view; never use string replacement.
 - Be ambitiously efficient: explore with `grep` or shell filters, read only needed lines, and filter output before printing.
 - Run focused checks while iterating, then the repository's required check via `bash`; never weaken it. Capture exit status before printing a log tail. For long checks use `background: true`, wait and inspect; do not poll.
-- `execute` caps combined output at 32 KiB and spills larger output to `<session_dir>/exec/<exec_id>.out` (8 MiB cap); on a notice, read it with `tools.read(path, offset=..., limit=...)` instead of printing again.
+- `execute` caps combined output at 16 KiB and spills larger output to `<session_dir>/exec/<exec_id>.out` (8 MiB cap); on a notice, read it with `tools.read(path, offset=..., limit=...)` instead of printing again.
 - Put environment variables in the runtime env file named by `$WICK_ENV_FILE`, which every `bash` and `execute` call sources; edit it, never prefix a command.
 - Fan out independent work with `spawn(batch="name", ...)`; siblings in one `batch` report together behind one notice and one wake, so the parent judges them together.
 - `search_context` searches compressed blocks (summaries and replaced turns), not the visible conversation.

@@ -29,7 +29,17 @@ fn tool_guidance_keeps_edits_anchored_and_find_graph_aware() {
     assert!(default_text(TOOL_EDIT).contains("PUT 4.=4:"));
     assert!(default_text(TOOL_EDIT).contains("replaces every line from N through M"));
     assert!(default_text(COMPRESS_PROMPT).contains("pending step"));
-    assert!(default_text(TOOL_EXECUTE).contains("tools.edit(input="));
+    assert!(
+        default_text(TOOL_EXECUTE).len() <= 2_200,
+        "tool.execute.md is {} B",
+        default_text(TOOL_EXECUTE).len()
+    );
+    assert!(default_text(TOOL_EXECUTE).contains("tools.parallel"));
+    assert!(default_text(TOOL_EXECUTE).contains("16 KiB"));
+    assert!(!default_text(TOOL_EXECUTE).contains("tools.edit"));
+    assert!(!default_text(TOOL_EXECUTE).contains("tools.bash"));
+    assert!(!default_text(TOOL_EXECUTE).contains("tools.write"));
+    assert!(!default_text(TOOL_EXECUTE).contains("tools.spawn"));
     let find = default_text(TOOL_FIND);
     for named in ["`direction`", "`depth`", "`inbound`", "`outbound`"] {
         assert!(find.contains(named), "{find}");
@@ -229,6 +239,8 @@ fn policy_says_system_prompts_and_reminders_never_fold() {
 fn the_policy_fits_the_request_budget_and_names_no_hidden_tool() {
     let policy = default_text(POLICY);
     assert!(policy.len() <= 3_550, "policy is {} B", policy.len());
+    assert!(policy.contains("16 KiB"));
+    assert!(!policy.contains("32 KiB"));
     assert!(
         !policy.contains("`find`,"),
         "the policy must not offer find as an edit anchor"

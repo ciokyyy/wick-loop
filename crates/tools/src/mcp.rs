@@ -69,10 +69,27 @@ impl McpServer {
             .filter(|entry| self.toolbox.tool_available(entry.name))
             .map(|entry| format!("tools.{} -> {}", entry.python_signature(), entry.returns))
             .collect();
-        format!(
+        let mut out = format!(
             "\n\nExecute-only mode: workspace tools run inside a script as tools.<name>(...); tools.help('<name>') prints one tool's full description. Native proxy tools (compress, decompress, search_context, acp_status) and submit (when declared) are called directly, never via tools.<name>. Stubs: {}",
             stubs.join("; ")
-        )
+        );
+        if self.toolbox.tool_available("edit") {
+            out.push_str("\n- Edits: batch reads, then one `tools.edit(input=...)` or `tools.edit(path=..., tag=..., ops=[(start, end, text)])` / `view.edit(ops)` (updates `.tag`); never inside `tools.parallel`/`tools.map` (nor `tools.write`).");
+        } else if self.toolbox.tool_available("write") {
+            out.push_str(
+                "\n- Writes: `tools.write` is refused inside `tools.parallel`/`tools.map`.",
+            );
+        }
+        if self.toolbox.tool_available("bash") {
+            out.push_str("\n- Shell: `BashResult` (`.code/.ok/.stdout/.stderr/.output/.check(allow_truncated=False)`); `tools.sh(cmd, timeout=None, raw=False, allow_truncated=False)` returns stdout and raises `tools.ToolError` on failure/truncation (`raw=True` skips rtk).");
+            if self.toolbox.is_scout() {
+                out.push_str(" Note: bash is read-only; filter/sort/process in Python rather than shell redirects or writes.");
+            }
+        }
+        if self.toolbox.tool_available("spawn") {
+            out.push_str("\n- Subagents: `tools.spawn`/`steer`/`stop`/`result` are first-class functions returning `AttrDict`.");
+        }
+        out
     }
 
     pub async fn call(&self, name: &str, arguments: Option<Map<String, Value>>) -> CallToolResult {

@@ -1860,6 +1860,20 @@ _BUILTINS = __BUILTINS__
 _BUILTIN_NAMES = frozenset(_BUILTINS)
 _INTERNAL_SPECS = {
     "build": {"sig": "build(spec, end)", "desc": "Link this Session to the spec it builds; end ends the link."},
+    "execute": {"sig": "execute(code=None, reset=False, timeout=120, background=False)", "desc": "Run Python in the persistent REPL."},
+    "save": {"sig": "save(name, code, description, scope=\"project\")", "desc": "Save a reusable Python script under project or global scope."},
+    "run": {"sig": "run(name, **args)", "desc": "Run a saved script or any .py file path, passing kwargs as args and returning scope['result']."},
+    "delete": {"sig": "delete(name, scope=\"project\")", "desc": "Delete a saved Python script."},
+    "scripts": {"sig": "scripts()", "desc": "List saved Python scripts."},
+    "store": {"sig": "store(key, value)", "desc": "Persist a JSON value under key for this Session."},
+    "load": {"sig": "load(key, default=None)", "desc": "Load a Session-stored JSON value by key, returning default if absent."},
+    "exec_path": {"sig": "exec_path(exec_id)", "desc": "Return the saved .py file path for [saved exec #N]."},
+    "to_toon": {"sig": "to_toon(value, indent=0)", "desc": "Render uniform lists of dicts or nested values as compact TOON text."},
+    "parallel": {"sig": "parallel(calls, max_workers=4, strict=False)", "desc": "Run (name, kwargs) tuples or callables concurrently (max 16 workers, write guard active)."},
+    "map": {"sig": "map(fn, items, max_workers=4, strict=True)", "desc": "Run fn(item) concurrently over items (max 16 workers, write guard active)."},
+    "help": {"sig": "help(name)", "desc": "Return full signature and documentation for a workspace tool or REPL helper."},
+    "search": {"sig": "search(query=\"\")", "desc": "Search available workspace and MCP tools by name or description."},
+    "servers": {"sig": "servers()", "desc": "List enabled external MCP servers and their statuses."},
 }
 _MCP = __MCP__
 _SPECS = {**_BUILTINS, **_MCP.get("specs", {})}
@@ -2789,11 +2803,13 @@ def help(name):
     if spec is None:
         return "unknown tool %r; available: %s" % (name, ", ".join(sorted(_SPECS)))
     text = spec["desc"]
-    if name in _BUILTIN_NAMES:
+    if name in _BUILTIN_NAMES or name == "execute":
         try:
             text = _op("describe", {"name": name})
         except ToolError:
             pass
+        if name == "execute":
+            text = text + "\n\nHelpers: tools.save/run/delete/scripts/store/load/exec_path/to_toon/parallel/map/help/search/servers (call tools.help('<helper>') for details)."
     return "%s:\n%s" % (spec["sig"], text)
 
 def __getattr__(name):
@@ -3234,6 +3250,24 @@ print(json.dumps(out))
             "got: {out}"
         );
         assert!(out.contains("unknown tool 'nope'"), "got: {out}");
+    }
+
+    #[tokio::test]
+    async fn help_describes_execute_and_session_helpers() {
+        let out = failing_script(
+            "import tools\nfor name in ('execute', 'save', 'run', 'store', 'load', 'exec_path'):\n    print('===' + name + '===')\n    print(tools.help(name))",
+        )
+        .await;
+        for needle in [
+            "execute(",
+            "save(name, code, description",
+            "run(name, **args)",
+            "store(key, value)",
+            "load(key, default=None)",
+            "exec_path(exec_id)",
+        ] {
+            assert!(out.contains(needle), "missing {needle} in: {out}");
+        }
     }
 
     #[tokio::test]

@@ -648,3 +648,181 @@ fn background_contract_promises_a_wake_timer() {
     }
     assert!(text.contains("end your turn"), "{text}");
 }
+
+fn execute_description(subagent_role: Option<&str>) -> String {
+    advertised_with_session(subagent_role)
+        .into_iter()
+        .find(|tool| tool.name == "execute")
+        .map(|tool| description(&tool))
+        .expect("execute")
+}
+
+fn assert_execute_text(role_label: &str, text: &str, required: &[&str], forbidden: &[&str]) {
+    for needle in required {
+        assert!(text.contains(needle), "{role_label} lacks {needle}: {text}");
+    }
+    for needle in forbidden {
+        assert!(
+            !text.contains(needle),
+            "{role_label} leaked {needle}: {text}"
+        );
+    }
+}
+
+#[test]
+fn goldfish_execute_description_is_filtered_and_fits_budget() {
+    let base = prompts::default_text(prompts::TOOL_EXECUTE);
+    assert!(
+        base.len() <= 2_200,
+        "tool.execute.md is {} B (budget <= 2200)",
+        base.len()
+    );
+
+    let goldfish = execute_description(Some("goldfish"));
+    assert!(
+        goldfish.len() <= 3_000,
+        "goldfish execute description is {} B (budget <= 3000)",
+        goldfish.len()
+    );
+    assert_execute_text(
+        "goldfish",
+        &goldfish,
+        &[
+            "tools.parallel",
+            "tools.map",
+            "16 KiB",
+            "tools.read",
+            "tools.find",
+        ],
+        &[
+            "tools.edit",
+            "tools.write",
+            "tools.bash",
+            "tools.sh",
+            "tools.spawn",
+            "tools.steer",
+            "tools.stop",
+            "tools.result",
+            "tools.background",
+            "tools.skill_search",
+            "view.edit",
+            "32 KiB",
+        ],
+    );
+    let goldfish_head = goldfish.split("Stubs:").next().unwrap_or(&goldfish);
+    assert!(
+        !goldfish_head.contains("tools.websearch"),
+        "goldfish base text leaked tools.websearch: {goldfish_head}"
+    );
+}
+
+#[test]
+fn scout_and_reviewer_execute_descriptions_filter_disallowed_tools() {
+    let scout = execute_description(Some("scout"));
+    assert_execute_text(
+        "scout",
+        &scout,
+        &["tools.bash", "tools.sh(", "bash is read-only"],
+        &[
+            "tools.edit",
+            "tools.write",
+            "view.edit",
+            "tools.spawn",
+            "tools.steer",
+            "tools.stop",
+            "tools.result",
+        ],
+    );
+
+    let reviewer = execute_description(Some("spec"));
+    assert_execute_text(
+        "reviewer",
+        &reviewer,
+        &["tools.write", "tools.bash", "tools.sh("],
+        &[
+            "tools.edit",
+            "view.edit",
+            "tools.spawn",
+            "tools.steer",
+            "tools.stop",
+            "tools.result",
+            "bash is read-only",
+        ],
+    );
+}
+
+#[test]
+fn worker_and_main_execute_descriptions_fit_budget() {
+    for role in [None, Some("worker")] {
+        let full = execute_description(role);
+        assert!(
+            full.len() <= 3_800,
+            "{role:?} execute description is {} B (budget <= 3800)",
+            full.len()
+        );
+        assert_execute_text(
+            &format!("{role:?}"),
+            &full,
+            &[
+                "tools.edit(input=",
+                "view.edit(ops)",
+                "tools.bash",
+                "tools.sh(",
+                "tools.spawn",
+                "16 KiB",
+                "tools.parallel",
+                "tools.map",
+            ],
+            &["bash is read-only", "32 KiB"],
+        );
+    }
+
+    let no_session = advertised()
+        .into_iter()
+        .find(|tool| tool.name == "execute")
+        .map(|tool| description(&tool))
+        .expect("execute");
+    assert!(
+        no_session.len() <= 3_800,
+        "no_session is {} B",
+        no_session.len()
+    );
+    assert!(no_session.contains("tools.edit(input="), "{no_session}");
+    assert!(!no_session.contains("tools.spawn"), "{no_session}");
+}
+
+#[test]
+fn assembled_descriptions_keep_backtick_contract_across_all_roles() {
+    let tool_names: BTreeSet<String> = toolset::ALL
+        .iter()
+        .map(|entry| entry.name.to_string())
+        .collect();
+    let mut failures = Vec::new();
+    for role in [
+        None,
+        Some("worker"),
+        Some("scout"),
+        Some("spec"),
+        Some("standards"),
+        Some("design"),
+        Some("goldfish"),
+    ] {
+        for tool in advertised_with_session(role) {
+            let schema = schema(&tool);
+            let mut names = tool_names.clone();
+            let mut props = Vec::new();
+            properties(&schema, &mut props);
+            names.extend(props.into_iter().map(|(name, _)| name));
+            enum_values(&schema, &mut names);
+            for span in code_spans(&description(&tool)) {
+                if is_parameter_word(&span) && !names.contains(&span) {
+                    failures.push(format!(
+                        "{role:?}/{}: `{span}` is not a parameter, value or tool",
+                        tool.name
+                    ));
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
