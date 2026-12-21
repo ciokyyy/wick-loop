@@ -67,6 +67,15 @@ fn call(fixture: &Fixture, name: &str, args: serde_json::Value) -> tools::ToolRe
         .block_on(fixture.toolbox.call(name, &args))
 }
 
+fn output(fixture: &Fixture, name: &str, args: serde_json::Value) -> tools::ToolOutput {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(fixture.toolbox.call_output(name, &args))
+        .expect("tool result")
+}
+
 #[test]
 fn read_numbers_lines_and_returns_tag() {
     let fixture = setup();
@@ -77,8 +86,14 @@ fn read_numbers_lines_and_returns_tag() {
         "{output}"
     );
     assert!(output.contains("(lines 1-3)"), "{output}");
-    assert!(output.contains("     1\u{2192}alpha"), "{output}");
-    assert!(output.contains("     3\u{2192}gamma"), "{output}");
+    assert!(
+        output.lines().any(|line| line == "1\u{2192}alpha"),
+        "{output}"
+    );
+    assert!(
+        output.lines().any(|line| line == "3\u{2192}gamma"),
+        "{output}"
+    );
     assert_eq!(tag_of(&output), content_tag(b"alpha\nbeta\ngamma\n"));
 }
 
@@ -97,6 +112,75 @@ fn read_offset_limit_and_directory_listing() {
         "{listing}"
     );
     assert!(listing.contains("b.txt"), "{listing}");
+}
+
+#[test]
+fn read_suppresses_duplicate_windows_and_keeps_data() {
+    let fixture = setup();
+    let path = write(&fixture, "dedup.txt", "one\ntwo\nthree\nfour\nfive\nsix\n");
+    let first = read(&fixture, &path, 1, 5);
+    let tag = tag_of(&first);
+    assert!(first.contains("1\u{2192}one\n"), "{first}");
+    assert!(first.contains("5\u{2192}five\n"), "{first}");
+
+    let second = output(
+        &fixture,
+        "read",
+        json!({"path": path, "offset": 1, "limit": 5}),
+    );
+    assert_eq!(
+        second.text,
+        format!(
+            "[{}#{tag}] (lines 1-5 unchanged; already shown \u{2014} use .content/.lines or plain=True to re-read)\n",
+            path.display()
+        )
+    );
+    let data = second.data.as_ref().expect("read data");
+    assert_eq!(data["content"], "one\ntwo\nthree\nfour\nfive");
+    assert_eq!(data["tag"], tag);
+    assert_eq!(data["offset"], 1);
+    assert_eq!(data["end_line"], 5);
+    assert_eq!(data["total_lines"], 6);
+    assert_eq!(data["truncated"], true);
+    assert_eq!(data["plain"], false);
+
+    let wider = read(&fixture, &path, 1, 6);
+    assert!(wider.contains("6\u{2192}six\n"), "{wider}");
+
+    let plain = output(
+        &fixture,
+        "read",
+        json!({"path": path, "offset": 1, "limit": 5, "plain": true}),
+    );
+    assert_eq!(plain.text, "one\ntwo\nthree\nfour\nfive\n");
+}
+
+#[test]
+fn read_only_suppresses_unchanged_tagged_windows() {
+    let fixture = setup();
+    let path = write(
+        &fixture,
+        "changed.txt",
+        "one\ntwo\nthree\nfour\nfive\nsix\n",
+    );
+    let tag = tag_of(&read(&fixture, &path, 1, 5));
+    fs::write(&path, "one\ntwo\nthree\nfour\nfive\nchanged\n").expect("external change");
+    let modified = read(&fixture, &path, 1, 5);
+    assert!(modified.contains("5\u{2192}five\n"), "{modified}");
+    assert!(!modified.contains("unchanged; already shown"), "{modified}");
+    assert_ne!(tag_of(&modified), tag);
+
+    let empty = write(&fixture, "empty.txt", "");
+    let first_empty = read(&fixture, &empty, 1, 0);
+    let second_empty = read(&fixture, &empty, 1, 0);
+    assert!(
+        !first_empty.contains("unchanged; already shown"),
+        "{first_empty}"
+    );
+    assert!(
+        !second_empty.contains("unchanged; already shown"),
+        "{second_empty}"
+    );
 }
 
 #[test]
@@ -158,9 +242,11 @@ fn read_skill_uri_catalog_and_item() {
     assert!(whole.contains("skill line 320"), "{whole}");
 
     let alt1 = call(&fixture, "read", json!({"path": "skills://my-skill"})).expect("skills://");
-    assert!(alt1.contains("Do test"), "{alt1}");
+    assert!(alt1.contains("unchanged; already shown"), "{alt1}");
+    assert!(alt1.contains("my-skill/SKILL.md#"), "{alt1}");
     let alt2 = call(&fixture, "read", json!({"path": "skill:my-skill"})).expect("skill:");
-    assert!(alt2.contains("Do test"), "{alt2}");
+    assert!(alt2.contains("unchanged; already shown"), "{alt2}");
+    assert!(alt2.contains("my-skill/SKILL.md#"), "{alt2}");
 
     let sub = call(
         &fixture,
@@ -897,6 +983,8 @@ fn edit_replaces_and_returns_new_tag() {
     assert_eq!(fs::read_to_string(&path).unwrap(), "one\nTWO\nthree\n");
     assert_eq!(tag_of(&reply), content_tag(b"one\nTWO\nthree\n"));
     assert!(reply.contains("TWO"), "{reply}");
+    assert!(reply.lines().any(|line| line == "1\u{2192}one"), "{reply}");
+    assert!(reply.lines().any(|line| line == "2\u{2192}TWO"), "{reply}");
 }
 
 #[test]
@@ -934,6 +1022,10 @@ fn edit_refuses_stale_tags_with_current_lines() {
     let message = error.to_string();
     assert!(message.contains("stale tag"), "{message}");
     assert!(message.contains("changed"), "{message}");
+    assert!(
+        message.lines().any(|line| line == "2\u{2192}changed"),
+        "{message}"
+    );
     assert!(
         message.contains(&content_tag(b"one\nchanged\n")),
         "{message}"
@@ -1762,20 +1854,41 @@ fn usage_lines(root: &Path) -> Vec<String> {
 fn read_shows_the_root_named_skill_path() {
     let skills = skills_fixture();
     hand_skill(&skills.global, "ember-flow", Some("agent"), "# flow\n");
-    let out = call(
+    let first = output(
         &skills.fixture,
         "read",
         json!({"path": "wick://skills/ember-flow"}),
-    )
-    .expect("read skill");
+    );
     assert!(
-        out.contains("[wick://skills/global/ember-flow/SKILL.md#"),
-        "got: {out}"
+        first
+            .text
+            .contains("[wick://skills/global/ember-flow/SKILL.md#"),
+        "got: {}",
+        first.text
     );
     let folder = fs::canonicalize(skills.global.join("ember-flow")).expect("skill folder");
+    let folder_line = format!("Folder: {}\n", folder.display());
+    assert!(first.text.contains(&folder_line), "got: {}", first.text);
+
+    let second = output(
+        &skills.fixture,
+        "read",
+        json!({"path": "wick://skills/ember-flow"}),
+    );
     assert!(
-        out.contains(&format!("Folder: {}\n", folder.display())),
-        "got: {out}"
+        second.text.contains("unchanged; already shown"),
+        "got: {}",
+        second.text
+    );
+    assert!(second.text.contains(&folder_line), "got: {}", second.text);
+    assert!(
+        second
+            .data
+            .as_ref()
+            .and_then(|data| data["content"].as_str())
+            .is_some_and(|content| content.contains("# flow")),
+        "got: {:?}",
+        second.data
     );
 }
 

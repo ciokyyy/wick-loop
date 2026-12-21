@@ -788,6 +788,10 @@ async fn serve_one(toolbox: &Toolbox, state: &BridgeState, req: BridgeRequest) -
             .scope((), toolbox.call_output(&req.tool, &req.args))
             .await
             .map(|out| {
+                let duplicate_stub = req.tool == "read"
+                    && out.text.lines().next().is_some_and(|line| {
+                        line.ends_with("use .content/.lines or plain=True to re-read)")
+                    });
                 let omit = req.tool == "bash"
                     && !req
                         .args
@@ -795,6 +799,7 @@ async fn serve_one(toolbox: &Toolbox, state: &BridgeState, req: BridgeRequest) -
                         .and_then(Value::as_bool)
                         .unwrap_or(false)
                     || req.tool == "read"
+                        && !duplicate_stub
                         && out
                             .data
                             .as_ref()
@@ -2210,7 +2215,7 @@ def _file_render(values, result):
             first, last = 0, 0
         out = "[%s#%s] (lines %d-%d)\n" % (values["path"], tag, first, last)
         for index, line in enumerate(lines):
-            out += "%6d\u2192%s\n" % (values["offset"] + index, line)
+            out += "%d\u2192%s\n" % (values["offset"] + index, line)
         return out
     return values["content"]
 
@@ -4080,7 +4085,7 @@ assert type(v).__name__ == 'FileView'
 assert v.kind == 'file' and v.path.endswith('notes.txt') and len(v.tag) == 4
 assert v.content == 'alpha\nbeta\ngamma' and v.lines == ['alpha', 'beta', 'gamma']
 assert (v.offset, v.end_line, v.total_lines, v.truncated, v.plain, v.entries, v.mime) == (1, 3, 3, False, False, [], None)
-expected = '[%s#%s] (lines 1-3)\n%s' % (v.path, v.tag, ''.join('%6d\u2192%s\n' % (i, line) for i, line in enumerate(v.lines, 1)))
+expected = '[%s#%s] (lines 1-3)\n%s' % (v.path, v.tag, ''.join('%d\u2192%s\n' % (i, line) for i, line in enumerate(v.lines, 1)))
 assert str(v) == expected, (str(v), expected)
 old_tag = v.tag
 result = v.edit([(2, 'BETA')])
@@ -4115,6 +4120,53 @@ print('file-views ok')
         std::env::remove_var("WICK_EL_URL_ALLOW_LOOPBACK");
         let out = result.unwrap();
         assert!(out.contains("file-views ok"), "got: {out}");
+    }
+
+    #[tokio::test]
+    async fn duplicate_read_stub_keeps_file_view_data_and_edit() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("a.txt"),
+            "one\ntwo\nthree\nfour\nfive\nsix\n",
+        )
+        .unwrap();
+        fs::write(dir.path().join("pic.png"), b"PNG").unwrap();
+        let tb = basic_toolbox(dir.path(), spill.path());
+        let script = r##"
+import tools
+first = tools.read('a.txt', offset=1, limit=5)
+assert '1\u2192one' in str(first) and '5\u2192five' in str(first), str(first)
+second = tools.read('a.txt', offset=1, limit=5)
+expected = '[%s#%s] (lines 1-5 unchanged; already shown — use .content/.lines or plain=True to re-read)\n' % (second.path, second.tag)
+assert str(second) == expected, (str(second), expected)
+assert second.content == 'one\ntwo\nthree\nfour\nfive'
+assert second.lines == ['one', 'two', 'three', 'four', 'five']
+assert second.tag == first.tag and second.offset == 1 and second.end_line == 5 and second.total_lines == 6
+assert second.truncated is True and second.plain is False
+wider = tools.read('a.txt', offset=1, limit=6)
+assert '6\u2192six' in str(wider), str(wider)
+plain = tools.read('a.txt', offset=1, limit=5, plain=True)
+assert str(plain) == 'one\ntwo\nthree\nfour\nfive\n', repr(str(plain))
+dirv = tools.read('.')
+dir_again = tools.read('.')
+assert str(dir_again) == str(dirv) and 'already shown' not in str(dir_again), str(dir_again)
+img = tools.read('pic.png')
+assert str(img) == '[image image/png]' and str(tools.read('pic.png')) == '[image image/png]'
+result = second.edit([(2, 'TWO')])
+assert result.files[0].changed_lines == 1
+assert second.tag != first.tag
+path = second.path
+with open(path, 'w') as handle:
+    handle.write('one\ntwo\nthree\nfour\nfive\nseven\n')
+reloaded = tools.read('a.txt', offset=1, limit=5)
+assert '5\u2192five' in str(reloaded), str(reloaded)
+assert 'unchanged; already shown' not in str(reloaded), str(reloaded)
+assert reloaded.tag != second.tag
+print('dedup ok')
+"##;
+        let out = run(tb, &json!({"code": script})).await.unwrap();
+        assert!(out.contains("dedup ok"), "got: {out}");
     }
 
     #[tokio::test]

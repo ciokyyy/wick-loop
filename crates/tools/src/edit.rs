@@ -744,7 +744,7 @@ fn stale_tag_error(
         "stale tag: {label} is #{actual}, not #{expected}. Use #{actual} in the header.\ncurrent lines:\n"
     );
     for (index, line) in shown.iter().enumerate() {
-        out.push_str(&format!("{:>6}\u{2192}{line}\n", index + 1));
+        out.push_str(&format!("{}\u{2192}{line}\n", index + 1));
     }
     ToolError::msg(out)
 }
@@ -851,7 +851,7 @@ fn render_changed(lines: &[String], changed: &[usize]) -> String {
             out.push_str("--\n");
         }
         for line_no in start..=end {
-            out.push_str(&format!("{:>6}\u{2192}{}\n", line_no, lines[line_no - 1]));
+            out.push_str(&format!("{}\u{2192}{}\n", line_no, lines[line_no - 1]));
         }
     }
     out

@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -133,6 +134,20 @@ impl SeenLines {
         )
     }
 
+    pub fn has_all_lines(&self, path: &Path, hash: &str, range: RangeInclusive<u32>) -> bool {
+        if range.is_empty() {
+            return false;
+        }
+        let map = self.snapshots.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(versions) = map.get(path) else {
+            return false;
+        };
+        let Some(snapshot) = versions.iter().find(|v| v.hash.eq_ignore_ascii_case(hash)) else {
+            return false;
+        };
+        range.into_iter().all(|n| snapshot.lines.contains(&n))
+    }
+
     pub fn lookup_tag(&self, path: &Path, tag: &str) -> Option<Snapshot> {
         let map = self.snapshots.lock().unwrap_or_else(|e| e.into_inner());
         let versions = map.get(path)?;
@@ -206,5 +221,24 @@ mod tests {
         let restored = SeenLines::open(dir.path());
         assert_eq!(restored.unseen(path, hash, &[2, 3]), Some(Vec::new()));
         assert_eq!(restored.unseen(path, hash, &[4]), Some(vec![4]));
+    }
+
+    #[test]
+    fn has_all_lines_requires_non_empty_covered_range() {
+        let seen = SeenLines::default();
+        let path = Path::new("/project/a.rs");
+        let hash = "ABCD111111111111111111111111111111111111111111111111111111111111";
+        let other = "ABCD222222222222222222222222222222222222222222222222222222222222";
+        seen.record_range(path, hash, 1, 5);
+
+        assert!(seen.has_all_lines(path, hash, 1..=5));
+        assert!(seen.has_all_lines(path, hash, 2..=4));
+        assert!(seen.has_all_lines(path, &hash.to_ascii_lowercase(), 3..=3));
+        assert!(!seen.has_all_lines(path, hash, 1..=6));
+        assert!(!seen.has_all_lines(path, hash, 6..=6));
+        assert!(!seen.has_all_lines(path, hash, RangeInclusive::new(6, 5)));
+        assert!(!seen.has_all_lines(path, hash, RangeInclusive::new(1, 0)));
+        assert!(!seen.has_all_lines(path, other, 1..=5));
+        assert!(!seen.has_all_lines(Path::new("/project/b.rs"), hash, 1..=5));
     }
 }

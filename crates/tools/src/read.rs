@@ -268,6 +268,10 @@ fn render_file(
     }
     let hash = content_hash(&bytes);
     let tag = &hash[..4];
+    let already_shown = end > start
+        && toolbox
+            .seen()
+            .has_all_lines(key, &hash, (start + 1) as u32..=end as u32);
     let owned_lines: Vec<String> = lines.iter().map(|s| (*s).to_string()).collect();
     toolbox.seen().record_with_content(
         key,
@@ -280,10 +284,20 @@ fn render_file(
         Some((label, folder)) => (label.to_string(), Some(folder)),
         None => (path.display().to_string(), None),
     };
-    Ok(ToolOutput::structured(
-        render_window(&format!("{name}#{tag}"), folder, &lines, start, end, true),
-        data(json!(tag), &content),
-    ))
+    let rendered = if already_shown {
+        let mut out = format!(
+            "[{name}#{tag}] (lines {}-{} unchanged; already shown \u{2014} use .content/.lines or plain=True to re-read)\n",
+            start + 1,
+            end
+        );
+        if let Some(folder) = folder {
+            out.push_str(&format!("Folder: {}\n", folder.display()));
+        }
+        out
+    } else {
+        render_window(&format!("{name}#{tag}"), folder, &lines, start, end, true)
+    };
+    Ok(ToolOutput::structured(rendered, data(json!(tag), &content)))
 }
 
 fn render_dir(path: &Path, offset: usize, limit: usize) -> ToolResult<ToolOutput> {
@@ -353,7 +367,7 @@ fn render_window(
     }
     for (index, line) in lines[start..end].iter().enumerate() {
         if numbered {
-            out.push_str(&format!("{:>6}\u{2192}{line}\n", start + index + 1));
+            out.push_str(&format!("{}\u{2192}{line}\n", start + index + 1));
         } else {
             out.push_str(line);
             out.push('\n');

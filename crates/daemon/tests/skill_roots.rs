@@ -31,7 +31,7 @@ async fn mcp_reads_global_skills_only_when_given_the_global_root() {
 
     let without_root = Toolbox::new(mcp_tool_config(
         project,
-        base.join("spill"),
+        base.join("second/spill"),
         &config_root,
         None,
         None,

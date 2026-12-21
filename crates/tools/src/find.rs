@@ -544,7 +544,7 @@ fn outline_mode(toolbox: &Toolbox, args: &FindArgs) -> ToolResult<ToolOutput> {
     for (idx, line) in text.lines().enumerate() {
         let trimmed = line.trim();
         if is_outline_decl(trimmed) {
-            out.push_str(&format!("{:>6}\u{2192}{trimmed}\n", idx + 1));
+            out.push_str(&format!("{}\u{2192}{trimmed}\n", idx + 1));
             let symbol = trimmed
                 .split(|c: char| !c.is_alphanumeric() && c != '_')
                 .filter(|part| !part.is_empty())

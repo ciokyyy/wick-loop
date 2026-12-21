@@ -103,6 +103,11 @@ async fn architecture_uses_the_graph_while_outline_and_search_stay_local() {
     )
     .await;
     assert!(out.contains("frobulate_widget"), "{out}");
+    assert!(
+        out.lines()
+            .any(|line| line == "1\u{2192}pub fn frobulate_widget() -> i32 {"),
+        "{out}"
+    );
     assert_eq!(calls(&fixture), "", "outline reached the graph");
     assert_eq!(seen_state(&fixture), "", "outline recorded seen lines");
 
