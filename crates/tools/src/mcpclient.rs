@@ -1734,7 +1734,7 @@ mod tests {
         }
     }
 
-    fn write_login(fixture: &Fixture, access: &str, received_at: u64) -> PathBuf {
+    fn write_login(fixture: &Fixture, issuer: &str, access: &str, received_at: u64) -> PathBuf {
         let file = oauth::auth_file(&fixture.file, "jobs").expect("file");
         std::fs::create_dir_all(file.parent().unwrap()).expect("dir");
         let stored = json!({
@@ -1746,7 +1746,8 @@ mod tests {
                 "expires_in": 3600
             },
             "granted_scopes": [],
-            "token_received_at": received_at
+            "token_received_at": received_at,
+            "issuer": issuer
         });
         std::fs::write(&file, stored.to_string()).expect("write");
         file
@@ -1779,11 +1780,12 @@ mod tests {
     async fn a_stored_login_connects_and_an_expired_one_is_refreshed_and_saved() {
         let server = protected_server(Default::default()).await;
         let fixture = fixture(json!({"jobs": {"url": server.url}}));
-        write_login(&fixture, "access-9", now());
+        let issuer = server.url.replace("/mcp", "/token");
+        write_login(&fixture, &issuer, "access-9", now());
         let reply = registry(&fixture).call("jobs.echo", &json!({})).await;
         assert_eq!(reply.expect("stored token"), "pong");
 
-        let file = write_login(&fixture, "access-expired", 1);
+        let file = write_login(&fixture, &issuer, "access-expired", 1);
         let reply = registry(&fixture).call("jobs.echo", &json!({})).await;
         assert_eq!(reply.expect("refreshed"), "pong");
         assert!(std::fs::read_to_string(file).unwrap().contains("access-1"));
@@ -1797,7 +1799,8 @@ mod tests {
             .store(true, std::sync::atomic::Ordering::SeqCst);
         let server = protected_server(authority).await;
         let fixture = fixture(json!({"jobs": {"url": server.url}}));
-        let file = write_login(&fixture, "access-expired", 1);
+        let issuer = server.url.replace("/mcp", "/token");
+        let file = write_login(&fixture, &issuer, "access-expired", 1);
 
         let error = registry(&fixture)
             .call("jobs.echo", &json!({}))
@@ -1818,7 +1821,8 @@ mod tests {
             "url": server.url,
             "headers": {"authorization": "Bearer nope"}
         }}));
-        let file = write_login(&fixture, "access-9", now());
+        let issuer = server.url.replace("/mcp", "/token");
+        let file = write_login(&fixture, &issuer, "access-9", now());
 
         let error = registry(&fixture)
             .call("jobs.echo", &json!({}))
@@ -1845,7 +1849,8 @@ mod tests {
             .await
             .expect_err("first call fails");
 
-        write_login(&fixture, "access-9", now());
+        let issuer = server.url.replace("/mcp", "/token");
+        write_login(&fixture, &issuer, "access-9", now());
         registry.stop("jobs").await;
 
         let reply = registry.call("jobs.echo", &json!({})).await;
@@ -1860,7 +1865,7 @@ mod tests {
             "legacy": {"url": "https://a.example/sse", "transport": "sse"},
             "local": {"command": "tool"},
         }));
-        write_login(&fixture, "access-9", now());
+        write_login(&fixture, "https://a.example/token", "access-9", now());
         std::fs::rename(
             oauth::auth_file(&fixture.file, "jobs").unwrap(),
             oauth::auth_file(&fixture.file, "plain").unwrap(),

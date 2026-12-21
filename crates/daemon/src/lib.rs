@@ -63,11 +63,11 @@ pub(crate) fn resolve_bin_paths(data_root: &std::path::Path) -> BinPaths {
             "agy-acp/1.5.2/agy_acp_server.par",
             "agy",
         ),
-        pi: resolve_bin("WICK_PI_BIN", data_root, "pi/v0.12.45/pi", "pi"),
+        pi: resolve_bin("WICK_PI_BIN", data_root, "pi/v0.12.77/pi", "pi"),
         claude: resolve_bin(
             "WICK_CLAUDE_BIN",
             data_root,
-            "claude/2.1.341/claude",
+            "claude/2.1.354/claude",
             "claude",
         ),
     }
@@ -89,9 +89,9 @@ impl api::models::Source for ClaudeSource {
         Ok([
             ("opus", "Claude Opus 5.5", ALL),
             ("sonnet", "Claude Sonnet 5.5", ALL),
-            ("claude-fable-5-2", "Claude Fable 5.2", ALL),
+            ("fable", "Claude Fable 5.2", ALL),
             ("haiku", "Claude Haiku 5.5", ALL),
-            ("fable", "Claude Fable 5.1", ALL),
+            ("claude-fable-5-1", "Claude Fable 5.1", ALL),
             ("claude-haiku-4-5-20251001", "Claude Haiku 4.5", &[]),
             ("claude-sonnet-5", "Claude Sonnet 5", ALL),
             ("claude-opus-5", "Claude Opus 5", ALL),
@@ -1456,9 +1456,9 @@ mod exe_tests {
             [
                 "claude/opus",
                 "claude/sonnet",
-                "claude/claude-fable-5-2",
-                "claude/haiku",
                 "claude/fable",
+                "claude/haiku",
+                "claude/claude-fable-5-1",
                 "claude/claude-haiku-4-5-20251001",
                 "claude/claude-sonnet-5",
                 "claude/claude-opus-5",

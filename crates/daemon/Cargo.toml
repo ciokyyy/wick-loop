@@ -7,7 +7,7 @@ publish.workspace = true
 
 
 [dependencies]
-pi-ai = { git = "https://github.com/ciokyyy/pi-rust", rev = "f56313f44ab78c6ee762d904dbf90d0fa0bffeaf" }
+pi-ai = { git = "https://github.com/yannelli/pi-rust", rev = "09b6766bf087da70d71a02f2eb72811cccc803fd" }
 wick-core = { workspace = true }
 store = { workspace = true }
 prompts = { workspace = true }

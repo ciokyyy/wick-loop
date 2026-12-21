@@ -25,13 +25,13 @@ The provider part is the text before `/` in a model id such as `openrouter/<mode
 
 `harness.claude` drives the real `claude` binary over `stream-json` through the local proxy's claude route. It syncs the CLI's OAuth `.credentials.json` rotation and uses `--resume` so a Session keeps its conversation after an idle restart. Model ids are the fixed `claude/<alias>` aliases the CLI accepts (for example `claude/opus`), which the CLI resolves to the newest model the subscription serves.
 
-Binary lookup: `WICK_CLAUDE_BIN` if set, else `<data-root>/claude/2.1.341/claude`, else `claude` on `PATH`.
+Binary lookup: `WICK_CLAUDE_BIN` if set, else `<data-root>/claude/2.1.354/claude`, else `claude` on `PATH`.
 
 ## pi
 
 `harness.pi` runs `pi --mode acp` in an isolated per-Session `HOME` under `<data-root>/pi-homes/<session>`, talking ACP over SSE. That `HOME` gets `.pi/agent/models.json` pointing at the local proxy for each OAuth endpoint and saved key, plus `.pi/agent/mcp.json` exposing Wick's tools directly. It supports `opencode-go`, `openai-codex` (ChatGPT OAuth), and the 29 bundled API-key providers in `crates/core/src/providers.rs`. Its own model catalogue refreshes from pi.dev and opencode's zen list; see [Refreshing the model list](model-refresh.md).
 
-Binary lookup: `WICK_PI_BIN` if set, else `<data-root>/pi/v0.12.45/pi`, else `pi` on `PATH`.
+Binary lookup: `WICK_PI_BIN` if set, else `<data-root>/pi/v0.12.77/pi`, else `pi` on `PATH`.
 
 ## agy
 
@@ -53,8 +53,8 @@ All three built-ins are listed in **Plugins**. Disabling one stops Wick from sta
 
 | Harness | Environment override | Bundled path under `<data-root>` | `PATH` fallback |
 | --- | --- | --- | --- |
-| Claude | `WICK_CLAUDE_BIN` | `claude/2.1.341/claude` | `claude` |
-| pi | `WICK_PI_BIN` | `pi/v0.12.45/pi` | `pi` |
+| Claude | `WICK_CLAUDE_BIN` | `claude/2.1.354/claude` | `claude` |
+| pi | `WICK_PI_BIN` | `pi/v0.12.77/pi` | `pi` |
 | agy | `WICK_AGY_BIN` | `agy-acp/1.5.2/agy_acp_server.par` | `agy` |
 
 An environment override wins over every other path. Otherwise Wick checks `<data-root>` and the default data root for the bundled path, then falls back to the `PATH` command name. Provider credentials are managed from **Providers** ([Providers and Usage](providers-and-usage.md)); the harness only receives proxy URLs and a per-Session credential environment.

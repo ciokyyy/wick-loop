@@ -16,12 +16,16 @@ it('rejects missing file credentials instead of opening an unrelated document', 
 });
 
 it('keeps upstream file exports working in page-host mode', () => {
-  const create = vi.fn(() => 'blob:export');
-  Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: create });
-  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+  const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:export');
+  const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-  downloadFigcraftFile(new CustomEvent('figcraft:save', { detail: { name: 'design.svg', bytes: new Uint8Array([60, 62]).buffer } }));
-  expect(create).toHaveBeenCalledWith(expect.any(Blob));
-  expect(click).toHaveBeenCalledOnce();
-  click.mockRestore();
+  try {
+    downloadFigcraftFile(new CustomEvent('figcraft:save', { detail: { name: 'design.svg', bytes: new Uint8Array([60, 62]).buffer } }));
+    expect(create).toHaveBeenCalledWith(expect.any(Blob));
+    expect(click).toHaveBeenCalledOnce();
+  } finally {
+    create.mockRestore();
+    revoke.mockRestore();
+    click.mockRestore();
+  }
 });
