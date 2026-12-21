@@ -4,7 +4,7 @@ const facts = [
   { code: "execute", text: "One workspace tool: a persistent Python REPL." },
   { code: "tools.<name>", text: "Every other tool is a function." },
   { code: "tools.map / tools.parallel", text: "Fan out up to 16 calls at once." },
-  { code: "exec/<id>.out", text: "Output over 32 KiB spills to disk; the reply keeps head and tail." },
+  { code: "exec/<id>.out", text: "Output over 16 KiB spills to disk; the reply keeps head and tail." },
   { code: "exec #N · tools.run", text: "Every call is saved as exec #N and can be rerun with tools.run." },
   { code: "mcp.json", text: "MCP servers are callable from the same script." },
 ];

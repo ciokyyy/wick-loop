@@ -1,6 +1,6 @@
 ---
 title: Execute-only mode
-description: Every Session advertises one workspace tool, execute, with typed tools.* wrappers and a shared 32 KiB output spill.
+description: Every Session advertises one workspace tool, execute, with typed tools.* wrappers and a shared 16 KiB output spill.
 sidebar:
   order: 1
 ---
@@ -56,7 +56,7 @@ Every `tools.<name>(...)` call returns a typed wrapper whose structured fields c
 
 ## Output cap and spill
 
-`execute` caps combined stdout and stderr at 32 KiB (`ToolConfig::max_execute_output_bytes`). When output exceeds the cap, the full body is written to `<session_dir>/exec/<exec_id>.out`, capped at 8 MiB with a truncation marker. The reply returns a UTF-8-safe head plus tail preview strictly within 32 KiB and includes a notice with the total byte count, the spill path and a `tools.read(path, offset=..., limit=...)` call to read it. Existing `[vars: ...]`, RSS and exit-status footers follow the preview. Output at or below the cap writes no `.out` file and passes through unchanged. Spill files live in the Session directory and are not stored in the Session archive.
+`execute` caps combined stdout and stderr at 16 KiB (`ToolConfig::max_execute_output_bytes`). When output exceeds the cap, the full body is written to `<session_dir>/exec/<exec_id>.out`, capped at 8 MiB with a truncation marker. The reply returns a UTF-8-safe head plus tail preview including `[vars: ...]`, RSS and exit-status footers strictly within 16 KiB, preserves stderr/exception tails with up to half the body budget, and includes a notice with the total byte count, the spill path and a `tools.read(path, offset=..., limit=...)` call to read it. Output at or below the cap writes no `.out` file and passes through unchanged. Spill files live in the Session directory and are not stored in the Session archive.
 
 ## Migration for saved scripts
 

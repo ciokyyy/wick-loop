@@ -115,7 +115,7 @@ Run `wick --help` for all flags and subcommands; see [CLI, Flags & Subcommands](
 ### 🔧 MCP Tool Server & Python REPL (`crates/tools`)
 
 - **Anchored file editing & project search** — Provides line-numbered `read` (range paging, `:raw`, images, `ctx:` handles, `wick://skills/<name>`, `wick://docs/<topic>`), hashline `edit` (including atomic multi-file patches and Python structured edits), `write`, and project-jailed `grep` and `find`; inside `execute` each has a typed Python wrapper (`FileView`, `GrepResult`, `FindResult`, `EditResult`, `WriteResult`) and `tools.edit` accepts structured `(path, ops, tag)` operations
-- **Shell, background jobs & stateful Python `execute` REPL** — Runs `bash` (with automatic `rtk` output compression when installed, sourced `$WICK_ENV_FILE`, separate stdout/stderr pipes, `raw=True`, and browser discovery for `agent-browser` (Chrome headless shell by default, `obscura` opt-in)), `background` (`list`, `read`, `wait`, `stop`), and `execute` (persistent Python REPL bridging `tools.*`, `tools.map`/`tools.parallel` bounded fan-out, `tools.sh`, `tools.save`/`run`, `tools.store`/`load`, `tools.exec_path`, plus configured `mcp.json` servers over stdio, Streamable HTTP or legacy SSE, such as `figcraft`); combined output over 32 KiB spills to `<session_dir>/exec/<exec_id>.out` (8 MiB cap) and returns a preview with the read path
+- **Shell, background jobs & stateful Python `execute` REPL** — Runs `bash` (with automatic `rtk` output compression when installed, sourced `$WICK_ENV_FILE`, separate stdout/stderr pipes, `raw=True`, and browser discovery for `agent-browser` (Chrome headless shell by default, `obscura` opt-in)), `background` (`list`, `read`, `wait`, `stop`), and `execute` (persistent Python REPL bridging `tools.*`, `tools.map`/`tools.parallel` bounded fan-out, `tools.sh`, `tools.save`/`run`, `tools.store`/`load`, `tools.exec_path`, plus configured `mcp.json` servers over stdio, Streamable HTTP or legacy SSE, such as `figcraft`); combined output over 16 KiB spills to `<session_dir>/exec/<exec_id>.out` (8 MiB cap) and returns a preview with the read path
 - **Search & bounded fan-out** — Provides `websearch` (Brave, Exa, DeepSeek), BM25 `skill_search`, and `tools.map`/`tools.parallel` for up to 16 concurrent tool calls with typed results and strict or non-strict error handling
 
 ### 🤖 Pluggable Harnesses & Providers (`crates/harness*`, `crates/core`)
@@ -260,7 +260,7 @@ flowchart LR
   TB --> SH["tools.bash (rtk + ENV, separate pipes) / tools.background"]
   TB --> PY["execute Python REPL<br/>tools.* / map / parallel / sh / save / store / exec_path"]
   PY -->|mcp.json stdio or http| EX["figcraft"]
-  TB -->|output over 32 KiB| SP[("session exec/<id>.out, 8 MiB cap")]
+  TB -->|output over 16 KiB| SP[("session exec/<id>.out, 8 MiB cap")]
   SP --> CX["tools.read preview or readback"]
 
   TB --> SUB["Subagent Controller<br/>spawn / steer / stop / result / submit"]

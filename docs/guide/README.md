@@ -31,7 +31,7 @@ One page per feature, for agents and users in other projects. A page says what t
 
 ## Tools and execute
 
-- [Execute-only mode](execute-only.md): every Session role advertises only `execute` (Subagents also keep `submit`), with typed `tools.*` wrappers, keyword structured `tools.edit`, `tools.map`, and the 32 KiB execute spill.
+- [Execute-only mode](execute-only.md): every Session role advertises only `execute` (Subagents also keep `submit`), with typed `tools.*` wrappers, keyword structured `tools.edit`, `tools.map`, and the 16 KiB execute spill.
 - [Reading URLs](read-urls.md): how `read` fetches a page (site handlers, user-agent rotation, Firecrawl, Parallel, Jina) and which Settings keys it uses.
 - [grep runs as rg](grep-as-rg.md): `bash` rewrites a plain `grep` to `rg` when an `rg` binary exists, which patterns it translates, and what stays grep.
 - [Wake timers](wake-timers.md): schedule a zero-process wakeup with `background(action="wake")` so a Session can end its turn instead of running sleep loops.

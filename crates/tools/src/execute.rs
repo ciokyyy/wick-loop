@@ -1511,24 +1511,6 @@ fn format_output(
         }
         text.push_str(&stderr_part);
     }
-    if text.len() > cap {
-        let path = exec_dir.join(format!("{exec_id}.out"));
-        let spill = capped_spill(&text);
-        let written = fs::create_dir_all(exec_dir).and_then(|_| fs::write(&path, spill.as_bytes()));
-        let notice = match written {
-            Ok(()) => format!(
-                "\n... [output truncated: {} bytes; full output at {}; use tools.read({:?}, offset=..., limit=...)] ...\n",
-                text.len(),
-                path.display(),
-                path
-            ),
-            Err(err) => format!(
-                "\n... [output truncated: {} bytes; full output could not be written: {err}] ...\n",
-                text.len()
-            ),
-        };
-        text = head_tail_preview(&text, &notice, cap);
-    }
     let tag = match outcome {
         ExecOutcome::TimedOut(secs) => format!("[timed out after {secs}s; saved exec #{exec_id}]"),
         ExecOutcome::Exit(code) if code != 0 => {
@@ -1547,10 +1529,35 @@ fn format_output(
         ));
     }
     footers.push(tag);
+    let footer = footers.join("\n");
+    let sep = usize::from(!text.is_empty() && !text.ends_with('\n'));
+    if text.len() + sep + footer.len() > cap {
+        let path = exec_dir.join(format!("{exec_id}.out"));
+        let spill = capped_spill(&text);
+        let written = fs::create_dir_all(exec_dir).and_then(|_| fs::write(&path, spill.as_bytes()));
+        let notice = match written {
+            Ok(()) => format!(
+                "\n... [output truncated: {} bytes; full output at {}; use tools.read({:?}, offset=..., limit=...)] ...\n",
+                text.len(),
+                path.display(),
+                path
+            ),
+            Err(err) => format!(
+                "\n... [output truncated: {} bytes; full output could not be written: {err}] ...\n",
+                text.len()
+            ),
+        };
+        let body_cap = cap.saturating_sub(footer.len() + 1);
+        text = if stderr_part.trim().is_empty() {
+            head_tail_preview(&text, &notice, body_cap)
+        } else {
+            stderr_tail_preview(&text, &stderr_part, &notice, body_cap)
+        };
+    }
     if !text.is_empty() && !text.ends_with('\n') {
         text.push('\n');
     }
-    text.push_str(&footers.join("\n"));
+    text.push_str(&footer);
     text
 }
 
@@ -1574,7 +1581,14 @@ fn floor_char_boundary(s: &str, mut index: usize) -> usize {
     index
 }
 
-fn head_tail_preview(body: &str, notice: &str, cap: usize) -> String {
+fn assemble_preview(
+    body: &str,
+    notice: &str,
+    cap: usize,
+    head_budget: usize,
+    tail: &str,
+    max_head: usize,
+) -> String {
     if cap == 0 {
         return String::new();
     }
@@ -1586,13 +1600,29 @@ fn head_tail_preview(body: &str, notice: &str, cap: usize) -> String {
     if content_budget == 0 {
         return notice.to_string();
     }
-    let head_budget = content_budget / 2;
-    let tail_budget = content_budget - head_budget;
-    let head_limit = floor_char_boundary(body, head_budget);
+    let head_limit = floor_char_boundary(body, head_budget.min(content_budget));
     let mut head_end = match body[..head_limit].rfind('\n') {
         Some(index) => index + 1,
         None => head_limit,
     };
+    if head_end > max_head {
+        head_end = max_head;
+    }
+    let mut preview = String::with_capacity(head_end + notice.len() + tail.len());
+    preview.push_str(&body[..head_end]);
+    preview.push_str(notice);
+    preview.push_str(tail);
+    if preview.len() > cap {
+        let end = floor_char_boundary(&preview, cap);
+        preview.truncate(end);
+    }
+    preview
+}
+
+fn head_tail_preview(body: &str, notice: &str, cap: usize) -> String {
+    let content_budget = cap.saturating_sub(notice.len());
+    let head_budget = content_budget / 2;
+    let tail_budget = content_budget - head_budget;
     let mut tail_start = body.len().saturating_sub(tail_budget);
     while tail_start < body.len() && !body.is_char_boundary(tail_start) {
         tail_start += 1;
@@ -1602,18 +1632,53 @@ fn head_tail_preview(body: &str, notice: &str, cap: usize) -> String {
             tail_start += index + 1;
         }
     }
-    if head_end > tail_start {
-        head_end = tail_start;
+    assemble_preview(
+        body,
+        notice,
+        cap,
+        head_budget,
+        &body[tail_start..],
+        tail_start,
+    )
+}
+
+fn stderr_tail_preview(body: &str, stderr: &str, notice: &str, cap: usize) -> String {
+    let content_budget = cap.saturating_sub(notice.len());
+    let stderr_start = body.len().saturating_sub(stderr.len());
+    let tail_budget = if stderr_start == 0 {
+        content_budget
+    } else {
+        content_budget - content_budget / 2
+    };
+    let tail = stderr_tail(stderr, tail_budget);
+    let head_budget = content_budget.saturating_sub(tail.len());
+    assemble_preview(body, notice, cap, head_budget, &tail, stderr_start)
+}
+
+fn stderr_tail(stderr: &str, budget: usize) -> String {
+    if budget == 0 {
+        return String::new();
     }
-    let mut preview = String::with_capacity(head_end + notice.len() + body.len() - tail_start);
-    preview.push_str(&body[..head_end]);
-    preview.push_str(notice);
-    preview.push_str(&body[tail_start..]);
-    if preview.len() > cap {
-        let end = floor_char_boundary(&preview, cap);
-        preview.truncate(end);
+    if stderr.len() <= budget {
+        return stderr.to_string();
     }
-    preview
+    let trimmed = stderr.trim_end_matches('\n');
+    let line_start = trimmed.rfind('\n').map_or(0, |index| index + 1);
+    let last_line = &stderr[line_start..];
+    if last_line.len() >= budget {
+        let end = floor_char_boundary(last_line, budget);
+        return last_line[..end].to_string();
+    }
+    let mut start = stderr.len() - budget;
+    while start < stderr.len() && !stderr.is_char_boundary(start) {
+        start += 1;
+    }
+    if start != 0 && !stderr[..start].ends_with('\n') {
+        if let Some(index) = stderr[start..].find('\n') {
+            start += index + 1;
+        }
+    }
+    stderr[start..].to_string()
 }
 
 pub fn output_indicates_failure(text: &str) -> bool {
@@ -4081,6 +4146,7 @@ print('parallel ok')
     fn format_output_at_cap_passes_through_without_spill() {
         let dir = tempfile::tempdir().unwrap();
         let exec_dir = dir.path().join("exec");
+        let expected = "out\nerr\n[saved exec #12]";
         let text = format_output(
             "out\n",
             "err",
@@ -4090,10 +4156,10 @@ print('parallel ok')
             None,
             OutputLimit {
                 exec_dir: &exec_dir,
-                cap: "out\nerr".len(),
+                cap: expected.len(),
             },
         );
-        assert_eq!(text, "out\nerr\n[saved exec #12]");
+        assert_eq!(text, expected);
         assert!(!exec_dir.join("12.out").exists());
     }
 
@@ -4229,6 +4295,130 @@ print('TAIL_END', file=sys.stderr)
         );
         let out = run(tb, &json!({"code": read_back})).await.unwrap();
         assert!(out.contains("readback ok"), "{out}");
+    }
+
+    #[tokio::test]
+    async fn default_execute_output_cap_is_16_kib_and_spills_within_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        let config = ToolConfig::new(dir.path(), spill.path().join("spill"));
+        assert_eq!(config.max_execute_output_bytes, 16 * 1024);
+        let tb = Arc::new(Toolbox::new(config).unwrap());
+        let script = "noise = 'x' * 20000\nprint('HEAD_START')\nprint(noise)\nprint('TAIL_END')\n";
+        let out = run(tb, &json!({"code": script})).await.unwrap();
+        let path = spill.path().join("exec/1.out");
+        assert!(path.exists(), "{out}");
+        assert!(out.len() <= 16 * 1024, "{} > 16384", out.len());
+        assert!(out.contains("[vars: noise:str(20000)]"), "{out}");
+        assert!(out.contains("[saved exec #1]"), "{out}");
+        assert!(
+            out.contains("output truncated:") && out.contains("tools.read("),
+            "{out}"
+        );
+    }
+
+    #[tokio::test]
+    async fn execute_exception_after_large_stdout_keeps_exception_footer_and_pointer() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        let tb = Arc::new(
+            Toolbox::new(ToolConfig::new(dir.path(), spill.path().join("spill"))).unwrap(),
+        );
+        let script = "print('x' * 40000)\nraise RuntimeError('unique_boom_marker')\n";
+        let out = run(tb, &json!({"code": script})).await.unwrap();
+        let path = spill.path().join("exec/1.out");
+        let spilled = fs::read_to_string(&path).unwrap();
+        assert!(spilled.len() >= 40000);
+        assert!(spilled.contains("RuntimeError: unique_boom_marker"));
+        assert!(out.len() <= 16 * 1024, "{} > 16384", out.len());
+        assert!(out.contains("RuntimeError: unique_boom_marker"), "{out}");
+        assert!(out.contains("[exit status 1; saved exec #1]"), "{out}");
+        assert!(
+            out.contains("output truncated:") && out.contains("tools.read("),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn format_output_keeps_stderr_exception_when_final_line_exceeds_tail_budget() {
+        let dir = tempfile::tempdir().unwrap();
+        let exec_dir = dir.path().join("exec");
+        let stdout = "out\n".repeat(2000);
+        let stderr = format!(
+            "exec #5 line 2 in run: raise RuntimeError(...)\nRuntimeError: unique_boom_marker {}\n",
+            "x".repeat(400)
+        );
+        let text = format_output(
+            &stdout,
+            &stderr,
+            ExecOutcome::Exit(1),
+            5,
+            None,
+            None,
+            OutputLimit {
+                exec_dir: &exec_dir,
+                cap: 512,
+            },
+        );
+        assert!(text.len() <= 512, "{} > 512", text.len());
+        assert!(text.contains("RuntimeError: unique_boom_marker"), "{text}");
+        assert!(text.ends_with("[exit status 1; saved exec #5]"), "{text}");
+        assert!(text.contains("tools.read("), "{text}");
+    }
+
+    #[test]
+    fn format_output_spills_when_footer_pushes_past_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        let exec_dir = dir.path().join("exec");
+        let stdout = "a".repeat(250);
+        let text = format_output(
+            &stdout,
+            "",
+            ExecOutcome::Exit(0),
+            1,
+            None,
+            None,
+            OutputLimit {
+                exec_dir: &exec_dir,
+                cap: 256,
+            },
+        );
+        let path = exec_dir.join("1.out");
+        assert!(path.exists(), "{text}");
+        assert!(text.len() <= 256, "{} > 256", text.len());
+        assert!(
+            text.contains("output truncated:") && text.contains("tools.read("),
+            "{text}"
+        );
+        assert!(text.ends_with("[saved exec #1]"), "{text}");
+    }
+
+    #[test]
+    fn format_output_stderr_only_uses_full_body_budget_for_tail() {
+        let dir = tempfile::tempdir().unwrap();
+        let exec_dir = dir.path().join("exec");
+        let stderr = format!(
+            "{}\nEARLY_STDERR_MARKER\n{}\nRuntimeError: unique_boom\n",
+            "a".repeat(300),
+            "b".repeat(200)
+        );
+        let text = format_output(
+            "",
+            &stderr,
+            ExecOutcome::Exit(1),
+            5,
+            None,
+            None,
+            OutputLimit {
+                exec_dir: &exec_dir,
+                cap: 512,
+            },
+        );
+        assert!(text.len() <= 512, "{} > 512", text.len());
+        assert!(text.contains("EARLY_STDERR_MARKER"), "{text}");
+        assert!(text.contains("RuntimeError: unique_boom"), "{text}");
+        assert!(text.contains("tools.read("), "{text}");
+        assert!(text.ends_with("[exit status 1; saved exec #5]"), "{text}");
     }
 
     #[tokio::test]

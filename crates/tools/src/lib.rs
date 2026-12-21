@@ -184,7 +184,7 @@ impl ToolConfig {
             spill_dir: spill_dir.into(),
             max_read_bytes: 2 * 1024 * 1024,
             max_output_bytes: 1024 * 1024,
-            max_execute_output_bytes: 32 * 1024,
+            max_execute_output_bytes: 16 * 1024, // matches SKILL_PAGE_BYTES; Pi cuts MCP output over 20 KB
             env_file: default_env_file(),
             project_env: BTreeMap::new(),
             tool_keys_file: None,
