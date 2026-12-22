@@ -1,5 +1,5 @@
 import { cleanup } from '@testing-library/svelte';
-import { afterAll, afterEach, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, vi } from 'vitest';
 
 class ResizeObserverStub {
   observe() {}
@@ -62,11 +62,74 @@ Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.releasePointerCapture ??= () => {};
 Element.prototype.scrollIntoView ??= () => {};
 
-Element.prototype.animate ??= function () {
-  const animation = { playState: 'running', currentTime: 0, effect: null, onfinish: null as null | (() => void), cancel() {} };
-  queueMicrotask(() => animation.onfinish?.());
-  return animation as unknown as Animation;
+type StubAnimation = {
+  playState: string;
+  currentTime: number;
+  effect: null;
+  onfinish: null | (() => void);
+  oncancel: null | (() => void);
+  finished: Promise<Animation>;
+  keyframes: Keyframe[] | PropertyIndexedKeyframes | null;
+  options: number | KeyframeAnimationOptions | undefined;
+  readonly cancelled: boolean;
+  cancel(): void;
 };
+
+type AnimateCall = {
+  target: Element;
+  keyframes: Keyframe[] | PropertyIndexedKeyframes | null;
+  options: number | KeyframeAnimationOptions | undefined;
+  animation: StubAnimation;
+};
+
+const animateCalls: AnimateCall[] = [];
+
+function animateStub(this: Element, keyframes: Keyframe[] | PropertyIndexedKeyframes | null, options?: number | KeyframeAnimationOptions) {
+  let resolveFinished: (value: Animation) => void = () => {};
+  let rejectFinished: (reason?: unknown) => void = () => {};
+  const finished = new Promise<Animation>((resolve, reject) => {
+    resolveFinished = resolve;
+    rejectFinished = reject;
+  });
+  finished.catch(() => {});
+  let cancelled = false;
+  let completed = false;
+  const animation: StubAnimation = {
+    playState: 'running',
+    currentTime: 0,
+    effect: null,
+    onfinish: null as null | (() => void),
+    oncancel: null as null | (() => void),
+    finished,
+    keyframes,
+    options,
+    get cancelled() {
+      return cancelled;
+    },
+    cancel() {
+      if (cancelled) return;
+      cancelled = true;
+      animation.playState = 'idle';
+      if (!completed) {
+        rejectFinished(new DOMException('The animation was aborted.', 'AbortError'));
+        animation.oncancel?.();
+      }
+    }
+  };
+  animateCalls.push({ target: this, keyframes, options, animation });
+  queueMicrotask(() => {
+    if (cancelled) return;
+    completed = true;
+    animation.playState = 'finished';
+    resolveFinished(animation as unknown as Animation);
+    animation.onfinish?.();
+  });
+  return animation as unknown as Animation;
+}
+Object.assign(animateStub, { calls: animateCalls });
+beforeEach(() => {
+  Element.prototype.animate = animateStub as unknown as typeof Element.prototype.animate;
+});
 
 const popoverStyle = document.createElement('style');
 popoverStyle.textContent = '[popover] { display: block !important; }';
@@ -90,6 +153,7 @@ afterEach(() => {
   if (typeof localStorage !== 'undefined') localStorage.clear();
   if (typeof sessionStorage !== 'undefined') sessionStorage.clear();
   document.body.innerHTML = '';
+  animateCalls.length = 0;
   restoreProperty(globalThis, 'ResizeObserver', originalResizeObserver ?? ResizeObserverStub);
   restoreProperty(globalThis, 'PointerEvent', originalPointerEvent ?? PointerEventStub);
   restoreProperty(window, 'innerWidth', originalInnerWidth);

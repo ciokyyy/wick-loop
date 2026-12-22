@@ -3,7 +3,7 @@ import { fade, slide as slideHeight, type TransitionConfig } from 'svelte/transi
 
 export { flip } from 'svelte/animate';
 
-type Step = 'instant' | 'standard' | 'emphasis' | 'enter';
+type Step = 'instant' | 'fast' | 'exit' | 'standard' | 'emphasis' | 'enter';
 type SlideOptions = { axis?: 'x' | 'y'; amount?: number; step?: Step; delay?: number; skip?: boolean };
 type SpringPreset = 'snappy' | 'gentle' | 'tactile';
 type SpringConfig = { stiffness: number; damping: number; precision: number };
@@ -16,6 +16,8 @@ export const SPRING_REDUCED: SpringConfig = { stiffness: 1, damping: 1, precisio
 
 const DURATION_TOKENS: Record<Step, readonly string[]> = {
   instant: ['--dur-micro', '--dur-instant'],
+  fast: ['--dur-fast'],
+  exit: ['--dur-exit', '--dur-fast'],
   standard: ['--dur-base', '--dur-standard'],
   emphasis: ['--dur-emphasis'],
   enter: ['--dur-enter']
@@ -110,13 +112,12 @@ export function intentSwap(_node: Element | null): TransitionConfig {
   return {
     duration: 220,
     easing: expoOut(),
-    css: (t) =>
-      `opacity:${t};transform:translateY(${(1 - t) * 6}px);filter:blur(${((1 - t) * 1.5).toFixed(2)}px);`
+    css: (t) => `opacity:${t};transform:translateY(${(1 - t) * 6}px);`
   };
 }
 
 const blurredArrival =
-  (distance: number, duration: number, blurAmount: number, scaleFrom = 1) =>
+  (distance: number, duration: number, scaleFrom = 1) =>
   (_node: Element | null, options: SlideOptions = {}): TransitionConfig => {
     if (options.skip || prefersReducedMotion()) return { duration: 0 };
     return {
@@ -125,13 +126,13 @@ const blurredArrival =
       easing: expoOut(),
       css: (t) => {
         const scale = scaleFrom === 1 ? '' : ` scale(${(scaleFrom + (1 - scaleFrom) * t).toFixed(3)})`;
-        return `opacity:${t};transform:translateY(${((1 - t) * distance).toFixed(2)}px)${scale};filter:blur(${((1 - t) * blurAmount).toFixed(2)}px);`;
+        return `opacity:${t};transform:translateY(${((1 - t) * distance).toFixed(2)}px)${scale};`;
       }
     };
   };
 
-export const arrive = blurredArrival(6, 240, 1);
-export const launch = blurredArrival(10, 260, 1.5, 0.97);
+export const arrive = blurredArrival(6, 240);
+export const launch = blurredArrival(10, 260, 0.97);
 
 export function openuiReveal(
   _node: Element | null,
@@ -143,7 +144,7 @@ export function openuiReveal(
     delay: options.delay ?? 0,
     easing: expoOut(),
     css: (t) =>
-      `opacity:${t};transform:translateY(${((1 - t) * 8).toFixed(2)}px);filter:blur(${(1 - t).toFixed(2)}px);`
+      `opacity:${t};transform:translateY(${((1 - t) * 8).toFixed(2)}px);`
   };
 }
 
@@ -156,6 +157,59 @@ export const rowEnter: SlideOptions = { amount: 8, step: 'standard' };
 
 export function flipReady(node: Element) {
   if (typeof node.getAnimations !== 'function') node.getAnimations = () => [];
+}
+
+export function readTranslateX(el: HTMLElement): number {
+  const transform = getComputedStyle(el).transform;
+  if (!transform || transform === 'none' || typeof DOMMatrix === 'undefined') return 0;
+  try {
+    return new DOMMatrix(transform).m41;
+  } catch {
+    return 0;
+  }
+}
+
+type DrawerPushTarget = { el: HTMLElement; fromX: number; toX: number };
+type DrawerPushOptions = { durationMs: number; easing: string; onSettle: () => void };
+
+export function animateDrawerPush(targets: DrawerPushTarget[], opts: DrawerPushOptions): () => void {
+  const reset = () => {
+    for (const { el } of targets) {
+      el.style.willChange = '';
+      el.style.transform = '';
+    }
+  };
+  const canAnimate = targets.length > 0 && targets.every(({ el }) => typeof el.animate === 'function');
+  if (isReducedMotion() || opts.durationMs <= 0 || !canAnimate) {
+    reset();
+    opts.onSettle();
+    return () => {};
+  }
+  const animations = targets.map(({ el, fromX, toX }) => {
+    el.style.willChange = 'transform';
+    return el.animate(
+      [{ transform: `translateX(${fromX}px)` }, { transform: `translateX(${toX}px)` }],
+      { duration: opts.durationMs, easing: opts.easing, fill: 'both' }
+    );
+  });
+  let settled = false;
+  const stop = () => {
+    for (const animation of animations) animation.cancel();
+    reset();
+  };
+  const finish = () => {
+    if (settled) return;
+    settled = true;
+    stop();
+    opts.onSettle();
+  };
+  const cancel = () => {
+    if (settled) return;
+    settled = true;
+    stop();
+  };
+  animations[0].onfinish = finish;
+  return cancel;
 }
 
 const SPRING_PRESETS: Record<SpringPreset, SpringConfig> = {
@@ -210,15 +264,19 @@ export function popPanel(_node: Element | null, options: OverlayOptions = {}): T
   };
 }
 
-export function viewSwap(_node: Element | null, options: OverlayOptions = {}): TransitionConfig {
+type ViewSwapOptions = OverlayOptions & { axis?: 'x' | 'y'; direction?: 1 | -1 };
+
+export function viewSwap(_node: Element | null, options: ViewSwapOptions = {}): TransitionConfig {
   if (options.skip) return { duration: 0 };
   if (isReducedMotion()) return { duration: 0, css: (t) => `opacity: ${t};` };
   const { duration, easing } = motionParams(options.step ?? 'enter');
+  const axis = options.axis ?? 'y';
+  const direction = options.direction ?? 1;
   return {
     duration,
     easing,
     css: (t) =>
-      `opacity: ${t}; transform: translateY(${((1 - t) * 6).toFixed(2)}px); filter: blur(${((1 - t) * 1.2).toFixed(2)}px);`,
+      `opacity: ${t}; transform: translate${axis === 'x' ? 'X' : 'Y'}(${((1 - t) * (axis === 'x' ? direction * 14 : 6)).toFixed(2)}px);`,
   };
 }
 

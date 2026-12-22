@@ -1,18 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  arrive, collapse, createSpring, createTween, fadeAt, flip, flipAnimation, flipReady, intentSwap,
-  isReducedMotion, launch, MOTION_CLASS, motionParams, openuiReveal, popPanel, rise, rowEnter,
+  animateDrawerPush, arrive, collapse, createSpring, createTween, fadeAt, flip, flipAnimation, flipReady, intentSwap,
+  isReducedMotion, launch, MOTION_CLASS, motionParams, openuiReveal, popPanel, readTranslateX, rise, rowEnter,
   sheetSlide, slide, slideDown, slideUp, springConfig, SPRING_GENTLE, SPRING_REDUCED, SPRING_SNAPPY,
   SPRING_TACTILE, staggerDelay, viewSwap
 } from './motion';
 
 const root = document.documentElement.style;
-const tokens = ['--dur-micro', '--dur-instant', '--dur-base', '--dur-standard', '--dur-emphasis', '--dur-enter', '--ease-smooth', '--ease-out-expo'];
+const tokens = ['--dur-micro', '--dur-fast', '--dur-instant', '--dur-base', '--dur-standard', '--dur-emphasis', '--dur-enter', '--dur-exit', '--ease-smooth', '--ease-out-expo'];
 const setTokens = () => {
   root.setProperty('--dur-micro', '120ms');
+  root.setProperty('--dur-fast', '180ms');
   root.setProperty('--dur-base', '240ms');
   root.setProperty('--dur-emphasis', '340ms');
   root.setProperty('--dur-enter', '280ms');
+  root.setProperty('--dur-exit', '170ms');
   root.setProperty('--ease-out-expo', 'cubic-bezier(0.22, 1, 0.36, 1)');
   root.setProperty('--ease-smooth', 'cubic-bezier(0.22, 1, 0.36, 1)');
 };
@@ -30,6 +32,8 @@ describe('motionParams', () => {
   it('maps every step to its Ember token and the easing to the curve', () => {
     setTokens();
     expect(motionParams('instant').duration).toBe(120);
+    expect(motionParams('fast').duration).toBe(180);
+    expect(motionParams('exit').duration).toBe(170);
     expect(motionParams('standard').duration).toBe(240);
     expect(motionParams('emphasis').duration).toBe(340);
     const { easing } = motionParams();
@@ -40,8 +44,11 @@ describe('motionParams', () => {
   it('falls back to legacy duration aliases when new tokens are absent', () => {
     root.setProperty('--dur-instant', '100ms');
     root.setProperty('--dur-standard', '180ms');
+    root.setProperty('--dur-fast', '140ms');
     expect(motionParams('instant').duration).toBe(100);
     expect(motionParams('standard').duration).toBe(180);
+    expect(motionParams('fast').duration).toBe(140);
+    expect(motionParams('exit').duration).toBe(140);
   });
 
   it('reads a token the minifier rewrote in seconds', () => {
@@ -95,33 +102,33 @@ describe('transitions', () => {
     }
   });
 
-  it('openuiReveal rises 8px with a 1px blur in 320ms and collapses under reduced motion', () => {
+  it('openuiReveal rises 8px in 320ms without a blur and collapses under reduced motion', () => {
     setTokens();
     const t = openuiReveal(null);
     expect(t.duration).toBe(320);
     expect(css(t, 0)).toContain('opacity:0');
     expect(css(t, 0)).toContain('translateY(8.00px)');
-    expect(css(t, 0)).toContain('blur(1.00px)');
+    expect(css(t, 0)).not.toContain('blur');
     expect(css(t, 1)).toContain('translateY(0.00px)');
-    expect(css(t, 1)).toContain('blur(0.00px)');
+    expect(css(t, 1)).not.toContain('blur');
     expect(openuiReveal(null, { skip: true }).duration).toBe(0);
     expect(openuiReveal(null, { delay: 40 }).delay).toBe(40);
     reducedMotion();
     expect(openuiReveal(null).duration).toBe(0);
   });
 
-  it('arrive and launch settle with directional blur, scale and instant reduced fallbacks', () => {
+  it('arrive and launch settle with travel and scale but no blur, plus instant reduced fallbacks', () => {
     setTokens();
     const incoming = arrive(null);
     expect(incoming.duration).toBe(240);
     expect(css(incoming, 0)).toContain('opacity:0');
     expect(css(incoming, 0)).toContain('translateY(6.00px)');
-    expect(css(incoming, 0)).toContain('blur(1.00px)');
+    expect(css(incoming, 0)).not.toContain('blur');
     const sent = launch(null);
     expect(sent.duration).toBe(260);
     expect(css(sent, 0)).toContain('translateY(10.00px)');
     expect(css(sent, 0)).toContain('scale(0.970)');
-    expect(css(sent, 0)).toContain('blur(1.50px)');
+    expect(css(sent, 0)).not.toContain('blur');
     expect(css(sent, 1)).toContain('scale(1.000)');
     expect(launch(null, { skip: true }).duration).toBe(0);
     reducedMotion();
@@ -129,12 +136,12 @@ describe('transitions', () => {
     expect(launch(null).duration).toBe(0);
   });
 
-  it('intentSwap is 220ms expo and zero under reduced motion', () => {
+  it('intentSwap is 220ms expo without blur and zero under reduced motion', () => {
     setTokens();
     const swap = intentSwap(null);
     expect(swap.duration).toBe(220);
     expect(css(swap, 0)).toContain('translateY(6px)');
-    expect(css(swap, 0)).toContain('blur(1.50px)');
+    expect(css(swap, 0)).not.toContain('blur');
     reducedMotion();
     expect(intentSwap(null).duration).toBe(0);
   });
@@ -211,7 +218,7 @@ describe('unified motion helpers', () => {
     const swap = viewSwap(null);
     expect(swap.duration).toBe(280);
     expect(css(swap, 0)).toContain('translateY(6.00px)');
-    expect(css(swap, 0)).toContain('blur(1.20px)');
+    expect(css(swap, 0)).not.toContain('blur');
     reducedMotion();
     const reducedPanel = popPanel(null);
     const reducedSwap = viewSwap(null);
@@ -219,6 +226,19 @@ describe('unified motion helpers', () => {
     expect(reducedSwap.duration).toBe(0);
     expect(css(reducedPanel, 0)).toBe('opacity: 0;');
     expect(css(reducedSwap, 0)).toBe('opacity: 0;');
+  });
+
+  it('viewSwap slides horizontally in both directions and accepts the exit step', () => {
+    setTokens();
+    const forward = viewSwap(null, { axis: 'x', direction: 1 });
+    expect(forward.duration).toBe(280);
+    expect(css(forward, 0)).toContain('opacity: 0');
+    expect(css(forward, 0)).toContain('translateX(14.00px)');
+    expect(css(forward, 0)).not.toContain('blur');
+    const backward = viewSwap(null, { axis: 'x', direction: -1 });
+    expect(css(backward, 0)).toContain('translateX(-14.00px)');
+    expect(viewSwap(null, { axis: 'x', step: 'exit' }).duration).toBe(170);
+    expect(viewSwap(null, { axis: 'x', skip: true }).duration).toBe(0);
   });
 
   it('sheetSlide travels from the chosen edge with expo easing', () => {
@@ -250,5 +270,121 @@ describe('unified motion helpers', () => {
       shimmer: 'live-shimmer',
       streamBeam: 'stream-beam'
     });
+  });
+});
+
+type AnimateStubCall = {
+  target: Element;
+  keyframes: Keyframe[] | PropertyIndexedKeyframes | null;
+  options: number | KeyframeAnimationOptions | undefined;
+  animation: { cancelled: boolean; onfinish: null | (() => void) };
+};
+const animateCalls = () => (Element.prototype.animate as unknown as { calls: AnimateStubCall[] }).calls;
+const flushMicrotasks = async () => {
+  await Promise.resolve();
+  await Promise.resolve();
+};
+
+describe('drawer push and matrix helpers', () => {
+  it('animates drawer targets, settles once and clears transient styles', async () => {
+    const a = node();
+    const b = node();
+    a.style.transform = 'translateX(12px)';
+    let settled = 0;
+    const cancel = animateDrawerPush(
+      [
+        { el: a, fromX: 12, toX: 0 },
+        { el: b, fromX: 24, toX: 4 }
+      ],
+      { durationMs: 200, easing: 'ease-out', onSettle: () => { settled += 1; } }
+    );
+    expect(a.style.willChange).toBe('transform');
+    expect(b.style.willChange).toBe('transform');
+    const recorded = animateCalls().slice(-2);
+    expect(recorded).toHaveLength(2);
+    expect(recorded[0].target).toBe(a);
+    expect(recorded[0].keyframes).toEqual([{ transform: 'translateX(12px)' }, { transform: 'translateX(0px)' }]);
+    expect(recorded[0].options).toEqual({ duration: 200, easing: 'ease-out', fill: 'both' });
+    expect(recorded[1].keyframes).toEqual([{ transform: 'translateX(24px)' }, { transform: 'translateX(4px)' }]);
+    expect(settled).toBe(0);
+    await flushMicrotasks();
+    expect(settled).toBe(1);
+    expect(a.style.willChange).toBe('');
+    expect(a.style.transform).toBe('');
+    expect(b.style.willChange).toBe('');
+    expect(b.style.transform).toBe('');
+    recorded[0].animation.onfinish?.();
+    await flushMicrotasks();
+    expect(settled).toBe(1);
+    cancel();
+    expect(settled).toBe(1);
+  });
+
+  it('cancels mid-flight without settling and clears willChange', async () => {
+    const el = node();
+    let settled = 0;
+    const cancel = animateDrawerPush([{ el, fromX: 8, toX: 0 }], {
+      durationMs: 200,
+      easing: 'linear',
+      onSettle: () => { settled += 1; }
+    });
+    expect(el.style.willChange).toBe('transform');
+    cancel();
+    expect(el.style.willChange).toBe('');
+    expect(el.style.transform).toBe('');
+    await flushMicrotasks();
+    expect(settled).toBe(0);
+    expect(animateCalls().at(-1)?.animation.cancelled).toBe(true);
+  });
+
+  it('settles synchronously under reduced motion, zero duration or missing animate', () => {
+    const el = node();
+    el.style.transform = 'translateX(20px)';
+    el.style.willChange = 'transform';
+    let settled = 0;
+    const before = animateCalls().length;
+    animateDrawerPush([{ el, fromX: 20, toX: 0 }], {
+      durationMs: 0,
+      easing: 'linear',
+      onSettle: () => { settled += 1; }
+    });
+    expect(settled).toBe(1);
+    expect(el.style.transform).toBe('');
+    expect(el.style.willChange).toBe('');
+    expect(animateCalls().length).toBe(before);
+    reducedMotion();
+    el.style.transform = 'translateX(20px)';
+    el.style.willChange = 'transform';
+    const cancel = animateDrawerPush([{ el, fromX: 20, toX: 0 }], {
+      durationMs: 200,
+      easing: 'linear',
+      onSettle: () => { settled += 1; }
+    });
+    expect(settled).toBe(2);
+    expect(el.style.transform).toBe('');
+    expect(el.style.willChange).toBe('');
+    expect(animateCalls().length).toBe(before);
+    expect(() => cancel()).not.toThrow();
+  });
+
+  it('reads the x translation from the computed matrix and falls back to zero', () => {
+    const el = node();
+    expect(readTranslateX(el)).toBe(0);
+    const style = { transform: 'matrix(1, 0, 0, 1, 23, 0)' };
+    vi.stubGlobal('getComputedStyle', vi.fn(() => style));
+    class MatrixStub {
+      m41: number;
+      constructor(value: string) {
+        const parts = value.match(/\(([^)]+)\)/)?.[1].split(',').map(Number) ?? [];
+        this.m41 = parts[4] ?? 0;
+      }
+    }
+    vi.stubGlobal('DOMMatrix', MatrixStub);
+    expect(readTranslateX(el)).toBe(23);
+    vi.stubGlobal('DOMMatrix', undefined);
+    expect(readTranslateX(el)).toBe(0);
+    style.transform = 'none';
+    vi.stubGlobal('DOMMatrix', MatrixStub);
+    expect(readTranslateX(el)).toBe(0);
   });
 });

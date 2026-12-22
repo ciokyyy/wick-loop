@@ -346,7 +346,6 @@
   --ease-in-out-quint: cubic-bezier(0.25, 1, 0.5, 1);
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
-  --drawer-width: 276px;
   --ui-background: var(--surface-1);
   --ui-foreground: var(--fg-1);
   --ui-muted: var(--surface-2);
@@ -1116,19 +1115,6 @@
   }
 }
 @media (max-width: 767.98px) {
-  .drawer {
-    position: fixed;
-    inset: 0 auto 0 0;
-    z-index: 30;
-    width: var(--drawer-width);
-    transform: translateX(-100%);
-    transition: transform var(--dur-standard) var(--ease-smooth);
-  }
-
-  .drawer.open {
-    transform: none;
-  }
-
   .hide-sm {
     display: none;
   }
@@ -1417,17 +1403,6 @@ body {
 .pop-panel {
   animation: pop-panel 180ms var(--ease-out-expo);
 }
-.panel-slide-in {
-  animation: panel-slide-in var(--dur-standard) var(--ease-out-expo) both;
-}
-@keyframes panel-slide-in {
-  from {
-    transform: translateX(100%);
-  }
-  to {
-    transform: none;
-  }
-}
 @keyframes pop-panel {
   from {
     opacity: 0;
@@ -1599,14 +1574,12 @@ body {
   transform-origin: var(--transform-origin, center);
   transition:
     transform 240ms var(--ease-spring-tactile),
-    opacity 240ms var(--ease-fluid),
-    filter 240ms var(--ease-fluid);
+    opacity 240ms var(--ease-fluid);
 }
 .ui-popup[data-starting-style],
 .ui-popup[data-ending-style] {
   opacity: 0;
   transform: translateY(-5px) scale(0.955);
-  filter: blur(1.5px);
 }
 .ui-popup[data-ending-style] {
   transition-duration: var(--dur-exit);
@@ -1646,10 +1619,19 @@ body {
   opacity: 0;
   transform: translateX(100%);
 }
-.ui-drawer-bottom[data-ending-style],
-.ui-drawer-right[data-ending-style] {
+.ui-drawer-bottom[data-ending-style] {
   transition-duration: 160ms;
   transition-timing-function: var(--ease-exit);
+}
+.ui-drawer-right[data-ending-style] {
+  transition-duration: var(--dur-exit);
+  transition-timing-function: var(--ease-exit);
+}
+
+.ui-mobile-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .ui-press {
