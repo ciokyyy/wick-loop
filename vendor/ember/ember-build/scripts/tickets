@@ -15,6 +15,7 @@ import sys
 import tempfile
 
 KEYS = ("status", "blocked_by", "starting_point", "review", "check", "commit", "docs")
+OPTIONAL = ("tier",)
 STATUSES = ("todo", "in-progress", "in-review", "done", "parked")
 NAME = re.compile(r"^(\d\d)-[a-z0-9][a-z0-9-]*\.md$")
 LIST = re.compile(r"\[\s*(\d\d(\s*,\s*\d\d)*)?\s*\]")
@@ -34,7 +35,7 @@ def load(issues_dir):
         else:
             for line in m.group(1).splitlines():
                 key, sep, value = line.partition(":")
-                if not sep or key.strip() not in KEYS:
+                if not sep or key.strip() not in KEYS + OPTIONAL:
                     errs.append(f"unknown or malformed frontmatter line: {line!r}")
                 else:
                     fm[key.strip()] = value.strip()
