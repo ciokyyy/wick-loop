@@ -70,13 +70,21 @@ async fn save_attachments(
     })
 }
 
-/// Runs a prompt turn: the attachments, the `Prompt` and `working` events, then the driver. A turn
-/// already running takes the message as a steer.
-pub(crate) async fn prompt(
+enum PreparedPrompt {
+    Steered,
+    Ready {
+        text: String,
+        images: Vec<PromptImageDto>,
+        log: store::EventLog,
+        working_seq: u64,
+    },
+}
+
+async fn prepare_prompt(
     state: &AppState,
     id: &str,
     payload: PromptRequest,
-) -> Result<(), Error> {
+) -> Result<PreparedPrompt, Error> {
     let meta = state
         .sessions
         .get(id)
@@ -94,7 +102,8 @@ pub(crate) async fn prompt(
             images: payload.images,
             files: payload.files,
         };
-        return self::steer(state, id, steer).await;
+        self::steer(state, id, steer).await?;
+        return Ok(PreparedPrompt::Steered);
     }
     let saved = save_attachments(state, &meta, id, &payload.images, &payload.files).await?;
     let text = crate::attachments::with_saved_files(&payload.text, &saved);
@@ -126,6 +135,7 @@ pub(crate) async fn prompt(
         .append(event)
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let prompt_seq = appended.seq;
     state.event_bus.publish(appended);
 
     let status_event = SessionEvent::new(
@@ -134,15 +144,97 @@ pub(crate) async fn prompt(
         EventKind::Status,
         serde_json::json!({ "state": "working" }),
     );
-    if let Ok(appended_status) = log.append(status_event).await {
-        state.event_bus.publish(appended_status);
-    }
-    state
-        .driver
-        .prompt(id, &text, payload.images)
-        .await
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
+    let working_seq = match log.append(status_event).await {
+        Ok(appended_status) => {
+            let seq = appended_status.seq;
+            state.event_bus.publish(appended_status);
+            seq
+        }
+        Err(_) => prompt_seq,
+    };
 
+    Ok(PreparedPrompt::Ready {
+        text,
+        images: payload.images,
+        log,
+        working_seq,
+    })
+}
+
+async fn publish_driver_failure(
+    state: &AppState,
+    log: &store::EventLog,
+    session_id: &str,
+    working_seq: u64,
+    message: String,
+) {
+    let recent = log.replay(Some(working_seq)).await.unwrap_or_default();
+    let has_error = recent.iter().any(|event| event.kind == EventKind::Error);
+    let has_idle = recent
+        .iter()
+        .any(|event| event.kind == EventKind::Status && event.data["state"] == "idle");
+    if !has_error {
+        let error_event = SessionEvent::new(
+            session_id,
+            0,
+            EventKind::Error,
+            serde_json::json!({ "message": message }),
+        );
+        if let Ok(appended) = log.append(error_event).await {
+            state.event_bus.publish(appended);
+        }
+    }
+    if !has_idle {
+        let idle_event = SessionEvent::new(
+            session_id,
+            0,
+            EventKind::Status,
+            serde_json::json!({ "state": "idle" }),
+        );
+        if let Ok(appended) = log.append(idle_event).await {
+            state.event_bus.publish(appended);
+        }
+    }
+}
+
+/// Runs a prompt turn: the attachments, the `Prompt` and `working` events, then the driver. A turn
+/// already running takes the message as a steer.
+pub(crate) async fn prompt(
+    state: &AppState,
+    id: &str,
+    payload: PromptRequest,
+) -> Result<(), Error> {
+    match prepare_prompt(state, id, payload).await? {
+        PreparedPrompt::Steered => Ok(()),
+        PreparedPrompt::Ready { text, images, .. } => state
+            .driver
+            .prompt(id, &text, images)
+            .await
+            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error)),
+    }
+}
+
+pub(crate) async fn prompt_async(
+    state: &AppState,
+    id: &str,
+    payload: PromptRequest,
+) -> Result<(), Error> {
+    let PreparedPrompt::Ready {
+        text,
+        images,
+        log,
+        working_seq,
+    } = prepare_prompt(state, id, payload).await?
+    else {
+        return Ok(());
+    };
+    let state = state.clone();
+    let session_id = id.to_string();
+    tokio::spawn(async move {
+        if let Err(error) = state.driver.prompt(&session_id, &text, images).await {
+            publish_driver_failure(&state, &log, &session_id, working_seq, error).await;
+        }
+    });
     Ok(())
 }
 

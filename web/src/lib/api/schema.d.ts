@@ -4593,7 +4593,9 @@ export interface operations {
     };
     prompt_session: {
         parameters: {
-            query?: never;
+            query?: {
+                async?: boolean;
+            };
             header?: never;
             path: {
                 id: string;
@@ -4608,6 +4610,13 @@ export interface operations {
         responses: {
             /** @description Prompt submitted */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Prompt accepted */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

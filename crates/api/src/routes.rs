@@ -1662,12 +1662,21 @@ pub(crate) fn session_dto(s: SessionMeta) -> SessionDto {
     }
 }
 
+#[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PromptQuery {
+    #[serde(rename = "async")]
+    pub async_submit: Option<bool>,
+}
+
 #[utoipa::path(
     post,
     path = "/api/sessions/{id}/prompt",
+    params(PromptQuery),
     request_body = PromptRequest,
     responses(
         (status = 200, description = "Prompt submitted"),
+        (status = 202, description = "Prompt accepted"),
         (status = 400, description = "Session is a one-shot goldfish"),
         (status = 404, description = "Session not found")
     )
@@ -1675,12 +1684,19 @@ pub(crate) fn session_dto(s: SessionMeta) -> SessionDto {
 pub async fn prompt_session(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    Query(query): Query<PromptQuery>,
     Json(payload): Json<PromptRequest>,
 ) -> Result<StatusCode, (StatusCode, String)> {
     reject_one_shot(&state, &id).await?;
-    crate::turn::prompt(&state, &id, payload)
-        .await
-        .map(|()| StatusCode::OK)
+    if query.async_submit == Some(true) {
+        crate::turn::prompt_async(&state, &id, payload)
+            .await
+            .map(|()| StatusCode::ACCEPTED)
+    } else {
+        crate::turn::prompt(&state, &id, payload)
+            .await
+            .map(|()| StatusCode::OK)
+    }
 }
 
 /// `400` when the Session is a one-shot goldfish; every HTTP and subagent entry point shares it.

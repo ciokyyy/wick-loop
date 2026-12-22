@@ -2684,6 +2684,14 @@
         "operationId": "prompt_session",
         "parameters": [
           {
+            "name": "async",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "id",
             "in": "path",
             "required": true,
@@ -2705,6 +2713,9 @@
         "responses": {
           "200": {
             "description": "Prompt submitted"
+          },
+          "202": {
+            "description": "Prompt accepted"
           },
           "400": {
             "description": "Session is a one-shot goldfish"

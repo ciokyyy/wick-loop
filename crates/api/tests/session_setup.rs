@@ -51,7 +51,44 @@ impl SessionDriver for Driver {
     }
 }
 
-async fn state(dir: &std::path::Path, driver: Arc<Driver>) -> AppState {
+struct BlockingDriver {
+    started: tokio::sync::Notify,
+    release: tokio::sync::Notify,
+    finished: tokio::sync::Notify,
+    fail: bool,
+}
+
+#[async_trait]
+impl SessionDriver for BlockingDriver {
+    async fn prompt(&self, _: &str, _: &str, _: Vec<PromptImageDto>) -> Result<(), String> {
+        self.started.notify_one();
+        self.release.notified().await;
+        let result = if self.fail {
+            Err("driver failed".into())
+        } else {
+            Ok(())
+        };
+        self.finished.notify_one();
+        result
+    }
+    async fn cancel(&self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+    async fn wake(&self, _: &str, _: &str, _: Vec<PromptImageDto>) -> Result<(), String> {
+        Ok(())
+    }
+    async fn connect(&self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+    async fn configure_model(&self, _: &str, _: &str, _: Option<&str>) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+async fn state_with_driver<D: SessionDriver + 'static>(
+    dir: &std::path::Path,
+    driver: Arc<D>,
+) -> AppState {
     let root = DataRoot::new(dir);
     let projects = ProjectsStore::load(root.projects_file()).await.unwrap();
     let sessions = SessionsStore::load(root.clone()).await.unwrap();
@@ -79,6 +116,10 @@ async fn state(dir: &std::path::Path, driver: Arc<Driver>) -> AppState {
     AppState::new(root, projects, sessions, Arc::new(EventBus::default()))
         .with_driver(driver)
         .with_models(models)
+}
+
+async fn state(dir: &std::path::Path, driver: Arc<Driver>) -> AppState {
+    state_with_driver(dir, driver).await
 }
 fn req(method: &str, path: &str, body: serde_json::Value) -> Request<Body> {
     Request::builder()
@@ -575,4 +616,164 @@ async fn non_image_files_have_no_limit_while_images_keep_theirs() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn async_prompt_returns_202_after_persisting_prompt_and_working_status() {
+    let dir = tempfile::tempdir().unwrap();
+    let driver = Arc::new(BlockingDriver {
+        started: tokio::sync::Notify::new(),
+        release: tokio::sync::Notify::new(),
+        finished: tokio::sync::Notify::new(),
+        fail: false,
+    });
+    let state = state_with_driver(dir.path(), driver.clone()).await;
+    let app = build_router(state.clone());
+    let response = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        app.oneshot(req(
+            "POST",
+            "/api/sessions/s1/prompt?async=true",
+            serde_json::json!({"text": "hello async"}),
+        )),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    let events = state
+        .get_event_log("s1")
+        .await
+        .unwrap()
+        .replay(None)
+        .await
+        .unwrap();
+    assert!(events.iter().any(|event| {
+        event.kind == wick_core::events::EventKind::Prompt && event.data["text"] == "hello async"
+    }));
+    assert!(events.iter().any(|event| {
+        event.kind == wick_core::events::EventKind::Status && event.data["state"] == "working"
+    }));
+    tokio::time::timeout(std::time::Duration::from_secs(2), driver.started.notified())
+        .await
+        .unwrap();
+    driver.release.notify_one();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        driver.finished.notified(),
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn async_prompt_driver_failure_publishes_error_and_idle_status() {
+    let dir = tempfile::tempdir().unwrap();
+    let driver = Arc::new(BlockingDriver {
+        started: tokio::sync::Notify::new(),
+        release: tokio::sync::Notify::new(),
+        finished: tokio::sync::Notify::new(),
+        fail: true,
+    });
+    let state = state_with_driver(dir.path(), driver.clone()).await;
+    let app = build_router(state.clone());
+    let response = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        app.oneshot(req(
+            "POST",
+            "/api/sessions/s1/prompt?async=true",
+            serde_json::json!({"text": "fail later"}),
+        )),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    tokio::time::timeout(std::time::Duration::from_secs(2), driver.started.notified())
+        .await
+        .unwrap();
+    driver.release.notify_one();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let mut tick = tokio::time::interval(std::time::Duration::from_millis(10));
+    loop {
+        let events = state
+            .get_event_log("s1")
+            .await
+            .unwrap()
+            .replay(None)
+            .await
+            .unwrap();
+        let error_at = events.iter().position(|event| {
+            event.kind == wick_core::events::EventKind::Error
+                && event.data["message"] == "driver failed"
+        });
+        let idle_at = events.iter().rposition(|event| {
+            event.kind == wick_core::events::EventKind::Status && event.data["state"] == "idle"
+        });
+        if matches!((error_at, idle_at), (Some(error), Some(idle)) if error < idle) {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "missing async failure events: {events:?}"
+        );
+        tick.tick().await;
+    }
+}
+
+#[tokio::test]
+async fn explicit_sync_prompt_waits_for_the_driver_and_returns_200() {
+    let dir = tempfile::tempdir().unwrap();
+    let driver = Arc::new(BlockingDriver {
+        started: tokio::sync::Notify::new(),
+        release: tokio::sync::Notify::new(),
+        finished: tokio::sync::Notify::new(),
+        fail: false,
+    });
+    let state = state_with_driver(dir.path(), driver.clone()).await;
+    let app = build_router(state.clone());
+    let mut task = tokio::spawn(app.oneshot(req(
+        "POST",
+        "/api/sessions/s1/prompt?async=false",
+        serde_json::json!({"text": "sync"}),
+    )));
+    tokio::time::timeout(std::time::Duration::from_secs(2), driver.started.notified())
+        .await
+        .unwrap();
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(50), &mut task)
+            .await
+            .is_err(),
+        "sync prompt returned before the driver finished"
+    );
+    driver.release.notify_one();
+    let response = task.await.unwrap().unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let events = state
+        .get_event_log("s1")
+        .await
+        .unwrap()
+        .replay(None)
+        .await
+        .unwrap();
+    assert!(events.iter().any(|event| {
+        event.kind == wick_core::events::EventKind::Prompt && event.data["text"] == "sync"
+    }));
+}
+
+#[tokio::test]
+async fn async_prompt_rejects_an_unknown_session_before_accepting() {
+    let dir = tempfile::tempdir().unwrap();
+    let driver = Arc::new(Driver::default());
+    let state = state(dir.path(), driver).await;
+    let app = build_router(state);
+    let response = app
+        .oneshot(req(
+            "POST",
+            "/api/sessions/missing/prompt?async=true",
+            serde_json::json!({"text": "hello"}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
