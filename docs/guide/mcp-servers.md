@@ -26,7 +26,7 @@ Edit `<config-root>/mcp.json` (default `~/.config/wick-loop/mcp.json`; `--config
 - `url` speaks Streamable HTTP; `"transport": "sse"` selects the legacy HTTP+SSE protocol. `headers` are sent on every request. A `url` entry takes no `args`.
 - Optional on any entry: `include` and `exclude` (tool names), `enabled`, `summary`, `project`, `scope`, `persistent`.
 - `"scope"`: `root` (the default) shares one server process per Project root, `global` shares it across roots, and `session` keeps it to this Session's own tool process. `"persistent": true` keeps a shared server running instead of stopping it once idle. `scope: global` is unrelated to `gated`: it says where the process runs, not whether the Session sees the server. A `session`-scope server stops with the Session's tool process.
-- `"gated": true` hides the server unless the Session's Project lists an enabled tool with the same name. An entry without `gated` is global.
+- `"gated": true` hides the server unless the Session's Project lists an enabled tool with the same name. An entry without `gated` is global and on for every Project, unless the Project lists it as `{"name", "enabled": false}`, which hides it from `GET /api/mcp/servers` and from the Session's `mcp/list` and `mcp/call` routes. Those routes read the Project live, so a flip applies to the next call. A Session's own tool process keeps the list it got at launch (`WICK_PROJECT_TOOLS`, enabled names only): an off switch on a global server does not reach it until the next Session, and the Session still lists that server. Built-in tools have no per-Project switch yet.
 - A server starts on its first call, not when the Session opens. Its tool list comes from `<config-root>/mcp-cache/<server>.json`, written by the last connect; a restart keeps that list, and `rm` of the file refreshes it. A server whose first listing is still running after 1.5 s shows in `tools.servers()` as `server <name> is starting; run this call again`, and a bare tool name raises that message; `tools.call("<server>.<tool>", ...)` starts it at once. Call it from `execute`:
 
 ```python
@@ -39,7 +39,7 @@ A `root` or `global` server runs inside the daemon's MCP host, so two Sessions o
 
 ## Switch a gated server on for a Project
 
-Open the Project's MCP tools tab (`/p/<id>/project/mcp`) and flip the server's `Switch`. `GET /api/mcp/servers?project=<id>` is the same list the tab shows: every enabled `mcp.json` entry as `{name, kind, summary, scope, gated, enabled, command, args, url, headers, can_login, logged_in}`, where `scope` is `project` for a gated server and `global` otherwise, and `enabled` is that Project's setting (a global server is always enabled). The same thing over HTTP, with the daemon at its default port:
+Open the Project's MCP tools tab (`/p/<id>/project/mcp`) and flip the server's `Switch`. `GET /api/mcp/servers?project=<id>` is the same list the tab shows: every enabled `mcp.json` entry as `{name, kind, summary, scope, gated, enabled, command, args, url, headers, can_login, logged_in}`, where `scope` is `project` for a gated server and `global` otherwise, and `enabled` is that Project's setting: a gated server needs an enabled entry, a global server is on unless the Project lists it with `enabled: false`. The same thing over HTTP, with the daemon at its default port:
 
 ```sh
 curl -X PATCH http://127.0.0.1:3000/api/projects/<id> \
@@ -47,7 +47,7 @@ curl -X PATCH http://127.0.0.1:3000/api/projects/<id> \
   -d '{"tools":[{"name":"photocraft","url":"","enabled":true}]}'
 ```
 
-`tools` replaces the whole list; omit it to keep the list, send `[]` to clear it. A name must match an `mcp.json` entry to do anything. At most 32 tools, unique names, `url` empty or `http(s)://`. A bad list answers 400 with a message starting `project tools:`.
+`tools` replaces the whole list; omit it to keep the list, send `[]` to clear it. A name must match an `mcp.json` entry to do anything; send `"enabled":false` for a global server to switch it off for the Project. At most 32 tools, unique names, `url` empty or `http(s)://`. A bad list answers 400 with a message starting `project tools:`.
 
 ## Add, edit or remove a server
 

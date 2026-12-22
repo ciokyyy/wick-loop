@@ -425,7 +425,7 @@ impl SessionRunner {
             extra: self.plugin_skills(),
             servers: Some(tools::mcpclient::McpRegistry::visible(
                 mcp_file.as_deref(),
-                Some(tools),
+                Some(&tools::mcpclient::ToolGate::from_enabled(tools)),
             )),
         };
         let text = tools::skills::catalog_in(&intro, global, project_root, &scope);

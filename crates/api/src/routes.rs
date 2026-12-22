@@ -874,21 +874,18 @@ pub async fn list_mcp_servers(
             format!("Cannot read MCP servers: {error}"),
         )
     })?;
+    let gate = crate::mcp_host::tool_gate(&project);
     let dtos = servers
         .into_iter()
         .map(|server| {
-            let listed = project.tools.iter().find(|tool| tool.name == server.name);
+            let visible = tools::mcpclient::is_server_visible(server.gated, &server.name, &gate);
             McpServerDto {
                 name: server.name,
                 kind: server.kind.to_string(),
                 summary: server.summary,
                 scope: if server.gated { "project" } else { "global" }.to_string(),
                 gated: server.gated,
-                enabled: if server.gated {
-                    listed.is_some_and(|tool| tool.enabled)
-                } else {
-                    true
-                },
+                enabled: visible,
                 command: server.command,
                 args: server.args,
                 url: server.url,

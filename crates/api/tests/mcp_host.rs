@@ -76,10 +76,14 @@ async fn fixture(dir: &Path, servers: Value, projects: &[(&str, Value)]) -> AppS
                     .as_array()
                     .unwrap()
                     .iter()
-                    .map(|name| ProjectTool {
-                        name: name.as_str().unwrap().to_string(),
+                    .map(|item| match item.as_str() {
+                        Some(name) => (name, true),
+                        None => (item["name"].as_str().unwrap(), item["enabled"] == true),
+                    })
+                    .map(|(name, enabled)| ProjectTool {
+                        name: name.to_string(),
                         url: String::new(),
-                        enabled: true,
+                        enabled,
                     })
                     .collect(),
                 env: Default::default(),
@@ -204,6 +208,56 @@ async fn a_gated_server_the_project_does_not_enable_is_404() {
     .await;
     assert_eq!(status, StatusCode::OK, "{listed}");
     assert_eq!(listed["tools"][0]["name"], "ping", "{listed}");
+}
+
+#[tokio::test]
+async fn a_server_the_project_switches_off_is_404_gated_or_not() {
+    let dir = tempdir().unwrap();
+    let script = dir.path().join("fake-mcp.py");
+    std::fs::write(&script, FAKE_MCP).unwrap();
+    let state = fixture(
+        dir.path(),
+        json!({"open": entry(&script, json!({})), "gated": entry(&script, json!({"gated": true}))}),
+        &[
+            (
+                "off",
+                json!([{"name": "gated", "enabled": false}, {"name": "open", "enabled": false}]),
+            ),
+            ("on", json!(["gated"])),
+        ],
+    )
+    .await;
+    let router = build_router(state);
+
+    for server in ["open", "gated"] {
+        let (status, body) = post(
+            &router,
+            "/api/sessions/session-off/mcp/list",
+            &json!({"server": server}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(
+            body["error"],
+            format!("unknown tool \"{server}\""),
+            "{body}"
+        );
+        let (status, body) = post(
+            &router,
+            "/api/sessions/session-off/mcp/call",
+            &json!({"name": format!("{server}.ping"), "args": {}}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    }
+
+    let (status, listed) = post(
+        &router,
+        "/api/sessions/session-on/mcp/list",
+        &json!({"server": "open"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
 }
 
 #[tokio::test]

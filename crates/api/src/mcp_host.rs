@@ -7,12 +7,18 @@ use std::time::Duration;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
+use store::Project;
 use tools::mcp_host::{
     CallRequest, CallResponse, ErrorBody, HostError, HostKind, ListRequest, ListResponse,
     CALL_TIMEOUT, CONNECT_TIMEOUT,
 };
+use tools::mcpclient::ToolGate;
 
 use crate::AppState;
+
+pub(crate) fn tool_gate(project: &Project) -> ToolGate {
+    ToolGate::new(project.enabled_tools(), project.disabled_tools())
+}
 
 pub async fn list(
     State(state): State<AppState>,
@@ -54,7 +60,7 @@ pub async fn call(
 async fn session_target(
     state: &AppState,
     id: &str,
-) -> Result<(PathBuf, Vec<String>, BTreeMap<String, String>), (StatusCode, Json<ErrorBody>)> {
+) -> Result<(PathBuf, ToolGate, BTreeMap<String, String>), (StatusCode, Json<ErrorBody>)> {
     let Some(session) = state.sessions.get(id).await else {
         return Err(answer(&HostError {
             status: 404,
@@ -76,8 +82,7 @@ async fn session_target(
             message: format!("bad project root {}: {error}", project.root.display()),
         })
     })?;
-    let gate = project.enabled_tools().map(str::to_string).collect();
-    Ok((root, gate, project.env.clone()))
+    Ok((root, tool_gate(&project), project.env.clone()))
 }
 
 fn answer(error: &HostError) -> (StatusCode, Json<ErrorBody>) {

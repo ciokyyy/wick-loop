@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use tools::mcp_host::{
     CallRequest, CallResponse, HostKind, HostLink, ListRequest, ListResponse, McpHost,
 };
-use tools::mcpclient::{McpRegistry, WithinError};
+use tools::mcpclient::{McpRegistry, ToolGate, WithinError};
 
 fn fake(log: &Path, extra: Value) -> Value {
     let mut entry = json!({
@@ -79,7 +79,13 @@ async fn list(State(daemon): State<Daemon>, Json(request): Json<ListRequest>) ->
     let budget = Duration::from_millis(request.connect_ms.unwrap_or(30_000));
     let answered = daemon
         .host
-        .list(&daemon.root, &[], &request.server, budget, &BTreeMap::new())
+        .list(
+            &daemon.root,
+            &ToolGate::default(),
+            &request.server,
+            budget,
+            &BTreeMap::new(),
+        )
         .await;
     match answered {
         Ok(tools) => Json(ListResponse { tools }).into_response(),
@@ -101,7 +107,7 @@ async fn call(State(daemon): State<Daemon>, Json(request): Json<CallRequest>) ->
         .host
         .call(
             &daemon.root,
-            &[],
+            &ToolGate::default(),
             &request.name,
             &request.args,
             budgets,
@@ -185,7 +191,7 @@ async fn a_global_server_serves_two_roots_with_one_process() {
     assert_eq!(
         host.call(
             &first,
-            &[],
+            &ToolGate::default(),
             "shared.echo",
             &json!({"root": 1}),
             None,
@@ -198,7 +204,7 @@ async fn a_global_server_serves_two_roots_with_one_process() {
     assert_eq!(
         host.call(
             &second,
-            &[],
+            &ToolGate::default(),
             "shared.echo",
             &json!({"root": 2}),
             None,
@@ -219,18 +225,32 @@ async fn a_reaped_root_starts_its_server_again() {
     let root = root(dir.path(), "project");
     let host = host(dir.path(), &config);
 
-    host.call(&root, &[], "fake.echo", &json!({}), None, &BTreeMap::new())
-        .await
-        .expect("call");
+    host.call(
+        &root,
+        &ToolGate::default(),
+        "fake.echo",
+        &json!({}),
+        None,
+        &BTreeMap::new(),
+    )
+    .await
+    .expect("call");
     assert_eq!(starts(&log), 1);
     let stopped = host
         .stop_idle(Instant::now() + Duration::from_secs(700))
         .await;
     assert_eq!(stopped, 1);
 
-    host.call(&root, &[], "fake.echo", &json!({}), None, &BTreeMap::new())
-        .await
-        .expect("the next call starts it again");
+    host.call(
+        &root,
+        &ToolGate::default(),
+        "fake.echo",
+        &json!({}),
+        None,
+        &BTreeMap::new(),
+    )
+    .await
+    .expect("the next call starts it again");
     assert_eq!(starts(&log), 2);
 }
 
@@ -305,15 +325,22 @@ async fn a_ninth_root_evicts_the_least_recently_used_idle_root() {
         .collect();
 
     for root in &roots[..8] {
-        host.call(root, &[], "fake.echo", &json!({}), None, &BTreeMap::new())
-            .await
-            .expect("call");
+        host.call(
+            root,
+            &ToolGate::default(),
+            "fake.echo",
+            &json!({}),
+            None,
+            &BTreeMap::new(),
+        )
+        .await
+        .expect("call");
     }
     assert_eq!(starts(&log), 8);
 
     host.call(
         &roots[8],
-        &[],
+        &ToolGate::default(),
         "fake.echo",
         &json!({}),
         None,
@@ -325,7 +352,7 @@ async fn a_ninth_root_evicts_the_least_recently_used_idle_root() {
 
     host.call(
         &roots[0],
-        &[],
+        &ToolGate::default(),
         "fake.echo",
         &json!({}),
         None,
@@ -436,7 +463,7 @@ async fn a_project_server_gets_the_project_env() {
     let listed = host
         .list(
             &root,
-            &[],
+            &ToolGate::default(),
             "fake",
             Duration::from_secs(5),
             &project_env(&["from_project"]),
@@ -461,7 +488,7 @@ async fn a_global_server_never_gets_the_project_env() {
     let listed = host
         .list(
             &root,
-            &[],
+            &ToolGate::default(),
             "shared",
             Duration::from_secs(5),
             &project_env(&["from_project"]),
@@ -484,7 +511,13 @@ async fn a_changed_project_env_restarts_the_server() {
 
     for (tools, expected) in [(&["one"][..], 1), (&["two"][..], 2), (&["two"][..], 2)] {
         let listed = host
-            .list(&root, &[], "fake", budget, &project_env(tools))
+            .list(
+                &root,
+                &ToolGate::default(),
+                "fake",
+                budget,
+                &project_env(tools),
+            )
             .await
             .expect("list");
         assert_eq!(starts(&log), expected, "{tools:?}");

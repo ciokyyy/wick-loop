@@ -31,7 +31,7 @@ The Project settings shell has five tabs: `general`, `rules`, `mcp`, `env` and `
 - **Sessions** lists the Project's Sessions in bands (Active, Recent, the rest); double-click a title to rename, hold the trash to delete. A search field and `All | Active | 10m | Today | 7d` pills stay pinned above the list and narrow it by title, model or Project name and by age.
 - **Skills** lists the Project's skills and the global ones; a search field and one pill per origin (`All (140)` first) narrow the list, and a row opens the skill's page, whose header stays pinned while its SKILL.md scrolls.
 - **Rules** holds the Project's standing instructions, sent with every turn (see [Rules](rules.md)).
-- **MCP tools** lists the servers in `mcp.json` with a switch per Project (see [MCP servers](mcp-servers.md)).
+- **MCP tools** lists the servers in `mcp.json` with a switch per Project (a gated server starts off, a global one starts on; a flip reaches `mcp/list` and `mcp/call` at once, but a running Session's own tool process keeps its launch list; see [MCP servers](mcp-servers.md)) (see [MCP servers](mcp-servers.md)).
 - **Env** holds this Project's environment variables: `GET`/`PUT /api/projects/{id}/env` reads and writes names, and the values are write-only. They reach the Project's Sessions (bash, background and execute) and its Project-scope MCP servers, after the global env file, so a Project value wins. A global-scope MCP server runs one process for every Project, so it never sees them.
 
 The Project switcher lists each Project as `name — root`, so two Projects with the same name are told apart.

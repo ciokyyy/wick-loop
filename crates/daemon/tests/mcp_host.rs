@@ -88,7 +88,7 @@ async fn the_idle_reaper_stops_a_shared_server() {
         .mcp_host
         .call(
             &root,
-            &[],
+            &tools::mcpclient::ToolGate::default(),
             "shared.ping",
             &json!({}),
             None,

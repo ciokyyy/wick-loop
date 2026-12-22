@@ -28,6 +28,13 @@ impl Project {
             .filter(|tool| tool.enabled)
             .map(|tool| tool.name.as_str())
     }
+
+    pub fn disabled_tools(&self) -> impl Iterator<Item = &str> + '_ {
+        self.tools
+            .iter()
+            .filter(|tool| !tool.enabled)
+            .map(|tool| tool.name.as_str())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -393,6 +400,21 @@ mod tests {
             vec!["zeta", "mid"]
         );
     }
+
+    #[test]
+    fn disabled_tools_lists_only_the_off_switches() {
+        let project = Project {
+            id: "proj_1".into(),
+            name: "Test Project".into(),
+            root: PathBuf::from("/tmp/test"),
+            tools: vec![tool("zeta", "", true), tool("alpha", "", false)],
+            env: BTreeMap::new(),
+            default_model: None,
+            default_reasoning_effort: None,
+        };
+        assert_eq!(project.disabled_tools().collect::<Vec<_>>(), vec!["alpha"]);
+    }
+
     #[tokio::test]
     async fn default_overrides_set_inherit_and_clear() {
         let dir = tempdir().unwrap();

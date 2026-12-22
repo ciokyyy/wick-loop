@@ -8,7 +8,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::mcpclient::{McpRegistry, Scope, WithinError};
+use crate::mcpclient::{is_server_visible, McpRegistry, Scope, ToolGate, WithinError};
 pub use crate::mcpclient::{CALL_TIMEOUT, CONNECT_TIMEOUT};
 
 pub const IDLE: Duration = Duration::from_secs(600);
@@ -47,7 +47,7 @@ impl McpHost {
     pub async fn list(
         &self,
         root: &Path,
-        gate: &[String],
+        gate: &ToolGate,
         server: &str,
         connect_budget: Duration,
         env: &BTreeMap<String, String>,
@@ -62,7 +62,7 @@ impl McpHost {
     pub async fn call(
         &self,
         root: &Path,
-        gate: &[String],
+        gate: &ToolGate,
         name: &str,
         args: &Value,
         budgets: Option<(Duration, Duration)>,
@@ -124,7 +124,7 @@ impl McpHost {
     async fn registry_for(
         &self,
         root: &Path,
-        gate: &[String],
+        gate: &ToolGate,
         server: &str,
         env: &BTreeMap<String, String>,
     ) -> Result<Arc<McpRegistry>, HostError> {
@@ -140,10 +140,10 @@ impl McpHost {
             _ => (root.to_path_buf(), env),
         };
         let registry = self.registry(&dir, env).await?;
-        if registry.gated(server) == Some(true) && !gate.iter().any(|name| name == server) {
-            return Err(unknown_tool(server));
+        match registry.gated(server) {
+            Some(gated) if is_server_visible(gated, server, gate) => Ok(registry),
+            _ => Err(unknown_tool(server)),
         }
-        Ok(registry)
     }
 
     async fn registry(

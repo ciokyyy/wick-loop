@@ -279,16 +279,52 @@ pub struct McpRegistry {
     host: Option<HostLink>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ToolGate {
+    enabled: BTreeSet<String>,
+    disabled: BTreeSet<String>,
+}
+
+impl ToolGate {
+    pub fn new<E: AsRef<str>, D: AsRef<str>>(
+        enabled: impl IntoIterator<Item = E>,
+        disabled: impl IntoIterator<Item = D>,
+    ) -> Self {
+        Self {
+            enabled: enabled
+                .into_iter()
+                .map(|n| n.as_ref().to_string())
+                .collect(),
+            disabled: disabled
+                .into_iter()
+                .map(|n| n.as_ref().to_string())
+                .collect(),
+        }
+    }
+
+    pub fn from_enabled(enabled: &[String]) -> Self {
+        Self::new(enabled, std::iter::empty::<&str>())
+    }
+}
+
+pub fn is_server_visible(gated: bool, name: &str, gate: &ToolGate) -> bool {
+    if gated {
+        gate.enabled.contains(name)
+    } else {
+        !gate.disabled.contains(name)
+    }
+}
+
 impl McpRegistry {
-    pub fn load(root: &Path, file: Option<&Path>, project_tools: Option<&[String]>) -> Self {
-        Self::load_with(root, file, project_tools)
+    pub fn load(root: &Path, file: Option<&Path>, gate: Option<&ToolGate>) -> Self {
+        Self::load_with(root, file, gate)
     }
 
-    pub fn visible(file: Option<&Path>, project_tools: Option<&[String]>) -> BTreeSet<String> {
-        Self::load(Path::new("."), file, project_tools).visible_servers()
+    pub fn visible(file: Option<&Path>, gate: Option<&ToolGate>) -> BTreeSet<String> {
+        Self::load(Path::new("."), file, gate).visible_servers()
     }
 
-    pub fn load_with(root: &Path, file: Option<&Path>, project_tools: Option<&[String]>) -> Self {
+    pub fn load_with(root: &Path, file: Option<&Path>, gate: Option<&ToolGate>) -> Self {
         let mut registry = Self {
             root: root.to_path_buf(),
             servers: Vec::new(),
@@ -302,7 +338,7 @@ impl McpRegistry {
             project_env: BTreeMap::new(),
         };
         if let Some(file) = file {
-            if let Err(error) = registry.read(file, project_tools) {
+            if let Err(error) = registry.read(file, gate) {
                 registry.error = Some(error);
             }
         } else if let Ok(mut entry) = serde_json::from_value::<Entry>(figcraft::default_entry()) {
@@ -323,7 +359,7 @@ impl McpRegistry {
         registry
     }
 
-    fn read(&mut self, file: &Path, project_tools: Option<&[String]>) -> Result<(), String> {
+    fn read(&mut self, file: &Path, gate: Option<&ToolGate>) -> Result<(), String> {
         let raw = std::fs::read_to_string(file)
             .map_err(|error| format!("{}: {error}", file.display()))?;
         let parsed: Value =
@@ -341,7 +377,7 @@ impl McpRegistry {
             if !entry.enabled {
                 continue;
             }
-            if entry.gated && project_tools.is_some_and(|names| !names.iter().any(|n| n == name)) {
+            if gate.is_some_and(|gate| !is_server_visible(entry.gated, name, gate)) {
                 continue;
             }
             let error = entry_error(name, &entry);
@@ -1406,19 +1442,35 @@ mod tests {
             "photocraft": {"command": "figcraft-cli", "gated": true},
             "open": {"command": "figcraft-cli"},
         }));
-        let names = |project_tools: Option<&[String]>| {
-            McpRegistry::load_with(&fixture.root, Some(&fixture.file), project_tools)
+        let names = |gate: Option<&ToolGate>| {
+            McpRegistry::load_with(&fixture.root, Some(&fixture.file), gate)
                 .servers
                 .iter()
                 .map(|server| server.name.clone())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(names(Some(&[])), vec!["open"]);
+        assert_eq!(names(Some(&ToolGate::default())), vec!["open"]);
         assert_eq!(
-            names(Some(&["photocraft".to_string()])),
+            names(Some(&ToolGate::from_enabled(&["photocraft".to_string()]))),
             vec!["open", "photocraft"]
         );
+        assert_eq!(
+            names(Some(&ToolGate::new(["photocraft", "open"], ["open"]))),
+            vec!["photocraft"],
+            "an off switch hides an ungated server too"
+        );
         assert_eq!(names(None), vec!["open", "photocraft"]);
+    }
+
+    #[test]
+    fn server_visibility_needs_an_on_switch_for_gated_and_an_off_switch_for_ungated() {
+        let gate = ToolGate::new(["on"], ["off"]);
+        assert!(is_server_visible(true, "on", &gate));
+        assert!(!is_server_visible(true, "off", &gate));
+        assert!(!is_server_visible(true, "unlisted", &gate));
+        assert!(is_server_visible(false, "unlisted", &gate));
+        assert!(is_server_visible(false, "on", &gate));
+        assert!(!is_server_visible(false, "off", &gate));
     }
 
     #[test]

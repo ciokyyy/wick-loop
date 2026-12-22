@@ -266,7 +266,11 @@ impl Toolbox {
         let mcp = mcpclient::McpRegistry::load_with(
             &config.root,
             config.mcp_file.as_deref(),
-            config.project_tools.as_deref(),
+            config
+                .project_tools
+                .as_deref()
+                .map(mcpclient::ToolGate::from_enabled)
+                .as_ref(),
         );
         let mcp = mcp.with_project_env(config.project_env.clone());
         let mcp = match &config.mcp_host_url {
