@@ -402,12 +402,12 @@
 
 {#snippet mobilePanelContent(panel: RightPanelItem)}
   {#if !panel.frameless}
-    <header class="flex h-12 shrink-0 items-center gap-1.5 border-b border-white/[0.07] bg-[#0B0D14] px-2.5">
+    <header class="flex h-12 shrink-0 items-center gap-1.5 border-b border-white/[0.07] bg-sidebar px-2.5">
       <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-fg-1">{panel.title}</span>
       {#if !panel.component}
         <button
           type="button"
-          class="ui-press inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-[#EEA78C]"
+          class="ui-press inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-fg-soft transition-colors hover:bg-surface-hover hover:text-accent-local-fg"
           title="Reload panel"
           aria-label="Reload panel"
           onclick={() => onreload?.(panelPluginId(panel))}
@@ -415,7 +415,7 @@
       {/if}
       <button
         type="button"
-        class="ui-press inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-fg-1"
+        class="ui-press inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-fg-soft transition-colors hover:bg-surface-hover hover:text-fg-1"
         title="Close panel"
         aria-label="Close panel"
         onclick={closePanel}
@@ -430,11 +430,11 @@
 {#snippet panelContent()}
   {#if activeTab}
     {#if activeTab.id !== HUB && !activeTab.panel?.frameless && !(compact && activeTab.panel?.id === 'issues')}
-    <header class="flex h-12 shrink-0 items-center gap-2 border-b border-white/[0.07] bg-[#0B0D14] px-2.5">
+    <header class="flex h-12 shrink-0 items-center gap-2 border-b border-white/[0.07] bg-sidebar px-2.5">
       {#if coreMode}
         <button
           type="button"
-          class="ui-press inline-flex size-9 max-sm:size-11 shrink-0 items-center justify-center rounded-xl bg-[#181C28] text-fg-1 transition-colors hover:text-[#EEA78C]"
+          class="ui-press inline-flex size-9 max-sm:size-11 shrink-0 items-center justify-center rounded-xl bg-surface-raised text-fg-1 transition-colors hover:text-accent-local-fg"
           title="Back"
           aria-label="Back"
           onclick={back}
@@ -446,21 +446,21 @@
           <Select
             label="Select panel"
             value={active?.id ?? ''}
-            class="h-8 max-w-[160px] rounded-lg border border-white/10 bg-[#161A27] px-2 text-[12px]"
+            class="h-8 max-w-[160px] rounded-lg border border-white/10 bg-surface-2 px-2 text-[12px]"
             options={panels.map((panel) => ({ value: panel.id, label: panel.title }))}
             onchange={choosePanel}
           />
         {/if}
         <button
           type="button"
-          class="ui-press inline-flex size-7 max-sm:size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-[#EEA78C]"
+          class="ui-press inline-flex size-7 max-sm:size-11 shrink-0 items-center justify-center rounded-lg text-fg-soft transition-colors hover:bg-surface-hover hover:text-accent-local-fg"
           title="Reload panel"
           aria-label="Reload panel"
           onclick={() => onreload?.(activePluginId)}
         ><span class="text-[13px] leading-none">↻</span></button>
         <button
           type="button"
-          class="ui-press inline-flex size-7 max-sm:size-11 shrink-0 items-center justify-center rounded-lg text-[#7A819A] transition-colors hover:bg-[#181D2B] hover:text-fg-1"
+          class="ui-press inline-flex size-7 max-sm:size-11 shrink-0 items-center justify-center rounded-lg text-fg-soft transition-colors hover:bg-surface-hover hover:text-fg-1"
           title="Close panel"
           aria-label="Close panel"
           onclick={closePanel}
@@ -484,13 +484,13 @@
 
 <div bind:this={splitEl} data-testid="session-split" class="relative flex min-h-0 min-w-0 flex-1 {mobileTabMode ? 'flex-col' : ''}">
   {#if mobileTabMode}
-    <div class="flex shrink-0 items-center border-b border-white/[0.07] bg-[#0B0D14] p-1.5">
-      <div role="tablist" aria-label="Session and panels" class="flex min-w-0 flex-1 items-center gap-1 rounded-xl bg-[#131620] p-1">
+    <div class="flex shrink-0 items-center border-b border-white/[0.07] bg-sidebar p-1.5">
+      <div role="tablist" aria-label="Session and panels" class="flex min-w-0 flex-1 items-center gap-1 rounded-xl bg-surface-input p-1">
         <button
           type="button"
           role="tab"
           aria-selected={!visibleMobilePanel}
-          class="ui-press inline-flex min-h-11 min-w-0 flex-1 items-center justify-center truncate rounded-lg px-3 py-2 font-display text-[12px] font-semibold transition-colors {!visibleMobilePanel ? 'bg-[#1B2030] text-[#EEA78C] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]' : 'text-[#7A819A] hover:text-fg-2'}"
+          class="ui-press inline-flex min-h-11 min-w-0 flex-1 items-center justify-center truncate rounded-lg px-3 py-2 font-display text-[12px] font-semibold transition-colors {!visibleMobilePanel ? 'bg-surface-badge text-accent-local-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]' : 'text-fg-soft hover:text-fg-2'}"
           onclick={() => (open = false)}
         >Session</button>
         {#each mobilePanels as panel (panel.id)}
@@ -498,7 +498,7 @@
             type="button"
             role="tab"
             aria-selected={visibleMobilePanel?.id === panel.id}
-            class="ui-press inline-flex min-h-11 min-w-0 flex-1 items-center justify-center truncate rounded-lg px-3 py-2 font-display text-[12px] font-semibold transition-colors {visibleMobilePanel?.id === panel.id ? 'bg-[#1B2030] text-[#EEA78C] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]' : 'text-[#7A819A] hover:text-fg-2'}"
+            class="ui-press inline-flex min-h-11 min-w-0 flex-1 items-center justify-center truncate rounded-lg px-3 py-2 font-display text-[12px] font-semibold transition-colors {visibleMobilePanel?.id === panel.id ? 'bg-surface-badge text-accent-local-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]' : 'text-fg-soft hover:text-fg-2'}"
             onclick={() => { activeId = panel.id; open = true; }}
           >{panel.title}</button>
         {/each}
@@ -518,7 +518,7 @@
           <div
             data-testid="right-panel"
             data-mobile-panel={panel.id}
-            class="absolute inset-0 flex min-h-0 min-w-0 flex-col border-l border-white/[0.08] bg-[#0B0D14]"
+            class="absolute inset-0 flex min-h-0 min-w-0 flex-col border-l border-white/[0.08] bg-sidebar"
             style:visibility={visibleMobilePanel?.id === panel.id ? 'visible' : 'hidden'}
             inert={visibleMobilePanel?.id !== panel.id}
           >
@@ -554,14 +554,14 @@
           maxSize="60%"
           data-testid="right-panel"
           aria-label={activeTitle}
-          class="panel-slide-in relative flex min-h-0 shrink-0 flex-col border-l border-white/[0.08] bg-[#0B0D14]"
+          class="panel-slide-in relative flex min-h-0 shrink-0 flex-col border-l border-white/[0.08] bg-sidebar"
         >
           {#if activeTab.panel?.frameless}
             <button
               type="button"
               title="Close panel"
               aria-label="Close panel"
-              class="ui-press absolute top-2 right-2 z-10 inline-flex h-8 items-center gap-1 rounded-[10px] border border-[#3B3B3B] bg-[#262626] px-2.5 text-[12px] font-medium text-fg-1 shadow-lg transition-colors hover:bg-[#303030]"
+              class="ui-press absolute top-2 right-2 z-10 inline-flex h-8 items-center gap-1 rounded-[10px] border border-overlay-border bg-overlay-button px-2.5 text-[12px] font-medium text-fg-1 shadow-lg transition-colors hover:bg-overlay-button-hover"
               onclick={closePanel}
             ><span class="text-[15px] leading-none" aria-hidden="true">×</span> Close</button>
           {/if}
@@ -579,7 +579,7 @@
     ></button>
     <aside
       data-testid="right-panel"
-      class="absolute inset-y-0 right-0 z-40 flex w-full flex-col border-l border-white/[0.08] bg-[#0B0D14] shadow-2xl backdrop-blur-xl safe-pb safe-pr"
+      class="absolute inset-y-0 right-0 z-40 flex w-full flex-col border-l border-white/[0.08] bg-sidebar shadow-2xl backdrop-blur-xl safe-pb safe-pr"
       style="width:{viewportWidth <= 640 ? '100%' : Math.min(width, viewportWidth) + 'px'}"
       aria-label={activeTitle}
     >

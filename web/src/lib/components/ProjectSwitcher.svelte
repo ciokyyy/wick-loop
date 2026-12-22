@@ -54,7 +54,7 @@
     role="combobox"
     aria-expanded={open}
     aria-label="Project"
-    class={cn('ui-press flex h-9 max-sm:min-h-11 min-w-0 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#131620] px-2 text-left shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] transition-colors hover:border-white/[0.14] hover:bg-[#181C28]', className)}
+    class={cn('ui-press flex h-9 max-sm:min-h-11 min-w-0 items-center gap-2 rounded-xl border border-white/[0.08] bg-surface-input px-2 text-left shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] transition-colors hover:border-white/[0.14] hover:bg-surface-raised', className)}
   >
     {@const current = projectOf(projectId)}
     {#if current}{@render mark(current, 'size-6 text-[11px] max-sm:hidden')}{/if}
@@ -62,7 +62,7 @@
     <ChevronsUpDown class="size-3.5 shrink-0 text-fg-4" />
   </PopoverTrigger>
   <PopoverContent side="bottom" align="start" sideOffset={6}
-    class="w-[min(320px,calc(100vw-1.5rem))] gap-0 overflow-hidden rounded-2xl border border-white/[0.14] bg-[#131722]/98 p-0 text-fg-1 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl">
+    class="w-[min(320px,calc(100vw-1.5rem))] gap-0 overflow-hidden rounded-2xl border border-white/[0.14] bg-surface-popover/98 p-0 text-fg-1 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl">
     <Command bind:value={highlight} bind:query={search} autoHighlight onAction={(value) => pick(String(value))}>
       <div class="flex h-10 shrink-0 items-center gap-2 border-b border-white/[0.07] px-3">
         <span class="shrink-0 rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[9.5px] text-fg-4">⌘P</span>
@@ -79,8 +79,8 @@
             label={`${project.name} ${project.root}`}
             keywords={[project.name, project.root]}
             class={cn(
-              'group relative flex max-sm:min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 text-left transition-colors data-[highlighted]:bg-[#1B2030]',
-              project.id === projectId && 'bg-[#1B2030]'
+              'group relative flex max-sm:min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 text-left transition-colors data-[highlighted]:bg-surface-badge',
+              project.id === projectId && 'bg-surface-badge'
             )}
           >
             {@render mark(project, 'size-7 text-[12px]')}
@@ -89,11 +89,11 @@
               <span class="block truncate font-mono text-[10.5px] text-fg-4">{project.root}</span>
             </span>
             {#if live > 0}
-              <span class="shrink-0 rounded-full border border-[#EB5324]/25 bg-[#EB5324]/12 px-1.5 py-0.5 font-mono text-[9.5px] text-[#EEA78C]">{live} live</span>
+              <span class="shrink-0 rounded-full border border-brand/25 bg-brand/12 px-1.5 py-0.5 font-mono text-[9.5px] text-accent-local-fg">{live} live</span>
             {/if}
             {#if project.id === projectId}
-              <Check class="size-3.5 shrink-0 text-[#EEA78C]" />
-              <span class="absolute top-2 bottom-2 left-0 w-[2px] rounded-r-full bg-[#EB5324]" aria-hidden="true"></span>
+              <Check class="size-3.5 shrink-0 text-accent-local-fg" />
+              <span class="absolute top-2 bottom-2 left-0 w-[2px] rounded-r-full bg-brand" aria-hidden="true"></span>
             {/if}
           </CommandItem>
         {/each}
@@ -102,9 +102,9 @@
           value={ADD}
           label="Add project"
           keywords={['add', 'new', 'folder']}
-          class="flex max-sm:min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 text-left text-[12.5px] text-[#EEA78C] transition-colors data-[highlighted]:bg-[#1B2030]"
+          class="flex max-sm:min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 text-left text-[12.5px] text-accent-local-fg transition-colors data-[highlighted]:bg-surface-badge"
         >
-          <span class="grid size-7 shrink-0 place-items-center rounded-lg border border-dashed border-[#EB5324]/40 text-[#EEA78C]"><PlusIcon class="size-3.5" /></span>
+          <span class="grid size-7 shrink-0 place-items-center rounded-lg border border-dashed border-brand/40 text-accent-local-fg"><PlusIcon class="size-3.5" /></span>
           <span class="font-medium">Add project folder</span>
         </CommandItem>
       </CommandList>

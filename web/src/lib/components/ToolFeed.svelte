@@ -34,19 +34,19 @@
     agent: Sparkles
   };
   const VERB: Record<string, { label: string; tone: string; icon: string }> = {
-    execute: { label: 'EXEC', tone: 'bg-[#1B2030] text-[#C6CCE0]', icon: 'execute' },
-    read: { label: 'READ', tone: 'bg-[#60A5FA]/12 text-[#7BB8FF]', icon: 'read' },
-    bash: { label: 'BASH', tone: 'bg-[#3ECF8E]/12 text-[#5CE0A4]', icon: 'bash' },
-    edit: { label: 'EDIT', tone: 'bg-[#FBBF24]/15 text-[#FCD34D]', icon: 'edit' },
-    grep: { label: 'GREP', tone: 'bg-[#C792EA]/14 text-[#D8B4FE]', icon: 'grep' },
-    find: { label: 'FIND', tone: 'bg-[#C792EA]/14 text-[#D8B4FE]', icon: 'grep' },
-    web: { label: 'WEB', tone: 'bg-[#56D4DD]/14 text-[#67E8F9]', icon: 'web' },
-    mcp: { label: 'MCP', tone: 'bg-[#56D4DD]/14 text-[#67E8F9]', icon: 'mcp' },
-    agent: { label: 'AGENT', tone: 'bg-[#B392F0]/14 text-[#C4B5FD]', icon: 'agent' },
-    thinking: { label: 'THINK', tone: 'bg-[#B392F0]/14 text-[#C4B5FD]', icon: 'thinking' },
-    compress: { label: 'FOLD', tone: 'bg-[#9D8CFF]/15 text-[#C4B5FD]', icon: 'compress' },
-    decompress: { label: 'RESTORE', tone: 'bg-[#9D8CFF]/15 text-[#C4B5FD]', icon: 'compress' },
-    submit: { label: 'SUBMIT', tone: 'bg-[#B392F0]/14 text-[#C4B5FD]', icon: 'agent' }
+    execute: { label: 'EXEC', tone: 'bg-surface-badge text-fg-2', icon: 'execute' },
+    read: { label: 'READ', tone: 'bg-tool-read/12 text-tool-read-fg', icon: 'read' },
+    bash: { label: 'BASH', tone: 'bg-status-done/12 text-status-done-fg', icon: 'bash' },
+    edit: { label: 'EDIT', tone: 'bg-status-warn-strong/15 text-status-warn-fg', icon: 'edit' },
+    grep: { label: 'GREP', tone: 'bg-tool-grep/14 text-tool-grep-fg', icon: 'grep' },
+    find: { label: 'FIND', tone: 'bg-tool-grep/14 text-tool-grep-fg', icon: 'grep' },
+    web: { label: 'WEB', tone: 'bg-tool-web/14 text-tool-web-fg', icon: 'web' },
+    mcp: { label: 'MCP', tone: 'bg-tool-web/14 text-tool-web-fg', icon: 'mcp' },
+    agent: { label: 'AGENT', tone: 'bg-tool-agent/14 text-tool-agent-fg', icon: 'agent' },
+    thinking: { label: 'THINK', tone: 'bg-tool-agent/14 text-tool-agent-fg', icon: 'thinking' },
+    compress: { label: 'FOLD', tone: 'bg-tool-compress/15 text-tool-agent-fg', icon: 'compress' },
+    decompress: { label: 'RESTORE', tone: 'bg-tool-compress/15 text-tool-agent-fg', icon: 'compress' },
+    submit: { label: 'SUBMIT', tone: 'bg-tool-agent/14 text-tool-agent-fg', icon: 'agent' }
   };
   const verbOf = (kind: string) => VERB[kind] ?? VERB.agent;
   const rowVerb = (cls: string) => {
@@ -151,7 +151,7 @@
 {#snippet stateDot(running: boolean, failed: boolean)}
   <span class="flex h-4 w-2 shrink-0 items-center justify-center" aria-hidden="true">
     <span
-      class="h-2 w-2 rounded-full {failed ? 'bg-[#F87171]' : running ? 'bg-[#EB5324]' : 'bg-[#3ECF8E]'}"
+      class="h-2 w-2 rounded-full {failed ? 'bg-status-failed' : running ? 'bg-brand' : 'bg-status-done'}"
       data-tool-dot
       data-tool-state={failed ? 'failed' : running ? 'running' : 'completed'}
     ></span>
@@ -162,7 +162,7 @@
   {@const Icon = TOOL_ICONS[kind] ?? Terminal}
   {@render stateDot(running, failed)}
   <span
-    class="flex h-4 w-4 shrink-0 items-center justify-center text-[#98A0BA]"
+    class="flex h-4 w-4 shrink-0 items-center justify-center text-fg-neutral"
     data-tool-icon={kind}
     aria-hidden="true"
   >
@@ -172,7 +172,7 @@
 
 {#snippet chev(open: boolean)}
   <span
-    class="shrink-0 text-[13px] leading-none text-[#69708A] transition-transform duration-100 {open
+    class="shrink-0 text-[13px] leading-none text-fg-faint transition-transform duration-100 {open
       ? 'rotate-90 opacity-100'
       : 'opacity-50 group-hover/row:opacity-100'}"
     aria-hidden="true"
@@ -184,7 +184,7 @@
   {@const verb = turnVerb(item)}
   <button
     type="button"
-    class="turn-line group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]"
+    class="turn-line group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]"
     aria-expanded={open}
     onclick={() => toggleRow(`turn-${idx}`, false)}
   >
@@ -192,7 +192,7 @@
     {#if item.failed}<span class="sr-only">failed</span>{/if}
     <span class="min-w-0 flex-1 truncate text-[13px] text-fg-3">{item.label}</span>
     {#if item.totalTime}
-      <span class="ml-auto shrink-0 font-mono text-[11px] text-[#69708A] tabular-nums">{item.totalTime}</span>
+      <span class="ml-auto shrink-0 font-mono text-[11px] text-fg-faint tabular-nums">{item.totalTime}</span>
     {/if}
     {@render chev(open)}
   </button>
@@ -214,8 +214,8 @@
   <div class="explored-group">
     <button
       type="button"
-      class="group-header group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
-        ? 'bg-[#141824]'
+      class="group-header group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
+        ? 'bg-surface-toolbar'
         : ''}"
       aria-expanded={open}
       onclick={() => toggleGroup(idx)}
@@ -225,7 +225,7 @@
       <span class="min-w-0 flex-1 truncate text-[13px] text-fg-3">{item.title || item.label}</span>
       <span class="sr-only">{item.label}</span>
       {#if item.duration}
-        <span class="ml-auto shrink-0 font-mono text-[11px] {item.running ? 'text-status-working' : 'text-[#69708A]'} tabular-nums">{item.duration}</span>
+        <span class="ml-auto shrink-0 font-mono text-[11px] {item.running ? 'text-status-working' : 'text-fg-faint'} tabular-nums">{item.duration}</span>
       {/if}
       {@render chev(open)}
     </button>
@@ -250,7 +250,7 @@
     <div class="group-child">
       <button
         type="button"
-        class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[28px]"
+        class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[28px]"
         aria-expanded={open}
         onclick={() => toggleRow(key, false)}
       >
@@ -262,7 +262,7 @@
         {:else}
           {@render mark(verb.icon, false, false)}
         {/if}
-        <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-[#C6CCE0]">{child.target}</span>
+        <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-fg-2">{child.target}</span>
         {@render chev(open)}
       </button>
 
@@ -286,15 +286,15 @@
     <div class="{item.running ? 'running-row' : 'ran-row'}">
       <button
         type="button"
-        class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
-          ? 'bg-[#141824]'
+        class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
+          ? 'bg-surface-toolbar'
           : ''}"
         aria-expanded={open}
         onclick={() => toggleRow(key, false)}
       >
         {@render mark('bash', item.running, false)}
         {#if item.running}<span class="sr-only">running</span>{/if}
-        <span class="min-w-0 truncate text-[12px] {item.target ? 'shrink-0 text-[#C6CCE0]' : 'flex-1 font-mono text-[#C6CCE0]'}">
+        <span class="min-w-0 truncate text-[12px] {item.target ? 'shrink-0 text-fg-2' : 'flex-1 font-mono text-fg-2'}">
           {item.title || item.command}
         </span>
         {#if item.target}
@@ -317,10 +317,10 @@
 
 {#snippet rowTail(item: any, open: boolean, withFailed: boolean)}
   {#if item.hint}
-    <span class="shrink-0 font-mono text-[11px] text-[#69708A] tabular-nums">{item.hint}</span>
+    <span class="shrink-0 font-mono text-[11px] text-fg-faint tabular-nums">{item.hint}</span>
   {/if}
   {#if item.duration}
-    <span class="ml-auto shrink-0 font-mono text-[11px] {item.running ? 'text-status-working' : withFailed && item.failed ? 'text-status-failed' : 'text-[#69708A]'} tabular-nums">{item.duration}</span>
+    <span class="ml-auto shrink-0 font-mono text-[11px] {item.running ? 'text-status-working' : withFailed && item.failed ? 'text-status-failed' : 'text-fg-faint'} tabular-nums">{item.duration}</span>
   {/if}
   {@render chev(open)}
 {/snippet}
@@ -328,16 +328,16 @@
 {#snippet ranFailed(item: any, idx: number)}
   {@const key = `ran-${idx}`}
   {@const open = isRowExpanded(key, true)}
-  <div class="failed-card my-1 min-w-0 max-w-full rounded-xl border border-[#F87171]/20 bg-[var(--tool-failed-tint)] p-2" data-testid="failed-row">
+  <div class="failed-card my-1 min-w-0 max-w-full rounded-xl border border-status-failed/20 bg-[var(--tool-failed-tint)] p-2" data-testid="failed-row">
     <button
       type="button"
-      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-0.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:outline-none sm:min-h-[28px]"
+      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-0.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:outline-none sm:min-h-[28px]"
       aria-expanded={open}
       onclick={() => toggleRow(key, true)}
     >
       {@render mark('bash', false, true)}
       <span class="sr-only">failed, exit {item.exitCode || 1}</span>
-      <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-[#F3F4F8]">{item.title || item.command}</span>
+      <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-fg-1">{item.title || item.command}</span>
       <span class="shrink-0 font-mono text-[11px] font-medium text-status-failed tabular-nums">
         {item.exitCode !== null ? `exit ${item.exitCode}` : 'failed'}{item.duration ? ` · ${item.duration}` : ''}
       </span>
@@ -362,8 +362,8 @@
   <div class="edit-row {item.failed ? 'rounded-xl bg-[var(--tool-failed-tint)] p-1.5' : ''}">
     <button
       type="button"
-      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
-        ? 'bg-[#141824]'
+      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
+        ? 'bg-surface-toolbar'
         : ''}"
       aria-expanded={open}
       onclick={() => toggleRow(key, item.failed)}
@@ -372,20 +372,20 @@
       <span class="flex h-4 w-4 shrink-0 items-center justify-center" data-tool-icon="edit" aria-hidden="true">
         <FileIcon path={item.path} />
       </span>
-      <span class="min-w-0 truncate text-[12px] {item.target ? 'shrink-0 text-[#F3F4F8]' : 'flex-1 font-mono text-[#F3F4F8]'}">
+      <span class="min-w-0 truncate text-[12px] {item.target ? 'shrink-0 text-fg-1' : 'flex-1 font-mono text-fg-1'}">
         {item.title || item.path}
       </span>
       {#if item.target}
         <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-fg-4">{item.target}</span>
       {/if}
       {#if item.additions > 0}
-        <span class="shrink-0 rounded bg-[#3ECF8E]/15 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[#5CE0A4] tabular-nums">+{item.additions}</span>
+        <span class="shrink-0 rounded bg-status-done/15 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-status-done-fg tabular-nums">+{item.additions}</span>
       {/if}
       {#if item.deletions > 0}
-        <span class="shrink-0 rounded bg-[#F87171]/15 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[#FCA5A5] tabular-nums">−{item.deletions}</span>
+        <span class="shrink-0 rounded bg-status-failed/15 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-failed-fg-soft tabular-nums">−{item.deletions}</span>
       {/if}
       {#if item.duration}
-        <span class="ml-auto shrink-0 font-mono text-[11px] {item.running ? 'text-status-working' : 'text-[#69708A]'} tabular-nums">{item.duration}</span>
+        <span class="ml-auto shrink-0 font-mono text-[11px] {item.running ? 'text-status-working' : 'text-fg-faint'} tabular-nums">{item.duration}</span>
       {/if}
       {@render chev(open)}
     </button>
@@ -420,13 +420,13 @@
   <div class="thinking-block {cls}">
     <button
       type="button"
-      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]"
+      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]"
       aria-expanded={open}
       onclick={() => toggleRow(key, Boolean(item.live) && liveThinking)}
     >
       {@render mark('thinking', Boolean(item.live), false)}
-      <span class="min-w-0 flex-1 truncate text-[13px] text-[#C6CCE0]">{header}</span>
-      <span class="ml-auto shrink-0 font-mono text-[11px] text-[#69708A] tabular-nums">
+      <span class="min-w-0 flex-1 truncate text-[13px] text-fg-2">{header}</span>
+      <span class="ml-auto shrink-0 font-mono text-[11px] text-fg-faint tabular-nums">
         {#if item.duration}{item.duration} · {/if}{lines} {lines === 1 ? 'line' : 'lines'}
       </span>
       {@render chev(open)}
@@ -435,7 +435,7 @@
     {#if open && text}
       <div
         transition:collapse|global
-        class="my-1 px-2.5 pb-1 text-[13px] leading-5 text-[#C6CCE0] whitespace-pre-wrap [overflow-wrap:anywhere] select-text"
+        class="my-1 px-2.5 pb-1 text-[13px] leading-5 text-fg-2 whitespace-pre-wrap [overflow-wrap:anywhere] select-text"
       >{text}</div>
     {/if}
   </div>
@@ -447,21 +447,21 @@
   <div class="{cls} {item.failed ? 'rounded-xl bg-[var(--tool-failed-tint)] p-1.5' : ''}">
     <button
       type="button"
-      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
-        ? 'bg-[#141824]'
+      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
+        ? 'bg-surface-toolbar'
         : ''}"
       aria-expanded={open}
       onclick={() => toggleRow(key, item.failed)}
     >
       {@render mark(verb.icon, item.running, item.failed)}
-      <span class="min-w-0 truncate text-[12px] {item.target ? 'shrink-0 text-[#C6CCE0]' : 'flex-1 text-[#C6CCE0]'}">
+      <span class="min-w-0 truncate text-[12px] {item.target ? 'shrink-0 text-fg-2' : 'flex-1 text-fg-2'}">
         {item.title}
       </span>
       {#if item.target}
         <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-fg-4">{item.target}</span>
       {/if}
       {#if item.duration}
-        <span class="ml-auto shrink-0 font-mono text-[11px] {item.running ? 'text-status-working' : 'text-[#69708A]'} tabular-nums">{item.duration}</span>
+        <span class="ml-auto shrink-0 font-mono text-[11px] {item.running ? 'text-status-working' : 'text-fg-faint'} tabular-nums">{item.duration}</span>
       {/if}
       {@render chev(open)}
     </button>
@@ -481,14 +481,14 @@
   {@const del = item.mutationStats?.reduce((n: number, s: any) => n + s.deletions, 0) ?? 0}
   <div
     class="execute-row {item.failed
-      ? 'failed-card rounded-xl border border-[#F87171]/20 bg-[var(--tool-failed-tint)] p-2'
+      ? 'failed-card rounded-xl border border-status-failed/20 bg-[var(--tool-failed-tint)] p-2'
       : ''}"
     data-testid="toolfeed-execute-row"
   >
     <button
       type="button"
-      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
-        ? 'bg-[#141824]'
+      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
+        ? 'bg-surface-toolbar'
         : ''}"
       aria-expanded={open}
       onclick={() => toggleRow(key, item.failed)}
@@ -502,10 +502,10 @@
         <span class="hidden min-w-0 flex-1 truncate font-mono text-[12px] text-fg-4 sm:block">{item.target}</span>
       {/if}
       {#if add > 0}
-        <span class="shrink-0 rounded bg-[#3ECF8E]/15 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[#5CE0A4] tabular-nums">+{add}</span>
+        <span class="shrink-0 rounded bg-status-done/15 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-status-done-fg tabular-nums">+{add}</span>
       {/if}
       {#if del > 0}
-        <span class="shrink-0 rounded bg-[#F87171]/15 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[#FCA5A5] tabular-nums">−{del}</span>
+        <span class="shrink-0 rounded bg-status-failed/15 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-failed-fg-soft tabular-nums">−{del}</span>
       {/if}
       {@render rowTail(item, open, true)}
     </button>
@@ -530,7 +530,7 @@
 {/snippet}
 
 {#snippet executeExpanded(item: any)}
-  <div transition:collapse|global class="expanded-box mx-2 my-1 min-w-0 max-w-full overflow-x-auto [overflow-wrap:anywhere] rounded-xl border border-white/[0.09] bg-[#0B0D14] p-2.5">
+  <div transition:collapse|global class="expanded-box mx-2 my-1 min-w-0 max-w-full overflow-x-auto [overflow-wrap:anywhere] rounded-xl border border-white/[0.09] bg-code-bg p-2.5">
     {#if item.children && item.children.length > 0}
       <div class="mb-2.5 space-y-1">
         <div class="font-mono text-[10px] font-semibold tracking-[0.04em] text-fg-3 uppercase">Calls</div>
@@ -560,26 +560,26 @@
 {#snippet execChild(child: any)}
   {@const verb = verbOf(family(child.name, child.input))}
   <div class="child-row py-0.5 text-xs">
-    <div class="flex items-center gap-2 font-mono text-[#C6CCE0]">
+    <div class="flex items-center gap-2 font-mono text-fg-2">
       {@render mark(verb.icon, child.status === 'running', child.status === 'failed')}
       <span class="min-w-0 flex-1 truncate text-fg-4">{child.target || child.input}</span>
       {#if child.overlap}
-        <span class="rounded bg-[#1B2030] px-1 py-0.5 text-[10px] text-[#C6CCE0]">parallel</span>
+        <span class="rounded bg-surface-badge px-1 py-0.5 text-[10px] text-fg-2">parallel</span>
       {/if}
       {#if child.status === 'running'}
         <span class="font-mono text-[11px] text-status-working">running…</span>
       {:else if child.status === 'failed'}
         <span class="font-mono text-[11px] text-status-failed">failed</span>
       {:else if childMs(child.elapsedMs)}
-        <span class="shrink-0 font-mono text-[11px] text-[#69708A] tabular-nums">{childMs(child.elapsedMs)}</span>
+        <span class="shrink-0 font-mono text-[11px] text-fg-faint tabular-nums">{childMs(child.elapsedMs)}</span>
       {/if}
     </div>
     {#if child.display?.diff}
-      <div class="mt-1 rounded-lg bg-[#0B0D14] p-1.5 font-mono text-[11px] whitespace-pre-wrap">
+      <div class="mt-1 rounded-lg bg-code-bg p-1.5 font-mono text-[11px] whitespace-pre-wrap">
         <ToolBody text={child.display.diff} embedded />
       </div>
     {:else if child.output}
-      <div class="mt-1 max-h-40 overflow-auto rounded-lg bg-[#0B0D14] p-1.5 font-mono text-[11px] text-fg-3 whitespace-pre-wrap">
+      <div class="mt-1 max-h-40 overflow-auto rounded-lg bg-code-bg p-1.5 font-mono text-[11px] text-fg-3 whitespace-pre-wrap">
         <ToolBody text={child.output} embedded />
       </div>
     {/if}

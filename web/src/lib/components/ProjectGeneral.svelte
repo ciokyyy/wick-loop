@@ -175,7 +175,7 @@
 
   <section class="grid gap-3">
     <h2 class="text-[14px] font-semibold text-fg-1">Model defaults</h2>
-    <div class="grid gap-4 rounded-2xl border border-[#EB5324]/35 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_0_24px_rgb(255_122_61/0.06)] sm:p-6">
+    <div class="grid gap-4 rounded-2xl border border-brand/35 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_0_24px_rgb(255_122_61/0.06)] sm:p-6">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="grid min-w-0 flex-1 gap-1">
           <span class="text-[15px] font-semibold text-fg-1">Default Model Override</span>
@@ -183,7 +183,7 @@
         </div>
         <span
           class={overridden
-            ? 'chip border-[#EB5324]/35 bg-[var(--accent-local-soft)] font-mono text-[11px] font-semibold text-[#EEA78C]'
+            ? 'chip border-brand/35 bg-[var(--accent-local-soft)] font-mono text-[11px] font-semibold text-accent-local-fg'
             : 'chip border-border bg-surface-2 font-mono text-[11px] text-fg-3'}
         >{overridden ? 'Overrides Global' : 'Inherits Global default'}</span>
       </div>
@@ -222,13 +222,13 @@
 
   <section class="grid gap-3">
     <h2 class="text-[14px] font-semibold text-fg-1">Danger Zone</h2>
-    <div class="flex flex-col items-start gap-4 rounded-2xl border border-[#5a2a2a] bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:flex-row sm:items-center sm:p-6">
+    <div class="flex flex-col items-start gap-4 rounded-2xl border border-status-failed-border bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:flex-row sm:items-center sm:p-6">
       <div class="grid min-w-0 flex-1 gap-1">
-        <span class="text-[14px] font-semibold text-[#FCA5A5]">Delete project</span>
+        <span class="text-[14px] font-semibold text-failed-fg-soft">Delete project</span>
         <span class="text-[13px] text-fg-3">Removes it from Wick. Files in the folder are never deleted.</span>
         <span class="text-[13px] text-fg-4">{sessionCount} {sessionCount === 1 ? 'Session belongs' : 'Sessions belong'} to it.</span>
       </div>
-      <button class="btn ui-press min-h-11 shrink-0 border-[#7a2e2e] text-status-failed max-sm:w-full max-sm:justify-center" type="button" onclick={() => {
+      <button class="btn ui-press min-h-11 shrink-0 border-status-failed-border-strong text-status-failed max-sm:w-full max-sm:justify-center" type="button" onclick={() => {
         typed = '';
         deleteError = '';
         confirmOpen = true;

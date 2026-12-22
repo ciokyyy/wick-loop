@@ -118,42 +118,42 @@
 </button>
 {#if open}
   <aside
-    class="fixed right-0 bottom-0 z-40 flex w-full flex-col border-l border-white/[0.08] bg-[#0B0D14] shadow-2xl backdrop-blur-xl sm:w-[420px] safe-pb safe-pr"
+    class="fixed right-0 bottom-0 z-40 flex w-full flex-col border-l border-white/[0.08] bg-sidebar shadow-2xl backdrop-blur-xl sm:w-[420px] safe-pb safe-pr"
     style="top: var(--app-header-height, 54px)"
     aria-label="Settings menu"
     use:toBody
     in:sheetSlide|global={{ side: 'right' }}
   >
-    <nav aria-label="Menu" class="flex h-full min-h-0 flex-1 flex-col bg-[#0B0D14]">
+    <nav aria-label="Menu" class="flex h-full min-h-0 flex-1 flex-col bg-sidebar">
       <div class="min-h-0 flex-1 overflow-y-auto px-3 pt-2.5 pb-2">
         <button
           type="button"
-          class="ui-press flex min-h-11 w-full items-center gap-2.5 rounded-2xl border border-[#EB5324]/25 bg-[#141826] px-2.5 text-left transition-colors hover:border-[#EB5324]/40"
+          class="ui-press flex min-h-11 w-full items-center gap-2.5 rounded-2xl border border-brand/25 bg-surface-selected px-2.5 text-left transition-colors hover:border-brand/40"
           onclick={() => go(() => onproject?.())}
         >
-          <span class="grid size-7 shrink-0 place-items-center rounded-lg bg-[#EB5324] font-display text-[13px] font-bold text-[#090A0F]" aria-hidden="true">W</span>
+          <span class="grid size-7 shrink-0 place-items-center rounded-lg bg-brand font-display text-[13px] font-bold text-brand-fg" aria-hidden="true">W</span>
           <span class="min-w-0 flex-1">
             <span class="block truncate font-display text-[12.5px] font-semibold text-fg-1">{projectName || 'Project'}</span>
-            <span class="block font-mono text-[9px] font-medium tracking-[0.08em] text-[#8D94AD] uppercase">Project workspace</span>
+            <span class="block font-mono text-[9px] font-medium tracking-[0.08em] text-fg-4 uppercase">Project workspace</span>
           </span>
-          <ChevronRight class="size-3.5 shrink-0 text-[#6F7690]" />
+          <ChevronRight class="size-3.5 shrink-0 text-fg-subtle" />
         </button>
 
         <button
           type="button"
-          class="ui-press mt-2 flex min-h-11 w-full items-center gap-2 rounded-xl border border-white/[0.08] bg-[#10131C] px-3 text-left text-[12px] text-[#8D94AD] transition-colors hover:border-white/[0.14] hover:text-fg-2"
+          class="ui-press mt-2 flex min-h-11 w-full items-center gap-2 rounded-xl border border-white/[0.08] bg-surface-control px-3 text-left text-[12px] text-fg-4 transition-colors hover:border-white/[0.14] hover:text-fg-2"
           aria-label="Jump to a page or setting"
           onclick={() => go(() => onpalette?.())}
         >
           <Search class="size-3.5 shrink-0" />
           <span class="min-w-0 flex-1 truncate">Jump to a page or setting…</span>
-          <kbd class="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] leading-none text-[#8D94AD]">⌘K</kbd>
+          <kbd class="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] leading-none text-fg-4">⌘K</kbd>
         </button>
 
         <section class="mt-3">
           <div class="flex items-center justify-between px-1 pb-1.5">
-            <h2 class="font-mono text-[9px] font-medium tracking-[0.12em] text-[#6F7690] uppercase">Project</h2>
-            <span class="font-mono text-[9px] text-[#6F7690]">{projectRows.length}</span>
+            <h2 class="font-mono text-[9px] font-medium tracking-[0.12em] text-fg-subtle uppercase">Project</h2>
+            <span class="font-mono text-[9px] text-fg-subtle">{projectRows.length}</span>
           </div>
           <div class="flex flex-col gap-0.5">
             {#each projectRows as row (row.id)}
@@ -164,8 +164,8 @@
 
         <section class="mt-3">
           <div class="flex items-center justify-between px-1 pb-1.5">
-            <h2 class="font-mono text-[9px] font-medium tracking-[0.12em] text-[#6F7690] uppercase">Pages</h2>
-            <span class="font-mono text-[9px] text-[#6F7690]">{pageRows.length}</span>
+            <h2 class="font-mono text-[9px] font-medium tracking-[0.12em] text-fg-subtle uppercase">Pages</h2>
+            <span class="font-mono text-[9px] text-fg-subtle">{pageRows.length}</span>
           </div>
           <div class="flex flex-col gap-0.5">
             {#each pageRows as row (row.id)}
@@ -176,8 +176,8 @@
 
         <section class="mt-3">
           <div class="flex items-center justify-between px-1 pb-1.5">
-            <h2 class="font-mono text-[9px] font-medium tracking-[0.12em] text-[#6F7690] uppercase">Settings &amp; options</h2>
-            <span class="font-mono text-[9px] text-[#6F7690]">{settingsRows.length}</span>
+            <h2 class="font-mono text-[9px] font-medium tracking-[0.12em] text-fg-subtle uppercase">Settings &amp; options</h2>
+            <span class="font-mono text-[9px] text-fg-subtle">{settingsRows.length}</span>
           </div>
           <div class="flex flex-col gap-0.5">
             {#each settingsRows as row (row.id)}
@@ -189,8 +189,8 @@
         {#if onpalette}
           <section class="mt-3">
             <div class="flex items-center justify-between px-1 pb-1.5">
-              <h2 class="font-mono text-[9px] font-medium tracking-[0.12em] text-[#6F7690] uppercase">Commands</h2>
-              <span class="font-mono text-[9px] text-[#6F7690]">{commandRows.length}</span>
+              <h2 class="font-mono text-[9px] font-medium tracking-[0.12em] text-fg-subtle uppercase">Commands</h2>
+              <span class="font-mono text-[9px] text-fg-subtle">{commandRows.length}</span>
             </div>
             <div class="flex flex-col gap-0.5">
               {#each commandRows as row (row.id)}
@@ -211,22 +211,22 @@
     aria-current={row.active ? 'page' : undefined}
     disabled={row.disabled}
     class="ui-press flex min-h-11 w-full items-center gap-2.5 rounded-xl border px-2 py-1.5 text-left transition-colors {row.active
-      ? 'border-[#EB5324]/35 bg-[#181C28]'
-      : 'border-transparent hover:border-white/[0.06] hover:bg-[#121520]'} disabled:cursor-not-allowed disabled:opacity-50"
+      ? 'border-brand/35 bg-surface-raised'
+      : 'border-transparent hover:border-white/[0.06] hover:bg-surface-panel'} disabled:cursor-not-allowed disabled:opacity-50"
     onclick={() => { if (!row.disabled) go(row.onselect); }}
   >
-    <span class="grid size-7 shrink-0 place-items-center rounded-lg {row.active ? 'bg-[#EB5324]/15 text-[#EEA78C]' : 'bg-[#121520] text-[#8D94AD]'}">
+    <span class="grid size-7 shrink-0 place-items-center rounded-lg {row.active ? 'bg-brand/15 text-accent-local-fg' : 'bg-surface-panel text-fg-4'}">
       <RowIcon class="size-[15px]" />
     </span>
     <span class="min-w-0 flex-1">
-      <span class="block truncate font-display text-[12px] font-medium {row.active ? 'text-[#EEA78C]' : 'text-fg-1'}">{row.title}</span>
+      <span class="block truncate font-display text-[12px] font-medium {row.active ? 'text-accent-local-fg' : 'text-fg-1'}">{row.title}</span>
       {#if row.desc}
-        <span class="block truncate text-[10px] leading-4 text-[#8D94AD]">{row.desc}</span>
+        <span class="block truncate text-[10px] leading-4 text-fg-4">{row.desc}</span>
       {/if}
     </span>
     {#if row.dot}
-      <span class="size-1.5 shrink-0 rounded-full {row.dot === 'green' ? 'bg-[#34D399]' : 'bg-[#EB5324]'}" aria-hidden="true"></span>
+      <span class="size-1.5 shrink-0 rounded-full {row.dot === 'green' ? 'bg-status-done-strong' : 'bg-brand'}" aria-hidden="true"></span>
     {/if}
-    <ChevronRight class="size-3.5 shrink-0 {row.active ? 'text-[#EEA78C]' : 'text-[#6F7690]'}" />
+    <ChevronRight class="size-3.5 shrink-0 {row.active ? 'text-accent-local-fg' : 'text-fg-subtle'}" />
   </button>
 {/snippet}

@@ -66,4 +66,43 @@ describe('design tokens', () => {
     expect(rule('body')).toMatch(/font-variant-numeric:\s*tabular-nums/);
     expect(rule('\\.md')).toMatch(/font-variant-numeric:\s*normal/);
   });
+
+  it('defines the local and global accent foreground tokens', () => {
+    expect(root).toMatch(/--accent-local-fg:\s*#eea78c/i);
+    expect(root).toMatch(/--accent-global-strong:\s*#7bb7fb/i);
+    expect(aliases).toContainEqual(['accent-local-fg', '--accent-local-fg']);
+    expect(aliases).toContainEqual(['accent-global-strong', '--accent-global-strong']);
+  });
+
+  it('keeps raw hex literals out of components and routes', () => {
+    const files = {
+      ...import.meta.glob('/src/lib/components/**/*.svelte', { query: '?raw', import: 'default', eager: true }),
+      ...import.meta.glob('/src/routes/**/*.svelte', { query: '?raw', import: 'default', eager: true })
+    } as Record<string, string>;
+    expect(Object.keys(files).length).toBeGreaterThan(40);
+    const offenders = Object.entries(files).flatMap(([path, source]) =>
+      [...source.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((match) => `${path}: ${match[0]}`)
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it('keeps every .md rule inside @layer components', () => {
+    const start = css.indexOf('@layer components');
+    expect(start).toBeGreaterThan(-1);
+    const open = css.indexOf('{', start);
+    let depth = 0;
+    let end = open;
+    for (let index = open; index < css.length; index += 1) {
+      if (css[index] === '{') depth += 1;
+      else if (css[index] === '}') {
+        depth -= 1;
+        if (depth === 0) {
+          end = index + 1;
+          break;
+        }
+      }
+    }
+    const outside = css.slice(0, start) + css.slice(end);
+    expect(outside.match(/\.md\b/g) ?? []).toEqual([]);
+  });
 });

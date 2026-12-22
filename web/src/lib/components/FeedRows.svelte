@@ -204,7 +204,7 @@
     {@render noticeRow(item)}
   {:else if item.kind === 'error'}
     <div
-      class="my-2 max-h-28 min-w-0 overflow-y-auto rounded-xl border border-[#F87171]/25 bg-[#1B1216] px-2.5 py-2 text-[12px] leading-[1.5] whitespace-pre-wrap text-[#FCA5A5] [overflow-wrap:anywhere]"
+      class="my-2 max-h-28 min-w-0 overflow-y-auto rounded-xl border border-status-failed/25 bg-status-failed-soft px-2.5 py-2 text-[12px] leading-[1.5] whitespace-pre-wrap text-failed-fg-soft [overflow-wrap:anywhere]"
       in:rise|global={{ skip: !arrived.has(item.id) }}
     >{item.text}</div>
   {/if}
@@ -212,7 +212,7 @@
 
 {#snippet userBubble(item: FeedItem)}
   <div class="group/msg my-1.5 self-end" in:launch|global={{ skip: !arrived.has(item.id), delay: staggerDelay([...arrived].indexOf(item.id)) }}>
-    <div class="max-w-[85vw] rounded-2xl rounded-br-sm border border-white/[0.11] bg-[#181C28] px-4 py-3 text-[13.5px] leading-relaxed text-[#F3F4F8] shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] sm:max-w-[85%]">
+    <div class="max-w-[85vw] rounded-2xl rounded-br-sm border border-white/[0.11] bg-surface-raised px-4 py-3 text-[13.5px] leading-relaxed text-fg-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] sm:max-w-[85%]">
       <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{item.text}</p>
       {#if item.imagesCount}
         <div class="mt-2 flex gap-2">
@@ -242,14 +242,14 @@
   <div class="my-0.5" in:rise|global={{ skip: !arrived.has(item.id) }}>
     <button
       type="button"
-      class="group/row flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2 text-left select-none transition-colors hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]"
+      class="group/row flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2 text-left select-none transition-colors hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]"
       aria-expanded={opened.has(item.id)}
       onclick={() => ontoggle(item.id)}
     >
       <span class="flex h-2 w-2 shrink-0 items-center justify-center" aria-hidden="true">
         <span class="h-[5px] w-[5px] rounded-full bg-fg-4"></span>
       </span>
-      <span class="shrink-0 text-[13px] text-[#C6CCE0]">Context</span>
+      <span class="shrink-0 text-[13px] text-fg-2">Context</span>
       <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-fg-4">{item.text}</span>
       {#if item.meta}
         <span class="shrink-0 text-xs text-fg-4 tabular-nums">{item.meta}</span>
@@ -275,7 +275,7 @@
   {:else}
   <div class="flex w-full justify-end">
     <div class="group/steer my-1.5 max-w-[85%] text-right" in:slideUp|global={{ skip: !arrived.has(item.id) }}>
-      <div class="inline-block rounded-2xl border border-brand/25 bg-[#181C28] px-4 py-2 text-left text-[13.5px] whitespace-pre-wrap shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] [overflow-wrap:anywhere]">
+      <div class="inline-block rounded-2xl border border-brand/25 bg-surface-raised px-4 py-2 text-left text-[13.5px] whitespace-pre-wrap shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] [overflow-wrap:anywhere]">
         {item.text}
         {#if item.imagesCount}
           <div class="mt-1 text-[11px] text-fg-3">
@@ -296,7 +296,7 @@
 {#snippet spawnSeg(seg: Extract<FeedSegment, { type: 'spawns' }>)}
   {#if seg.items.length === 1}
     <div
-      class="my-1 flex min-h-[32px] items-center gap-2.5 rounded-lg border border-white/[0.08] bg-[#11141D]/90 px-2.5 py-1 text-[13px] text-[#C6CCE0] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+      class="my-1 flex min-h-[32px] items-center gap-2.5 rounded-lg border border-white/[0.08] bg-surface-card/90 px-2.5 py-1 text-[13px] text-fg-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
       data-testid="spawn-notice"
       in:fadeAt|global={{ skip: !arrived.has(seg.id) }}
     >
@@ -309,14 +309,14 @@
     <div class="my-0.5" data-testid="spawn-group" in:fadeAt|global={{ skip: !arrived.has(seg.id) }}>
       <button
         type="button"
-        class="group/row flex min-h-[32px] w-full items-center gap-2.5 rounded-xl px-2 py-0.5 text-left transition-colors select-none hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none"
+        class="group/row flex min-h-[32px] w-full items-center gap-2.5 rounded-xl px-2 py-0.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none"
         aria-expanded={opened.has(seg.id)}
         onclick={() => ontoggle(seg.id)}
       >
         <span class="flex h-2 w-2 shrink-0 items-center justify-center" aria-hidden="true">
           <span class="h-[5px] w-[5px] rounded-full bg-fg-4"></span>
         </span>
-        <span class="min-w-0 flex-1 truncate text-[13px] text-[#C6CCE0]">{seg.items.length} sub-agents opened</span>
+        <span class="min-w-0 flex-1 truncate text-[13px] text-fg-2">{seg.items.length} sub-agents opened</span>
         <span
           class="shrink-0 text-[13px] leading-none text-fg-3 transition-transform duration-100 {opened.has(seg.id)
             ? 'rotate-90 opacity-100'
@@ -341,7 +341,7 @@
 {#snippet backgroundNoticeRow(item: FeedItem)}
   {@const lines = noticeLines(item)}
   <div
-    class="my-1.5 min-w-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11141D] text-[13px] text-[#C6CCE0] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+    class="my-1.5 min-w-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-surface-card text-[13px] text-fg-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
     data-testid="background-notice"
     transition:popPanel|global={{ skip: !arrived.has(item.id) }}
   >
@@ -358,7 +358,7 @@
 
 {#snippet noticeRow(item: FeedItem)}
   <div
-    class="my-1.5 flex items-center gap-2 rounded-xl border bg-[#11141D]/90 px-3.5 py-2 text-[13px] text-[#C6CCE0] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] {isReminder(
+    class="my-1.5 flex items-center gap-2 rounded-xl border bg-surface-card/90 px-3.5 py-2 text-[13px] text-fg-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] {isReminder(
       item
     )
       ? 'border-dashed border-fg-3'

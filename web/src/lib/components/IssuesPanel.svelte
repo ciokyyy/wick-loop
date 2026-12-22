@@ -419,18 +419,18 @@
   }
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#0B0D14] text-fg-1">
+<div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-sidebar text-fg-1">
   {#if !showDetail}
     <div class="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-4">
       <div class="mx-auto flex max-w-[760px] flex-col gap-3">
         <header class="flex items-center justify-between gap-2">
           <div class="flex min-w-0 items-center gap-2.5">
-            <span class="grid size-9 shrink-0 place-items-center rounded-xl border border-[#EB5324]/25 bg-[#EB5324]/10 text-[#EEA78C]">
+            <span class="grid size-9 shrink-0 place-items-center rounded-xl border border-brand/25 bg-brand/10 text-accent-local-fg">
               <FileText class="size-[17px]" />
             </span>
             <div class="min-w-0">
               <h2 class="truncate font-display text-[16px] font-semibold tracking-[-0.01em]">Issues</h2>
-              <p class="font-mono text-[9.5px] tracking-[0.1em] text-[#7A819A] uppercase">
+              <p class="font-mono text-[9.5px] tracking-[0.1em] text-fg-soft uppercase">
                 {issues.length} {issues.length === 1 ? 'issue' : 'issues'}
               </p>
             </div>
@@ -438,7 +438,7 @@
           <div class="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
-              class="ui-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#10131C] px-2.5 text-[12px] font-medium text-[#B5BBD0] transition-colors hover:border-white/[0.14] hover:text-fg-1 max-sm:min-h-11"
+              class="ui-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-surface-control px-2.5 text-[12px] font-medium text-fg-control transition-colors hover:border-white/[0.14] hover:text-fg-1 max-sm:min-h-11"
               onclick={refreshNow}
             >
               <RefreshCw class="size-3.5" />
@@ -446,7 +446,7 @@
             </button>
             <button
               type="button"
-              class="ui-press inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#EB5324] px-3 font-display text-[12px] font-semibold text-[#090A0F] shadow-[0_8px_20px_-10px_rgba(235,83,36,0.9)] transition-colors hover:bg-[#EF6A40] max-sm:min-h-11"
+              class="ui-press inline-flex h-9 items-center gap-1.5 rounded-xl bg-brand px-3 font-display text-[12px] font-semibold text-brand-fg shadow-[0_8px_20px_-10px_rgba(235,83,36,0.9)] transition-colors hover:bg-brand-strong max-sm:min-h-11"
               onclick={startNew}
             >
               <Plus class="size-4" />
@@ -463,22 +463,22 @@
         {/if}
 
         {#if issues.length === 0}
-          <div class="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-white/[0.1] bg-[#11141D]/60 px-4 py-10 text-center" role="status">
-            <span class="grid size-10 place-items-center rounded-2xl bg-[#161A27] text-[#7A819A]">
+          <div class="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-white/[0.1] bg-surface-card/60 px-4 py-10 text-center" role="status">
+            <span class="grid size-10 place-items-center rounded-2xl bg-surface-2 text-fg-soft">
               <FileText class="size-5" />
             </span>
             <p class="font-display text-[13px] font-medium text-fg-2">No issues yet</p>
-            <p class="max-w-[280px] text-[11.5px] leading-relaxed text-[#8D94AD]">File a bug with New. Paste or drop a screenshot if it helps.</p>
+            <p class="max-w-[280px] text-[11.5px] leading-relaxed text-fg-4">File a bug with New. Paste or drop a screenshot if it helps.</p>
           </div>
         {:else}
-          <div class="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11141D] shadow-card">
+          <div class="overflow-hidden rounded-2xl border border-white/[0.08] bg-surface-card shadow-card">
             {#each issues as item (item.id)}
               <button
                 type="button"
-                class="ui-press group flex w-full items-center gap-3 border-b border-white/[0.06] px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-[#181D2B] max-sm:min-h-11"
+                class="ui-press group flex w-full items-center gap-3 border-b border-white/[0.06] px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-surface-hover max-sm:min-h-11"
                 onclick={() => openIssue(item.id)}
               >
-                <span class="grid size-8 shrink-0 place-items-center rounded-lg border border-white/[0.06] bg-[#161A27] font-mono text-[11px] text-[#EEA78C]">
+                <span class="grid size-8 shrink-0 place-items-center rounded-lg border border-white/[0.06] bg-surface-2 font-mono text-[11px] text-accent-local-fg">
                   {item.id.split('-')[0]}
                 </span>
                 <span class="min-w-0 flex-1">
@@ -486,9 +486,9 @@
                     <span class="min-w-0 truncate font-display text-[13px] font-medium text-fg-1">{item.title}</span>
                     <IssueStatusBadge status={item.status} />
                   </span>
-                  <span class="mt-0.5 block truncate font-mono text-[10px] text-[#7A819A]">.wick/issues/{item.id}</span>
+                  <span class="mt-0.5 block truncate font-mono text-[10px] text-fg-soft">.wick/issues/{item.id}</span>
                 </span>
-                <ChevronRight class="size-3.5 shrink-0 text-[#6F7690] transition-colors group-hover:text-[#EEA78C]" />
+                <ChevronRight class="size-3.5 shrink-0 text-fg-subtle transition-colors group-hover:text-accent-local-fg" />
               </button>
             {/each}
           </div>
@@ -500,7 +500,7 @@
       <div class="mx-auto flex max-w-[820px] flex-col gap-3">
         <header class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0 flex-1">
-            <p class="font-mono text-[9.5px] tracking-[0.1em] text-[#7A819A] uppercase">
+            <p class="font-mono text-[9.5px] tracking-[0.1em] text-fg-soft uppercase">
               {isNew ? 'New issue' : current ? `Issue ${current.id.split('-')[0]}` : 'Issue'}
             </p>
             <div class="mt-0.5 flex min-w-0 items-center gap-2">
@@ -512,12 +512,12 @@
               {/if}
             </div>
             {#if current && !isNew}
-              <p class="mt-0.5 truncate font-mono text-[10px] text-[#6F7690]">{current.path}</p>
+              <p class="mt-0.5 truncate font-mono text-[10px] text-fg-subtle">{current.path}</p>
             {/if}
           </div>
           <button
             type="button"
-            class="ui-press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.08] px-2.5 text-[12px] font-medium transition-colors max-sm:min-h-11 {sourceMode ? 'bg-[#1A1F2E] text-fg-1 shadow-sm' : 'bg-[#0E1119] text-[#8D94AD] hover:text-fg-1'}"
+            class="ui-press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.08] px-2.5 text-[12px] font-medium transition-colors max-sm:min-h-11 {sourceMode ? 'bg-surface-tab-active text-fg-1 shadow-sm' : 'bg-surface-sunken text-fg-4 hover:text-fg-1'}"
             aria-pressed={sourceMode}
             onclick={toggleSource}
           >
@@ -525,10 +525,10 @@
           </button>
         </header>
 
-        <div class="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/[0.07] bg-[#0E1119] p-1.5">
+        <div class="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/[0.07] bg-surface-sunken p-1.5">
           <button
             type="button"
-            class="ui-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#10131C] px-2.5 text-[12px] font-medium text-[#B5BBD0] transition-colors hover:border-white/[0.14] hover:text-fg-1 max-sm:min-h-11"
+            class="ui-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-surface-control px-2.5 text-[12px] font-medium text-fg-control transition-colors hover:border-white/[0.14] hover:text-fg-1 max-sm:min-h-11"
             onclick={refreshNow}
           >
             <RefreshCw class="size-3.5" />
@@ -536,7 +536,7 @@
           </button>
           <button
             type="button"
-            class="ui-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#10131C] px-2.5 text-[12px] font-medium text-[#B5BBD0] transition-colors hover:border-white/[0.14] hover:text-fg-1 disabled:opacity-50 max-sm:min-h-11"
+            class="ui-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-surface-control px-2.5 text-[12px] font-medium text-fg-control transition-colors hover:border-white/[0.14] hover:text-fg-1 disabled:opacity-50 max-sm:min-h-11"
             disabled={!current || saving}
             onclick={() => {
               if (!saving && current) insertIntoComposer(sessionId, fixText(current.path));
@@ -548,7 +548,7 @@
           <span class="min-w-0 flex-1"></span>
           <button
             type="button"
-            class="ui-press inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#EB5324] px-3 font-display text-[12px] font-semibold text-[#090A0F] shadow-[0_8px_20px_-10px_rgba(235,83,36,0.9)] transition-colors hover:bg-[#EF6A40] disabled:opacity-50 max-sm:min-h-11"
+            class="ui-press inline-flex h-9 items-center gap-1.5 rounded-xl bg-brand px-3 font-display text-[12px] font-semibold text-brand-fg shadow-[0_8px_20px_-10px_rgba(235,83,36,0.9)] transition-colors hover:bg-brand-strong disabled:opacity-50 max-sm:min-h-11"
             disabled={saving}
             onclick={save}
           >
@@ -558,7 +558,7 @@
           {#if current && !isNew && current.status === 'waiting-approval'}
             <button
               type="button"
-              class="ui-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#3ECF8E]/30 bg-[#3ECF8E]/10 px-3 font-display text-[12px] font-semibold text-[#5CE0A4] transition-colors hover:bg-[#3ECF8E]/15 disabled:opacity-50 max-sm:min-h-11"
+              class="ui-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-status-done/30 bg-status-done/10 px-3 font-display text-[12px] font-semibold text-status-done-fg transition-colors hover:bg-status-done/15 disabled:opacity-50 max-sm:min-h-11"
               disabled={saving}
               onclick={acceptIssue}
             >
@@ -578,7 +578,7 @@
           <div class="flex flex-wrap items-center gap-2 rounded-2xl border border-status-failed/35 bg-status-failed/10 p-3 text-[12.5px] text-failed-fg">
             <button
               type="button"
-              class="ui-press inline-flex min-h-9 items-center rounded-xl border border-white/20 bg-[#0F121B] px-3 text-[12px] text-fg-2 max-sm:min-h-11 disabled:opacity-50"
+              class="ui-press inline-flex min-h-9 items-center rounded-xl border border-white/20 bg-surface-1 px-3 text-[12px] text-fg-2 max-sm:min-h-11 disabled:opacity-50"
               disabled={saving}
               onclick={reloadFromDisk}
             >
@@ -586,7 +586,7 @@
             </button>
             <button
               type="button"
-              class="ui-press inline-flex min-h-9 items-center rounded-xl bg-[#EB5324] px-3 font-display text-[12px] font-semibold text-[#090A0F] max-sm:min-h-11 disabled:opacity-50"
+              class="ui-press inline-flex min-h-9 items-center rounded-xl bg-brand px-3 font-display text-[12px] font-semibold text-brand-fg max-sm:min-h-11 disabled:opacity-50"
               disabled={saving}
               onclick={overwrite}
             >
@@ -595,36 +595,36 @@
           </div>
         {/if}
         {#if changedOnDisk}
-          <p class="flex items-start gap-2 rounded-2xl border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-3 py-2.5 text-[12.5px] text-[#FBBF24]" role="status">
+          <p class="flex items-start gap-2 rounded-2xl border border-status-warn/30 bg-status-warn/10 px-3 py-2.5 text-[12.5px] text-status-warn-strong" role="status">
             <TriangleAlert class="mt-0.5 size-4 shrink-0" />
             <span class="min-w-0">Changed on disk</span>
           </p>
         {/if}
 
-          <div class="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-[#11141D] p-3 shadow-card sm:p-4">
+          <div class="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-surface-card p-3 shadow-card sm:p-4">
             {#if voice.state !== 'idle'}
-              <div class="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-white/[0.08] bg-[#0B0D14] px-2.5 py-2 text-[12px]" role="status" aria-live="polite">
+              <div class="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-white/[0.08] bg-sidebar px-2.5 py-2 text-[12px]" role="status" aria-live="polite">
                 <span class="relative flex h-2 w-2 shrink-0 items-center justify-center" aria-hidden="true">
-                  {#if voice.recording}<span class="absolute -inset-1 animate-ping rounded-full border border-[#EB5324]/40"></span>{/if}
-                  <span class="h-1.5 w-1.5 rounded-full {voice.state === 'transcribing' ? 'animate-pulse bg-[#EB5324]' : voice.recording ? 'bg-[#EB5324]' : 'bg-status-failed'}"></span>
+                  {#if voice.recording}<span class="absolute -inset-1 animate-ping rounded-full border border-brand/40"></span>{/if}
+                  <span class="h-1.5 w-1.5 rounded-full {voice.state === 'transcribing' ? 'animate-pulse bg-brand' : voice.recording ? 'bg-brand' : 'bg-status-failed'}"></span>
                 </span>
-                <span class="shrink-0 text-[#B5BBD0]">
+                <span class="shrink-0 text-fg-control">
                   {#if voice.recording}Recording {voice.clock} · tap the mic to stop
                   {:else if voice.state === 'transcribing'}Transcribing…
                   {:else}Transcription failed{/if}
                 </span>
                 {#if voice.state === 'failed'}
-                  <span class="min-w-0 flex-1 truncate text-[#8D94AD]">{voice.error}</span>
+                  <span class="min-w-0 flex-1 truncate text-fg-4">{voice.error}</span>
                   <button
                     type="button"
-                    class="ui-press shrink-0 rounded-lg border border-white/[0.08] bg-[#161A27] px-2 py-0.5 text-[11px] text-[#B5BBD0] transition-colors hover:border-white/[0.14] hover:text-fg-1"
+                    class="ui-press shrink-0 rounded-lg border border-white/[0.08] bg-surface-2 px-2 py-0.5 text-[11px] text-fg-control transition-colors hover:border-white/[0.14] hover:text-fg-1"
                     onclick={() => void voice.retry()}
                   >
                     Retry
                   </button>
                   <button
                     type="button"
-                    class="ui-press shrink-0 rounded-lg border border-white/[0.08] bg-[#161A27] px-2 py-0.5 text-[11px] text-[#B5BBD0] transition-colors hover:border-white/[0.14] hover:text-fg-1"
+                    class="ui-press shrink-0 rounded-lg border border-white/[0.08] bg-surface-2 px-2 py-0.5 text-[11px] text-fg-control transition-colors hover:border-white/[0.14] hover:text-fg-1"
                     onclick={voice.discard}
                   >
                     Discard
@@ -635,18 +635,18 @@
             {#if isNew}
               <div class="flex flex-col gap-1.5">
                 <div class="flex min-h-7 items-center justify-between gap-2">
-                  <span class="font-mono text-[9.5px] tracking-[0.1em] text-[#7A819A] uppercase">Title</span>
+                  <span class="font-mono text-[9.5px] tracking-[0.1em] text-fg-soft uppercase">Title</span>
                   {#if transcribeEnabled}
                     <button
                       type="button"
-                      class="ui-press grid size-7 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-[#161A27] text-[#8D94AD] transition-colors hover:border-[#EB5324]/35 hover:text-[#EEA78C] disabled:opacity-50 max-sm:size-9 {voice.recording && voiceTarget === 'title' ? 'border-[#EB5324]/40 bg-[#EB5324]/15 text-[#EEA78C]' : ''}"
+                      class="ui-press grid size-7 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-surface-2 text-fg-4 transition-colors hover:border-brand/35 hover:text-accent-local-fg disabled:opacity-50 max-sm:size-9 {voice.recording && voiceTarget === 'title' ? 'border-brand/40 bg-brand/15 text-accent-local-fg' : ''}"
                       aria-label={voice.recording && voiceTarget === 'title' ? 'Stop recording' : 'Dictate issue title'}
                       title={voice.recording && voiceTarget === 'title' ? 'Stop recording' : 'Dictate issue title'}
                       disabled={voice.state === 'transcribing' || (voice.recording && voiceTarget !== 'title')}
                       onclick={() => dictate('title')}
                     >
                       {#if voice.state === 'transcribing' && voiceTarget === 'title'}
-                        <span class="size-3.5 animate-spin rounded-full border-2 border-[#8D94AD] border-t-transparent"></span>
+                        <span class="size-3.5 animate-spin rounded-full border-2 border-fg-4 border-t-transparent"></span>
                       {:else}
                         <Mic class="size-3.5" />
                       {/if}
@@ -658,7 +658,7 @@
                   type="text"
                   aria-label="Issue title"
                   placeholder="Short summary"
-                  class="w-full rounded-xl border border-white/[0.08] bg-[#0B0D14] px-3 py-2.5 font-display text-base text-fg outline-none transition-colors placeholder:text-[#6F7690] focus:border-[#EB5324]/50 sm:text-[13px]"
+                  class="w-full rounded-xl border border-white/[0.08] bg-sidebar px-3 py-2.5 font-display text-base text-fg outline-none transition-colors placeholder:text-fg-subtle focus:border-brand/50 sm:text-[13px]"
                   bind:value={title}
                   oninput={() => (dirty = true)}
                 />
@@ -666,18 +666,18 @@
             {/if}
             <div class="flex flex-col gap-1.5">
               <div class="flex min-h-7 items-center justify-between gap-2">
-                <span class="font-mono text-[9.5px] tracking-[0.1em] text-[#7A819A] uppercase">Description · Markdown</span>
+                <span class="font-mono text-[9.5px] tracking-[0.1em] text-fg-soft uppercase">Description · Markdown</span>
                 {#if transcribeEnabled}
                   <button
                     type="button"
-                    class="ui-press grid size-7 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-[#161A27] text-[#8D94AD] transition-colors hover:border-[#EB5324]/35 hover:text-[#EEA78C] disabled:opacity-50 max-sm:size-9 {voice.recording && voiceTarget === 'text' ? 'border-[#EB5324]/40 bg-[#EB5324]/15 text-[#EEA78C]' : ''}"
+                    class="ui-press grid size-7 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-surface-2 text-fg-4 transition-colors hover:border-brand/35 hover:text-accent-local-fg disabled:opacity-50 max-sm:size-9 {voice.recording && voiceTarget === 'text' ? 'border-brand/40 bg-brand/15 text-accent-local-fg' : ''}"
                     aria-label={voice.recording && voiceTarget === 'text' ? 'Stop recording' : 'Dictate issue description'}
                     title={voice.recording && voiceTarget === 'text' ? 'Stop recording' : 'Dictate issue description'}
                     disabled={voice.state === 'transcribing' || (voice.recording && voiceTarget !== 'text')}
                     onclick={() => dictate('text')}
                   >
                     {#if voice.state === 'transcribing' && voiceTarget === 'text'}
-                      <span class="size-3.5 animate-spin rounded-full border-2 border-[#8D94AD] border-t-transparent"></span>
+                      <span class="size-3.5 animate-spin rounded-full border-2 border-fg-4 border-t-transparent"></span>
                     {:else}
                       <Mic class="size-3.5" />
                     {/if}
@@ -688,12 +688,12 @@
                 <textarea
                   bind:this={textInput}
                   aria-label="Issue text"
-                  class="min-h-[320px] w-full resize-y rounded-xl border border-white/[0.08] bg-[#0B0D14] px-3 py-2.5 font-mono text-base leading-6 text-fg outline-none transition-colors focus:border-[#EB5324]/50 sm:text-[13px]"
+                  class="min-h-[320px] w-full resize-y rounded-xl border border-white/[0.08] bg-sidebar px-3 py-2.5 font-mono text-base leading-6 text-fg outline-none transition-colors focus:border-brand/50 sm:text-[13px]"
                   bind:value={text}
                   oninput={() => (dirty = true)}
                 ></textarea>
               {:else}
-                <div bind:this={editorWrap} class="min-h-[320px] rounded-xl border border-white/[0.08] bg-[#0B0D14] px-3 py-2.5">
+                <div bind:this={editorWrap} class="min-h-[320px] rounded-xl border border-white/[0.08] bg-sidebar px-3 py-2.5">
                   {#if EditorComponent}
                     <EditorComponent
                       bind:this={editorRef}
@@ -707,13 +707,13 @@
                       context={issueContextMap}
                     />
                   {:else}
-                    <p class="py-8 text-center text-[12.5px] text-[#8D94AD]" role="status">Loading editor…</p>
+                    <p class="py-8 text-center text-[12.5px] text-fg-4" role="status">Loading editor…</p>
                   {/if}
                 </div>
               {/if}
             </div>
             {#if changedOnDisk}
-              <p class="text-[11.5px] text-[#8D94AD]">Saving writes your text over the disk version.</p>
+              <p class="text-[11.5px] text-fg-4">Saving writes your text over the disk version.</p>
             {/if}
           </div>
       </div>

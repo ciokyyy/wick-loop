@@ -141,6 +141,71 @@
   --color-failed-fg: var(--failed-fg);
   --color-code-bg: var(--code-bg);
   --color-code-border: var(--code-border);
+  --color-accent-local-fg: var(--accent-local-fg);
+  --color-accent-global-strong: var(--accent-global-strong);
+  --color-surface-card: var(--surface-card);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-popover: var(--surface-popover);
+  --color-surface-badge: var(--surface-badge);
+  --color-surface-hover-strong: var(--surface-hover-strong);
+  --color-surface-raised: var(--surface-raised);
+  --color-fg-faint: var(--fg-faint);
+  --color-fg-soft: var(--fg-soft);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-fg-control: var(--fg-control);
+  --color-surface-footer: var(--surface-footer);
+  --color-surface-panel: var(--surface-panel);
+  --color-surface-control: var(--surface-control);
+  --color-surface-input: var(--surface-input);
+  --color-surface-toolbar: var(--surface-toolbar);
+  --color-surface-field: var(--surface-field);
+  --color-surface-selected: var(--surface-selected);
+  --color-surface-search: var(--surface-search);
+  --color-failed-fg-soft: var(--failed-fg-soft);
+  --color-status-done-fg: var(--status-done-fg);
+  --color-surface-highlight: var(--surface-highlight);
+  --color-surface-pill-strong: var(--surface-pill-strong);
+  --color-accent-global-fg: var(--accent-global-fg);
+  --color-status-warn-strong: var(--status-warn-strong);
+  --color-accent-local-strong: var(--accent-local-strong);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-status-failed-soft: var(--status-failed-soft);
+  --color-surface-track: var(--surface-track);
+  --color-status-done-strong: var(--status-done-strong);
+  --color-harness-agy: var(--harness-agy);
+  --color-tool-web-fg: var(--tool-web-fg);
+  --color-tool-read-fg: var(--tool-read-fg);
+  --color-harness-pi: var(--harness-pi);
+  --color-fg-neutral: var(--fg-neutral);
+  --color-tool-agent-fg: var(--tool-agent-fg);
+  --color-harness-claude: var(--harness-claude);
+  --color-tool-grep-fg: var(--tool-grep-fg);
+  --color-status-warn-fg: var(--status-warn-fg);
+  --color-surface-well: var(--surface-well);
+  --color-surface-report: var(--surface-report);
+  --color-diff-add-bg: var(--diff-add-bg);
+  --color-diff-hunk-bg: var(--diff-hunk-bg);
+  --color-surface-pill: var(--surface-pill);
+  --color-surface-tab-active: var(--surface-tab-active);
+  --color-surface-action: var(--surface-action);
+  --color-surface-action-hover: var(--surface-action-hover);
+  --color-overlay-button: var(--overlay-button);
+  --color-diff-del-bg: var(--diff-del-bg);
+  --color-overlay-button-hover: var(--overlay-button-hover);
+  --color-overlay-border: var(--overlay-border);
+  --color-status-failed-border: var(--status-failed-border);
+  --color-diff-add-fg: var(--diff-add-fg);
+  --color-status-failed-border-strong: var(--status-failed-border-strong);
+  --color-context-tool-calls: var(--context-tool-calls);
+  --color-context-tool-definitions: var(--context-tool-definitions);
+  --color-context-tool-results: var(--context-tool-results);
+  --color-diff-hunk-fg: var(--diff-hunk-fg);
+  --color-harness-default: var(--harness-default);
+  --color-fg-label: var(--fg-label);
+  --color-fg-action: var(--fg-action);
+  --color-context-compression: var(--context-compression);
+  --color-context-system: var(--context-system);
+  --color-context-conversation: var(--context-conversation);
 
   --shadow-card: 0 1px 0 0 rgb(255 255 255 / 0.06) inset, 0 1px 2px 0 rgb(0 0 0 / 0.4), 0 18px 40px -24px rgb(0 0 0 / 0.75);
   --shadow-popover: 0 1px 0 0 rgb(255 255 255 / 0.08) inset, 0 24px 64px -16px rgb(0 0 0 / 0.82), 0 2px 8px -2px rgb(0 0 0 / 0.6);
@@ -197,6 +262,71 @@
   --failed-fg: #ffb3ad;
   --code-bg: #0b0d14;
   --code-border: rgb(255 255 255 / 0.08);
+  --accent-local-fg: #eea78c;
+  --accent-global-strong: #7bb7fb;
+  --surface-card: #11141d;
+  --surface-hover: #181d2b;
+  --surface-popover: #131722;
+  --surface-badge: #1b2030;
+  --surface-hover-strong: #1f2435;
+  --surface-raised: #181c28;
+  --fg-faint: #69708a;
+  --fg-soft: #7a819a;
+  --fg-subtle: #6f7690;
+  --fg-control: #b5bbd0;
+  --surface-footer: #0e111a;
+  --surface-panel: #121520;
+  --surface-control: #10131c;
+  --surface-input: #131620;
+  --surface-toolbar: #141824;
+  --surface-field: #0b0e16;
+  --surface-selected: #141826;
+  --surface-search: #151926;
+  --failed-fg-soft: #fca5a5;
+  --status-done-fg: #5ce0a4;
+  --surface-highlight: #1f2537;
+  --surface-pill-strong: #242a3e;
+  --accent-global-fg: #9cc8fb;
+  --status-warn-strong: #fbbf24;
+  --accent-local-strong: #ff9461;
+  --surface-sunken: #0e1119;
+  --status-failed-soft: #1b1216;
+  --surface-track: #262c40;
+  --status-done-strong: #34d399;
+  --harness-agy: #5b9ac6;
+  --tool-web-fg: #67e8f9;
+  --tool-read-fg: #7bb8ff;
+  --harness-pi: #8b7cf6;
+  --fg-neutral: #98a0ba;
+  --tool-agent-fg: #c4b5fd;
+  --harness-claude: #d6a87b;
+  --tool-grep-fg: #d8b4fe;
+  --status-warn-fg: #fcd34d;
+  --surface-well: #0d0f16;
+  --surface-report: #11171d;
+  --diff-add-bg: #122920;
+  --diff-hunk-bg: #182236;
+  --surface-pill: #191e2d;
+  --surface-tab-active: #1a1f2e;
+  --surface-action: #1c2132;
+  --surface-action-hover: #252b40;
+  --overlay-button: #262626;
+  --diff-del-bg: #2b161a;
+  --overlay-button-hover: #303030;
+  --overlay-border: #3b3b3b;
+  --status-failed-border: #5a2a2a;
+  --diff-add-fg: #6ee7b7;
+  --status-failed-border-strong: #7a2e2e;
+  --context-tool-calls: #81c9bb;
+  --context-tool-definitions: #88bcff;
+  --context-tool-results: #90ca90;
+  --diff-hunk-fg: #93c5fd;
+  --harness-default: #9e9e9e;
+  --fg-label: #b8bdd0;
+  --fg-action: #cbd0e2;
+  --context-compression: #e2b623;
+  --context-system: #e496f6;
+  --context-conversation: #fd92bd;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
@@ -736,6 +866,15 @@
     margin: 1.1em 0 0.4em;
     font-weight: 600;
     line-height: 1.3;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  .md h2,
+  .md h3,
+  .md h4,
+  .md > :first-child:is(h2, h3, h4) {
+    margin-top: 1.15em;
   }
 
   .md h1 {
@@ -760,6 +899,7 @@
     border-left: 3px solid var(--border);
     padding-left: 0.9em;
     color: var(--fg-2);
+    background: color-mix(in srgb, var(--surface-2) 60%, transparent);
   }
 
   .md hr {
@@ -942,6 +1082,16 @@
     background: var(--surface-2);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+  }
+
+  .md-table tbody tr:hover {
+    background: var(--surface-2);
+  }
+
+  @media (max-width: 639.98px) {
+    .md-table {
+      mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent);
+    }
   }
 
   .pulse {
@@ -1218,12 +1368,6 @@ body {
   scrollbar-width: thin;
   scrollbar-color: var(--input) transparent;
 }
-.md h1,
-.md h2,
-.md h3,
-.md h4 {
-  text-wrap: balance;
-}
 /* Living answer: breathing stream beam, copy confirmation, popover entrance. */
 .stream-beam {
   display: inline-block;
@@ -1314,31 +1458,6 @@ body {
   }
   to {
     background-position: -200% 0;
-  }
-}
-.md {
-  line-height: 1.62;
-}
-.md h1,
-.md h2,
-.md h3,
-.md h4 {
-  letter-spacing: -0.02em;
-}
-.md h2,
-.md h3,
-.md h4 {
-  margin-top: 1.15em;
-}
-.md blockquote {
-  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
-}
-.md-table tbody tr:hover {
-  background: var(--surface-2);
-}
-@media (max-width: 639.98px) {
-  .md-table {
-    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent);
   }
 }
 /* Living WorkFold: radar pulse, intent shimmer, timeline wave, output bar. */

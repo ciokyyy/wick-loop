@@ -8,6 +8,7 @@ Session `parentId` and `reviewerRole` metadata keep openable subagent rows (`spe
 ## Purpose
 
 SvelteKit SPA for phase 1: Project screen, Session feed, composer and Settings. Built with `adapter-static` (fallback `index.html`, SSR off), Tailwind CSS v4, `@ui-sdk/svelte` components and `@ui-sdk/core` primitives. UI SDK quickstart: read `web/node_modules/@ui-sdk/svelte/docs/llms.txt` and the component doc before using or changing a primitive; parts are unstyled, with no providers or portals, and never overwrite their `data-slot` attribute. `bits-ui` is fully removed (zero imports or dependencies). All shared motion lives in `web/src/lib/motion.ts` (Svelte-first transitions, springs, `MOTION_CLASS`), and Shadow DOM controls mirror the shared tokens through `web/src/lib/design-system/styles.ts` (`applyWickStyles`, CSS variables with fallbacks). Local wrappers live in `src/lib/components/ui/`; only what imports survives. The daemon serves the static build at its own origin; `VITE_API_BASE` overrides the API origin in development. SvelteKit 3 keeps its config (`adapter`, preprocess, `$lib` alias) in `vite.config.ts`; `svelte.config.js` is gone and must not come back.
+`src/app.css` owns the dark semantic color tokens and their Tailwind `@theme inline` aliases; components and routes use those tokens and never raw hex literals (enforced by `src/lib/design-tokens.test.ts`), and all `.md` prose rules live in `@layer components`.
 
 ## Layout
 

@@ -214,10 +214,10 @@
   }
 
   function harnessDot(harness: string): string {
-    if (harness === 'claude') return '#d6a87b';
-    if (harness === 'pi') return '#8b7cf6';
-    if (harness === 'agy') return '#5b9ac6';
-    return '#9e9e9e';
+    if (harness === 'claude') return 'var(--harness-claude)';
+    if (harness === 'pi') return 'var(--harness-pi)';
+    if (harness === 'agy') return 'var(--harness-agy)';
+    return 'var(--harness-default)';
   }
 
   function exportCsv() {

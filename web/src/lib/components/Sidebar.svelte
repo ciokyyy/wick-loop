@@ -41,7 +41,7 @@
 <!-- Wide screens only: phones reach the same Sessions through the Project screen. -->
 <aside
   class={cn(
-    'hidden shrink-0 flex-col overflow-hidden border-r border-white/[0.07] bg-[#0B0D14] transition-[width] duration-[300ms] ease-[var(--ease-fluid)] lg:flex',
+    'hidden shrink-0 flex-col overflow-hidden border-r border-white/[0.07] bg-sidebar transition-[width] duration-[300ms] ease-[var(--ease-fluid)] lg:flex',
     collapsed ? 'w-[62px]' : 'w-[276px]'
   )}
   aria-label="Sessions sidebar"
@@ -61,10 +61,10 @@
   {:else}
     <div class="flex h-[54px] shrink-0 items-center gap-1 border-b border-white/[0.07] px-3">
       <ProjectSwitcher {projects} {projectId} class="min-w-0 flex-1" {onselectproject} {onnewproject} />
-      <Tooltip label="New session" class="ui-press grid size-8 shrink-0 place-items-center rounded-lg bg-[#EB5324] text-[#090A0F] transition-transform hover:scale-105" onclick={onnew}>
+      <Tooltip label="New session" class="ui-press grid size-8 shrink-0 place-items-center rounded-lg bg-brand text-brand-fg transition-transform hover:scale-105" onclick={onnew}>
         <Plus class="size-4" />
       </Tooltip>
-      <Tooltip label="Hide sidebar" shortcut="⌘B" class="ui-press grid size-8 shrink-0 place-items-center rounded-lg text-fg-4 transition-colors hover:bg-[#161A27] hover:text-fg-1" onclick={oncollapse}>
+      <Tooltip label="Hide sidebar" shortcut="⌘B" class="ui-press grid size-8 shrink-0 place-items-center rounded-lg text-fg-4 transition-colors hover:bg-surface-2 hover:text-fg-1" onclick={oncollapse}>
         <PanelLeftClose class="size-4" />
       </Tooltip>
     </div>

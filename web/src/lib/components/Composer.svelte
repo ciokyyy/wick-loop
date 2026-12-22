@@ -112,7 +112,7 @@
   const pickerGroups = $derived(modelGroups(models, modelSearch));
   const pickerActive = $derived(models.find((entry) => entry.id === modelId) ?? models.find((entry) => entry.label === model) ?? null);
   const activeEfforts = $derived(pickerActive?.efforts ?? []);
-  const modelPillClass = 'ui-press inline-flex h-10 min-w-0 max-w-[175px] flex-1 items-center gap-1.5 rounded-full border border-white/[0.09] bg-[#191E2D] py-1 pr-2.5 pl-2 text-[12px] text-fg-2 transition-colors hover:bg-[#1F2435] hover:text-fg-1 sm:h-8 sm:max-w-none sm:flex-none';
+  const modelPillClass = 'ui-press inline-flex h-10 min-w-0 max-w-[175px] flex-1 items-center gap-1.5 rounded-full border border-white/[0.09] bg-surface-pill py-1 pr-2.5 pl-2 text-[12px] text-fg-2 transition-colors hover:bg-surface-hover-strong hover:text-fg-1 sm:h-8 sm:max-w-none sm:flex-none';
 
   $effect(() => {
     if (seed === null) return;
@@ -360,9 +360,9 @@
 </script>
 
 {#snippet modelPillContent()}
-  {#if providerIcon}<span class="shrink-0"><Brand id={providerIcon} size={16} /></span>{:else}<Sparkles class="size-3.5 shrink-0 text-[#EB5324]" />{/if}
+  {#if providerIcon}<span class="shrink-0"><Brand id={providerIcon} size={16} /></span>{:else}<Sparkles class="size-3.5 shrink-0 text-brand" />{/if}
   <span class="min-w-0 truncate">{model || 'Model'}</span>
-  {#if effort}<span class="hidden shrink-0 rounded-full bg-[#242A3E] px-1.5 py-px font-mono text-[9.5px] font-medium tracking-[0.04em] text-[#EEA78C] uppercase min-[410px]:inline">{effort}</span>{/if}
+  {#if effort}<span class="hidden shrink-0 rounded-full bg-surface-pill-strong px-1.5 py-px font-mono text-[9.5px] font-medium tracking-[0.04em] text-accent-local-fg uppercase min-[410px]:inline">{effort}</span>{/if}
 {/snippet}
 
 <div class="mx-auto w-full max-w-[820px] px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
@@ -371,13 +371,13 @@
       <ul
         role="listbox"
         aria-label="Skills"
-        class="absolute bottom-full left-0 right-0 z-30 mb-2 max-h-56 overflow-y-auto rounded-2xl border border-white/[0.14] bg-[#131722]/98 p-1.5 text-[13px] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl"
+        class="absolute bottom-full left-0 right-0 z-30 mb-2 max-h-56 overflow-y-auto rounded-2xl border border-white/[0.14] bg-surface-popover/98 p-1.5 text-[13px] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl"
       >
         {#each hits as hit, index (hit.name)}
           <li role="option" aria-selected={index === menuIndex}>
             <button
               type="button"
-              class={cn('flex w-full min-w-0 items-baseline gap-2 rounded-xl px-2.5 py-1.5 text-left', index === menuIndex && 'bg-[#1F2537]')}
+              class={cn('flex w-full min-w-0 items-baseline gap-2 rounded-xl px-2.5 py-1.5 text-left', index === menuIndex && 'bg-surface-highlight')}
               onclick={() => void pick(hit.name)}
             >
               <span class="shrink-0 font-medium">/{hit.name}</span>
@@ -459,7 +459,7 @@
       </div>
     {/if}
     <div
-      class={cn('composer-card relative rounded-2xl border border-white/[0.13] bg-[#121520]/95 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_20px_50px_-24px_rgba(0,0,0,0.9)] backdrop-blur-xl transition-[border-color,box-shadow] focus-within:border-[#EB5324]/45', dragging && 'border-brand')}
+      class={cn('composer-card relative rounded-2xl border border-white/[0.13] bg-surface-panel/95 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_20px_50px_-24px_rgba(0,0,0,0.9)] backdrop-blur-xl transition-[border-color,box-shadow] focus-within:border-brand/45', dragging && 'border-brand')}
       role="group"
       ondragover={(event) => {
         event.preventDefault();
@@ -539,7 +539,7 @@
                 align="start"
                 sideOffset={6}
                 collisionPadding={8}
-                class="ui-popup w-[min(370px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-white/[0.14] bg-[#131722]/98 p-0 text-fg-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_30px_70px_-14px_rgba(0,0,0,0.95)] backdrop-blur-2xl"
+                class="ui-popup w-[min(370px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-white/[0.14] bg-surface-popover/98 p-0 text-fg-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_30px_70px_-14px_rgba(0,0,0,0.95)] backdrop-blur-2xl"
               >
                 <Command bind:value={modelHighlight} bind:query={modelSearch} autoHighlight onAction={(id) => choosePickerModel(id)}>
                   <CommandInput
@@ -554,21 +554,21 @@
                     <CommandList data-testid="composer-model-list" class="max-h-[min(45dvh,320px)] overflow-y-auto p-1.5">
                     {#each pickerGroups as [heading, items] (heading)}
                       <CommandGroup>
-                        <CommandGroupLabel class="px-2 pt-1.5 pb-1 font-mono text-[9.5px] font-semibold tracking-[0.08em] text-[#69708A] uppercase">{heading}</CommandGroupLabel>
+                        <CommandGroupLabel class="px-2 pt-1.5 pb-1 font-mono text-[9.5px] font-semibold tracking-[0.08em] text-fg-faint uppercase">{heading}</CommandGroupLabel>
                         {#each items as entry (entry.id)}
                           <CommandItem
                             data-active={pickerActive?.id === entry.id ? 'true' : undefined}
                             value={entry.id}
                             label={entry.label}
                             keywords={[entry.id, entry.provider, windowLabel(entry)]}
-                            class="flex max-sm:min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-transparent px-2.5 py-2 text-[13px] text-fg-1 outline-none data-highlighted:border-[#EB5324]/30 data-highlighted:bg-[#1B2030] {pickerActive?.id === entry.id ? 'border-[#EB5324]/30 bg-[#1B2030]' : ''}"
+                            class="flex max-sm:min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-transparent px-2.5 py-2 text-[13px] text-fg-1 outline-none data-highlighted:border-brand/30 data-highlighted:bg-surface-badge {pickerActive?.id === entry.id ? 'border-brand/30 bg-surface-badge' : ''}"
                           >
                             <Brand id={modelIconId(entry)} size={16} />
                             <span class="min-w-0 flex-1">
                               <span class="block truncate font-display text-[12.5px] font-medium">{entry.label} · {windowLabel(entry)}{entry.stale ? ' · stale' : ''}</span>
                               {#if priceLabel(entry.cost)}<span class="mt-0.5 inline-flex rounded-md border border-white/[0.06] bg-white/[0.04] px-1.5 py-px font-mono text-[9.5px] text-fg-4">{priceLabel(entry.cost)}</span>{/if}
                             </span>
-                            {#if pickerActive?.id === entry.id}<Check class="size-3.5 shrink-0 text-[#EEA78C]" />{/if}
+                            {#if pickerActive?.id === entry.id}<Check class="size-3.5 shrink-0 text-accent-local-fg" />{/if}
                           </CommandItem>
                         {/each}
                       </CommandGroup>
@@ -577,14 +577,14 @@
                   </div>
                 </Command>
                 {#if activeEfforts.length > 0}
-                  <div class="flex items-center justify-between gap-2 border-t border-white/[0.08] bg-[#0E111A] px-3 py-2.5">
-                    <span class="font-mono text-[10.5px] tracking-[0.06em] text-[#7A819A] uppercase">Reasoning</span>
-                    <div class="inline-flex rounded-lg bg-[#161A27] p-0.5 font-mono text-[10.5px]" role="group" aria-label="Reasoning effort">
+                  <div class="flex items-center justify-between gap-2 border-t border-white/[0.08] bg-surface-footer px-3 py-2.5">
+                    <span class="font-mono text-[10.5px] tracking-[0.06em] text-fg-soft uppercase">Reasoning</span>
+                    <div class="inline-flex rounded-lg bg-surface-2 p-0.5 font-mono text-[10.5px]" role="group" aria-label="Reasoning effort">
                       {#each activeEfforts as option (option)}
                         <button
                           type="button"
                           aria-pressed={effort === option}
-                          class="rounded-md px-2 py-0.5 transition-colors {effort === option ? 'bg-[#EB5324]/20 font-semibold text-[#EEA78C]' : 'text-[#7A819A] hover:text-fg-1'}"
+                          class="rounded-md px-2 py-0.5 transition-colors {effort === option ? 'bg-brand/20 font-semibold text-accent-local-fg' : 'text-fg-soft hover:text-fg-1'}"
                           onclick={() => chooseEffort(option)}
                         >{option}</button>
                       {/each}
@@ -607,7 +607,7 @@
           {#if contextUsed !== null}
             <button
               type="button"
-              class="ui-press hidden h-8 min-w-0 shrink-0 items-center justify-center rounded-full bg-[#151926] transition-colors hover:bg-[#1F2435] sm:inline-flex"
+              class="ui-press hidden h-8 min-w-0 shrink-0 items-center justify-center rounded-full bg-surface-search transition-colors hover:bg-surface-hover-strong sm:inline-flex"
               aria-label="Open context details"
               onclick={() => ondetails?.('context')}
             >
@@ -676,7 +676,7 @@
             label={action === 'steer' ? 'Steer' : 'Send'}
             shortcut="↵"
             side="top"
-            class={cn('ui-press inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#EB5324] px-0 font-display text-[12.5px] font-semibold text-[#090A0F] shadow-[0_8px_22px_-6px_rgba(235,83,36,0.8)] transition-colors group hover:bg-[#EF6A40] sm:h-8 sm:w-auto sm:px-3.5', MOTION_CLASS.press, 'active:scale-90 disabled:scale-90 disabled:opacity-40 aria-disabled:scale-90 aria-disabled:opacity-40 max-sm:disabled:scale-100 max-sm:aria-disabled:scale-100')}
+            class={cn('ui-press inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-brand px-0 font-display text-[12.5px] font-semibold text-brand-fg shadow-[0_8px_22px_-6px_rgba(235,83,36,0.8)] transition-colors group hover:bg-brand-strong sm:h-8 sm:w-auto sm:px-3.5', MOTION_CLASS.press, 'active:scale-90 disabled:scale-90 disabled:opacity-40 aria-disabled:scale-90 aria-disabled:opacity-40 max-sm:disabled:scale-100 max-sm:aria-disabled:scale-100')}
             disabled={!canSend}
             onclick={() => void submit()}
           >

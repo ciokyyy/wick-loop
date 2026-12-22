@@ -523,7 +523,7 @@
     </Sidebar>
   {/if}
   <main class="flex min-w-0 flex-1 flex-col safe-pl safe-pr">
-    <header bind:offsetHeight={headerHeight} class="flex min-h-[54px] shrink-0 items-center gap-2.5 border-b border-white/[0.07] bg-[#090A0F]/90 px-3.5 safe-pt backdrop-blur-xl">
+    <header bind:offsetHeight={headerHeight} class="flex min-h-[54px] shrink-0 items-center gap-2.5 border-b border-white/[0.07] bg-surface-0/90 px-3.5 safe-pt backdrop-blur-xl">
       {#if view === 'project' && activeProject}
         <ProjectBar
           projects={sessionRuntime.projects}
@@ -584,13 +584,13 @@
               <span class="hidden sm:inline">{projectOf.name} · {projectOf.root}</span>
               <button
                 type="button"
-                class="inline-flex min-w-0 items-center gap-1.5 font-mono text-[10px] font-medium tracking-[0.02em] text-[#EEA78C] sm:hidden"
+                class="inline-flex min-w-0 items-center gap-1.5 font-mono text-[10px] font-medium tracking-[0.02em] text-accent-local-fg sm:hidden"
                 aria-label="Open context details"
                 title="Context usage"
                 onpointerdown={(event) => event.stopPropagation()}
                 onclick={(event) => { event.stopPropagation(); detailsTab = 'context'; detailsOpen = true; }}
               >
-                <span class="size-1.5 shrink-0 rounded-full bg-[#EB5324] shadow-[0_0_8px_rgba(235,83,36,0.8)]" aria-hidden="true"></span>
+                <span class="size-1.5 shrink-0 rounded-full bg-brand shadow-[0_0_8px_rgba(235,83,36,0.8)]" aria-hidden="true"></span>
                 <span class="truncate">{projectOf.name} · {contextPctValue}% ctx</span>
               </button>
             {/if}
@@ -605,8 +605,8 @@
             aria-label="Open session menu"
             aria-expanded={rightPanelOpen}
             class="ui-press grid size-11 shrink-0 place-items-center rounded-xl border transition-colors sm:hidden {rightPanelOpen
-              ? 'border-[#EB5324]/35 bg-[#1E2334] text-[#EEA78C]'
-              : 'border-white/[0.08] bg-[#131620] text-fg-4'}"
+              ? 'border-brand/35 bg-surface-3 text-accent-local-fg'
+              : 'border-white/[0.08] bg-surface-input text-fg-4'}"
             onclick={toggleSessionMenu}
           >
             <PanelRight class="size-4" />
@@ -621,7 +621,7 @@
         <Tooltip
           label="Command palette"
           shortcut="⌘K"
-          class="ui-press hidden h-8 shrink-0 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#131620] px-2.5 text-[12px] text-fg-3 transition-colors hover:border-white/[0.14] hover:bg-[#181C28] hover:text-fg-1 md:flex"
+          class="ui-press hidden h-8 shrink-0 items-center gap-2 rounded-xl border border-white/[0.08] bg-surface-input px-2.5 text-[12px] text-fg-3 transition-colors hover:border-white/[0.14] hover:bg-surface-raised hover:text-fg-1 md:flex"
           onclick={() => (paletteOpen = true)}
         >
           <Search class="size-3.5" />
@@ -629,7 +629,7 @@
           <kbd class="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] leading-none text-fg-3">⌘K</kbd>
         </Tooltip>
         {#if view === 'session'}
-          <div class="flex items-center gap-0.5 rounded-xl border border-white/[0.06] bg-[#131620] p-0.5">
+          <div class="flex items-center gap-0.5 rounded-xl border border-white/[0.06] bg-surface-input p-0.5">
             {#each headerActions as action (action.id)}
               {@const HeaderIcon = resolveIcon(action.icon)}
               {@const actionActive = action.active?.() ?? false}
@@ -637,8 +637,8 @@
                 label={action.label}
                 pressed={actionActive}
                 class="grid size-8 max-sm:size-11 shrink-0 place-items-center rounded-lg transition-colors {actionActive
-                  ? 'bg-[#1E2334] text-[#EEA78C]'
-                  : 'text-fg-4 hover:bg-[#1E2334] hover:text-fg-1'}"
+                  ? 'bg-surface-3 text-accent-local-fg'
+                  : 'text-fg-4 hover:bg-surface-3 hover:text-fg-1'}"
                 onclick={action.run}
               >
                 <HeaderIcon class="size-4" />
@@ -649,8 +649,8 @@
                 label="Toggle session panel"
                 pressed={rightPanelOpen}
                 class="grid size-8 max-sm:size-11 shrink-0 place-items-center rounded-lg transition-colors {rightPanelOpen
-                  ? 'bg-[#1E2334] text-[#EEA78C]'
-                  : 'text-fg-4 hover:bg-[#1E2334] hover:text-fg-1'}"
+                  ? 'bg-surface-3 text-accent-local-fg'
+                  : 'text-fg-4 hover:bg-surface-3 hover:text-fg-1'}"
                 onclick={toggleRightPanel}
               >
                 <PanelRight class="size-4" />
@@ -663,8 +663,8 @@
               shortcut="⌘F"
               pressed={findOpen}
               class="ui-press grid size-8 max-sm:size-11 shrink-0 place-items-center rounded-lg transition-colors {findOpen
-                ? 'bg-[#1E2334] text-[#EEA78C]'
-                : 'text-fg-4 hover:bg-[#1E2334] hover:text-fg-1'}"
+                ? 'bg-surface-3 text-accent-local-fg'
+                : 'text-fg-4 hover:bg-surface-3 hover:text-fg-1'}"
               onclick={() => (findOpen = !findOpen)}
             >
               <Search class="size-4" />

@@ -55,10 +55,10 @@
   ] : []);
 
   const segmentColor: Record<string, string> = {
-    accent: '#60A5FA',
-    needs: '#F59E0B',
-    done: '#3ECF8E',
-    muted: '#8D94AD'
+    accent: 'var(--accent-global)',
+    needs: 'var(--status-needs)',
+    done: 'var(--status-done)',
+    muted: 'var(--fg-4)'
   };
 
   function stateBadgeClass(state: string): string {
@@ -280,7 +280,7 @@
           <div
             class="h-full"
             style:width="{Math.max(1.5, seg.percent)}%"
-            style:background={segmentColor[seg.tone] ?? '#8D94AD'}
+            style:background={segmentColor[seg.tone] ?? 'var(--fg-4)'}
             title="{seg.label}: {formatBytes(seg.bytes)} ({seg.percent.toFixed(1)}%)"
           ></div>
         {/if}
@@ -292,7 +292,7 @@
           <div class="flex items-center gap-2 text-[12px]">
             <span
               class="h-2 w-2 shrink-0 rounded-full"
-              style:background={segmentColor[seg.tone] ?? '#8D94AD'}
+              style:background={segmentColor[seg.tone] ?? 'var(--fg-4)'}
             ></span>
             <span class="truncate text-fg-3">{seg.label}</span>
             <span class="ml-auto shrink-0 whitespace-nowrap font-medium text-fg-2 tabular-nums"

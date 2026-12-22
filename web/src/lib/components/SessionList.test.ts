@@ -19,7 +19,7 @@ it('colors by harness, not the Claude model name served by Antigravity', () => {
     sessions: [{ id: 's', projectId: 'p', title: 'Test', model: 'claude-sonnet', createdAt: 0, updatedAt: 0 }],
 
   });
-  expect(screen.getByTitle('Antigravity · Idle').style.background).toBe('rgb(91, 154, 198)');
+  expect(screen.getByTitle('Antigravity · Idle').style.background).toBe('var(--harness-agy)');
 });
 
 it('gives pi-rs its own color, away from Claude clay', () => {
@@ -30,7 +30,7 @@ it('gives pi-rs its own color, away from Claude clay', () => {
     sessions: [{ id: 's', projectId: 'p', title: 'Test', model: 'openai/gpt-5', createdAt: 0, updatedAt: 0 }],
 
   });
-  expect(screen.getByTitle('pi-rs · Idle').style.background).toBe('rgb(139, 124, 246)');
+  expect(screen.getByTitle('pi-rs · Idle').style.background).toBe('var(--harness-pi)');
 });
 
 it('groups sessions by project, omitting projects with no sessions', () => {

@@ -87,7 +87,7 @@
   const harnessName = (harness: string) =>
     harness === 'claude' ? 'Claude' : harness === 'pi' ? 'pi-rs' : 'Antigravity';
   const harnessColor = (harness: string) =>
-    harness === 'claude' ? '#d6a87b' : harness === 'pi' ? '#8b7cf6' : '#5b9ac6';
+    harness === 'claude' ? 'var(--harness-claude)' : harness === 'pi' ? 'var(--harness-pi)' : 'var(--harness-agy)';
   const modelName = (model: string) =>
     models.find((entry) => entry.id === model)?.label ?? model.split('/').pop() ?? model;
   type Family = {
@@ -249,7 +249,7 @@
   let trashEl: HTMLElement | undefined = $state();
   let pending = $state<Session | null>(null);
   let overTrash = $state(false);
-  const menuItem = 'flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-[13px] text-fg-2 outline-none select-none data-[highlighted]:bg-[#1F2435] data-[highlighted]:text-fg-1';
+  const menuItem = 'flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-[13px] text-fg-2 outline-none select-none data-[highlighted]:bg-surface-hover-strong data-[highlighted]:text-fg-1';
 
   const COLLAPSED_KEY = 'wick-loop:collapsed-families';
   const readCollapsed = (): Set<string> => {
@@ -479,7 +479,7 @@
     <div class="relative">
       <svg viewBox="0 0 24 24" class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 fill-none stroke-current stroke-2 text-fg-4" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
       <input
-        class={cn('ui-focus-ring w-full rounded-full border border-white/[0.08] bg-[#0F121B] pl-8 text-[13px] text-fg-1 placeholder:text-fg-4 focus:border-[#EB5324]/45', compact ? 'h-8 max-sm:h-11 pr-12' : 'h-9 max-sm:min-h-11 pr-3')}
+        class={cn('ui-focus-ring w-full rounded-full border border-white/[0.08] bg-surface-1 pl-8 text-[13px] text-fg-1 placeholder:text-fg-4 focus:border-brand/45', compact ? 'h-8 max-sm:h-11 pr-12' : 'h-9 max-sm:min-h-11 pr-3')}
         placeholder="Search sessions"
         aria-label="Search sessions"
         bind:value={query}
@@ -496,10 +496,10 @@
     </div>
     <SegmentedControl
       aria-label="Filter sessions"
-      class={cn('mt-2 flex w-full items-center gap-0.5 rounded-full border border-white/[0.08] bg-[#0F121B]/80 p-0.5', compact ? 'h-7 max-sm:h-auto max-sm:min-h-11' : 'h-8 max-sm:h-auto max-sm:min-h-11')}
+      class={cn('mt-2 flex w-full items-center gap-0.5 rounded-full border border-white/[0.08] bg-surface-1/80 p-0.5', compact ? 'h-7 max-sm:h-auto max-sm:min-h-11' : 'h-8 max-sm:h-auto max-sm:min-h-11')}
       onValueChange={(value) => changeFilter(value)}
     >
-      <SegmentedControlIndicator class="rounded-full border border-white/[0.14] bg-[#1F2435] shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,width,top,height] duration-200 ease-[var(--ease-smooth)]" />
+      <SegmentedControlIndicator class="rounded-full border border-white/[0.14] bg-surface-hover-strong shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,width,top,height] duration-200 ease-[var(--ease-smooth)]" />
       {#each FILTERS as pill (pill.key)}
         <SegmentedControlItem
           value={pill.key}
@@ -569,7 +569,7 @@
                       {:else}
                         <button
                           type="button"
-                          class="ui-focus-ring rounded-full border border-white/[0.08] bg-[#0F121B] px-3 py-1 text-[11px] font-medium text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
+                          class="ui-focus-ring rounded-full border border-white/[0.08] bg-surface-1 px-3 py-1 text-[11px] font-medium text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
                           onclick={requestMore}
                         >Load more</button>
                         {#if totalCount !== null && totalCount !== undefined && totalCount > 0}
@@ -628,7 +628,7 @@
       side="bottom"
       align="end"
       sideOffset={4}
-      class="ui-popup z-50 flex min-w-44 flex-col rounded-2xl border border-white/[0.14] bg-[#131722]/98 p-1 text-fg-1 shadow-popover backdrop-blur-md"
+      class="ui-popup z-50 flex min-w-44 flex-col rounded-2xl border border-white/[0.14] bg-surface-popover/98 p-1 text-fg-1 shadow-popover backdrop-blur-md"
     >
       <MenuItem value="rename" label="Rename" class={menuItem} onSelect={() => startRename(session)}>
         <MenuItemIcon><Pencil class="size-3.5" /></MenuItemIcon>

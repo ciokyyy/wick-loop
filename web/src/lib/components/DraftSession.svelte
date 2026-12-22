@@ -15,9 +15,9 @@
     onsubmit: (text: string, files: File[], thoughtLevel: string) => Promise<void> | void;
   } = $props();
   const KICKERS = [
-    { label: 'Refactor · Skill', class: 'text-[#FF9461]' },
-    { label: 'Audit · Skill', class: 'text-[#60A5FA]' },
-    { label: 'Build · Skill', class: 'text-[#3ECF8E]' }
+    { label: 'Refactor · Skill', class: 'text-accent-local-strong' },
+    { label: 'Audit · Skill', class: 'text-accent-global' },
+    { label: 'Build · Skill', class: 'text-status-done' }
   ];
   let open = $state(false);
   let tab = $state<'model' | 'context'>('model');
@@ -50,21 +50,21 @@
 </script>
 
 <div class="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-4 pb-6 pt-6 sm:px-10 sm:pt-10">
-  <div class="pointer-events-none absolute top-[-140px] h-[340px] w-[620px] max-w-[95vw] rounded-full bg-[#EB5324]/[0.09] blur-[110px]" aria-hidden="true"></div>
+  <div class="pointer-events-none absolute top-[-140px] h-[340px] w-[620px] max-w-[95vw] rounded-full bg-brand/[0.09] blur-[110px]" aria-hidden="true"></div>
   <div class="relative flex w-full max-w-[780px] flex-col items-center gap-5 text-center sm:gap-7">
     {#if project}
-      <span class="inline-flex max-w-full min-w-0 items-center gap-2 rounded-full border border-[#EB5324]/30 bg-[#EB5324]/10 px-3.5 py-1 font-mono text-[11px] text-[#EEA78C]">
-        <span class="size-1.5 shrink-0 rounded-full bg-[#EB5324] shadow-[0_0_10px_rgba(235,83,36,0.9)]" aria-hidden="true"></span>
+      <span class="inline-flex max-w-full min-w-0 items-center gap-2 rounded-full border border-brand/30 bg-brand/10 px-3.5 py-1 font-mono text-[11px] text-accent-local-fg">
+        <span class="size-1.5 shrink-0 rounded-full bg-brand shadow-[0_0_10px_rgba(235,83,36,0.9)]" aria-hidden="true"></span>
         <span class="truncate">{project.name}</span>
-        <span class="hidden h-3 w-px bg-[#EB5324]/30 sm:block" aria-hidden="true"></span>
-        <span class="hidden max-w-[300px] truncate text-[#EEA78C]/75 sm:inline">{project.root}</span>
+        <span class="hidden h-3 w-px bg-brand/30 sm:block" aria-hidden="true"></span>
+        <span class="hidden max-w-[300px] truncate text-accent-local-fg/75 sm:inline">{project.root}</span>
       </span>
     {/if}
     <div class="flex flex-col items-center gap-2.5">
       <h1 class="font-display text-[32px] leading-[1.08] font-bold tracking-[-0.035em] text-fg-1 sm:text-[42px] lg:text-[44px]">
-        What are we building <em class="font-serif font-normal italic text-[#EEA78C]">tonight?</em>
+        What are we building <em class="font-serif font-normal italic text-accent-local-fg">tonight?</em>
       </h1>
-      <p class="max-w-[540px] text-[14.5px] leading-relaxed text-[#8D94AD]">
+      <p class="max-w-[540px] text-[14.5px] leading-relaxed text-fg-4">
         Launch an agent with repository rules, MCP tools, and project secrets pre-attached.
       </p>
     </div>
@@ -92,12 +92,12 @@
           <button
             type="button"
             aria-label={starter.label}
-            class="group flex min-h-[112px] flex-col items-start gap-1 rounded-2xl border border-white/[0.08] bg-[#11141D] p-4 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-[#EB5324]/35 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_14px_34px_-18px_rgba(235,83,36,0.45)]"
+            class="group flex min-h-[112px] flex-col items-start gap-1 rounded-2xl border border-white/[0.08] bg-surface-card p-4 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-brand/35 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_14px_34px_-18px_rgba(235,83,36,0.45)]"
             onclick={() => { seed = starter.text; }}
           >
             <span class="font-mono text-[10px] tracking-[0.08em] uppercase {starter.kicker.class}">{starter.kicker.label}</span>
-            <span class="mt-1 font-display text-[13.5px] font-semibold text-[#F3F4F8]">/{starter.label}</span>
-            <span class="line-clamp-2 text-[12px] text-[#7A819A]">{starter.description}</span>
+            <span class="mt-1 font-display text-[13.5px] font-semibold text-fg-1">/{starter.label}</span>
+            <span class="line-clamp-2 text-[12px] text-fg-soft">{starter.description}</span>
           </button>
         {/each}
       </div>

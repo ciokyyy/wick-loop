@@ -90,7 +90,7 @@
   onValueChange={(next) => {
     if (next === 'system' || next === 'tokens') switchTab(next);
   }}
-  class="[--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)]"
+  class="[--brand:var(--accent-global)] [--brand-strong:var(--accent-global-strong)] [--ring:var(--accent-global)]"
 >
   <section class="flex flex-col gap-6 p-4 sm:gap-7 sm:p-6">
       <div class="flex flex-wrap items-center justify-between gap-3">

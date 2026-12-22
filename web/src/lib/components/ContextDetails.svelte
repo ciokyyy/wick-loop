@@ -22,12 +22,12 @@
     sessionId?: string;
   } = $props();
   const categories = [
-    ['system', 'System', '#e496f6'],
-    ['toolDefinitions', 'Tool definitions', '#88bcff'],
-    ['toolCalls', 'Tool calls', '#81c9bb'],
-    ['toolResults', 'Tool results', '#90ca90'],
-    ['compression', 'Compression', '#e2b623'],
-    ['conversation', 'Conversation', '#fd92bd']
+    ['system', 'System', 'var(--context-system)'],
+    ['toolDefinitions', 'Tool definitions', 'var(--context-tool-definitions)'],
+    ['toolCalls', 'Tool calls', 'var(--context-tool-calls)'],
+    ['toolResults', 'Tool results', 'var(--context-tool-results)'],
+    ['compression', 'Compression', 'var(--context-compression)'],
+    ['conversation', 'Conversation', 'var(--context-conversation)']
   ] as const;
   const count = (value: number) => Math.round(value).toLocaleString();
   const share = (key: (typeof categories)[number][0]) => {
@@ -125,7 +125,7 @@
 </script>
 
 <div class="flex flex-col gap-3.5">
-  <div class="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#11141D] p-3">
+  <div class="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-surface-card p-3">
     <div class="min-w-0">
       <p class="font-mono text-[10px] tracking-[0.12em] text-fg-4 uppercase">Reported input</p>
       {#if used === null}
@@ -142,7 +142,7 @@
           <svg viewBox="0 0 32 32" class="size-8 -rotate-90" aria-hidden="true">
             <circle cx="16" cy="16" r={R} fill="none" stroke="var(--track)" stroke-width="3" />
             {#if hit !== null}
-              <circle cx="16" cy="16" r={R} fill="none" stroke="#EB5324" stroke-width="3" stroke-linecap="round"
+              <circle cx="16" cy="16" r={R} fill="none" stroke="var(--brand)" stroke-width="3" stroke-linecap="round"
                 stroke-dasharray={C} stroke-dashoffset={C * (1 - hit / 100)} />
             {/if}
           </svg>
@@ -161,13 +161,13 @@
 
   {#if cacheEnabled && (rows.length > 0 || costPriced)}
     <div class="grid grid-cols-2 gap-2" aria-label="Session cost">
-      <div class="rounded-2xl border border-white/[0.08] bg-[#11141D] px-3 py-2">
+      <div class="rounded-2xl border border-white/[0.08] bg-surface-card px-3 py-2">
         <p class="font-mono text-[10px] tracking-[0.08em] text-fg-4 uppercase">Cost</p>
         <p class="mt-0.5 text-[15px] font-semibold tabular-nums text-fg-1" data-testid="session-cost">
           {costPriced ? usd(totalCost) : '—'}
         </p>
       </div>
-      <div class="rounded-2xl border border-white/[0.08] bg-[#11141D] px-3 py-2">
+      <div class="rounded-2xl border border-white/[0.08] bg-surface-card px-3 py-2">
         <p class="font-mono text-[10px] tracking-[0.08em] text-fg-4 uppercase">Cache saved</p>
         <p class="mt-0.5 text-[15px] font-semibold tabular-nums text-status-done" data-testid="session-saved">
           {costPriced ? usd(totalSavedUsd) : '—'}
@@ -177,7 +177,7 @@
   {/if}
 
   {#if sessionId}
-    <div class="rounded-2xl border border-white/[0.08] bg-[#11141D] p-3">
+    <div class="rounded-2xl border border-white/[0.08] bg-surface-card p-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <p class="flex items-center gap-1.5 font-mono text-[10px] tracking-[0.12em] text-fg-4 uppercase">
           <Archive class="size-3.5" /> Compressed blocks
@@ -187,7 +187,7 @@
         </p>
         <button
           type="button"
-          class="ui-press inline-flex items-center gap-1.5 rounded-full border border-[#EB5324]/30 bg-[#EB5324]/15 px-2.5 py-1 text-[11px] font-medium text-[#EEA78C] transition-colors hover:bg-[#EB5324]/20 disabled:opacity-50"
+          class="ui-press inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand/15 px-2.5 py-1 text-[11px] font-medium text-accent-local-fg transition-colors hover:bg-brand/20 disabled:opacity-50"
           disabled={folding}
           onclick={() => void foldNow()}
         >{folding ? 'Folding…' : 'Fold now'}</button>
@@ -205,7 +205,7 @@
             <ScrollAreaContent class="min-w-full">
               <ul class="flex flex-col gap-1.5">
                 {#each blocks as block (block.blockId)}
-                  <li class="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#0D0F16] px-2.5 py-2">
+                  <li class="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-surface-well px-2.5 py-2">
                     <div class="min-w-0 flex-1">
                       <p class="truncate text-[12px] text-fg-2">{block.topic || block.summary || block.blockId}</p>
                       <p class="font-mono text-[10px] text-fg-4">
@@ -214,7 +214,7 @@
                     </div>
                     <button
                       type="button"
-                      class="ui-press inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#161A27] px-2 py-1 text-[11px] text-fg-2 hover:text-fg-1 disabled:opacity-50"
+                      class="ui-press inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/[0.1] bg-surface-2 px-2 py-1 text-[11px] text-fg-2 hover:text-fg-1 disabled:opacity-50"
                       disabled={blocksBusy || block.restored}
                       onclick={() => void restore(block)}
                     ><RotateCcw class="size-3" />{block.restored ? 'Restored' : 'Restore'}</button>
@@ -238,7 +238,7 @@
   {/if}
 
   {#if breakdown}
-    <div class="rounded-2xl border border-white/[0.08] bg-[#11141D] p-3">
+    <div class="rounded-2xl border border-white/[0.08] bg-surface-card p-3">
       <div>
         <h3 class="text-[13px] font-semibold">What is in context</h3>
         <p class="mt-1 text-[12px] text-fg-3">Estimated from the latest outgoing proxy request, after compression. Not an exact allocation of the provider total.</p>

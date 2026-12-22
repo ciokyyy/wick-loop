@@ -48,7 +48,7 @@
   <span>{label}</span>
   <Popover bind:open onOpenChange={(next) => { if (!next) { search = ''; highlight = null; } }}>
     <PopoverTrigger
-      class="ui-press flex h-9 max-sm:min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#131620] px-2.5 text-left transition-colors hover:border-white/[0.14] hover:bg-[#181C28]"
+      class="ui-press flex h-9 max-sm:min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-surface-input px-2.5 text-left transition-colors hover:border-white/[0.14] hover:bg-surface-raised"
       aria-label={`Show ${label.toLowerCase()} options`}
       {disabled}
     >
@@ -68,7 +68,7 @@
       align="start"
       sideOffset={6}
       collisionPadding={8}
-      class="ui-popup w-[min(370px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-white/[0.14] bg-[#131722]/98 p-0 text-fg-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_30px_70px_-14px_rgba(0,0,0,0.95)] backdrop-blur-2xl"
+      class="ui-popup w-[min(370px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-white/[0.14] bg-surface-popover/98 p-0 text-fg-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_30px_70px_-14px_rgba(0,0,0,0.95)] backdrop-blur-2xl"
     >
       <Command
         bind:value={highlight}
@@ -95,14 +95,14 @@
                   value={model.id}
                   label={model.label}
                   keywords={[model.id, model.provider, windowLabel(model)]}
-                  class="flex max-sm:min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-transparent px-2 py-2 text-[13px] text-fg-1 outline-none data-highlighted:border-[#EB5324]/30 data-highlighted:bg-[#1B2030] {value === model.id ? 'border-[#EB5324]/30 bg-[#1B2030]' : ''}"
+                  class="flex max-sm:min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-transparent px-2 py-2 text-[13px] text-fg-1 outline-none data-highlighted:border-brand/30 data-highlighted:bg-surface-badge {value === model.id ? 'border-brand/30 bg-surface-badge' : ''}"
                 >
                   <Brand id={modelIconId(model)} size={16} />
                   <span class="min-w-0 flex-1">
                     <span class="block truncate">{model.label} · {windowLabel(model)}{model.stale ? ' · stale' : ''}</span>
                     {#if priceLabel(model.cost)}<span class="block font-mono text-[10px] text-fg-4">{priceLabel(model.cost)}</span>{/if}
                   </span>
-                  {#if value === model.id}<Check class="size-3.5 shrink-0 text-[#EEA78C]" />{/if}
+                  {#if value === model.id}<Check class="size-3.5 shrink-0 text-accent-local-fg" />{/if}
                 </CommandItem>
               {/each}
             </CommandGroup>
@@ -110,14 +110,14 @@
         </CommandList>
       </Command>
       {#if efforts.length > 0}
-        <div class="flex items-center justify-between gap-2 border-t border-white/[0.08] bg-[#0E111A] px-3 py-2.5">
-          <span class="font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#7A819A]">Reasoning</span>
-          <div class="inline-flex rounded-lg bg-[#161A27] p-0.5 font-mono text-[10.5px]" role="group" aria-label="Reasoning effort">
+        <div class="flex items-center justify-between gap-2 border-t border-white/[0.08] bg-surface-footer px-3 py-2.5">
+          <span class="font-mono text-[10.5px] uppercase tracking-[0.06em] text-fg-soft">Reasoning</span>
+          <div class="inline-flex rounded-lg bg-surface-2 p-0.5 font-mono text-[10.5px]" role="group" aria-label="Reasoning effort">
             {#each efforts as option (option)}
               <button
                 type="button"
                 aria-pressed={effort === option}
-                class="rounded-md px-2 py-0.5 transition-colors {effort === option ? 'bg-[#EB5324]/20 font-semibold text-[#EEA78C]' : 'text-[#7A819A] hover:text-fg-1'}"
+                class="rounded-md px-2 py-0.5 transition-colors {effort === option ? 'bg-brand/20 font-semibold text-accent-local-fg' : 'text-fg-soft hover:text-fg-1'}"
                 onclick={() => oneffort?.(option)}
               >{option}</button>
             {/each}

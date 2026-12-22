@@ -99,8 +99,8 @@ it('marks the Project settings row while a Project tab is open', async () => {
   const nav = screen.getByRole('navigation', { name: 'Menu' });
   const project = within(nav).getByRole('button', { name: /^Project settings/ });
   expect(project.getAttribute('aria-current')).toBe('page');
-  expect(project.className).toContain('border-[#EB5324]/35');
-  expect(project.className).toContain('bg-[#181C28]');
+  expect(project.className).toContain('border-brand/35');
+  expect(project.className).toContain('bg-surface-raised');
   expect(within(nav).getByRole('button', { name: 'Settings' }).getAttribute('aria-current')).toBeNull();
 });
 

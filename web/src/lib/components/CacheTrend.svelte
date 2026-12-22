@@ -44,10 +44,10 @@
   {/if}
   <text x={M.left + plotW / 2} y={H - 3} text-anchor="middle" class="fill-fg-3 text-[10px]">Request, oldest to newest</text>
   {#if coords.length > 1}
-    <path d={line} fill="none" class="stroke-[#3ECF8E]" stroke-width="2" stroke-linejoin="round" />
+    <path d={line} fill="none" class="stroke-status-done" stroke-width="2" stroke-linejoin="round" />
   {/if}
   {#each coords as c (c.point.seq)}
-      <circle cx={c.x} cy={c.y} r="2.5" class="fill-[#3ECF8E]">
+      <circle cx={c.x} cy={c.y} r="2.5" class="fill-status-done">
       <title>#{c.point.seq}: {percentLabel(c.point.percent)}</title>
     </circle>
   {/each}

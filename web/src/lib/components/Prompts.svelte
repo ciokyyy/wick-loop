@@ -69,7 +69,7 @@
 </script>
 
 <section
-  class="flex flex-col [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)] {standalone ? 'gap-6 p-4 sm:gap-7 sm:p-6' : 'gap-3'}"
+  class="flex flex-col [--brand:var(--accent-global)] [--brand-strong:var(--accent-global-strong)] [--ring:var(--accent-global)] {standalone ? 'gap-6 p-4 sm:gap-7 sm:p-6' : 'gap-3'}"
 >
   <div class="flex flex-col gap-1.5">
     <h2 class="text-[14px] font-semibold text-fg-1">Prompts</h2>
@@ -99,7 +99,7 @@
               >
                 <span class="min-w-0 truncate">{prompt.id}</span>
                 {#if prompt.differs}
-                  <span class="chip shrink-0 border-[var(--accent-global)]/35 bg-[var(--accent-global-soft)] text-[#9cc8fb]">edited</span>
+                  <span class="chip shrink-0 border-[var(--accent-global)]/35 bg-[var(--accent-global-soft)] text-accent-global-fg">edited</span>
                 {/if}
               </button>
             {/each}
@@ -116,7 +116,7 @@
           <span class="flex min-w-0 items-center gap-2">
             <span class="min-w-0 break-all font-mono text-[13px] text-fg-2">{selected}</span>
             {#if selectedPrompt?.differs}
-              <span class="chip shrink-0 border-[var(--accent-global)]/35 bg-[var(--accent-global-soft)] text-[#9cc8fb]">edited</span>
+              <span class="chip shrink-0 border-[var(--accent-global)]/35 bg-[var(--accent-global-soft)] text-accent-global-fg">edited</span>
             {/if}
           </span>
           <div class="flex shrink-0 gap-2">

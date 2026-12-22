@@ -204,7 +204,7 @@ it('renders compact state-dot rows without verb pills or left rails', () => {
   });
   const feed = view.getByTestId('tool-feed');
   expect(feed.textContent).not.toMatch(/\b(?:EXEC|BASH|READ|EDIT|THINK)\b/);
-  expect(feed.querySelector('[data-tool-dot][data-tool-state="completed"]')?.className).toContain('bg-[#3ECF8E]');
-  expect(feed.querySelector('[data-tool-dot][data-tool-state="running"]')?.className).toContain('bg-[#EB5324]');
+  expect(feed.querySelector('[data-tool-dot][data-tool-state="completed"]')?.className).toContain('bg-status-done');
+  expect(feed.querySelector('[data-tool-dot][data-tool-state="running"]')?.className).toContain('bg-brand');
   expect(feed.querySelectorAll('.border-l').length).toBe(0);
 });

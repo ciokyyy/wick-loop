@@ -62,9 +62,9 @@
   <div class="rounded-xl border border-status-failed/40 bg-status-failed/10 p-4 text-[13px] text-failed-fg shadow-card" role="alert">{failure}</div>
 {/if}
 {#if banner}
-  <p class="rounded-2xl border border-white/[0.08] bg-[#0F121B] p-4 text-[13px] text-fg-2 shadow-card" role="status">{banner}</p>
+  <p class="rounded-2xl border border-white/[0.08] bg-surface-1 p-4 text-[13px] text-fg-2 shadow-card" role="status">{banner}</p>
 {:else if missing}
-  <p class="rounded-2xl border border-dashed border-white/[0.12] bg-[#0F121B]/50 p-4 text-[13px] text-fg-3" role="status">
+  <p class="rounded-2xl border border-dashed border-white/[0.12] bg-surface-1/50 p-4 text-[13px] text-fg-3" role="status">
     No build linked
   </p>
 {:else if detail === null && !failure}
@@ -74,7 +74,7 @@
 {/if}
 {#if detail}
   {#if detail.tickets.length > 0}
-    <div class="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0F121B] shadow-card">
+    <div class="overflow-hidden rounded-2xl border border-white/[0.08] bg-surface-1 shadow-card">
       <ScrollList label="Tickets" maxHeight="max-h-[260px]">
         <Table.Root class="text-[13px]">
           <Table.Header>
@@ -105,7 +105,7 @@
       <ScrollList label="Parked questions" maxHeight="max-h-[200px]">
         <div class="flex flex-col gap-2">
           {#each parked as ticket (ticket.number)}
-            <p class="rounded-2xl border border-status-needs/35 bg-[#0F121B] p-4 text-[13px] text-fg-2 shadow-card">
+            <p class="rounded-2xl border border-status-needs/35 bg-surface-1 p-4 text-[13px] text-fg-2 shadow-card">
               <span class="font-mono text-status-needs">{ticket.number}</span>
               {ticket.parked}
             </p>

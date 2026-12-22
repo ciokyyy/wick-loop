@@ -61,17 +61,17 @@
 
 {#if collapsed}
   <div class="flex min-h-0 flex-1 flex-col items-center gap-1 px-2 py-2.5">
-    <Tooltip label="Show sidebar" shortcut="⌘B" side="right" class="ui-press grid size-9 place-items-center rounded-xl text-fg-4 transition-colors hover:bg-[#161A27] hover:text-fg-1" onclick={oncollapse}>
+    <Tooltip label="Show sidebar" shortcut="⌘B" side="right" class="ui-press grid size-9 place-items-center rounded-xl text-fg-4 transition-colors hover:bg-surface-2 hover:text-fg-1" onclick={oncollapse}>
       <PanelLeftOpen class="size-[17px]" />
     </Tooltip>
-    <Tooltip label={projectName || 'Project'} side="right" class="mt-1 grid size-9 place-items-center rounded-xl border border-white/10 bg-[#161A27] font-display text-[13px] font-semibold text-[#EEA78C]" onclick={onproject}>
+    <Tooltip label={projectName || 'Project'} side="right" class="mt-1 grid size-9 place-items-center rounded-xl border border-white/10 bg-surface-2 font-display text-[13px] font-semibold text-accent-local-fg" onclick={onproject}>
       {projectName.charAt(0).toUpperCase() || 'W'}
     </Tooltip>
     <div class="my-1 h-px w-6 bg-white/[0.08]" aria-hidden="true"></div>
-    <Tooltip label="New session" side="right" class="ui-press grid size-9 place-items-center rounded-xl bg-[#EB5324] text-[#090A0F] shadow-[0_8px_20px_-8px_rgba(235,83,36,0.9)] transition-transform hover:scale-105" onclick={onnew}>
+    <Tooltip label="New session" side="right" class="ui-press grid size-9 place-items-center rounded-xl bg-brand text-brand-fg shadow-[0_8px_20px_-8px_rgba(235,83,36,0.9)] transition-transform hover:scale-105" onclick={onnew}>
       <Plus class="size-[17px]" />
     </Tooltip>
-    <Tooltip label="Command palette" shortcut="⌘K" side="right" class="ui-press grid size-9 place-items-center rounded-xl text-fg-4 transition-colors hover:bg-[#161A27] hover:text-fg-1" onclick={onsearch}>
+    <Tooltip label="Command palette" shortcut="⌘K" side="right" class="ui-press grid size-9 place-items-center rounded-xl text-fg-4 transition-colors hover:bg-surface-2 hover:text-fg-1" onclick={onsearch}>
       <Search class="size-[16px]" />
     </Tooltip>
     <div class="my-1 h-px w-6 bg-white/[0.08]" aria-hidden="true"></div>
@@ -82,7 +82,7 @@
     </nav>
   </div>
 {:else}
-  <nav class="flex h-11 shrink-0 items-center justify-around border-t border-white/[0.07] bg-[#0B0D14] px-2" aria-label="Global navigation">
+  <nav class="flex h-11 shrink-0 items-center justify-around border-t border-white/[0.07] bg-sidebar px-2" aria-label="Global navigation">
     {#each nav as item (item.key)}{@render navItem(item)}{/each}
     <span class="h-4 w-px shrink-0 bg-white/[0.08]" aria-hidden="true"></span>
     {#each twins as item (item.key)}{@render navItem(item)}{/each}
@@ -101,7 +101,7 @@
         ? activeTone === 'global'
           ? 'bg-accent-global/12 text-accent-global'
           : 'bg-brand/12 text-brand'
-        : 'text-fg-4 hover:bg-[#161A27] hover:text-fg-1'
+        : 'text-fg-4 hover:bg-surface-2 hover:text-fg-1'
     )}
     onclick={item.open}
   >
@@ -128,7 +128,7 @@
         ? activeTone === 'global'
           ? 'bg-accent-global/12 text-accent-global'
           : 'bg-brand/12 text-brand'
-        : 'text-fg-4 hover:bg-[#161A27] hover:text-fg-1'
+        : 'text-fg-4 hover:bg-surface-2 hover:text-fg-1'
     )}
     onclick={item.open}
   >

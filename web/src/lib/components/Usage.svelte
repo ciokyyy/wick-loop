@@ -50,7 +50,7 @@
 </script>
 
 
-<section class="flex flex-col gap-6 p-4 [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)] sm:gap-7 sm:p-6">
+<section class="flex flex-col gap-6 p-4 [--brand:var(--accent-global)] [--brand-strong:var(--accent-global-strong)] [--ring:var(--accent-global)] sm:gap-7 sm:p-6">
     <div class="flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface-1/85 px-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:px-6">
       <span class="text-[13px] text-fg-4 tabular-nums">
         {refreshed ? `Refreshed ${ago(refreshed)} · cached 60 s` : 'Reading usage · cached 60 s'}

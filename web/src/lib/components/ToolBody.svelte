@@ -64,17 +64,17 @@
 <div
   class="min-w-0 {embedded
     ? ''
-    : 'overflow-hidden rounded-xl border border-white/[0.09] bg-[#0B0D14] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'}"
+    : 'overflow-hidden rounded-xl border border-white/[0.09] bg-code-bg shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'}"
 >
   {#if !embedded}
     <div
-      class="flex items-center justify-between gap-2.5 border-b border-white/[0.07] bg-[#141824] px-3 py-2"
+      class="flex items-center justify-between gap-2.5 border-b border-white/[0.07] bg-surface-toolbar px-3 py-2"
       data-testid="tool-body-bar"
     >
-      <span class="min-w-0 truncate font-mono text-[12px] font-medium text-[#F3F4F8]">{barLabel}</span>
+      <span class="min-w-0 truncate font-mono text-[12px] font-medium text-fg-1">{barLabel}</span>
       <button
         type="button"
-        class="shrink-0 rounded-md border border-white/[0.1] bg-[#1C2132] px-2 py-0.5 font-mono text-[10px] text-[#CBD0E2] transition-colors hover:bg-[#252B40]"
+        class="shrink-0 rounded-md border border-white/[0.1] bg-surface-action px-2 py-0.5 font-mono text-[10px] text-fg-action transition-colors hover:bg-surface-action-hover"
         data-testid="copy-output"
         aria-label="Copy output"
         onclick={copy}
@@ -99,15 +99,15 @@
 
 <style>
   .diff-hunk {
-    background-color: #182236;
-    color: #93c5fd;
+    background-color: var(--diff-hunk-bg);
+    color: var(--diff-hunk-fg);
   }
   .diff-del {
-    background-color: #2b161a;
-    color: #fca5a5;
+    background-color: var(--diff-del-bg);
+    color: var(--failed-fg-soft);
   }
   .diff-add {
-    background-color: #122920;
-    color: #6ee7b7;
+    background-color: var(--diff-add-bg);
+    color: var(--diff-add-fg);
   }
 </style>

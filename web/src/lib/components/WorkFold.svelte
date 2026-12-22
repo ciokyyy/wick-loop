@@ -34,13 +34,13 @@
   });
   const failed = $derived(line.failed || fold.failed);
   const rowClass =
-    'group/row flex min-h-[44px] w-full items-center gap-2 overflow-hidden rounded-xl px-2.5 py-1.5 text-left select-none transition-colors hover:bg-[#181D2B] focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]';
+    'group/row flex min-h-[44px] w-full items-center gap-2 overflow-hidden rounded-xl px-2.5 py-1.5 text-left select-none transition-colors hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]';
   const cardClass = $derived(
-    `w-full overflow-hidden rounded-2xl border bg-[#11141D] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-colors duration-200 ${
+    `w-full overflow-hidden rounded-2xl border bg-surface-card shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-colors duration-200 ${
       live && !line.failed
-        ? 'border-[#EB5324]/35'
+        ? 'border-brand/35'
         : failed
-          ? 'border-[#F87171]/35'
+          ? 'border-status-failed/35'
           : 'border-white/[0.08] hover:border-white/[0.14]'
     }`
   );
@@ -125,26 +125,26 @@
   <div bind:this={triggerWrap}>
     <CollapsibleTrigger
       class="{rowClass} {open || (live && activeRun) ? 'border-t border-white/[0.06]' : ''} {open
-        ? 'sticky bottom-0 z-10 bg-[#11141D]'
+        ? 'sticky bottom-0 z-10 bg-surface-card'
         : ''}"
       data-testid={live ? 'live-line' : 'work-fold'}
     >
       {#if live}
         <span class="relative flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
           <span
-            class="{MOTION_CLASS.radarRing} absolute inset-0 rounded-full {line.failed ? 'bg-[#F87171]/25' : 'bg-[#EB5324]/25'}"
+            class="{MOTION_CLASS.radarRing} absolute inset-0 rounded-full {line.failed ? 'bg-status-failed/25' : 'bg-brand/25'}"
           ></span>
           <span
             class="{MOTION_CLASS.radarCore} relative h-2 w-2 rounded-full {line.failed
-              ? 'bg-[#F87171] shadow-[0_0_8px_#F87171]'
-              : 'bg-[#EB5324] shadow-[0_0_10px_#EB5324]'}"
+              ? 'bg-status-failed shadow-[0_0_8px_var(--status-failed)]'
+              : 'bg-brand shadow-[0_0_10px_var(--brand)]'}"
             data-testid="live-core"
           ></span>
         </span>
         <span
           class="min-w-0 flex-1 truncate font-display text-[13px] font-semibold {line.failed
-            ? 'text-[#FCA5A5]'
-            : 'text-[#F3F4F8]'}"
+            ? 'text-failed-fg-soft'
+            : 'text-fg-1'}"
         >
           {#if !activeRun || activeRun.thinking}
             {#key line.intent}
@@ -156,14 +156,14 @@
         </span>
         {#if earlier.length > 0}
           <span
-            class="shrink-0 rounded-md bg-[#181C28] px-2 py-0.5 font-mono text-[11px] text-fg-3 tabular-nums"
+            class="shrink-0 rounded-md bg-surface-raised px-2 py-0.5 font-mono text-[11px] text-fg-3 tabular-nums"
           >{open ? 'Hide ' : ''}{earlier.length} earlier call{earlier.length === 1 ? '' : 's'}</span
           >
         {/if}
         <span
-          class="shrink-0 rounded-md bg-[#181C28] px-2 py-0.5 font-mono text-[11px] tabular-nums {line.failed
-            ? 'text-[#FCA5A5]'
-            : 'text-[#EEA78C]'}"
+          class="shrink-0 rounded-md bg-surface-raised px-2 py-0.5 font-mono text-[11px] tabular-nums {line.failed
+            ? 'text-failed-fg-soft'
+            : 'text-accent-local-fg'}"
         >{elapsed}</span>
         <ChevronUp
           class="h-3.5 w-3.5 shrink-0 text-fg-4 transition-transform duration-250 ease-[var(--ease-fluid)] {open
@@ -174,21 +174,21 @@
       {:else}
         <span
           class="h-2 w-2 shrink-0 rounded-full {fold.failed
-            ? 'bg-[#F87171] shadow-[0_0_8px_#F87171]'
-            : 'bg-[#3ECF8E] shadow-[0_0_8px_rgba(62,207,142,0.5)]'}"
+            ? 'bg-status-failed shadow-[0_0_8px_var(--status-failed)]'
+            : 'bg-status-done shadow-[0_0_8px_rgba(62,207,142,0.5)]'}"
           aria-hidden="true"
         ></span>
         <span class="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
           {#if line.intent && line.intent !== fold.text}
             <span
               class="w-full min-w-0 truncate font-display text-[13px] font-semibold sm:w-auto sm:flex-1 {failed
-                ? 'text-[#FCA5A5]'
+                ? 'text-failed-fg-soft'
                 : 'text-fg-1'}">{line.intent}</span
             >
           {/if}
           <span
-            class="max-w-full shrink-0 truncate rounded-md bg-[#181C28] px-2 py-0.5 font-mono text-[10.5px] tabular-nums sm:text-[11px] {failed
-              ? 'text-[#FCA5A5]'
+            class="max-w-full shrink-0 truncate rounded-md bg-surface-raised px-2 py-0.5 font-mono text-[10.5px] tabular-nums sm:text-[11px] {failed
+              ? 'text-failed-fg-soft'
               : 'text-fg-3'}">{fold.text}</span
           >
         </span>

@@ -350,7 +350,7 @@
   });
 </script>
 
-<section class="flex flex-col gap-6 p-4 [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)] sm:gap-7 sm:p-6">
+<section class="flex flex-col gap-6 p-4 [--brand:var(--accent-global)] [--brand-strong:var(--accent-global-strong)] [--ring:var(--accent-global)] sm:gap-7 sm:p-6">
     <div class="flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface-1/85 px-4 py-2.5 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:px-6">
       <span class="text-[13px] text-fg-4 tabular-nums">
         {connected.length} connected · {addable.length} available
@@ -384,7 +384,7 @@
                   <div class="truncate text-[12px] text-fg-4">{model.provider} · {model.label}</div>
                 </div>
                 {#if model.cost}
-                  <span class="chip shrink-0 border-[var(--accent-global)]/30 bg-[var(--accent-global-soft)] font-mono text-[11px] text-[#9cc8fb]" title="USD per 1M tokens">
+                  <span class="chip shrink-0 border-[var(--accent-global)]/30 bg-[var(--accent-global-soft)] font-mono text-[11px] text-accent-global-fg" title="USD per 1M tokens">
                     {priceLabel(model)}
                   </span>
                 {/if}

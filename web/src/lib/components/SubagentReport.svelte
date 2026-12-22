@@ -34,7 +34,7 @@
   aria-label={failed ? 'Sub-agent error' : 'Sub-agent report'}
   data-grouped={grouped ? 'true' : undefined}
   in:arrive
-  class="{grouped ? 'my-0.5' : 'my-1.5'} min-w-0 rounded-2xl border bg-[#11171D] px-4 py-3 text-[13px] shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] {failed
+  class="{grouped ? 'my-0.5' : 'my-1.5'} min-w-0 rounded-2xl border bg-surface-report px-4 py-3 text-[13px] shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] {failed
     ? 'border-status-failed/60'
     : 'border-status-done/25'}"
 >
@@ -45,7 +45,7 @@
     ></span>
     <span class="shrink-0 text-[12px] font-medium text-fg-2">Subagent ·</span>
     <a
-      class="min-w-0 truncate font-medium text-[#FF9461] underline decoration-white/20 underline-offset-2 hover:decoration-[#FF9461]"
+      class="min-w-0 truncate font-medium text-accent-local-strong underline decoration-white/20 underline-offset-2 hover:decoration-accent-local-strong"
       href={sessionPath(projectId, report.sessionId)}
     >
       {roleLabel}

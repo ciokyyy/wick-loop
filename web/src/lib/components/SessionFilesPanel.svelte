@@ -89,13 +89,13 @@
 
 <div class="flex min-w-0 flex-col gap-3 p-3" data-testid="session-files-panel">
   <div class="flex flex-wrap items-center justify-between gap-2">
-    <div class="inline-flex rounded-xl bg-[#131620] p-1" role="group" aria-label="File source">
+    <div class="inline-flex rounded-xl bg-surface-input p-1" role="group" aria-label="File source">
       {#each sources as item (item.value)}
         <button
           type="button"
           class="ui-press rounded-lg px-3 py-1.5 text-[12px] font-medium transition-colors {source === item.value
-            ? 'bg-[#1B2030] text-[#EEA78C] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
-            : 'text-[#7A819A] hover:text-fg-2'}"
+            ? 'bg-surface-badge text-accent-local-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+            : 'text-fg-soft hover:text-fg-2'}"
           aria-pressed={source === item.value}
           onclick={() => (source = item.value)}
         >
@@ -104,7 +104,7 @@
       {/each}
     </div>
     {#if data}
-      <span class="font-mono text-[10.5px] tracking-wide text-[#7A819A] uppercase">
+      <span class="font-mono text-[10.5px] tracking-wide text-fg-soft uppercase">
         {data.files.length} file{data.files.length === 1 ? '' : 's'}
       </span>
     {/if}
@@ -113,7 +113,7 @@
   {#if loading && !data}
     <div class="flex flex-col gap-2" aria-label="Loading files">
       {#each [0, 1, 2] as row (row)}
-        <div class="skeleton-shimmer h-11 rounded-2xl border border-white/[0.08] bg-[#11141D]"></div>
+        <div class="skeleton-shimmer h-11 rounded-2xl border border-white/[0.08] bg-surface-card"></div>
       {/each}
     </div>
   {:else if error}
@@ -121,13 +121,13 @@
       {error}
     </p>
   {:else if data && !data.isGitRepo && source === 'working_tree'}
-    <div class="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-white/[0.1] bg-[#11141D]/60 px-4 py-8 text-center">
+    <div class="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-white/[0.1] bg-surface-card/60 px-4 py-8 text-center">
       <GitBranch class="size-5 text-fg-4" />
       <p class="text-[13px] font-medium text-fg-2">Not a git repository</p>
       <p class="text-[11.5px] text-fg-4">Working tree changes need a git repository in this Project root.</p>
     </div>
   {:else if data && data.files.length === 0}
-    <div class="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-white/[0.1] bg-[#11141D]/60 px-4 py-8 text-center">
+    <div class="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-white/[0.1] bg-surface-card/60 px-4 py-8 text-center">
       <FileText class="size-5 text-fg-4" />
       <p class="text-[13px] font-medium text-fg-2">
         {source === 'session' ? 'No files edited in this session yet' : 'Working tree is clean'}
@@ -150,27 +150,27 @@
               {@const EntryIcon = fileIcon(entry)}
               {@const open = expanded.has(entry.path)}
               <li
-                class="overflow-hidden rounded-2xl border bg-[#11141D] transition-colors {open
-                  ? 'border-[#EB5324]/30'
+                class="overflow-hidden rounded-2xl border bg-surface-card transition-colors {open
+                  ? 'border-brand/30'
                   : 'border-white/[0.08] hover:border-white/[0.14]'}"
               >
                 <button
                   type="button"
-                  class="ui-press flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-[#181D2B]"
+                  class="ui-press flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-surface-hover"
                   aria-expanded={open}
                   onclick={() => toggle(entry.path)}
                 >
-                  <ChevronRight class="size-3.5 shrink-0 text-[#7A819A] transition-transform duration-150 {open ? 'rotate-90' : ''}" />
-                  <EntryIcon class="size-3.5 shrink-0 text-[#7A819A]" />
-                  <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-[#F3F4F8]" title={entry.path}>
+                  <ChevronRight class="size-3.5 shrink-0 text-fg-soft transition-transform duration-150 {open ? 'rotate-90' : ''}" />
+                  <EntryIcon class="size-3.5 shrink-0 text-fg-soft" />
+                  <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-fg-1" title={entry.path}>
                     {entry.path}
                   </span>
-                  <span class="shrink-0 font-mono text-[11px] text-[#5CE0A4] tabular-nums">+{entry.added}</span>
-                  <span class="shrink-0 font-mono text-[11px] text-[#FCA5A5] tabular-nums">-{entry.removed}</span>
+                  <span class="shrink-0 font-mono text-[11px] text-status-done-fg tabular-nums">+{entry.added}</span>
+                  <span class="shrink-0 font-mono text-[11px] text-failed-fg-soft tabular-nums">-{entry.removed}</span>
                   <span class="shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold {tone.cls}">{tone.label}</span>
                 </button>
                 {#if open}
-                  <div class="border-t border-white/[0.07] bg-[#0B0D14]" transition:slide>
+                  <div class="border-t border-white/[0.07] bg-sidebar" transition:slide>
                     {#if entry.diff}
                       <ScrollArea type="auto" class="relative overflow-hidden">
                         <ScrollAreaViewport
@@ -214,6 +214,6 @@
       </ScrollAreaScrollbar>
     </ScrollArea>
   {:else}
-    <p class="rounded-2xl border border-dashed border-white/[0.1] bg-[#11141D]/60 p-4 text-[12px] text-fg-3">No files edited in this session yet</p>
+    <p class="rounded-2xl border border-dashed border-white/[0.1] bg-surface-card/60 p-4 text-[12px] text-fg-3">No files edited in this session yet</p>
   {/if}
 </div>

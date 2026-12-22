@@ -63,9 +63,9 @@
 />
 
 <div class="fixed top-[62px] right-4 z-30 w-[min(460px,calc(100vw-2rem))] sm:top-[68px] sm:right-8" data-testid="session-find" transition:popPanel>
-  <div class="overflow-hidden rounded-2xl border border-[#EB5324]/35 bg-[#151926]/95 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl">
+  <div class="overflow-hidden rounded-2xl border border-brand/35 bg-surface-search/95 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl">
     <div class="flex h-11 items-center gap-2 px-3">
-      <Search class="size-4 shrink-0 text-[#EEA78C]" />
+      <Search class="size-4 shrink-0 text-accent-local-fg" />
       <input
         class="min-w-0 flex-1 bg-transparent text-[13px] text-fg-1 outline-none placeholder:text-fg-4"
         placeholder="Find in session — prompts, messages, tools"
@@ -76,20 +76,20 @@
         onkeydown={onkey}
         use:autofocus
       />
-      <span class="shrink-0 rounded-full bg-[#EB5324]/15 px-2 py-0.5 font-mono text-[11px] text-[#EEA78C] tabular-nums">
+      <span class="shrink-0 rounded-full bg-brand/15 px-2 py-0.5 font-mono text-[11px] text-accent-local-fg tabular-nums">
         {query.trim()
           ? `${cursor >= 0 ? `${cursor + 1} / ` : ''}${total} match${total === 1 ? '' : 'es'}`
           : `${total} prompt${total === 1 ? '' : 's'}`}
       </span>
-      <kbd class="hidden shrink-0 rounded border border-white/10 bg-[#1F2435] px-1.5 py-0.5 font-mono text-[10px] text-fg-3 sm:inline">ESC</kbd>
-      <button type="button" class="ui-press grid size-6 max-sm:size-11 place-items-center rounded-lg bg-[#1F2435] text-fg-3 hover:text-fg-1" aria-label="Previous match" title="Previous match (Shift+Enter)" disabled={!total} onclick={() => step(-1)}>
+      <kbd class="hidden shrink-0 rounded border border-white/10 bg-surface-hover-strong px-1.5 py-0.5 font-mono text-[10px] text-fg-3 sm:inline">ESC</kbd>
+      <button type="button" class="ui-press grid size-6 max-sm:size-11 place-items-center rounded-lg bg-surface-hover-strong text-fg-3 hover:text-fg-1" aria-label="Previous match" title="Previous match (Shift+Enter)" disabled={!total} onclick={() => step(-1)}>
         <ArrowUp class="size-3.5" />
       </button>
-      <button type="button" class="ui-press grid size-6 max-sm:size-11 place-items-center rounded-lg bg-[#1F2435] text-fg-3 hover:text-fg-1" aria-label="Next match" title="Next match (Enter)" disabled={!total} onclick={() => step(1)}>
+      <button type="button" class="ui-press grid size-6 max-sm:size-11 place-items-center rounded-lg bg-surface-hover-strong text-fg-3 hover:text-fg-1" aria-label="Next match" title="Next match (Enter)" disabled={!total} onclick={() => step(1)}>
         <ArrowDown class="size-3.5" />
       </button>
       <span class="h-4 w-px shrink-0 bg-white/[0.08]"></span>
-      <button type="button" class="ui-press flex h-6 max-sm:min-h-11 shrink-0 items-center gap-1 rounded-lg px-1.5 text-[11px] text-fg-3 hover:bg-[#1F2435] hover:text-fg-1" aria-expanded={resultsOpen} aria-label="Toggle results" onclick={() => (resultsOpen = !resultsOpen)}>
+      <button type="button" class="ui-press flex h-6 max-sm:min-h-11 shrink-0 items-center gap-1 rounded-lg px-1.5 text-[11px] text-fg-3 hover:bg-surface-hover-strong hover:text-fg-1" aria-expanded={resultsOpen} aria-label="Toggle results" onclick={() => (resultsOpen = !resultsOpen)}>
         Turns ({total})
         <ChevronDown class="size-3 transition-transform {resultsOpen ? 'rotate-180' : ''}" />
       </button>
@@ -113,10 +113,10 @@
                   type="button"
                   data-testid="find-hit"
                   aria-current={cursor === index ? 'true' : undefined}
-                  class="flex w-full max-sm:min-h-11 items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-[#1F2435] {cursor === index ? 'bg-[#1F2537]' : ''}"
+                  class="flex w-full max-sm:min-h-11 items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-surface-hover-strong {cursor === index ? 'bg-surface-highlight' : ''}"
                   onclick={() => pick(index)}
                 >
-                  <span class="shrink-0 rounded-md border border-white/10 bg-[#1F2435] px-1.5 py-0.5 font-mono text-[9.5px] text-[#EEA78C]">{hit.label}</span>
+                  <span class="shrink-0 rounded-md border border-white/10 bg-surface-hover-strong px-1.5 py-0.5 font-mono text-[9.5px] text-accent-local-fg">{hit.label}</span>
                   <span class="min-w-0 flex-1 truncate text-[12px] {cursor === index ? 'text-fg-1' : 'text-fg-2'}">{hit.snippet}</span>
                 </button>
               </li>

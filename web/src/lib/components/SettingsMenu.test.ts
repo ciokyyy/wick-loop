@@ -52,7 +52,7 @@ it('shows Usage and Status when their plugins are enabled', async () => {
   const nav = await openMenu();
   expect(within(nav).getByRole('button', { name: 'Usage' })).toBeTruthy();
   const status = within(nav).getByRole('button', { name: 'Status' });
-  expect(status.innerHTML).toContain('bg-[#34D399]');
+  expect(status.innerHTML).toContain('bg-status-done-strong');
 });
 
 it('renders the shared workspace shell, sections, and no session-only rows', async () => {
@@ -124,13 +124,13 @@ it('uses the shared orange active geometry on the active row', async () => {
   expect(project.getAttribute('aria-current')).toBe('page');
   expect(project.className).toContain('min-h-11');
   expect(project.className).toContain('rounded-xl');
-  expect(project.className).toContain('border-[#EB5324]/35');
-  expect(project.className).toContain('bg-[#181C28]');
-  expect(project.innerHTML).toContain('bg-[#EB5324]/15');
-  expect(project.innerHTML).toContain('text-[#EEA78C]');
+  expect(project.className).toContain('border-brand/35');
+  expect(project.className).toContain('bg-surface-raised');
+  expect(project.innerHTML).toContain('bg-brand/15');
+  expect(project.innerHTML).toContain('text-accent-local-fg');
   const settings = within(nav).getByRole('button', { name: 'Settings' });
   expect(settings.getAttribute('aria-current')).toBeNull();
-  expect(settings.className).not.toContain('border-[#EB5324]/35');
+  expect(settings.className).not.toContain('border-brand/35');
 });
 
 it('disables Editor and Issues with a short reason when unavailable', async () => {

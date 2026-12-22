@@ -173,7 +173,7 @@
   }
 </script>
 
-<div class="flex flex-col gap-6 p-4 [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)] sm:gap-7 sm:p-6">
+<div class="flex flex-col gap-6 p-4 [--brand:var(--accent-global)] [--brand-strong:var(--accent-global-strong)] [--ring:var(--accent-global)] sm:gap-7 sm:p-6">
       <section class="grid gap-3" aria-labelledby="g-new">
         <h2 id="g-new" class="text-[14px] font-semibold text-fg-1">New sessions</h2>
         <div class="divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">

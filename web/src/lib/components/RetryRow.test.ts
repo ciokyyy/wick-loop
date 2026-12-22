@@ -16,7 +16,7 @@ describe('combined recovery card', () => {
     const row = view.getByTestId('retry-row');
     expect(row.getAttribute('data-state')).toBe('retrying');
     expect(row.className).toContain('rounded-xl');
-    expect(row.className).toContain('border-[#F87171]/25');
+    expect(row.className).toContain('border-status-failed/25');
     expect(row.textContent).toContain('Stream interrupted');
     expect(row.textContent).toContain('upstream error: error decoding response body');
     expect(row.textContent).not.toContain('stream was interrupted:');

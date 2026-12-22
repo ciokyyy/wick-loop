@@ -20,21 +20,21 @@
 </script>
 
 <span
-  class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium text-[#B8BDD0] whitespace-nowrap tabular-nums sm:h-8"
+  class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium text-fg-label whitespace-nowrap tabular-nums sm:h-8"
   title={label}
   aria-label={label}
   role="img"
   data-testid="context-ring"
 >
   <svg viewBox="0 0 20 20" class="h-4 w-4 -rotate-90 overflow-visible" aria-hidden="true">
-    <circle cx="10" cy="10" r={R} fill="none" stroke="#262C40" stroke-width="2.4" />
+    <circle cx="10" cy="10" r={R} fill="none" stroke="var(--surface-track)" stroke-width="2.4" />
     {#if size > 0 && used !== null}
       <circle
         cx="10"
         cy="10"
         r={R}
         fill="none"
-        stroke="#EB5324"
+        stroke="var(--brand)"
         stroke-width="2.4"
         stroke-linecap="round"
         stroke-dasharray={C}

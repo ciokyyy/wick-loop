@@ -47,11 +47,11 @@
 {#if provider && pluginStore.loaded && pluginStore.isEnabled('plugin.usage') && shown}
   <Popover.Root>
     <Popover.Trigger
-      class="group flex h-8 w-full shrink-0 items-center gap-2 rounded-full border border-white/[0.08] bg-[#131620] px-2.5 text-[11px] text-fg-3 transition-colors hover:border-white/[0.14] hover:bg-[#181C28] hover:text-fg-2"
+      class="group flex h-8 w-full shrink-0 items-center gap-2 rounded-full border border-white/[0.08] bg-surface-input px-2.5 text-[11px] text-fg-3 transition-colors hover:border-white/[0.14] hover:bg-surface-raised hover:text-fg-2"
       aria-label="Quota windows"
     >
       <span class="shrink-0 font-medium text-fg-2">{shown.label}</span>
-      <span class="h-1 w-12 shrink-0 overflow-hidden rounded-full bg-[#242A3E]">
+      <span class="h-1 w-12 shrink-0 overflow-hidden rounded-full bg-surface-pill-strong">
         <span
           class="block h-full rounded-full {tone(shown.usedPercent)}"
           style:width={`${Math.min(100, shown.usedPercent)}%`}
@@ -66,7 +66,7 @@
       align="end"
       alignOffset={12}
       sideOffset={6}
-      class="w-[310px] gap-0 overflow-hidden rounded-2xl border border-white/[0.14] bg-[#131722]/98 p-0 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.85)] backdrop-blur-xl"
+      class="w-[310px] gap-0 overflow-hidden rounded-2xl border border-white/[0.14] bg-surface-popover/98 p-0 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.85)] backdrop-blur-xl"
     >
       <div class="flex items-center justify-between border-b border-white/[0.07] px-4 py-3">
         <p class="text-[12px] font-semibold text-fg-1">Live Quota Windows</p>
@@ -88,7 +88,7 @@
               data-tone={toneName(window.usedPercent)}
               class="mt-1.5 block"
             >
-              <MeterTrack class="h-1 overflow-hidden rounded-full bg-[#242A3E]">
+              <MeterTrack class="h-1 overflow-hidden rounded-full bg-surface-pill-strong">
                 <MeterIndicator class="h-full rounded-full {tone(window.usedPercent)}" />
               </MeterTrack>
             </Meter>

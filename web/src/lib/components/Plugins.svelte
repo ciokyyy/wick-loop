@@ -211,7 +211,7 @@
   </div>
 {/snippet}
 
-<section class="flex flex-col gap-6 p-4 [--brand:var(--accent-global)] [--brand-strong:#7bb7fb] [--brand-fg:#090a0f] [--ring:var(--accent-global)] sm:gap-7 sm:p-6">
+<section class="flex flex-col gap-6 p-4 [--brand:var(--accent-global)] [--brand-strong:var(--accent-global-strong)] [--ring:var(--accent-global)] sm:gap-7 sm:p-6">
     {#if opError}
       <p class="rounded-2xl border border-status-failed/40 bg-surface-1/90 px-4 py-3 text-[13px] text-status-failed" role="alert">{opError}</p>
     {/if}

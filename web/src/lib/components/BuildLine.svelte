@@ -22,7 +22,7 @@
   aria-label={`Spec ${build.spec}: ${build.done} of ${build.total} done`}
   {href}
 >
-  <Progress value={percent} aria-hidden="true" class="block h-[3px] w-[120px] shrink-0 overflow-hidden rounded-full bg-[#262C40]">
+  <Progress value={percent} aria-hidden="true" class="block h-[3px] w-[120px] shrink-0 overflow-hidden rounded-full bg-surface-track">
     <ProgressTrack class="h-full w-full overflow-hidden rounded-full">
       <ProgressIndicator
         class={cn('block h-full rounded-full transition-[width] duration-500 ease-[var(--ease-out-expo)]', !dimmed && build.building ? 'bg-status-working' : 'bg-fg-4')}
