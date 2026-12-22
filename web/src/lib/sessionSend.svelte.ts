@@ -1,0 +1,80 @@
+import { api } from '$lib/api';
+import { splitAttachments, toPromptFile, toPromptImage } from '$lib/images';
+import { sessionPath } from '$lib/route';
+import { sessionRuntime } from '$lib/sessionRuntime.svelte';
+import { draftStorageKey, isSteering, withOptimistic, withoutOptimistic } from '$lib/sessionSend';
+
+let sendChain: Promise<void> = Promise.resolve();
+let optSeq = 0;
+
+const encode = async (files: File[]) => {
+  const split = splitAttachments(files);
+  return {
+    images: await Promise.all(split.images.map(toPromptImage)),
+    documents: await Promise.all(split.files.map(toPromptFile))
+  };
+};
+
+export async function sendDraft(input: {
+  projectId: string | undefined;
+  model: string;
+  text: string;
+  files: File[];
+  thoughtLevel: string;
+  go: (path: string) => Promise<unknown>;
+}) {
+  const { projectId, model, text, files, thoughtLevel, go } = input;
+  if (!projectId) throw new Error('Choose a Project first.');
+  if (!model) throw new Error('Choose a model first.');
+  const { images, documents } = await encode(files);
+  const created = await api.createSession(projectId, undefined, model, thoughtLevel || undefined);
+  sessionRuntime.sessions = [created, ...sessionRuntime.sessions];
+  await api.prompt(created.id, text, images, documents);
+  try { localStorage.removeItem(draftStorageKey(projectId)); } catch {}
+  await go(sessionPath(projectId, created.id));
+}
+
+export async function sendPrompt(text: string, files: File[]) {
+  const target = sessionRuntime.selected;
+  if (!target) throw new Error('Select a Session first.');
+  const working = sessionRuntime.feed.status === 'working';
+  const steer = isSteering(working, sessionRuntime.inFlightSends);
+  const optId = `opt-${++optSeq}`;
+  const split = splitAttachments(files);
+  sessionRuntime.feed = withOptimistic(sessionRuntime.feed, optId, text, split.images.length || undefined, steer);
+  if (!steer) sessionRuntime.statuses = { ...sessionRuntime.statuses, [target]: 'working' };
+  sessionRuntime.inFlightSends += 1;
+  const job = sendChain
+    .catch(() => {})
+    .then(async () => {
+      const { images, documents } = await encode(files);
+      if (steer) await api.steer(target, text, images, documents);
+      else await api.prompt(target, text, images, documents);
+    });
+  sendChain = job;
+  try {
+    await job;
+  } catch (cause) {
+    if (sessionRuntime.selected === target) {
+      const hadOtherWork = sessionRuntime.feed.status === 'working' && sessionRuntime.inFlightSends > 1;
+      const rollback = !steer && !hadOtherWork;
+      sessionRuntime.feed = withoutOptimistic(sessionRuntime.feed, optId, rollback ? 'idle' : sessionRuntime.feed.status);
+      if (rollback) sessionRuntime.statuses = { ...sessionRuntime.statuses, [target]: 'idle' };
+    }
+    throw cause;
+  } finally {
+    sessionRuntime.inFlightSends = Math.max(0, sessionRuntime.inFlightSends - 1);
+  }
+}
+
+export async function cancel() {
+  const target = sessionRuntime.selected;
+  if (!target) return;
+  try {
+    await api.cancel(target);
+    if (sessionRuntime.selected === target) sessionRuntime.feed = { ...sessionRuntime.feed, status: 'idle' };
+    sessionRuntime.statuses = { ...sessionRuntime.statuses, [target]: 'idle' };
+  } catch (cause) {
+    sessionRuntime.fail(cause);
+  }
+}

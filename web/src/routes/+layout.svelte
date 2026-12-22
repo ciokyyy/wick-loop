@@ -69,7 +69,7 @@
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import { sessionRuntime } from '$lib/sessionRuntime.svelte';
   import { chosenWindow, contextPct } from '$lib/contextMeter';
-  import { splitAttachments, toPromptFile, toPromptImage } from '$lib/images';
+  import { cancel, sendDraft, sendPrompt } from '$lib/sessionSend.svelte';
   import { modelIconId } from '$lib/brands';
   import { afterProjectDelete, afterSessionDeletePath, cachePath, chosenDraftModel, designPath, newPath, newSessionProjects, projectPath, projectSwitchPath, projectTabOf, projectTabRedirect, sessionPath, skillPath, specPath, viewOf, viewPath, type Page, type View } from '$lib/route';
   import { registerWickDesignSystem } from '$lib/design-system';
@@ -97,9 +97,6 @@
   let activeRightPanelId = $state<string | null>(null);
   let rightPanelBack: (() => void) | null = null;
   let seenEnabledPlugins = new Set<string>();
-  let sendChain: Promise<void> = Promise.resolve();
-  let inFlightSends = 0;
-  let optSeq = 0;
   const view = $derived<View>(viewOf(page.route.id));
   const selected = $derived(page.params.session ?? null);
   const designSession = $derived(view === 'design' ? page.url.searchParams.get('session') : null);
@@ -369,20 +366,8 @@
     draftModel = chosenDraftModel(sessionRuntime.models, sessionRuntime.settings.default_model);
   });
 
-  async function sendDraft(text: string, files: File[], thoughtLevel: string) {
-    const projectId = activeProject?.id;
-    if (!projectId) throw new Error('Choose a Project first.');
-    if (!draftModel) throw new Error('Choose a model first.');
-    const split = splitAttachments(files);
-    const images = await Promise.all(split.images.map(toPromptImage));
-    const documents = await Promise.all(split.files.map(toPromptFile));
-    const created = await api.createSession(projectId, undefined, draftModel, thoughtLevel || undefined);
-    sessionRuntime.sessions = [created, ...sessionRuntime.sessions];
-    await api.prompt(created.id, text, images, documents);
-    try { localStorage.removeItem(`wick-loop:draft:draft:${projectId}`); } catch {}
-    await goto(sessionPath(projectId, created.id));
-  }
-
+  const submitDraft = (text: string, files: File[], thoughtLevel: string) =>
+    sendDraft({ projectId: activeProject?.id, model: draftModel, text, files, thoughtLevel, go: goto });
   async function createSession(input: {
     projectId?: string;
     root?: string;
@@ -437,67 +422,10 @@
     await goto(afterProjectDelete(sessionRuntime.projects));
   }
 
-  async function sendPrompt(text: string, files: File[]) {
-    const targetSession = selected;
-    if (!targetSession) throw new Error('Select a Session first.');
-    const isSteer = working || inFlightSends > 0;
-    const optId = `opt-${++optSeq}`;
-    const split = splitAttachments(files);
-    const imagesCount = split.images.length || undefined;
-    sessionRuntime.feed = {
-      ...sessionRuntime.feed,
-      status: isSteer ? sessionRuntime.feed.status : 'working',
-      items: [
-        ...sessionRuntime.feed.items,
-        isSteer
-          ? { id: optId, kind: 'steer', text, imagesCount, route: 'pending', optimistic: true }
-          : { id: optId, kind: 'user', text, imagesCount, optimistic: true }
-      ]
-    };
-    if (!isSteer) sessionRuntime.statuses = { ...sessionRuntime.statuses, [targetSession]: 'working' };
-    inFlightSends += 1;
-    const job = sendChain
-      .catch(() => {})
-      .then(async () => {
-        const images = await Promise.all(split.images.map(toPromptImage));
-        const documents = await Promise.all(split.files.map(toPromptFile));
-        if (isSteer) await api.steer(targetSession, text, images, documents);
-        else await api.prompt(targetSession, text, images, documents);
-      });
-    sendChain = job;
-    try {
-      await job;
-    } catch (cause) {
-      if (selected === targetSession) {
-        const hadOtherWork = working && inFlightSends > 1;
-        sessionRuntime.feed = {
-          ...sessionRuntime.feed,
-          items: sessionRuntime.feed.items.filter((item) => item.id !== optId),
-          status: !isSteer && !hadOtherWork ? 'idle' : sessionRuntime.feed.status
-        };
-        if (!isSteer && !hadOtherWork) sessionRuntime.statuses = { ...sessionRuntime.statuses, [targetSession]: 'idle' };
-      }
-      throw cause;
-    } finally {
-      inFlightSends = Math.max(0, inFlightSends - 1);
-    }
-  }
-
   async function applyModel(input: { model: string; thoughtLevel: string }) {
     if (!selected) throw new Error('Select a Session first.');
     const updated = await api.updateSession(selected, input);
     sessionRuntime.sessions = sessionRuntime.sessions.map((item) => item.id === updated.id ? updated : item);
-  }
-
-  async function cancel() {
-    if (!selected) return;
-    try {
-      await api.cancel(selected);
-      sessionRuntime.feed = { ...sessionRuntime.feed, status: 'idle' };
-      sessionRuntime.statuses = { ...sessionRuntime.statuses, [selected]: 'idle' };
-    } catch (cause) {
-      sessionRuntime.fail(cause);
-    }
   }
 
   async function saveSettings(next: SettingsDto) {
@@ -946,7 +874,7 @@
     {:else if view === 'new'}
       {#key scope}
         <DraftSession sessionId={`draft:${scope ?? ''}`} models={sessionRuntime.models} project={scopeProject}
-          bind:model={draftModel} onsubmit={sendDraft} />
+          bind:model={draftModel} onsubmit={submitDraft} />
       {/key}
     {:else if current}
       <SessionSplitPane
