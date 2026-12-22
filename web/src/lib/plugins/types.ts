@@ -1,16 +1,25 @@
 import type { Component } from 'svelte';
 import Activity from '@lucide/svelte/icons/activity';
+import Braces from '@lucide/svelte/icons/braces';
 import ChartColumn from '@lucide/svelte/icons/chart-column';
 import Code from '@lucide/svelte/icons/code';
 import Eye from '@lucide/svelte/icons/eye';
 import FileText from '@lucide/svelte/icons/file-text';
 import Folder from '@lucide/svelte/icons/folder';
+import FolderClosed from '@lucide/svelte/icons/folder-closed';
+import Gauge from '@lucide/svelte/icons/gauge';
 import Key from '@lucide/svelte/icons/key';
 import Layers from '@lucide/svelte/icons/layers';
 import LayoutTemplate from '@lucide/svelte/icons/layout-template';
+import Link from '@lucide/svelte/icons/link';
+import PanelLeft from '@lucide/svelte/icons/panel-left';
 import PanelRight from '@lucide/svelte/icons/panel-right';
 import Plug from '@lucide/svelte/icons/plug';
+import Plus from '@lucide/svelte/icons/plus';
+import RotateCw from '@lucide/svelte/icons/rotate-cw';
+import ScrollText from '@lucide/svelte/icons/scroll-text';
 import Settings from '@lucide/svelte/icons/settings';
+import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 import Sparkles from '@lucide/svelte/icons/sparkles';
 import Terminal from '@lucide/svelte/icons/terminal';
 import Wrench from '@lucide/svelte/icons/wrench';
@@ -28,37 +37,55 @@ export type SlotName =
   | 'commandPalette.commands';
 
 export type IconName =
-  | 'chart-column'
-  | 'key'
   | 'activity'
-  | 'folder'
-  | 'settings'
-  | 'plug'
-  | 'panel-right'
-  | 'layers'
-  | 'sparkles'
+  | 'braces'
+  | 'chart-column'
   | 'code'
-  | 'layout'
-  | 'terminal'
-  | 'file-text'
   | 'eye'
+  | 'file-text'
+  | 'folder'
+  | 'folder-closed'
+  | 'gauge'
+  | 'key'
+  | 'layers'
+  | 'layout'
+  | 'link'
+  | 'panel-left'
+  | 'panel-right'
+  | 'plug'
+  | 'plus'
+  | 'rotate-cw'
+  | 'scroll-text'
+  | 'settings'
+  | 'sliders-horizontal'
+  | 'sparkles'
+  | 'terminal'
   | 'wrench';
 
 const ICONS: Record<IconName, Component> = {
-  'chart-column': ChartColumn,
-  key: Key,
   activity: Activity,
-  folder: Folder,
-  settings: Settings,
-  plug: Plug,
-  'panel-right': PanelRight,
-  layers: Layers,
-  sparkles: Sparkles,
+  braces: Braces,
+  'chart-column': ChartColumn,
   code: Code,
-  layout: LayoutTemplate,
-  terminal: Terminal,
-  'file-text': FileText,
   eye: Eye,
+  'file-text': FileText,
+  folder: Folder,
+  'folder-closed': FolderClosed,
+  gauge: Gauge,
+  key: Key,
+  layers: Layers,
+  layout: LayoutTemplate,
+  link: Link,
+  'panel-left': PanelLeft,
+  'panel-right': PanelRight,
+  plug: Plug,
+  plus: Plus,
+  'rotate-cw': RotateCw,
+  'scroll-text': ScrollText,
+  settings: Settings,
+  'sliders-horizontal': SlidersHorizontal,
+  sparkles: Sparkles,
+  terminal: Terminal,
   wrench: Wrench
 };
 
@@ -126,7 +153,7 @@ export interface TabSlotItem extends SlotItemBase {
   href?: string;
 }
 
-interface CommandSlotItem extends SlotItemBase {
+export interface CommandSlotItem extends SlotItemBase {
   label: string;
   group: string;
   hint?: string;

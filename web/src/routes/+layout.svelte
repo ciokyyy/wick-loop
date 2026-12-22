@@ -34,14 +34,14 @@
   import { pluginStore, reloadPlugin } from '$lib/plugins/store.svelte';
   import PluginMount from '$lib/components/PluginMount.svelte';
   import PluginGate from '$lib/components/PluginGate.svelte';
-  import { syncExternalPluginSlots } from '$lib/plugins/builtins';
+  import { syncExternalPluginSlots, syncProjectCommands } from '$lib/plugins/builtins';
   import { resolveSlot, addComposerContext, removeComposerContext, clearComposerContext, restoreComposerContext, composerContextChips, clearPluginComposerContext } from '$lib/plugins/slots.svelte';
   import { resolveIcon } from '$lib/plugins/types';
   import ProjectBar from '$lib/components/ProjectBar.svelte';
   import SessionList from '$lib/components/SessionList.svelte';
   import FigcraftView from '$lib/components/FigcraftView.svelte';
   import Sidebar from '$lib/components/Sidebar.svelte';
-  import CommandPalette, { type Command } from '$lib/components/CommandPalette.svelte';
+  import CommandPalette from '$lib/components/CommandPalette.svelte';
   import SettingsMenu from '$lib/components/SettingsMenu.svelte';
   import SettingsShell from '$lib/components/SettingsShell.svelte';
   import SettingsContent from '$lib/components/SettingsContent.svelte';
@@ -49,29 +49,15 @@
   import SessionMenu from '$lib/components/SessionMenu.svelte';
   import QuotaLine from '$lib/components/QuotaLine.svelte';
   import { quotaProvider } from '$lib/models';
-  import Activity from '@lucide/svelte/icons/activity';
-  import Braces from '@lucide/svelte/icons/braces';
-  import ChartColumn from '@lucide/svelte/icons/chart-column';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-  import FileText from '@lucide/svelte/icons/file-text';
-  import FolderClosed from '@lucide/svelte/icons/folder-closed';
-  import Gauge from '@lucide/svelte/icons/gauge';
-  import Link from '@lucide/svelte/icons/link';
-  import PanelLeft from '@lucide/svelte/icons/panel-left';
   import PanelRight from '@lucide/svelte/icons/panel-right';
-  import Plus from '@lucide/svelte/icons/plus';
-  import Plug from '@lucide/svelte/icons/plug';
-  import RotateCw from '@lucide/svelte/icons/rotate-cw';
-  import ScrollText from '@lucide/svelte/icons/scroll-text';
   import Search from '@lucide/svelte/icons/search';
-  import SettingsIcon from '@lucide/svelte/icons/settings';
-  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
-  import Sparkles from '@lucide/svelte/icons/sparkles';
   import { sessionRuntime } from '$lib/sessionRuntime.svelte';
   import { chosenWindow, contextPct } from '$lib/contextMeter';
   import { cancel, sendDraft, sendPrompt } from '$lib/sessionSend.svelte';
   import { modelIconId } from '$lib/brands';
   import { afterProjectDelete, afterSessionDeletePath, cachePath, chosenDraftModel, designPath, newPath, newSessionProjects, projectPath, projectSwitchPath, projectTabOf, projectTabRedirect, sessionPath, skillPath, specPath, viewOf, viewPath, type Page, type View } from '$lib/route';
+  import { setNavRuntime } from '$lib/nav';
   import { registerWickDesignSystem } from '$lib/design-system';
 
   if (typeof window !== 'undefined') registerWickDesignSystem();
@@ -105,7 +91,6 @@
   const listed = $derived(newSessionProjects(scope, sessionRuntime.projects));
   const projectTab = $derived(projectTabOf(page.params.tab));
   const navKey = $derived(view === 'project' ? 'project' : view);
-  const designAvailable = $derived(sessionRuntime.pluginsReady && resolveSlot('sidebar.nav').some((item) => item.id === 'core.sidebar.design'));
   const pluginPage = $derived.by(() => {
     const id = view === 'plugin' ? page.params.pluginId ?? null : null;
     const entry = id ? pluginStore.plugins.find((plugin) => plugin.id === id) ?? null : null;
@@ -287,6 +272,7 @@
     document.addEventListener('visibilitychange', flushVisible);
     window.addEventListener('focus', flushVisible);
     return () => {
+      setNavRuntime(null);
       sessionRuntime.reset();
       window.removeEventListener('pointerdown', unlockSound);
       window.removeEventListener('keydown', keys);
@@ -360,6 +346,21 @@
     newOpen = true;
   }
 
+  setNavRuntime({
+    get sidebarOpen() { return sidebarOpen; },
+    get pluginsReady() { return sessionRuntime.pluginsReady; },
+    get current() { return current; },
+    get activeProjectId() { return activeProject?.id ?? null; },
+    get activeProjectName() { return activeProject?.name ?? ''; },
+    startSession,
+    toggleSidebar,
+    openView,
+    openCache,
+    navigate: (href) => void goto(href),
+    openDesign: () => { if (activeProject) void goto(designPath(activeProject.id, current?.id ?? designSession)); },
+    openProjectSettings: () => { if (activeProject) void goto(projectPath(activeProject.id, 'general')); }
+  });
+  $effect(() => syncProjectCommands(sessionRuntime.projects, activeProject?.id ?? null));
   $effect(() => {
     if (view !== 'new' || !sessionRuntime.models.length || draftProject === scope) return;
     draftProject = scope;
@@ -456,76 +457,12 @@
     : view === 'design' ? 'Design Canvas · FigCraft'
     : (current?.title ?? 'Wick')
   );
-
-  const TAB_LABEL: Record<string, string> = {
-    general: 'Project general',
-    rules: 'Project rules',
-    mcp: 'MCP tools',
-    env: 'Environment',
-    skills: 'Project Skills'
-  };
-
   const paletteSessions = $derived(
     sessionRuntime.sessions
       .filter((session) => !activeProject || session.projectId === activeProject.id)
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .slice(0, 120)
   );
-
-  const commandPlugin: Record<string, string> = {
-    spec: 'plugin.spec',
-    cache: 'plugin.cache',
-    status: 'plugin.status',
-    usage: 'plugin.usage',
-    'tab-skills': 'plugin.skills'
-  };
-  const commandEnabled = (id: string) => !commandPlugin[id] || (sessionRuntime.pluginsReady && pluginStore.isEnabled(commandPlugin[id]));
-  const paletteCommands = $derived<Command[]>([
-    { id: 'new', label: 'New session', group: 'Actions', icon: Plus, run: startSession },
-    { id: 'sidebar', label: sidebarOpen ? 'Hide sidebar' : 'Show sidebar', group: 'Actions', hint: '⌘B', icon: PanelLeft, run: toggleSidebar },
-    { id: 'reload', label: 'Reload app', group: 'Actions', hint: 'Refresh', icon: RotateCw, run: () => window.location.reload() },
-    ...(current
-      ? [
-          {
-            id: 'copy-link',
-            label: 'Copy Session link',
-            group: 'Actions',
-            hint: 'Clipboard',
-            icon: Link,
-            run: () => void navigator.clipboard?.writeText(`${location.origin}${sessionPath(current.projectId, current.id)}`)
-          },
-          { id: 'spec', label: 'Open Spec', group: 'Views', hint: 'Session', icon: FileText, run: () => void goto(specPath(current.projectId, current.id)) },
-          { id: 'cache', label: 'Open Cache', group: 'Views', hint: 'Session', icon: Gauge, run: openCache }
-        ]
-      : []),
-    ...sessionRuntime.projects
-      .filter((project) => project.id !== activeProject?.id)
-      .map((project) => ({
-        id: `project-${project.id}`,
-        label: project.name,
-        group: 'Projects',
-        hint: project.root,
-        icon: FolderClosed,
-        run: () => void goto(projectPath(project.id, 'general'))
-      })),
-    { id: 'status', label: 'Status', group: 'Views', icon: Activity, run: () => openView('status') },
-    { id: 'usage', label: 'Usage', group: 'Views', icon: ChartColumn, run: () => openView('usage') },
-    { id: 'providers', label: 'Providers', group: 'Views', icon: Plug, run: () => openView('providers') },
-    { id: 'settings', label: 'Settings', group: 'Views', icon: SettingsIcon, run: () => openView('settings') },
-    ...(activeProject && designAvailable
-      ? [{ id: 'design', label: 'Design Canvas', group: 'Views', hint: activeProject.name, icon: Sparkles, run: () => void goto(designPath(activeProject.id, current?.id ?? designSession)) }]
-      : []),
-    ...(activeProject
-      ? (['general', 'rules', 'mcp', 'env', 'skills'] as const).map((tab) => ({
-          id: `tab-${tab}`,
-          label: TAB_LABEL[tab],
-          group: 'Project',
-          hint: activeProject.name,
-          icon: { general: SlidersHorizontal, rules: ScrollText, mcp: Plug, env: Braces, skills: Sparkles }[tab],
-          run: () => void goto(projectPath(activeProject.id, tab))
-        }))
-      : [])
-  ].filter((command) => commandEnabled(command.id)));
 </script>
 
 <svelte:head><title>{heading} · Wick</title></svelte:head>
@@ -554,36 +491,36 @@
       ready={sessionRuntime.pluginsReady}
       projects={sessionRuntime.projects}
       projectId={activeProject?.id ?? null}
-      selectedId={selected}
-      models={sessionRuntime.models}
-      sessions={sessionRuntime.sessions}
-      statuses={sessionRuntime.statuses}
-      builds={sessionRuntime.builds}
-      hasMore={sessionRuntime.sessionsHasMore}
-      loadingMore={sessionRuntime.sessionsLoadingMore}
-      totalCount={sessionRuntime.sessionsTotal}
-      onloadmore={sessionRuntime.loadMoreSessions}
-      onfilterchange={sessionRuntime.handleSessionFilterChange}
-      onselect={select}
-      onrename={(session, title) => void renameSession(session, title)}
-      ondelete={(session) => void deleteSession(session)}
+      active={navKey}
       onselectproject={selectProject}
       onnew={startSession}
       onnewproject={() => {
         newProject = true;
         newOpen = true;
       }}
-      onprojectsettings={() => activeProject && void goto(projectPath(activeProject.id, 'general'))}
-      onsettings={() => openView('settings')}
-      ondesign={() => activeProject && void goto(designPath(activeProject.id, current?.id ?? designSession))}
-      onnavigate={(href) => void goto(href)}
-      onstatus={() => openView('status')}
-      onproviders={() => openView('providers')}
-      onusage={() => openView('usage')}
-      active={navKey}
       oncollapse={toggleSidebar}
       onsearch={() => (paletteOpen = true)}
-    />
+    >
+      <SessionList
+        compact
+        projects={sessionRuntime.projects}
+        projectId={activeProject?.id ?? null}
+        selectedId={selected}
+        models={sessionRuntime.models}
+        sessions={sessionRuntime.sessions}
+        statuses={sessionRuntime.statuses}
+        builds={sessionRuntime.builds}
+        hasMore={sessionRuntime.sessionsHasMore}
+        loadingMore={sessionRuntime.sessionsLoadingMore}
+        totalCount={sessionRuntime.sessionsTotal}
+        onloadmore={sessionRuntime.loadMoreSessions}
+        onfilterchange={sessionRuntime.handleSessionFilterChange}
+        onselect={select}
+        onrename={(session, title) => void renameSession(session, title)}
+        ondelete={(session) => void deleteSession(session)}
+        onpalette={() => (paletteOpen = true)}
+      />
+    </Sidebar>
   {/if}
   <main class="flex min-w-0 flex-1 flex-col safe-pl safe-pr">
     <header bind:offsetHeight={headerHeight} class="flex min-h-[54px] shrink-0 items-center gap-2.5 border-b border-white/[0.07] bg-[#090A0F]/90 px-3.5 safe-pt backdrop-blur-xl">
@@ -956,7 +893,6 @@
 
 <CommandPalette
   open={paletteOpen}
-  commands={paletteCommands}
   sessions={paletteSessions}
   onclose={() => (paletteOpen = false)}
   onsession={(session) => select(session.id)}

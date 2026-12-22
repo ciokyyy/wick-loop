@@ -1,45 +1,32 @@
-import type { PluginStatusDto } from '$lib/api/types';
+import type { PluginStatusDto, Project } from '$lib/api/types';
 import IssuesPanel from '$lib/components/IssuesPanel.svelte';
 import { pluginPath } from '$lib/route';
+import { builtinNav, projectCommand } from '$lib/nav';
 import { clearPluginSlots, registerSlotItem } from './slots.svelte';
 import {
   parsePanelPercent,
   type ActionSlotItem,
   type IconName,
-  type RightPanelItem,
-  type SidebarNavItem,
-  type TabSlotItem
+  type RightPanelItem
 } from './types';
 
-const sidebar: SidebarNavItem[] = [
-  { id: 'core.sidebar.usage', pluginId: 'plugin.usage', order: 10, label: 'Usage', icon: 'chart-column', view: 'usage' },
-  { id: 'core.sidebar.providers', pluginId: 'core', order: 20, label: 'Providers', icon: 'plug', view: 'providers' },
-  { id: 'core.sidebar.status', pluginId: 'plugin.status', order: 30, label: 'Status', icon: 'activity', view: 'status' },
-  { id: 'core.sidebar.design', pluginId: 'plugin.craft', order: 40, label: 'Design', icon: 'sparkles', view: 'design' },
-  { id: 'core.sidebar.project', pluginId: 'core', order: 50, label: 'Project settings', icon: 'wrench', view: 'project' },
-  { id: 'core.sidebar.settings', pluginId: 'core', order: 60, label: 'Settings', icon: 'settings', view: 'settings' }
-];
+for (const item of builtinNav.sidebar) registerSlotItem('sidebar.nav', item);
+for (const item of builtinNav.settingsTabs) registerSlotItem('settings.tabs', item);
+for (const item of builtinNav.projectTabs) registerSlotItem('project.tabs', item);
+for (const item of builtinNav.commands) registerSlotItem('commandPalette.commands', item);
 
-const settingsTabs: TabSlotItem[] = [
-  { id: 'core.settings.settings', pluginId: 'core', order: 10, tabId: 'settings', label: 'Preferences', href: '/settings' },
-  { id: 'core.settings.providers', pluginId: 'core', order: 20, tabId: 'providers', label: 'Providers', href: '/providers' },
-  { id: 'core.settings.usage', pluginId: 'plugin.usage', order: 30, tabId: 'usage', label: 'Usage', href: '/usage' },
-  { id: 'core.settings.status', pluginId: 'plugin.status', order: 40, tabId: 'status', label: 'Status', href: '/status' },
-  { id: 'core.settings.prompts', pluginId: 'core', order: 45, tabId: 'prompts', label: 'Prompts', href: '/prompts' },
-  { id: 'core.settings.plugins', pluginId: 'core', order: 50, tabId: 'plugins', label: 'Plugins', href: '/plugins' }
-];
-
-const projectTabs: TabSlotItem[] = [
-  { id: 'core.project.general', pluginId: 'core', order: 10, tabId: 'general', label: 'General' },
-  { id: 'core.project.rules', pluginId: 'core', order: 20, tabId: 'rules', label: 'Rules' },
-  { id: 'core.project.mcp', pluginId: 'core', order: 30, tabId: 'mcp', label: 'MCP tools' },
-  { id: 'core.project.env', pluginId: 'core', order: 40, tabId: 'env', label: 'Env' },
-  { id: 'core.project.skills', pluginId: 'plugin.skills', order: 50, tabId: 'skills', label: 'Skills' }
-];
-
-for (const item of sidebar) registerSlotItem('sidebar.nav', item);
-for (const item of settingsTabs) registerSlotItem('settings.tabs', item);
-for (const item of projectTabs) registerSlotItem('project.tabs', item);
+let projectDisposers: (() => void)[] = [];
+export function syncProjectCommands(projects: Project[], activeProjectId: string | null): () => void {
+  for (const dispose of projectDisposers) dispose();
+  const disposers = projects
+    .filter((project) => project.id !== activeProjectId)
+    .map((project) => registerSlotItem('commandPalette.commands', projectCommand(project)));
+  projectDisposers = disposers;
+  return () => {
+    for (const dispose of disposers) dispose();
+    if (projectDisposers === disposers) projectDisposers = [];
+  };
+}
 registerSlotItem('session.rightPanel', {
   id: 'issues',
   pluginId: 'core',
