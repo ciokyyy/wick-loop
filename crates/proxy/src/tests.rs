@@ -1,4 +1,16 @@
 use super::*;
+use crate::compressor::{
+    acp_status_text, compress_policy, compressible_view, format_acp_status, latest_user_turn,
+    refuse_cache_costly_folds, CompressCall, CompressPolicy, Compressor, NativeCompressor,
+};
+use crate::history::{Prepare, PrepareOutcome};
+use crate::tokens::turns_tokens;
+use crate::turn::{
+    dump_request_to, error_event, execute_tool, next_dump_seq, parse_compress_calls,
+    replace_sse_data, rewrite_and_note_tool_names, CompressGuard, ProxyCall, SseState,
+    MAX_TOOL_ROUNDS, SEND_RETRIES,
+};
+use crate::wire::extract_core_contents;
 use axum::body::{Body, Bytes};
 use axum::extract::State as AxumState;
 use axum::http::{header, Request, StatusCode};
@@ -6,7 +18,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router as AxumRouter};
 use futures::{Stream, StreamExt};
-use prompts::{default_text, PromptStore};
+use prompts::{default_text, PromptStore, ACP_STATUS_REPORT};
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
 use std::pin::Pin;
@@ -17,10 +29,6 @@ use store::{DataRoot, Project, ProjectsStore, SessionMeta, SessionsStore};
 use tempfile::tempdir;
 use tower::ServiceExt;
 use wick_core::events::{EventBus, EventKind};
-
-use crate::compressor::{latest_user_turn, Compressor, NativeCompressor};
-use crate::history::{Prepare, PrepareOutcome};
-
 #[test]
 fn the_skill_catalog_is_read_once_so_a_later_skill_never_changes_the_prompt() {
     let dir = tempdir().unwrap();
@@ -5868,4 +5876,233 @@ async fn a_refused_compress_publishes_one_event_and_folds_nothing() {
     }
     assert_eq!(folds.len(), 1, "{folds:?}");
     assert_eq!(folds[0]["action"], "compress", "{folds:?}");
+}
+
+struct DebugLogCapture(Arc<Mutex<Vec<String>>>);
+
+impl tracing::Subscriber for DebugLogCapture {
+    fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
+        metadata.target().starts_with("proxy") && *metadata.level() <= tracing::Level::DEBUG
+    }
+
+    fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+
+    fn event(&self, event: &tracing::Event<'_>) {
+        struct Msg(String);
+        impl tracing::field::Visit for Msg {
+            fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+                if !self.0.is_empty() {
+                    self.0.push(' ');
+                }
+                self.0.push_str(&format!("{}={:?}", field.name(), value));
+            }
+        }
+        let mut msg = Msg(String::new());
+        event.record(&mut msg);
+        self.0.lock().unwrap().push(msg.0);
+    }
+
+    fn enter(&self, _span: &tracing::span::Id) {}
+    fn exit(&self, _span: &tracing::span::Id) {}
+}
+
+#[tokio::test]
+async fn round_splice_parity_between_buffered_and_sse_compress_rounds() {
+    let buffered = fixture().await;
+    let sse = fixture_sse(vec![
+        sse_event(json!([{
+            "functionCall": {
+                "id": "call_1",
+                "name": "compress",
+                "args": { "start": 0, "end": 2, "summary": "folded", "topic": "early" }
+            },
+            "thoughtSignature": "SIG-1"
+        }])),
+        sse_event(json!([{ "text": "done" }])),
+    ])
+    .await;
+
+    let (b_status, _) = send(
+        &buffered.state,
+        &buffered.token,
+        "v1internal:generateContent",
+        body(conversation()),
+    )
+    .await;
+    let (s_status, _) = send(
+        &sse.state,
+        &sse.token,
+        "v1internal:streamGenerateContent",
+        body(conversation()),
+    )
+    .await;
+    assert_eq!(b_status, StatusCode::OK);
+    assert_eq!(s_status, StatusCode::OK);
+
+    let b_splice: Value = serde_json::from_str(splices_file_text(&buffered).trim()).unwrap();
+    let s_splice: Value = serde_json::from_str(splices_file_text(&sse).trim()).unwrap();
+    assert_eq!(
+        b_splice, s_splice,
+        "buffered and SSE RoundSplice records must match"
+    );
+    assert_eq!(
+        buffered.fake.body(1)["contents"],
+        sse.fake.body(1)["contents"]
+    );
+}
+
+#[tokio::test]
+async fn rewrite_and_note_tool_names_parity_across_buffered_and_sse_with_proxy_round_gate() {
+    let logs = Arc::new(Mutex::new(Vec::new()));
+    let _guard = tracing::subscriber::set_default(DebugLogCapture(logs.clone()));
+
+    let mut req = body(conversation());
+    req["request"]["tools"] = json!([{
+        "functionDeclarations": [{"name": "mcp__wick__read", "parameters": {"type": "object"}}]
+    }]);
+    let aliases = crate::wire::tool_aliases(&req);
+    let declared: std::collections::HashSet<String> = crate::wire::declared_tool_names(&req)
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    let payload = json!({
+        "response": {
+            "candidates": [{
+                "content": {
+                    "role": "model",
+                    "parts": [
+                        {"functionCall": {"id": "c1", "name": "read", "args": {"path": "a"}}},
+                        {"functionCall": {"id": "c2", "name": "mystery_tool", "args": {}}}
+                    ]
+                }
+            }]
+        }
+    });
+
+    let mut buffered_payload = payload.clone();
+    assert!(rewrite_and_note_tool_names(
+        WireKind::Google,
+        &mut buffered_payload,
+        &declared,
+        &aliases,
+        true,
+    ));
+    let buffered_logs: Vec<String> = std::mem::take(&mut *logs.lock().unwrap());
+
+    let fixture = fixture_with(text_only_fake()).await;
+    let runtime = fixture.state.runtime("ses_1").await.unwrap();
+    let resp = reqwest::Client::new()
+        .post(format!("{}/noop", fixture.state.inner.config.upstream_base))
+        .json(&json!({}))
+        .send()
+        .await
+        .unwrap();
+    let mut sse_state = SseState::new(
+        fixture.state.clone(),
+        runtime,
+        "ses_1".to_string(),
+        WireKind::Google,
+        "http://127.0.0.1/v1internal:streamGenerateContent".to_string(),
+        HeaderMap::new(),
+        req.clone(),
+        resp,
+        Settings::default(),
+        200_000,
+        std::time::Instant::now(),
+    );
+    let event = format!(
+        "data: {payload}
+
+"
+    );
+    let first = sse_state
+        .process_event(event.as_bytes())
+        .await
+        .unwrap()
+        .unwrap();
+    let first_text = String::from_utf8_lossy(&first);
+    let first_json: Value = serde_json::from_str(
+        first_text
+            .trim()
+            .strip_prefix("data: ")
+            .expect("sse data prefix"),
+    )
+    .unwrap();
+    assert_eq!(buffered_payload, first_json);
+    let sse_logs: Vec<String> = std::mem::take(&mut *logs.lock().unwrap());
+    assert_eq!(buffered_logs, sse_logs);
+    assert!(
+        sse_logs
+            .iter()
+            .any(|m| m.contains("mystery_tool") && m.contains("never declared")),
+        "{sse_logs:?}"
+    );
+
+    sse_state.proxy_round = true;
+    let gated = sse_state
+        .process_event(event.as_bytes())
+        .await
+        .unwrap()
+        .unwrap();
+    let gated_text = String::from_utf8_lossy(&gated);
+    let gated_json: Value = serde_json::from_str(
+        gated_text
+            .trim()
+            .strip_prefix("data: ")
+            .expect("sse data prefix"),
+    )
+    .unwrap();
+    assert_eq!(buffered_payload, gated_json);
+    let gated_logs: Vec<String> = std::mem::take(&mut *logs.lock().unwrap());
+    assert!(
+        !gated_logs.iter().any(|m| m.contains("never declared")),
+        "SseState.proxy_round=true must suppress unknown-tool notice: {gated_logs:?}"
+    );
+
+    let buffered_fix = fixture_with(FakeUpstream::new()).await;
+    buffered_fix
+        .fake
+        .script
+        .lock()
+        .unwrap()
+        .push_back(payload.clone());
+    let (_, buf_bytes) = send(
+        &buffered_fix.state,
+        &buffered_fix.token,
+        "v1internal:generateContent",
+        req.clone(),
+    )
+    .await;
+    let buf_out = String::from_utf8_lossy(&buf_bytes);
+    assert!(buf_out.contains("mcp__wick__read"), "{buf_out}");
+    let buf_round_logs: Vec<String> = std::mem::take(&mut *logs.lock().unwrap());
+
+    let sse_fix = fixture_sse(vec![format!(
+        "data: {payload}
+
+"
+    )])
+    .await;
+    let (_, sse_bytes) = send(
+        &sse_fix.state,
+        &sse_fix.token,
+        "v1internal:streamGenerateContent",
+        req,
+    )
+    .await;
+    let sse_out = String::from_utf8_lossy(&sse_bytes);
+    assert!(sse_out.contains("mcp__wick__read"), "{sse_out}");
+    let sse_round_logs: Vec<String> = std::mem::take(&mut *logs.lock().unwrap());
+    assert!(
+        buf_round_logs
+            .iter()
+            .any(|m| m.contains("mystery_tool") && m.contains("never declared")),
+        "{buf_round_logs:?}"
+    );
+    assert_eq!(buf_round_logs, sse_round_logs);
 }

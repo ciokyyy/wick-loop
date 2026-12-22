@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::protect::is_system_item;
-use crate::server::ProxyCall;
+use crate::turn::ProxyCall;
 use crate::turnkeys;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1479,6 +1479,22 @@ pub(crate) fn set_raw_result_text(raw: &mut Value, id: &str, text: &str) {
     }
 }
 
+pub(crate) fn request_body(root: &Value) -> &Value {
+    if root.get("request").is_some_and(Value::is_object) {
+        &root["request"]
+    } else {
+        root
+    }
+}
+
+pub(crate) fn request_body_mut(root: &mut Value) -> &mut Value {
+    if root.get("request").is_some_and(Value::is_object) {
+        &mut root["request"]
+    } else {
+        root
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -2117,6 +2133,7 @@ mod tests {
         for (file, source) in [
             ("wire.rs", include_str!("wire.rs")),
             ("server.rs", include_str!("server.rs")),
+            ("turn.rs", include_str!("turn.rs")),
         ] {
             for table in TABLES {
                 assert!(

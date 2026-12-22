@@ -16,20 +16,20 @@ use serde_json::{json, Value};
 
 use crate::carry;
 use crate::compressor::{
-    foldable_runs, CompressCall, CompressPolicy, Compressor, CompressorStatus, DecompressCall,
-    NativeCompressor, SearchReport,
+    compress_policy, compressible_view, foldable_runs, kilo, summary_view, CompressCall,
+    CompressPolicy, Compressor, CompressorStatus, DecompressCall, NativeCompressor, SearchReport,
 };
 use crate::marker;
 use crate::nudge::{self, NudgeConfig, NudgeKind, NudgeState};
-use crate::server::ProxyError;
 use crate::splice::{turn_key, Splice, SpliceStore};
 use crate::tokens::turns_tokens;
 use crate::turnkeys;
 use crate::wire::{
     extract_core_contents, google_insert_summary_spacers, google_needs_summary_spacers,
-    inject_prompts_for_model, inject_tools_for_wire, write_core_contents, WireKind,
+    inject_prompts_for_model, inject_tools_for_wire, request_body, request_body_mut,
+    write_core_contents, WireKind,
 };
-
+use crate::ProxyError;
 /// One Session's history, guarded as a whole so a request, a fold and a steer cannot interleave.
 pub(crate) struct History {
     splices: SpliceStore,
@@ -175,7 +175,7 @@ impl History {
             goldfish,
             last_input_tokens,
         } = step;
-        let request = crate::server::request_body_mut(request);
+        let request = request_body_mut(request);
         let effective_model: Cow<'_, str> = if !model.is_empty() {
             Cow::Borrowed(model)
         } else {
@@ -251,7 +251,7 @@ impl History {
         if wire == WireKind::Google {
             crate::splice::sign_unsigned_calls(&mut contents);
         }
-        crate::server::strip_forged_markers(&mut contents);
+        strip_forged_markers(&mut contents);
         // A goldfish reads one request and answers once: folding its history would rewrite the context
         // its reviewer persona was built for, and an over-window request should fail upstream instead.
         let preflight = if settings.proxy_compression && goldfish.is_none() {
@@ -408,7 +408,7 @@ impl History {
         if window == 0 {
             return Ok(None);
         }
-        let policy = crate::server::compress_policy(settings);
+        let policy = compress_policy(settings);
         let mut folded = None;
         for _ in 0..4 {
             if turns_tokens(contents) <= u64::try_from(window).unwrap_or(u64::MAX) {
@@ -462,8 +462,8 @@ impl History {
             return Ok((None, None));
         }
         let preserve = settings.preserve_recent_messages as usize;
-        let view = crate::server::compressible_view(contents, preserve);
-        let (summary_tokens, summary_ranges) = crate::server::summary_view(contents, preserve);
+        let view = compressible_view(contents, preserve);
+        let (summary_tokens, summary_ranges) = summary_view(contents, preserve);
         let tokens = match last_input_tokens {
             0 => turns_tokens(contents),
             used => used,
@@ -497,10 +497,7 @@ impl History {
         };
         let vars = PromptVars {
             context_breakdown: view.breakdown,
-            since_last_nudge: format!(
-                "+{} since last nudge",
-                crate::server::kilo(fired.since_last)
-            ),
+            since_last_nudge: format!("+{} since last nudge", kilo(fired.since_last)),
             compressible_ranges: if fired.kind == NudgeKind::Tier2 {
                 format!("{summary_ranges}\n\n{}", view.ranges)
             } else {
@@ -564,13 +561,13 @@ pub(crate) fn outgoing_body<'a>(
     wire: WireKind,
     request: &'a Value,
 ) -> Cow<'a, Value> {
-    let needs_spacers = wire == WireKind::Google
-        && google_needs_summary_spacers(crate::server::request_body(request));
+    let needs_spacers =
+        wire == WireKind::Google && google_needs_summary_spacers(request_body(request));
     if !truncated && !needs_spacers {
         return Cow::Borrowed(request);
     }
     let mut body = request.clone();
-    let inner = crate::server::request_body_mut(&mut body);
+    let inner = request_body_mut(&mut body);
     if truncated {
         if let Some(mut contents) = extract_core_contents(wire, inner) {
             truncate_emergency(&mut contents);
@@ -647,6 +644,66 @@ pub(crate) fn truncate_emergency(contents: &mut [Value]) {
             if let Some(raw) = turn.get_mut(turnkeys::RAW) {
                 crate::wire::set_raw_result_text(raw, &id, &text);
             }
+        }
+    }
+}
+
+pub(crate) fn strip_forged_markers(contents: &mut [Value]) {
+    for turn in contents.iter_mut() {
+        let role = turn.get("role").and_then(Value::as_str).unwrap_or_default();
+        if role != "model" && role != "assistant" {
+            continue;
+        }
+        let mut cleaned = false;
+        let Some(parts) = turn.get_mut("parts").and_then(Value::as_array_mut) else {
+            continue;
+        };
+        for part in parts {
+            let Some(text) = part.get("text").and_then(Value::as_str) else {
+                continue;
+            };
+            if !marker::is_tool_text(text) {
+                continue;
+            }
+            let kept = text
+                .lines()
+                .filter(|line| !marker::is_tool_text(line))
+                .collect::<Vec<_>>()
+                .join("\n");
+            part["text"] = json!(kept.trim());
+            cleaned = true;
+        }
+        if cleaned {
+            if let Some(raw) = turn.get_mut(turnkeys::RAW) {
+                strip_raw_markers(raw);
+            }
+        }
+    }
+}
+
+fn strip_raw_markers(raw: &mut Value) {
+    if let Some(content) = raw.get("content").and_then(Value::as_str) {
+        let kept = content
+            .lines()
+            .filter(|line| !marker::is_tool_text(line))
+            .collect::<Vec<_>>()
+            .join("\n");
+        raw["content"] = json!(kept.trim());
+    }
+    if let Some(blocks) = raw.get_mut("content").and_then(Value::as_array_mut) {
+        for block in blocks {
+            let Some(text) = block.get("text").and_then(Value::as_str) else {
+                continue;
+            };
+            if !marker::is_tool_text(text) {
+                continue;
+            }
+            block["text"] = json!(text
+                .lines()
+                .filter(|line| { !marker::is_tool_text(line) })
+                .collect::<Vec<_>>()
+                .join("\n")
+                .trim());
         }
     }
 }
@@ -1105,7 +1162,7 @@ mod tests {
             json!({"role": "model", "parts": [{"text": "📦 [acp] compress\nanswer"}]}),
             json!({"role": "user", "parts": [{"text": "📦 [acp] keep me"}]}),
         ];
-        crate::server::strip_forged_markers(&mut contents);
+        strip_forged_markers(&mut contents);
         assert_eq!(contents[0]["parts"][0]["text"], "answer");
         assert_eq!(
             contents[1]["parts"][0]["text"], "📦 [acp] keep me",

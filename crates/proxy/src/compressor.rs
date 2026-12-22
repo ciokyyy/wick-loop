@@ -2,7 +2,10 @@ use crate::marker;
 use crate::protect::is_protected;
 use crate::spanmatch;
 use crate::tokens;
+use crate::tokens::turns_tokens;
 use crate::turnkeys::{self, is_transient};
+use api::state::Settings;
+use prompts::{render_text, PromptError, PromptVars, ACP_STATUS_REPORT};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -1620,6 +1623,176 @@ fn find_lowercase(text: &str, needle_lower: &str) -> Option<(usize, usize)> {
     let at = lower.find(needle_lower)?;
     let last = at + needle_lower.len() - 1;
     Some((spans[at].0, spans[last].1))
+}
+
+pub(crate) fn compress_policy(settings: &Settings) -> CompressPolicy {
+    CompressPolicy {
+        preserve_recent_messages: settings.preserve_recent_messages as usize,
+        protected_tools: settings.protected_tools.clone(),
+    }
+}
+
+pub(crate) fn kilo(tokens: u64) -> String {
+    format!("{:.1}K", tokens as f64 / 1000.0)
+}
+
+pub(crate) struct CompressibleView {
+    pub(crate) tokens: u64,
+    pub(crate) unoffered: u64,
+    pub(crate) breakdown: String,
+    pub(crate) ranges: String,
+}
+
+/// The compressible view: only the foldable runs inside `1..end` count, so protected turns
+/// (system reminders) add neither tokens nor a range to the nudge.
+pub(crate) fn compressible_view(
+    turns: &[Value],
+    preserve_recent_messages: usize,
+) -> CompressibleView {
+    let end = compressible_end(turns, preserve_recent_messages);
+    let runs = foldable_runs(turns, end);
+    let tokens: u64 = runs
+        .iter()
+        .map(|run| turns_tokens(&turns[run.clone()]))
+        .sum();
+    let ranges = if runs.is_empty() {
+        "Compressible ranges (0, oldest first): none".to_string()
+    } else {
+        let mut lines = vec![format!(
+            "Compressible ranges ({}, oldest first):",
+            runs.len()
+        )];
+        for run in &runs {
+            // The compress arguments verbatim: `end` is exclusive there.
+            lines.push(format!(
+                "  {}  {} turns  {} tokens",
+                run_label(run),
+                run.len(),
+                kilo(turns_tokens(&turns[run.clone()]))
+            ));
+        }
+        lines.push(
+            concat!(
+                "Each line is one range. Never span two lines in one range: ",
+                "the turns between lines never fold (protected content or a block summary)."
+            )
+            .to_string(),
+        );
+        lines.join("\n")
+    };
+    CompressibleView {
+        tokens,
+        unoffered: turns_tokens(turns).saturating_sub(tokens),
+        breakdown: format!(
+            "Context breakdown: {} tool | {} text",
+            kilo(tokens),
+            turns.len() - end
+        ),
+        ranges,
+    }
+}
+pub(crate) fn summary_view(turns: &[Value], preserve_recent_messages: usize) -> (u64, String) {
+    let runs = summary_runs(turns, compressible_end(turns, preserve_recent_messages));
+    let tokens = runs
+        .iter()
+        .map(|run| turns_tokens(&turns[run.clone()]))
+        .sum();
+    let mut lines = vec![format!(
+        "Block summaries to distill ({}, oldest first):",
+        runs.len()
+    )];
+    lines.extend(runs.iter().map(|run| {
+        format!(
+            "  {}  {} blocks  {} tokens",
+            run_label(run),
+            run.len(),
+            kilo(turns_tokens(&turns[run.clone()]))
+        )
+    }));
+    (tokens, lines.join("\n"))
+}
+
+pub(crate) fn acp_status_text(
+    template: &str,
+    contents: &[Value],
+    window: usize,
+    status: &crate::compressor::CompressorStatus,
+    settings: &Settings,
+) -> Result<String, PromptError> {
+    let view = compressible_view(contents, settings.preserve_recent_messages as usize);
+    format_acp_status(
+        template,
+        turns_tokens(contents),
+        window,
+        status.active_blocks,
+        status.blocks,
+        status.spilled_turns,
+        status.tokens_compressed,
+        status.restored_blocks,
+        view.unoffered,
+        &view.ranges,
+    )
+}
+
+/// The `acp_status` report, filled into the Session's pinned `acp_status.report` template.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn format_acp_status(
+    template: &str,
+    tokens: u64,
+    window: usize,
+    active_blocks: usize,
+    total_blocks: usize,
+    stored_messages: usize,
+    tokens_compressed: u64,
+    restored: usize,
+    unoffered: u64,
+    ranges: &str,
+) -> Result<String, PromptError> {
+    let percent = if window == 0 {
+        0
+    } else {
+        tokens.saturating_mul(100) / u64::try_from(window).unwrap_or(u64::MAX)
+    };
+    let vars = PromptVars {
+        status_tokens: kilo(tokens),
+        status_window: kilo(u64::try_from(window).unwrap_or(u64::MAX)),
+        status_percent: percent.to_string(),
+        status_active: active_blocks.to_string(),
+        status_total: total_blocks.to_string(),
+        status_stored: stored_messages.to_string(),
+        status_compressed: kilo(tokens_compressed),
+        status_restored: restored.to_string(),
+        status_unoffered: kilo(unoffered),
+        status_ranges: ranges.to_string(),
+        ..PromptVars::default()
+    };
+    render_text(ACP_STATUS_REPORT, template, &vars)
+}
+
+/// A fold rewrites the history from its first turn on, so the provider re-reads everything after
+/// it uncached. A small fold early in a big history costs far more than it frees: refuse it.
+pub(crate) fn refuse_cache_costly_folds(
+    contents: &[Value],
+    calls: &[CompressCall],
+) -> Result<(), String> {
+    let Some(first) = calls.iter().map(|call| call.start).min() else {
+        return Ok(());
+    };
+    let Some(tail) = contents.get(first..) else {
+        return Ok(());
+    };
+    let after = turns_tokens(tail);
+    let freed: u64 = calls
+        .iter()
+        .filter_map(|call| contents.get(call.start..call.end))
+        .map(turns_tokens)
+        .sum();
+    if after > 20_000 && freed * 4 < after {
+        return Err(format!(
+            "fold frees about {freed} tokens but rewrites {after}: the provider cache restarts at turn {first}. Fold a bigger or later range (the nudge lists them)"
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
