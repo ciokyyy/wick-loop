@@ -1,13 +1,13 @@
 ---
 title: Refreshing the model list
-description: Press Refresh models to pull the pi.dev official model catalogue into pi and opencode-go.
+description: Pull the published pi.dev and Claude model catalogues into the daemon.
 sidebar:
   order: 3
 ---
 
 # Refreshing the model list
 
-pi ships a fixed model list that only changes with a pi release. pi.dev publishes the official, newer model catalogue for each provider (the one released pi clients pull within hours), so the daemon fetches it and gives the models to pi.
+pi ships a fixed model list that only changes with a pi release. pi.dev publishes the official, newer model catalogue for each provider (the one released pi clients pull within hours), so the daemon fetches it and gives the models to pi. Claude models likewise refresh from Claude Code's published catalogue instead of a fixed list in the daemon.
 
 ## Use it
 
@@ -29,3 +29,4 @@ The reply is the merged model list. New Sessions can pick the new models at once
 - pi.dev serves the catalogue by client version, and it rejects pi-rust's own 0.12 version string. The daemon sends the TypeScript pi's `pi/1.7.0` instead. Raise `USER_AGENT` in `crates/daemon/src/pidev.rs` when pi.dev stops serving the models you expect.
 - When pi.dev is unreachable for a provider, that provider's last saved list stays in use.
 - `opencode-go` also reads opencode's own model list (`https://opencode.ai/zen/go/v1/models`), so a model opencode has just released shows up before pi.dev lists it. Entries pi.dev already has win.
+- Claude models (`claude/*`) come from Claude Code's published catalogue (`https://downloads.claude.ai/model-catalog/v1/catalog.json`); no key is needed. First-party models keep the catalogue's names, context windows, effort levels and image support, and each alias's current default adds a `claude/<alias>` entry (for example `claude/opus`). When the catalogue is unreachable, the last good Claude entries stay in use.

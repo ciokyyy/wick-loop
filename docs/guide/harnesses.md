@@ -23,7 +23,7 @@ The provider part is the text before `/` in a model id such as `openrouter/<mode
 
 ## Claude Code
 
-`harness.claude` drives the real `claude` binary over `stream-json` through the local proxy's claude route. It syncs the CLI's OAuth `.credentials.json` rotation and uses `--resume` so a Session keeps its conversation after an idle restart. Model ids are the fixed `claude/<alias>` aliases the CLI accepts (for example `claude/opus`), which the CLI resolves to the newest model the subscription serves.
+`harness.claude` drives the real `claude` binary over `stream-json` through the local proxy's claude route. It syncs the CLI's OAuth `.credentials.json` rotation and uses `--resume` so a Session keeps its conversation after an idle restart. Model ids are `claude/<model>` for every first-party model in Claude Code's published catalogue (for example `claude/claude-opus-5-6`), plus the `claude/<alias>` aliases (for example `claude/opus`) that the CLI resolves to the newest model the subscription serves; the daemon refreshes both from that catalogue without a release.
 
 Binary lookup: `WICK_CLAUDE_BIN` if set, else `<data-root>/claude/2.1.354/claude`, else `claude` on `PATH`.
 

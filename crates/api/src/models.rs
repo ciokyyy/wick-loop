@@ -149,9 +149,15 @@ impl ModelCatalogue {
     pub async fn refresh(&self) -> Result<Vec<ModelEntry>, CatalogueError> {
         let _guard = self.refresh_lock.lock().await;
         let now = unix_now();
-        for source in &self.sources {
-            let name = source.name().to_string();
-            match source.fetch().await {
+        let fetched = futures::future::join_all(
+            self.sources
+                .iter()
+                .map(|source| async { (source.name(), source.fetch().await) }),
+        )
+        .await;
+        for (name, outcome) in fetched {
+            let name = name.to_string();
+            match outcome {
                 Ok(mut entries) => {
                     for entry in &mut entries {
                         entry.source = name.clone();

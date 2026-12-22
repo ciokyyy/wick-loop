@@ -23,6 +23,7 @@ use harness_claude::ClaudeHarness;
 use harness_pi::PiHarness;
 use prompts::{PromptStore, PromptWatcher};
 use proxy::{ProxyConfig, ProxyState};
+use serde_json::Value;
 use store::{DataRoot, ProjectsStore, SessionsStore};
 use tools::{mcp_host::McpHost, McpServer, ToolConfig, Toolbox};
 use wick_core::events::{EventBus, EventKind, SessionEvent};
@@ -73,8 +74,10 @@ pub(crate) fn resolve_bin_paths(data_root: &std::path::Path) -> BinPaths {
     }
 }
 
-/// The fixed model aliases the real `claude` CLI accepts; the CLI resolves each
-/// alias to the newest model its subscription serves.
+const CLAUDE_CATALOG_URL: &str = "https://downloads.claude.ai/model-catalog/v1/catalog.json";
+
+/// Fetches the catalogue Claude Code publishes for its model picker, so new
+/// models appear without a daemon release.
 struct ClaudeSource;
 
 #[async_trait::async_trait]
@@ -84,43 +87,106 @@ impl api::models::Source for ClaudeSource {
     }
 
     async fn fetch(&self) -> Result<Vec<api::models::ModelEntry>, api::models::CatalogueError> {
-        const ALL: &[&str] = &["low", "medium", "high", "xhigh", "max"];
-        const LEGACY: &[&str] = &["low", "medium", "high", "max"];
-        Ok([
-            ("opus", "Claude Opus 5.5", ALL),
-            ("sonnet", "Claude Sonnet 5.5", ALL),
-            ("fable", "Claude Fable 5.2", ALL),
-            ("haiku", "Claude Haiku 5.5", ALL),
-            ("claude-fable-5-1", "Claude Fable 5.1", ALL),
-            ("claude-haiku-4-5-20251001", "Claude Haiku 4.5", &[]),
-            ("claude-sonnet-5", "Claude Sonnet 5", ALL),
-            ("claude-opus-5", "Claude Opus 5", ALL),
-            ("claude-fable-5", "Claude Fable 5", ALL),
-            ("claude-opus-4-8", "Claude Opus 4.8", ALL),
-            ("claude-opus-4-7", "Claude Opus 4.7", ALL),
-            ("claude-opus-4-6", "Claude Opus 4.6", LEGACY),
-            ("claude-sonnet-4-6", "Claude Sonnet 4.6", LEGACY),
-        ]
+        let doc = reqwest::Client::new()
+            .get(CLAUDE_CATALOG_URL)
+            .timeout(Duration::from_secs(20))
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(|error| api::models::CatalogueError::new(error.to_string()))?
+            .json::<serde_json::Value>()
+            .await
+            .map_err(|error| api::models::CatalogueError::new(error.to_string()))?;
+        let entries = claude_entries(&doc);
+        if entries.is_empty() {
+            return Err(api::models::CatalogueError::new(
+                "claude model catalog listed no models",
+            ));
+        }
+        Ok(entries)
+    }
+}
+
+fn claude_entries(doc: &Value) -> Vec<api::models::ModelEntry> {
+    let Some(config) = doc.pointer("/surfaces/cc/model_selector_config/0") else {
+        return Vec::new();
+    };
+    let mut models = Vec::new();
+    for model in config
+        .get("models")
+        .and_then(Value::as_array)
         .into_iter()
-        .map(|(alias, label, efforts)| api::models::ModelEntry {
-            id: format!("claude/{alias}"),
+        .flatten()
+    {
+        if let Some(offered) = model.get("offered_on").and_then(Value::as_array) {
+            if !offered
+                .iter()
+                .any(|surface| surface.as_str() == Some("first_party"))
+            {
+                continue;
+            }
+        }
+        let Some(id) = model.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        let runtime = model.get("runtime");
+        let efforts = runtime
+            .and_then(|runtime| runtime.get("effort_levels"))
+            .and_then(Value::as_array)
+            .map(|levels| {
+                levels
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let context_window = runtime
+            .and_then(|runtime| runtime.get("max_input_tokens"))
+            .and_then(Value::as_u64)
+            .and_then(|tokens| usize::try_from(tokens).ok())
+            .unwrap_or(0);
+        let name = model.get("name").and_then(Value::as_str).unwrap_or(id);
+        models.push(api::models::ModelEntry {
+            id: format!("claude/{id}"),
             provider: "claude".to_string(),
-            label: label.to_string(),
+            label: format!("Claude {name}"),
             kind: "chat".to_string(),
-            efforts: efforts.iter().map(ToString::to_string).collect(),
-            image_input: true,
-            context_window: if alias == "claude-haiku-4-5-20251001" {
-                200_000
-            } else {
-                1_000_000
-            },
+            efforts,
+            image_input: model
+                .pointer("/capabilities/mm_images")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            context_window,
             source: "claude".to_string(),
             stale: false,
             updated_at: 0,
             cost: None,
-        })
-        .collect())
+        });
     }
+    let mut entries = Vec::new();
+    for (alias, target) in config
+        .get("provider_alias_targets")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        let Some(target_id) = target.get("default").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(model) = models
+            .iter()
+            .find(|entry| entry.id.strip_prefix("claude/") == Some(target_id))
+        else {
+            continue;
+        };
+        let mut entry = model.clone();
+        entry.id = format!("claude/{alias}");
+        entry.label = format!("{} (latest)", model.label);
+        entries.push(entry);
+    }
+    entries.extend(models);
+    entries
 }
 
 struct AgySource {
@@ -548,6 +614,7 @@ impl Daemon {
         .with_groq_keys(keys_file.clone(), api::transcribe::GROQ_URL)
         .with_binaries(Arc::new(binaries::BinariesChecker::new(&config.data_root)))
         .with_build_version(crate::update::VERSION);
+        app_state.models.spawn_refresher();
         seed_base_url(&config, &app_state).await?;
 
         let updated = announce_update(&app_state, &events, &data_root).await;
@@ -1444,10 +1511,44 @@ mod exe_tests {
         assert_eq!(strip_deleted(live.clone()), live);
     }
 
-    #[tokio::test]
-    async fn claude_catalogue_exposes_the_cli_models_and_their_efforts() {
-        use api::models::Source;
-        let entries = ClaudeSource.fetch().await.unwrap();
+    #[test]
+    fn claude_models_come_from_the_published_catalog() {
+        let doc = serde_json::json!({
+            "surfaces": {"cc": {"model_selector_config": [{
+                "id": "cc",
+                "models": [
+                    {
+                        "id": "claude-opus-5-6",
+                        "name": "Opus 5.6",
+                        "capabilities": {"mm_images": true},
+                        "runtime": {
+                            "max_input_tokens": 1_000_000,
+                            "effort_levels": ["low", "medium", "high", "xhigh", "max"]
+                        },
+                        "offered_on": ["first_party", "bedrock"]
+                    },
+                    {
+                        "id": "claude-haiku-4-5-20251001",
+                        "name": "Haiku 4.5",
+                        "capabilities": {"mm_images": false},
+                        "runtime": {"max_input_tokens": 200_000},
+                        "offered_on": ["first_party"]
+                    },
+                    {
+                        "id": "claude-opus-4-1-20250805",
+                        "name": "Opus 4.1",
+                        "capabilities": {"mm_images": true},
+                        "runtime": {"max_input_tokens": 200_000},
+                        "offered_on": ["bedrock"]
+                    }
+                ],
+                "provider_alias_targets": {
+                    "opus": {"default": "claude-opus-5-6"},
+                    "sonnet": {"default": "claude-sonnet-5-6"}
+                }
+            }]}}
+        });
+        let entries = claude_entries(&doc);
         assert_eq!(
             entries
                 .iter()
@@ -1455,35 +1556,20 @@ mod exe_tests {
                 .collect::<Vec<_>>(),
             [
                 "claude/opus",
-                "claude/sonnet",
-                "claude/fable",
-                "claude/haiku",
-                "claude/claude-fable-5-1",
+                "claude/claude-opus-5-6",
                 "claude/claude-haiku-4-5-20251001",
-                "claude/claude-sonnet-5",
-                "claude/claude-opus-5",
-                "claude/claude-fable-5",
-                "claude/claude-opus-4-8",
-                "claude/claude-opus-4-7",
-                "claude/claude-opus-4-6",
-                "claude/claude-sonnet-4-6",
             ]
         );
-        for entry in entries {
-            let context_window = if entry.id == "claude/claude-haiku-4-5-20251001" {
-                200_000
-            } else {
-                1_000_000
-            };
-            assert_eq!(entry.context_window, context_window);
-            let efforts: &[&str] = match entry.id.as_str() {
-                "claude/claude-haiku-4-5-20251001" => &[],
-                "claude/claude-opus-4-6" | "claude/claude-sonnet-4-6" => {
-                    &["low", "medium", "high", "max"]
-                }
-                _ => &["low", "medium", "high", "xhigh", "max"],
-            };
-            assert_eq!(entry.efforts, efforts);
-        }
+        let opus = &entries[1];
+        assert_eq!(opus.label, "Claude Opus 5.6");
+        assert_eq!(opus.efforts, ["low", "medium", "high", "xhigh", "max"]);
+        assert_eq!(opus.context_window, 1_000_000);
+        assert!(opus.image_input);
+        assert_eq!(entries[0].label, "Claude Opus 5.6 (latest)");
+        assert_eq!(entries[0].efforts, opus.efforts);
+        let haiku = &entries[2];
+        assert_eq!(haiku.efforts, Vec::<String>::new());
+        assert_eq!(haiku.context_window, 200_000);
+        assert!(!haiku.image_input);
     }
 }
