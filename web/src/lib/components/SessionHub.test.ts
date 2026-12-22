@@ -1,7 +1,23 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import Layout from '@lucide/svelte/icons/layout';
+import { api } from '$lib/api';
+import type { PluginStatusDto } from '$lib/api/types';
+import { pluginStore } from '$lib/plugins/store.svelte';
 import SessionHub from './SessionHub.svelte';
+
+vi.mock('$lib/api', () => ({ api: { providerUsage: vi.fn() } }));
+
+const usageEntry: PluginStatusDto = {
+  id: 'plugin.usage', kind: 'builtin', enabled: true, devMode: false, active: true,
+  state: 'running', generation: 0, error: null, manifest: null
+};
+
+afterEach(() => {
+  pluginStore.loaded = false;
+  pluginStore.plugins = [];
+  vi.mocked(api.providerUsage).mockReset();
+});
 
 const editor = {
   id: 'wickslate',
@@ -103,4 +119,30 @@ it('hides Usage and Status when their plugins are disabled', () => {
   expect(within(nav).queryByRole('button', { name: 'Usage' })).toBeNull();
   expect(within(nav).queryByRole('button', { name: 'Status' })).toBeNull();
   expect(within(nav).getByRole('button', { name: /^Providers/ })).toBeTruthy();
+});
+
+it('renders the compact quota row above Session pages on phones and forwards provider/working', async () => {
+  pluginStore.loaded = true;
+  pluginStore.plugins = [usageEntry];
+  const usage = vi.mocked(api.providerUsage).mockResolvedValue({
+    windows: [{ label: '5-hour', usedPercent: 42, resetsAt: null }]
+  } as never);
+  const view = render(SessionHub, {
+    projectName: 'emberloop-rs',
+    tabs,
+    activeId: 'core.hub',
+    usageEnabled: true,
+    provider: 'claude',
+    working: true,
+    onselect: vi.fn()
+  });
+  const row = await view.findByRole('button', { name: 'Quota windows' });
+  expect(usage).toHaveBeenCalledWith('claude');
+  expect(row.textContent).toContain('5-hour');
+  expect(row.textContent).toContain('42%');
+  const wrapper = row.closest('.sm\\:hidden');
+  expect(wrapper).toBeTruthy();
+  expect(wrapper!.className).toContain('sm:hidden');
+  const sessionPages = within(view.container).getByText('Session pages');
+  expect(wrapper!.compareDocumentPosition(sessionPages) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

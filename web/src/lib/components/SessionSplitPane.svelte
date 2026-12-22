@@ -25,6 +25,8 @@
     used = null,
     contextSize = 0,
     breakdown = null,
+    provider = null,
+    working = false,
     oncache,
     hostApiOptions = {},
     onclose,
@@ -48,6 +50,8 @@
     used?: number | null;
     contextSize?: number;
     breakdown?: ContextBreakdown | null;
+    provider?: string | null;
+    working?: boolean;
     oncache?: () => void;
     hostApiOptions?: HostApiExtras;
     onclose?: (pluginId: string) => void;
@@ -351,6 +355,8 @@
       tabs={hubTabs}
       {activeId}
       {contextSize}
+      {provider}
+      {working}
       usageEnabled={pluginStore.isEnabled('plugin.usage')}
       statusEnabled={pluginStore.isEnabled('plugin.status')}
       onselect={(next) => {

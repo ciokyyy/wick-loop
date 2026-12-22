@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import RetryRow from './RetryRow.svelte';
 import SessionSplitPane from './SessionSplitPane.svelte';
 import '$lib/plugins/builtins';
+import { api } from '$lib/api';
+import { pluginStore } from '$lib/plugins/store.svelte';
 import { resolveSlot } from '$lib/plugins/slots.svelte';
 import type { RightPanelItem } from '$lib/plugins/types';
 
@@ -584,4 +586,22 @@ describe('SessionSplitPane', () => {
       window.removeEventListener('wick:open-wickslate', listener);
     }
   });
+});
+
+it('forwards provider and working into the mobile SessionHub quota row', async () => {
+  pluginStore.loaded = true;
+  pluginStore.plugins = [{
+    id: 'plugin.usage', kind: 'builtin', enabled: true, devMode: false, active: true,
+    state: 'running', generation: 0, error: null, manifest: null
+  }];
+  const usage = vi.spyOn(api, 'providerUsage').mockResolvedValue({
+    windows: [{ label: '5-hour', usedPercent: 42, resetsAt: null }]
+  } as never);
+  setup({ open: true, panels: [mobilePlugin], activeId: 'core.hub', sessionId: 's1', projectId: 'p1', provider: 'claude', working: true }, 390);
+  const row = await screen.findByRole('button', { name: 'Quota windows' });
+  expect(usage).toHaveBeenCalledWith('claude');
+  expect(row.textContent).toContain('42%');
+  expect(row.closest('.sm\\:hidden')).toBeTruthy();
+  pluginStore.loaded = false;
+  pluginStore.plugins = [];
 });

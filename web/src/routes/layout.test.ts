@@ -685,3 +685,29 @@ it('flushes buffered replay events after the 1.5 s fallback when snapshot is mis
   expect(sessionRuntime.hydrating).toBe(false);
   expect(animate.mock.calls.length).toBe(animateBefore);
 });
+
+it('keeps the header quota pill visible during a working turn', async () => {
+  setPage('/p/[project]/s/[session]', '/p/p1/s/s1', { project: 'p1', session: 's1' });
+  stubBoot([entry('plugin.usage', true)], [session]);
+  vi.mocked(api.listModels).mockResolvedValue([{
+    id: 'gemini-3.8-flash', provider: 'anthropic', label: 'Claude', kind: 'chat',
+    efforts: [], image_input: true, context_window: 200000,
+    source: 'claude', stale: false, updated_at: 0
+  }] as never);
+  const usage = vi.spyOn(api, 'providerUsage').mockResolvedValue({
+    windows: [{ label: '5-hour', usedPercent: 42, resetsAt: null }]
+  } as never);
+  render(Layout, { children: child });
+  await waitFor(() => expect(screen.getAllByText('Session one').length).toBeGreaterThan(0));
+  const quota = await screen.findByRole('button', { name: 'Quota windows' });
+  expect(quota.textContent).toContain('42%');
+  expect(usage).toHaveBeenCalledWith('claude');
+  let stream: FakeEventSource | undefined;
+  await waitFor(() => {
+    stream = FakeEventSource.instances.filter((source) => source.url.includes('/api/sessions/s1/events')).at(-1);
+    expect(stream).toBeTruthy();
+  });
+  stream!.emit('snapshot', { status: { state: 'working' } });
+  await waitFor(() => expect(sessionRuntime.feed.status).toBe('working'));
+  expect(screen.getByRole('button', { name: 'Quota windows' }).textContent).toContain('42%');
+});

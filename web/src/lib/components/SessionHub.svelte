@@ -15,6 +15,7 @@
   import SettingsIcon from '@lucide/svelte/icons/settings';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import Wrench from '@lucide/svelte/icons/wrench';
+  import QuotaLine from './QuotaLine.svelte';
 
   type PanelInfo = { icon?: Component; externalPluginId?: string };
   type HubTab = { id: string; title: string; panel?: PanelInfo };
@@ -37,6 +38,8 @@
     contextSize = 0,
     usageEnabled = false,
     statusEnabled = false,
+    provider = null,
+    working = false,
     onselect,
     onnavigate,
     onproject,
@@ -50,6 +53,8 @@
     contextSize?: number;
     usageEnabled?: boolean;
     statusEnabled?: boolean;
+    provider?: string | null;
+    working?: boolean;
     onselect: (id: string) => void;
     onnavigate?: (view: NavTarget) => void;
     onproject?: () => void;
@@ -164,6 +169,11 @@
       <kbd class="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] leading-none text-fg-4">⌘K</kbd>
     </button>
 
+    {#if provider && usageEnabled}
+      <div class="mt-3 empty:hidden sm:hidden">
+        <QuotaLine {provider} {working} variant="row" />
+      </div>
+    {/if}
     <section class="mt-3">
       <div class="flex items-center justify-between px-1 pb-1.5">
         <h2 class="font-mono text-[9px] font-medium tracking-[0.12em] text-fg-subtle uppercase">Session pages</h2>

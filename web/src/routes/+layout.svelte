@@ -825,6 +825,8 @@
         used={sessionRuntime.feed.usage?.used ?? null}
         {contextSize}
         breakdown={sessionRuntime.feed.usage?.breakdown ?? null}
+        provider={quotaProvider(currentModel)}
+        {working}
         oncache={openCache}
         onreload={(id) => { void reloadPlugin(id).catch((cause) => sessionRuntime.fail(cause)); }}
         onaddcontext={addComposerContext}
