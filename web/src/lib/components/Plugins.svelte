@@ -5,7 +5,7 @@
   import { Field, FieldLabel } from '@ui-sdk/svelte/field';
   import { Input } from '@ui-sdk/svelte/input';
   import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/svelte/segmented-control';
-  import { toast } from '@ui-sdk/svelte/toast';
+  import { toast } from '$lib/toast';
   import type { PluginStatusDto } from '$lib/api/types';
   import { addExternal, fetchLogs, pluginStore, refreshPlugins, reloadPlugin, removeExternal, setDevMode, togglePlugin } from '$lib/plugins/store.svelte';
   import Switch from '$lib/components/ui/switch.svelte';

@@ -5,7 +5,7 @@
   import { fadeAt } from '$lib/motion';
   import { Field, FieldDescription, FieldLabel } from '@ui-sdk/svelte/field';
   import { Input } from '@ui-sdk/svelte/input';
-  import { toast } from '@ui-sdk/svelte/toast';
+  import { toast } from '$lib/toast';
   import * as AlertDialog from './ui/alert-dialog';
   import FolderPicker from './FolderPicker.svelte';
   import ModelPicker from './ModelPicker.svelte';

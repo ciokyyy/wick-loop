@@ -4,7 +4,7 @@
   import { lineDiff } from '$lib/skilldiff';
   import type { SkillDetail as Detail, SkillHistory } from '$lib/api/types';
   import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/svelte/collapsible';
-  import { toast } from '@ui-sdk/svelte/toast';
+  import { toast } from '$lib/toast';
   import Icon from './Icon.svelte';
   import ScrollList from './ui/scroll-list.svelte';
 

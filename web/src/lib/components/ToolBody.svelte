@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { toast } from '@ui-sdk/svelte/toast';
+  import { toast } from '$lib/toast';
   import {
     diffLineKind,
     hasAnsi,

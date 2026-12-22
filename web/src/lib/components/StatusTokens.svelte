@@ -9,7 +9,7 @@
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import { Collapsible, CollapsibleTrigger } from '@ui-sdk/svelte/collapsible';
   import { Input } from '@ui-sdk/svelte/input';
-  import { toast } from '@ui-sdk/svelte/toast';
+  import { toast } from '$lib/toast';
   import {
     createPaginatedRowModel,
     createSortedRowModel,

@@ -1,6 +1,8 @@
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeedItem, FeedState } from '$lib/feed';
+import { api } from '$lib/api';
+import { toast } from '$lib/toast';
 import Feed from './Feed.svelte';
 import feedSource from './Feed.svelte?raw';
 import rowsSource from './FeedRows.svelte?raw';
@@ -495,6 +497,16 @@ describe('OpenUI blocks in assistant turns', () => {
     const view = render(Feed, { feed: state([{ id: 'a', kind: 'assistant', text } as FeedItem]), onaction });
     await fireEvent.click(view.getByRole('button', { name: 'Run tests' }));
     expect(onaction).toHaveBeenCalledWith('Run the full test suite');
+  });
+
+  it('sends an action prompt without a redundant success toast', async () => {
+    const prompt = vi.spyOn(api, 'prompt').mockResolvedValue(undefined as never);
+    const success = vi.spyOn(toast, 'success');
+    const text = '```openui\nroot = ActionBar([{label: "Run tests", prompt: "Run the full test suite"}])\n```';
+    const view = render(Feed, { feed: state([{ id: 'a', kind: 'assistant', text } as FeedItem]), sessionId: 'ses_1' });
+    await fireEvent.click(view.getByRole('button', { name: 'Run tests' }));
+    await waitFor(() => expect(prompt).toHaveBeenCalledWith('ses_1', 'Run the full test suite', []));
+    expect(success).not.toHaveBeenCalled();
   });
 
   it('copies the action prompt when no session or onaction is available', async () => {

@@ -7,7 +7,7 @@
   import { Field, FieldDescription, FieldLabel } from '@ui-sdk/svelte/field';
   import { Input } from '@ui-sdk/svelte/input';
   import { PasswordInput, PasswordInputControl, PasswordInputToggle } from '@ui-sdk/svelte/password-input';
-  import { toast } from '@ui-sdk/svelte/toast';
+  import { toast } from '$lib/toast';
   import { api } from '$lib/api';
   import type { FallbackLadder, Model, ModelRung, Settings, ToolKey } from '$lib/api/types';
   import { disablePush, pushSubscribed, sendTestPush } from '$lib/notify';

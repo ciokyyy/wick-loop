@@ -8,7 +8,7 @@
     PasswordInputControl,
     PasswordInputToggle
   } from '@ui-sdk/svelte/password-input';
-  import { toast } from '@ui-sdk/svelte/toast';
+  import { toast } from '$lib/toast';
   import Brand from './Brand.svelte';
   import ScrollList from './ui/scroll-list.svelte';
   import { onDestroy, onMount } from 'svelte';

@@ -6,7 +6,7 @@
   import { Field, FieldLabel } from '@ui-sdk/svelte/field';
   import { Input } from '@ui-sdk/svelte/input';
   import { Textarea } from '@ui-sdk/svelte/textarea';
-  import { toast } from '@ui-sdk/svelte/toast';
+  import { toast } from '$lib/toast';
   import Button from './ui/button.svelte';
 
   let {

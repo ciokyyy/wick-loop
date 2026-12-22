@@ -12,7 +12,7 @@
     ScrollAreaThumb,
     ScrollAreaViewport
   } from '@ui-sdk/svelte/scroll-area';
-  import { toast } from '@ui-sdk/svelte/toast';
+  import { toast } from '$lib/toast';
   import Archive from '@lucide/svelte/icons/archive';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import Button from './ui/button.svelte';

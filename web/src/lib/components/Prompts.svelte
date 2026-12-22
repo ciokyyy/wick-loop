@@ -4,7 +4,7 @@
   import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/svelte/collapsible';
   import { Field, FieldDescription, FieldLabel } from '@ui-sdk/svelte/field';
   import { Textarea } from '@ui-sdk/svelte/textarea';
-  import { toast } from '@ui-sdk/svelte/toast';
+  import { toast } from '$lib/toast';
   import { api } from '$lib/api';
   import type { PromptInfo } from '$lib/api/types';
   import ScrollList from './ui/scroll-list.svelte';

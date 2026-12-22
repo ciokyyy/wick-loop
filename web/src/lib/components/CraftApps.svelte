@@ -18,7 +18,7 @@
   import Spline from '@lucide/svelte/icons/spline';
   import Table from '@lucide/svelte/icons/table';
   import { Input } from '@ui-sdk/svelte/input';
-  import { toast } from '@ui-sdk/svelte/toast';
+  import { toast } from '$lib/toast';
   import { api } from '$lib/api';
   import type { CraftApp, Project } from '../api/types';
   import { rise } from '$lib/motion';

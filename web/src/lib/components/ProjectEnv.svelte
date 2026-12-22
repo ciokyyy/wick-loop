@@ -11,7 +11,7 @@
   import { Field, FieldLabel } from '@ui-sdk/svelte/field';
   import { Input } from '@ui-sdk/svelte/input';
   import { PasswordInput, PasswordInputControl, PasswordInputToggle } from '@ui-sdk/svelte/password-input';
-  import { toast } from '@ui-sdk/svelte/toast';
+  import { toast } from '$lib/toast';
   import * as AlertDialog from './ui/alert-dialog';
   import Button from './ui/button.svelte';
   import ScrollList from './ui/scroll-list.svelte';

@@ -6,7 +6,7 @@
     MenuItemIcon,
     MenuTrigger
   } from '@ui-sdk/svelte/menu';
-  import { toast } from '@ui-sdk/svelte/toast';
+  import { toast } from '$lib/toast';
   import { holdToLift } from '$lib/hold';
   import { specPath } from '$lib/route';
   import type { Project, Session } from '$lib/api/types';

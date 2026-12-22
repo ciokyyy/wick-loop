@@ -5,7 +5,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { Input } from '@ui-sdk/svelte/input';
-  import { toast } from '@ui-sdk/svelte/toast';
+  import { toast } from '$lib/toast';
   import { api } from '$lib/api';
   import type { McpServer, Project } from '$lib/api/types';
   import { rise } from '$lib/motion';

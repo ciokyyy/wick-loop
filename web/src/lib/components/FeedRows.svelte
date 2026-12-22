@@ -1,6 +1,6 @@
 <script module lang="ts">
   import type { FeedItem } from '$lib/feed';
-  import { toast } from '@ui-sdk/svelte/toast';
+  import { toast } from '$lib/toast';
   import { segments } from '$lib/toolRuns';
 
   export type FeedSegment =
@@ -108,7 +108,6 @@
         const steering = feed.status === 'working';
         if (steering) await api.steer(sessionId, prompt, []);
         else await api.prompt(sessionId, prompt, []);
-        toast.success(steering ? 'Queued' : 'Sent');
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'Could not send action');
       }
