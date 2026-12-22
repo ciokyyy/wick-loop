@@ -66,7 +66,7 @@ export function resolveIcon(name?: string): Component {
   return ICONS[name as IconName] ?? Plug;
 }
 
-export type PanelDefaultWidth = number | `${number}%`;
+type PanelDefaultWidth = number | `${number}%`;
 
 export function parsePanelPercent(value: unknown): number | null {
   if (typeof value !== 'string') return null;

@@ -15,13 +15,13 @@ import { playAlert } from '$lib/notify';
 import { handlePluginsChanged, pluginStore, refreshPlugins } from '$lib/plugins/store.svelte';
 import { missingSessionPath, type View } from '$lib/route';
 
-export interface SessionQueryFilter {
+interface SessionQueryFilter {
   q: string;
   sinceMs?: number;
   activeOnly?: boolean;
 }
 
-export interface BootOptions {
+interface BootOptions {
   scope?: string | null;
   lastProject?: string | null;
   view: View;

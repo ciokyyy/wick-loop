@@ -885,7 +885,6 @@
         projectId={current.projectId}
         projectName={projectOf?.name ?? activeProject?.name ?? ''}
         status={sessionRuntime.statuses[current.id] ?? 'idle'}
-        {working}
         used={sessionRuntime.feed.usage?.used ?? null}
         {contextSize}
         breakdown={sessionRuntime.feed.usage?.breakdown ?? null}

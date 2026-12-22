@@ -2,6 +2,16 @@
   "$schema": "./node_modules/fallow/schema.json",
   "entry": ["src/app.html", "src/routes/**/*.svelte"],
   "ignorePatterns": ["build/**", ".svelte-kit/**", "src/lib/plugins/__fixtures__/**"],
+  "ignoreExports": [
+    {"file": "src/lib/openui/ActionBar.svelte", "exports": ["*"]},
+    {"file": "src/lib/openui/BarChart.svelte", "exports": ["*"]},
+    {"file": "src/lib/openui/Board.svelte", "exports": ["*"]},
+    {"file": "src/lib/openui/Callout.svelte", "exports": ["*"]},
+    {"file": "src/lib/openui/CodeDiff.svelte", "exports": ["*"]},
+    {"file": "src/lib/openui/DataTable.svelte", "exports": ["*"]},
+    {"file": "src/lib/openui/Grill.svelte", "exports": ["*"]},
+    {"file": "src/lib/openui/MetricGrid.svelte", "exports": ["*"]}
+  ],
   "health": {
     "maxCyclomatic": 20,
     "maxCognitive": 15,

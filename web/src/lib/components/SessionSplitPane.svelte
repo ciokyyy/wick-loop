@@ -22,7 +22,6 @@
     projectId = null,
     projectName = '',
     status = 'idle',
-    working = false,
     used = null,
     contextSize = 0,
     breakdown = null,
@@ -46,7 +45,6 @@
     projectId?: string | null;
     projectName?: string;
     status?: SessionStatus;
-    working?: boolean;
     used?: number | null;
     contextSize?: number;
     breakdown?: ContextBreakdown | null;

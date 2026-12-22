@@ -1,7 +1,7 @@
 import { api } from '$lib/api';
 import { MAX_AUDIO_BYTES, pickAudioType } from '$lib/voice';
 
-export type VoiceState = 'idle' | 'recording' | 'transcribing' | 'failed';
+type VoiceState = 'idle' | 'recording' | 'transcribing' | 'failed';
 
 export function createVoiceInput(options: {
   insert: (spoken: string) => void;
