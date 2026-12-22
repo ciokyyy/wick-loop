@@ -472,6 +472,11 @@ pub enum Command {
         /// Comma-separated names of the Project's enabled tools; empty hides every gated server.
         #[arg(long)]
         project_tools: Option<String>,
+        /// Comma-separated names of the Project's switched-off MCP servers.
+        #[arg(long)]
+        disabled_mcp: Option<String>,
+        #[arg(long)]
+        disabled_builtin: Option<String>,
     },
     /// Write LLM-free facts about recent Sessions, for the retro skill.
     Digest {
@@ -967,23 +972,39 @@ pub fn tool_descriptions(prompts: &PromptStore) -> HashMap<String, String> {
         .collect()
 }
 
+fn mcp_policy(
+    project_tools: Option<String>,
+    disabled_mcp: Option<String>,
+    disabled_builtin: Option<String>,
+) -> Option<wick_core::tool_policy::ToolPolicy> {
+    let any = project_tools.is_some() || disabled_mcp.is_some() || disabled_builtin.is_some();
+    let names = |list: Option<String>| -> Vec<String> {
+        list.iter()
+            .flat_map(|list| list.split(','))
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_string)
+            .collect()
+    };
+    any.then(|| {
+        wick_core::tool_policy::ToolPolicy::from_names(
+            names(project_tools),
+            names(disabled_mcp),
+            names(disabled_builtin),
+        )
+    })
+}
+
 pub async fn run_mcp(
     root: PathBuf,
     spill: PathBuf,
     config_root: PathBuf,
     global_skills: Option<PathBuf>,
     plugin_skills: Vec<PathBuf>,
-    project_tools: Option<String>,
+    tool_policy: Option<wick_core::tool_policy::ToolPolicy>,
 ) -> anyhow::Result<()> {
-    let project_tools = project_tools.map(|list| {
-        list.split(',')
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
-            .map(str::to_string)
-            .collect()
-    });
     let descriptions = tool_descriptions(&PromptStore::new(config_root.join("prompts")));
-    let mut config = mcp_tool_config(root, spill, &config_root, global_skills, project_tools);
+    let mut config = mcp_tool_config(root, spill, &config_root, global_skills, tool_policy);
     config.plugin_skills = plugin_skills;
     let toolbox = Toolbox::new(config)?;
     toolbox.flush_notices().await?;
@@ -998,7 +1019,7 @@ pub fn mcp_tool_config(
     spill: PathBuf,
     config_root: &std::path::Path,
     global_skills: Option<PathBuf>,
-    project_tools: Option<Vec<String>>,
+    tool_policy: Option<wick_core::tool_policy::ToolPolicy>,
 ) -> ToolConfig {
     let session_url = std::env::var("WICK_SESSION_URL").ok();
     let mcp_host_url = session_url.as_ref().map(|url| format!("{url}/mcp"));
@@ -1007,7 +1028,7 @@ pub fn mcp_tool_config(
         tool_keys_file: Some(config_root.join("tool-keys.json")),
         mcp_file: Some(config_root.join("mcp.json")),
         prompts_dir: Some(config_root.join("prompts")),
-        project_tools,
+        tool_policy,
         global_skills,
         session_url,
         mcp_host_url,
@@ -1427,6 +1448,8 @@ pub async fn run_cli(
             global_skills,
             plugin_skills,
             project_tools,
+            disabled_mcp,
+            disabled_builtin,
         }) => {
             run_mcp(
                 root,
@@ -1434,7 +1457,7 @@ pub async fn run_cli(
                 config.config_root.clone(),
                 global_skills,
                 plugin_skills,
-                project_tools,
+                mcp_policy(project_tools, disabled_mcp, disabled_builtin),
             )
             .await
         }

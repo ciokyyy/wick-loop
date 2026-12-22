@@ -51,6 +51,7 @@ async fn mcp_servers_list() {
         name: name.into(),
         url: String::new(),
         enabled,
+        kind: Default::default(),
     };
     state
         .projects

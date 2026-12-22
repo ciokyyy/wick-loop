@@ -8,7 +8,9 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::mcpclient::{is_server_visible, McpRegistry, Scope, ToolGate, WithinError};
+use wick_core::tool_policy::ToolPolicy;
+
+use crate::mcpclient::{is_server_visible, McpRegistry, Scope, WithinError};
 pub use crate::mcpclient::{CALL_TIMEOUT, CONNECT_TIMEOUT};
 
 pub const IDLE: Duration = Duration::from_secs(600);
@@ -47,7 +49,7 @@ impl McpHost {
     pub async fn list(
         &self,
         root: &Path,
-        gate: &ToolGate,
+        gate: &ToolPolicy,
         server: &str,
         connect_budget: Duration,
         env: &BTreeMap<String, String>,
@@ -62,7 +64,7 @@ impl McpHost {
     pub async fn call(
         &self,
         root: &Path,
-        gate: &ToolGate,
+        gate: &ToolPolicy,
         name: &str,
         args: &Value,
         budgets: Option<(Duration, Duration)>,
@@ -124,7 +126,7 @@ impl McpHost {
     async fn registry_for(
         &self,
         root: &Path,
-        gate: &ToolGate,
+        gate: &ToolPolicy,
         server: &str,
         env: &BTreeMap<String, String>,
     ) -> Result<Arc<McpRegistry>, HostError> {

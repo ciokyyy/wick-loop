@@ -22,7 +22,7 @@ pub struct SessionLaunch {
     project_root: PathBuf,
     spill: PathBuf,
     workdir: PathBuf,
-    tools: Vec<String>,
+    policy: store::ToolPolicy,
     config_root: Option<PathBuf>,
     global_skills: Option<PathBuf>,
     plugin_skills: Vec<PathBuf>,
@@ -47,7 +47,7 @@ impl SessionLaunch {
             project_root: params.project.root.clone(),
             spill: params.data_root.session_spill_dir(id),
             workdir: params.data_root.session_dir(id).join("agent-work"),
-            tools: params.project.enabled_tools().map(str::to_string).collect(),
+            policy: params.project.policy(),
             config_root: params.config_root.map(Path::to_path_buf),
             global_skills: params.global_skills.map(Path::to_path_buf),
             plugin_skills: Vec::new(),
@@ -101,7 +101,7 @@ impl SessionLaunch {
             tool_keys_file: config("tool-keys.json"),
             mcp_file: config("mcp.json"),
             prompts_dir: config("prompts"),
-            project_tools: Some(self.tools.clone()),
+            tool_policy: Some(self.policy.clone()),
             global_skills: self.global_skills.clone(),
             plugin_skills: self.plugin_skills.clone(),
             session_url: Some(self.session_url.clone()),
@@ -135,7 +135,24 @@ impl SessionLaunch {
             argv.push("--plugin-skills".to_string());
             argv.push(root.display().to_string());
         }
-        argv.extend(["--project-tools".to_string(), self.tools.join(",")]);
+        argv.extend([
+            "--project-tools".to_string(),
+            self.policy.enabled_mcp().collect::<Vec<_>>().join(","),
+        ]);
+        for (flag, names) in [
+            (
+                "--disabled-mcp",
+                self.policy.disabled_mcp().collect::<Vec<_>>(),
+            ),
+            (
+                "--disabled-builtin",
+                self.policy.disabled_builtins().collect(),
+            ),
+        ] {
+            if !names.is_empty() {
+                argv.extend([flag.to_string(), names.join(",")]);
+            }
+        }
         argv
     }
 
@@ -172,11 +189,13 @@ mod tests {
                     name: "photocraft".into(),
                     url: String::new(),
                     enabled: true,
+                    kind: Default::default(),
                 },
                 store::ProjectTool {
                     name: "docs".into(),
                     url: String::new(),
                     enabled: false,
+                    kind: Default::default(),
                 },
             ],
             env: Default::default(),
@@ -209,6 +228,8 @@ mod tests {
                 data_root.session_spill_dir("ses_1").to_str().unwrap(),
                 "--project-tools",
                 "photocraft",
+                "--disabled-mcp",
+                "docs",
             ]
         );
     }

@@ -4,4 +4,5 @@ pub mod events;
 pub mod id;
 pub mod providers;
 pub mod steer;
+pub mod tool_policy;
 pub mod toolset;

@@ -3,6 +3,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::RwLock;
+pub use wick_core::tool_policy::{
+    valid_tool_name, ProjectTool, ProjectToolKind, ToolPolicy, MAX_TOOLS,
+};
+use wick_core::toolset;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Project {
@@ -21,33 +25,17 @@ pub struct Project {
 }
 
 impl Project {
-    /// The Project's tool names whose `enabled` flag is on, in file order.
+    /// The Project's MCP server names whose `enabled` flag is on, in file order.
     pub fn enabled_tools(&self) -> impl Iterator<Item = &str> + '_ {
         self.tools
             .iter()
-            .filter(|tool| tool.enabled)
+            .filter(|tool| tool.kind == ProjectToolKind::Mcp && tool.enabled)
             .map(|tool| tool.name.as_str())
     }
 
-    pub fn disabled_tools(&self) -> impl Iterator<Item = &str> + '_ {
-        self.tools
-            .iter()
-            .filter(|tool| !tool.enabled)
-            .map(|tool| tool.name.as_str())
+    pub fn policy(&self) -> ToolPolicy {
+        ToolPolicy::new(&self.tools)
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct ProjectTool {
-    pub name: String,
-    #[serde(default)]
-    pub url: String,
-    #[serde(default = "enabled_by_default")]
-    pub enabled: bool,
-}
-
-fn enabled_by_default() -> bool {
-    true
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -180,10 +168,10 @@ impl ProjectsStore {
 }
 
 fn validate_tools(tools: &[ProjectTool]) -> Result<(), ProjectStoreError> {
-    if tools.len() > 32 {
-        return Err(ProjectStoreError::Invalid(
-            "project tools: at most 32 tools".into(),
-        ));
+    if tools.len() > MAX_TOOLS {
+        return Err(ProjectStoreError::Invalid(format!(
+            "project tools: at most {MAX_TOOLS} tools"
+        )));
     }
     let mut seen = HashSet::new();
     for tool in tools {
@@ -193,7 +181,7 @@ fn validate_tools(tools: &[ProjectTool]) -> Result<(), ProjectStoreError> {
                 tool.name
             )));
         }
-        if !seen.insert(tool.name.as_str()) {
+        if !seen.insert((tool.name.as_str(), tool.kind)) {
             return Err(ProjectStoreError::Invalid(format!(
                 "project tools: duplicate name {:?}",
                 tool.name
@@ -206,20 +194,21 @@ fn validate_tools(tools: &[ProjectTool]) -> Result<(), ProjectStoreError> {
                 "project tools: url must be http(s)".into(),
             ));
         }
+        if tool.kind == ProjectToolKind::Builtin {
+            if !toolset::get(&tool.name).is_some_and(toolset::is_toggleable) {
+                return Err(ProjectStoreError::Invalid(format!(
+                    "project tools: {:?} is not a built-in tool that can be switched",
+                    tool.name
+                )));
+            }
+            if !tool.url.is_empty() {
+                return Err(ProjectStoreError::Invalid(
+                    "project tools: a built-in tool has no url".into(),
+                ));
+            }
+        }
     }
     Ok(())
-}
-
-fn valid_tool_name(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    let Some((head, body)) = bytes.split_first() else {
-        return false;
-    };
-    if bytes.len() > 64 || !(head.is_ascii_lowercase() || head.is_ascii_digit()) {
-        return false;
-    }
-    body.iter()
-        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
 }
 
 #[cfg(test)]
@@ -272,6 +261,7 @@ mod tests {
             name: name.into(),
             url: url.into(),
             enabled,
+            kind: ProjectToolKind::Mcp,
         }
     }
 
@@ -367,17 +357,40 @@ mod tests {
             .await,
             "project tools: duplicate name \"photocraft\""
         );
-        let many = (0..33)
+        let many = (0..=MAX_TOOLS)
             .map(|n| tool(&format!("tool-{n}"), "", true))
             .collect();
         assert_eq!(
             reject(&store, many).await,
-            "project tools: at most 32 tools"
+            "project tools: at most 128 tools"
         );
         assert_eq!(
             reject(&store, vec![tool("photos", "ftp://box/mcp", true)]).await,
             "project tools: url must be http(s)"
         );
+        let builtin = |name: &str, url: &str| ProjectTool {
+            kind: ProjectToolKind::Builtin,
+            ..tool(name, url, false)
+        };
+        assert_eq!(
+            reject(&store, vec![builtin("execute", "")]).await,
+            "project tools: \"execute\" is not a built-in tool that can be switched"
+        );
+        assert_eq!(
+            reject(&store, vec![builtin("bash", "https://box/mcp")]).await,
+            "project tools: a built-in tool has no url"
+        );
+        store
+            .update(
+                "p",
+                None,
+                None,
+                Some(vec![tool("bash", "", true), builtin("bash", "")]),
+                None,
+                None,
+            )
+            .await
+            .unwrap();
     }
 
     #[test]
@@ -402,17 +415,28 @@ mod tests {
     }
 
     #[test]
-    fn disabled_tools_lists_only_the_off_switches() {
+    fn the_policy_reads_both_kinds_and_enabled_tools_skips_built_ins() {
+        let off = |name: &str, kind| ProjectTool {
+            kind,
+            ..tool(name, "", false)
+        };
         let project = Project {
             id: "proj_1".into(),
             name: "Test Project".into(),
             root: PathBuf::from("/tmp/test"),
-            tools: vec![tool("zeta", "", true), tool("alpha", "", false)],
+            tools: vec![
+                tool("zeta", "", true),
+                off("alpha", ProjectToolKind::Mcp),
+                off("bash", ProjectToolKind::Builtin),
+            ],
             env: BTreeMap::new(),
             default_model: None,
             default_reasoning_effort: None,
         };
-        assert_eq!(project.disabled_tools().collect::<Vec<_>>(), vec!["alpha"]);
+        let policy = project.policy();
+        assert!(!policy.is_mcp_enabled("alpha", false));
+        assert!(policy.blocks_builtin("bash"));
+        assert_eq!(project.enabled_tools().collect::<Vec<_>>(), vec!["zeta"]);
     }
 
     #[tokio::test]

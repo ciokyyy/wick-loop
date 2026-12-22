@@ -84,6 +84,7 @@ async fn fixture(dir: &Path, servers: Value, projects: &[(&str, Value)]) -> AppS
                         name: name.to_string(),
                         url: String::new(),
                         enabled,
+                        kind: Default::default(),
                     })
                     .collect(),
                 env: Default::default(),

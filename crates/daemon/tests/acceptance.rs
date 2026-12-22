@@ -427,11 +427,13 @@ async fn a_session_launch_carries_a_signed_proxy_url_mcp_command_and_resume_stat
                     name: "photocraft".to_string(),
                     url: String::new(),
                     enabled: true,
+                    kind: Default::default(),
                 },
                 ProjectTool {
                     name: "docs".to_string(),
                     url: String::new(),
                     enabled: false,
+                    kind: Default::default(),
                 },
             ]),
             None,
@@ -492,14 +494,14 @@ for line in sys.stdin:
 async fn mcp_names(
     root: &Path,
     config_root: &Path,
-    project_tools: Option<Vec<String>>,
+    policy: Option<wick_core::tool_policy::ToolPolicy>,
 ) -> Vec<String> {
     let mut config = mcp_tool_config(
         root.to_path_buf(),
         root.join("spill"),
         config_root,
         None,
-        project_tools,
+        policy,
     );
     config.session_url = None;
     config.mcp_host_url = None;
@@ -535,13 +537,30 @@ async fn gated_mcp_servers_follow_the_project_tools() {
     )
     .unwrap();
 
+    let policy = |on: &[&str], off: &[&str]| {
+        let own = |names: &[&str]| {
+            names
+                .iter()
+                .map(|name| name.to_string())
+                .collect::<Vec<_>>()
+        };
+        Some(wick_core::tool_policy::ToolPolicy::from_names(
+            own(on),
+            own(off),
+            Vec::new(),
+        ))
+    };
     assert_eq!(
-        mcp_names(&root, &config_root, Some(vec![])).await,
+        mcp_names(&root, &config_root, policy(&[], &[])).await,
         vec!["open.ping"]
     );
     assert_eq!(
-        mcp_names(&root, &config_root, Some(vec!["photocraft".to_string()])).await,
+        mcp_names(&root, &config_root, policy(&["photocraft"], &[])).await,
         vec!["open.ping", "photocraft.ping"]
+    );
+    assert_eq!(
+        mcp_names(&root, &config_root, policy(&["photocraft"], &["open"])).await,
+        vec!["photocraft.ping"]
     );
     assert_eq!(
         mcp_names(&root, &config_root, None).await,

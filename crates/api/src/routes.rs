@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
-use store::{Project, ProjectTool, SessionMeta};
+use store::{Project, ProjectTool, ProjectToolKind, SessionMeta};
 use utoipa::{OpenApi, ToSchema};
 use wick_core::id::generate_id;
 
@@ -38,6 +38,7 @@ use crate::state::{AppState, Settings};
         crate::mcp_oauth::start_login,
         crate::mcp_oauth::logout,
         list_mcp_servers,
+        get_project_builtins,
         list_sessions,
         create_session,
         update_session,
@@ -113,6 +114,8 @@ use crate::state::{AppState, Settings};
         schemas(
             ProjectDto,
             ProjectToolDto,
+            ProjectToolKindDto,
+            BuiltinToolDto,
             ProjectDesignDto,
             RulesDto,
             EnvDto,
@@ -232,6 +235,34 @@ pub struct ProjectToolDto {
     pub url: String,
     #[serde(default = "enabled_by_default")]
     pub enabled: bool,
+    #[serde(default)]
+    pub kind: ProjectToolKindDto,
+}
+
+#[derive(Serialize, Deserialize, ToSchema, Default, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ProjectToolKindDto {
+    #[default]
+    Mcp,
+    Builtin,
+}
+
+impl From<ProjectToolKind> for ProjectToolKindDto {
+    fn from(kind: ProjectToolKind) -> Self {
+        match kind {
+            ProjectToolKind::Mcp => Self::Mcp,
+            ProjectToolKind::Builtin => Self::Builtin,
+        }
+    }
+}
+
+impl From<ProjectToolKindDto> for ProjectToolKind {
+    fn from(kind: ProjectToolKindDto) -> Self {
+        match kind {
+            ProjectToolKindDto::Mcp => Self::Mcp,
+            ProjectToolKindDto::Builtin => Self::Builtin,
+        }
+    }
 }
 
 fn enabled_by_default() -> bool {
@@ -244,6 +275,7 @@ impl From<ProjectTool> for ProjectToolDto {
             name: tool.name,
             url: tool.url,
             enabled: tool.enabled,
+            kind: tool.kind.into(),
         }
     }
 }
@@ -254,6 +286,7 @@ impl From<ProjectToolDto> for ProjectTool {
             name: tool.name,
             url: tool.url,
             enabled: tool.enabled,
+            kind: tool.kind.into(),
         }
     }
 }
@@ -874,7 +907,7 @@ pub async fn list_mcp_servers(
             format!("Cannot read MCP servers: {error}"),
         )
     })?;
-    let gate = crate::mcp_host::tool_gate(&project);
+    let gate = project.policy();
     let dtos = servers
         .into_iter()
         .map(|server| {
@@ -896,6 +929,48 @@ pub async fn list_mcp_servers(
         })
         .collect();
     Ok(Json(dtos))
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct BuiltinToolDto {
+    pub name: String,
+    pub description: String,
+    pub available: bool,
+    pub enabled: bool,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/projects/{id}/builtins",
+    responses(
+        (status = 200, description = "The built-in tools a Project can switch off", body = Vec<BuiltinToolDto>),
+        (status = 404, description = "Project not found")
+    )
+)]
+pub async fn get_project_builtins(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<BuiltinToolDto>>, (StatusCode, String)> {
+    let project = state
+        .projects
+        .get(&id)
+        .await
+        .ok_or_else(|| (StatusCode::NOT_FOUND, format!("Project {id} not found")))?;
+    let policy = project.policy();
+    let main_agent = wick_core::toolset::Availability {
+        role: wick_core::toolset::Role::Elephant,
+        session: true,
+    };
+    let rows = wick_core::toolset::bridge()
+        .filter(|entry| wick_core::toolset::is_toggleable(entry))
+        .map(|entry| BuiltinToolDto {
+            name: entry.name.to_string(),
+            description: entry.summary.to_string(),
+            available: wick_core::toolset::available(entry.name, main_agent),
+            enabled: policy.is_builtin_enabled(entry.name),
+        })
+        .collect();
+    Ok(Json(rows))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -1008,12 +1083,13 @@ async fn set_project_tool(
         )
     })?;
     let mut tools = current.tools;
-    tools.retain(|tool| tool.name != name);
+    tools.retain(|tool| tool.name != name || tool.kind != ProjectToolKind::Mcp);
     if listed {
         tools.push(ProjectTool {
             name: name.to_string(),
             url: String::new(),
             enabled: true,
+            kind: ProjectToolKind::Mcp,
         });
     }
     state
@@ -1947,6 +2023,7 @@ pub fn build_router(state: AppState) -> Router {
                 crate::plugins::require_figcraft(state.clone()),
             )),
         )
+        .route("/api/projects/{id}/builtins", get(get_project_builtins))
         .route(
             "/api/projects/{id}/rules",
             get(get_project_rules).put(update_project_rules),
@@ -2903,7 +2980,7 @@ mod openapi_tests {
         let paths = doc.paths.paths;
         assert_eq!(
             paths.len(),
-            69,
+            70,
             "paths: {:?}",
             paths.keys().collect::<Vec<_>>()
         );
@@ -2916,7 +2993,7 @@ mod openapi_tests {
                     .count()
             })
             .sum::<usize>();
-        assert_eq!(operations, 89);
+        assert_eq!(operations, 90);
 
         for path in [
             "/api/skills",

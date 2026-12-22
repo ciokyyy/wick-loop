@@ -513,6 +513,11 @@ pub fn is_proxy(name: &str) -> bool {
     get(name).is_some_and(|entry| entry.surface == Surface::Proxy)
 }
 
+/// The built-in tools a Project may switch off: every `Surface::Bridge` row.
+pub fn is_toggleable(entry: &Entry) -> bool {
+    entry.surface == Surface::Bridge
+}
+
 pub fn allows(name: &str, role: Role) -> bool {
     get(name).map_or(role != Role::Goldfish, |entry| entry.allows(role))
 }
@@ -542,6 +547,21 @@ pub fn schema_json(name: &str) -> Option<&'static Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_bridge_rows_are_toggleable() {
+        let names: Vec<_> = ALL
+            .iter()
+            .filter(|e| is_toggleable(e))
+            .map(|e| e.name)
+            .collect();
+        let bridged: Vec<_> = bridge().map(|e| e.name).collect();
+        assert_eq!(names, bridged);
+        assert_eq!(names.len(), 13);
+        for off in ["build", "execute", "submit", "compress"] {
+            assert!(!is_toggleable(get(off).expect(off)), "{off}");
+        }
+    }
 
     #[test]
     fn every_entry_has_one_prompt_id_and_one_schema() {

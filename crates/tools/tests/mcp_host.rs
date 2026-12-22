@@ -13,7 +13,8 @@ use serde_json::{json, Value};
 use tools::mcp_host::{
     CallRequest, CallResponse, HostKind, HostLink, ListRequest, ListResponse, McpHost,
 };
-use tools::mcpclient::{McpRegistry, ToolGate, WithinError};
+use tools::mcpclient::{McpRegistry, WithinError};
+use wick_core::tool_policy::ToolPolicy;
 
 fn fake(log: &Path, extra: Value) -> Value {
     let mut entry = json!({
@@ -81,7 +82,7 @@ async fn list(State(daemon): State<Daemon>, Json(request): Json<ListRequest>) ->
         .host
         .list(
             &daemon.root,
-            &ToolGate::default(),
+            &ToolPolicy::default(),
             &request.server,
             budget,
             &BTreeMap::new(),
@@ -107,7 +108,7 @@ async fn call(State(daemon): State<Daemon>, Json(request): Json<CallRequest>) ->
         .host
         .call(
             &daemon.root,
-            &ToolGate::default(),
+            &ToolPolicy::default(),
             &request.name,
             &request.args,
             budgets,
@@ -191,7 +192,7 @@ async fn a_global_server_serves_two_roots_with_one_process() {
     assert_eq!(
         host.call(
             &first,
-            &ToolGate::default(),
+            &ToolPolicy::default(),
             "shared.echo",
             &json!({"root": 1}),
             None,
@@ -204,7 +205,7 @@ async fn a_global_server_serves_two_roots_with_one_process() {
     assert_eq!(
         host.call(
             &second,
-            &ToolGate::default(),
+            &ToolPolicy::default(),
             "shared.echo",
             &json!({"root": 2}),
             None,
@@ -227,7 +228,7 @@ async fn a_reaped_root_starts_its_server_again() {
 
     host.call(
         &root,
-        &ToolGate::default(),
+        &ToolPolicy::default(),
         "fake.echo",
         &json!({}),
         None,
@@ -243,7 +244,7 @@ async fn a_reaped_root_starts_its_server_again() {
 
     host.call(
         &root,
-        &ToolGate::default(),
+        &ToolPolicy::default(),
         "fake.echo",
         &json!({}),
         None,
@@ -327,7 +328,7 @@ async fn a_ninth_root_evicts_the_least_recently_used_idle_root() {
     for root in &roots[..8] {
         host.call(
             root,
-            &ToolGate::default(),
+            &ToolPolicy::default(),
             "fake.echo",
             &json!({}),
             None,
@@ -340,7 +341,7 @@ async fn a_ninth_root_evicts_the_least_recently_used_idle_root() {
 
     host.call(
         &roots[8],
-        &ToolGate::default(),
+        &ToolPolicy::default(),
         "fake.echo",
         &json!({}),
         None,
@@ -352,7 +353,7 @@ async fn a_ninth_root_evicts_the_least_recently_used_idle_root() {
 
     host.call(
         &roots[0],
-        &ToolGate::default(),
+        &ToolPolicy::default(),
         "fake.echo",
         &json!({}),
         None,
@@ -463,7 +464,7 @@ async fn a_project_server_gets_the_project_env() {
     let listed = host
         .list(
             &root,
-            &ToolGate::default(),
+            &ToolPolicy::default(),
             "fake",
             Duration::from_secs(5),
             &project_env(&["from_project"]),
@@ -488,7 +489,7 @@ async fn a_global_server_never_gets_the_project_env() {
     let listed = host
         .list(
             &root,
-            &ToolGate::default(),
+            &ToolPolicy::default(),
             "shared",
             Duration::from_secs(5),
             &project_env(&["from_project"]),
@@ -513,7 +514,7 @@ async fn a_changed_project_env_restarts_the_server() {
         let listed = host
             .list(
                 &root,
-                &ToolGate::default(),
+                &ToolPolicy::default(),
                 "fake",
                 budget,
                 &project_env(tools),

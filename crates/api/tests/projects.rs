@@ -97,8 +97,8 @@ async fn project_tools_patch_validates_keeps_on_omit_and_clears_on_empty() {
     assert_eq!(
         json(patched).await["tools"],
         serde_json::json!([
-            {"name": "photocraft", "url": "https://box.ts.net/mcp", "enabled": true},
-            {"name": "docs", "url": "", "enabled": false}
+            {"name": "photocraft", "url": "https://box.ts.net/mcp", "enabled": true, "kind": "mcp"},
+            {"name": "docs", "url": "", "enabled": false, "kind": "mcp"}
         ])
     );
 
@@ -122,6 +122,94 @@ async fn project_tools_patch_validates_keeps_on_omit_and_clears_on_empty() {
         .await
         .unwrap();
     assert!(reloaded.get(&id).await.unwrap().tools.is_empty());
+}
+
+#[tokio::test]
+async fn builtin_switches_persist_and_the_builtins_route_reports_them() {
+    let dir = tempdir().unwrap();
+    let router = build_router(state(dir.path()).await);
+    let root = tempdir().unwrap();
+    let created = post(
+        &router,
+        &format!(r#"{{"name":"P","root":"{}"}}"#, root.path().display()),
+    )
+    .await;
+    let id = json(created).await["id"].as_str().unwrap().to_string();
+    let builtins = |router: axum::Router, id: String| async move {
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/projects/{id}/builtins"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        (
+            status,
+            serde_json::from_str::<serde_json::Value>(&body(response).await).unwrap_or_default(),
+        )
+    };
+
+    let (status, listed) = builtins(router.clone(), id.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    let names: Vec<&str> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names.len(), 13);
+    assert!(names.contains(&"bash") && !names.contains(&"build"));
+    assert!(listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|row| row["enabled"] == true));
+
+    let patched = patch(
+        &router,
+        &id,
+        r#"{"tools":[{"name":"bash","kind":"builtin","enabled":false,"url":"https://ignored.example/mcp"}]}"#,
+    )
+    .await;
+    assert_eq!(patched.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        body(patched).await,
+        "project tools: a built-in tool has no url"
+    );
+
+    let refused = patch(
+        &router,
+        &id,
+        r#"{"tools":[{"name":"execute","kind":"builtin","enabled":false}]}"#,
+    )
+    .await;
+    assert_eq!(refused.status(), StatusCode::BAD_REQUEST);
+
+    let saved = patch(
+        &router,
+        &id,
+        r#"{"tools":[{"name":"bash","kind":"builtin","enabled":false}]}"#,
+    )
+    .await;
+    assert_eq!(saved.status(), StatusCode::OK);
+    assert_eq!(
+        json(saved).await["tools"],
+        serde_json::json!([{"name": "bash", "url": "", "enabled": false, "kind": "builtin"}])
+    );
+    let (_, listed) = builtins(router.clone(), id).await;
+    let bash = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["name"] == "bash")
+        .unwrap();
+    assert_eq!(bash["enabled"], false);
+
+    let (status, _) = builtins(router, "proj_missing".into()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

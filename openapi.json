@@ -842,6 +842,40 @@
         }
       }
     },
+    "/api/projects/{id}/builtins": {
+      "get": {
+        "tags": [],
+        "operationId": "get_project_builtins",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The built-in tools a Project can switch off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BuiltinToolDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found"
+          }
+        }
+      }
+    },
     "/api/projects/{id}/design": {
       "get": {
         "tags": [],
@@ -3312,6 +3346,29 @@
           }
         }
       },
+      "BuiltinToolDto": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "available",
+          "enabled"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "CloneProjectRequest": {
         "type": "object",
         "description": "Add project, \"Clone from GitHub\": `repo` into `location/<repo name>`.",
@@ -4390,6 +4447,9 @@
           "enabled": {
             "type": "boolean"
           },
+          "kind": {
+            "$ref": "#/components/schemas/ProjectToolKindDto"
+          },
           "name": {
             "type": "string"
           },
@@ -4397,6 +4457,13 @@
             "type": "string"
           }
         }
+      },
+      "ProjectToolKindDto": {
+        "type": "string",
+        "enum": [
+          "mcp",
+          "builtin"
+        ]
       },
       "PromptDto": {
         "type": "object",

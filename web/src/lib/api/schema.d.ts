@@ -325,6 +325,22 @@ export interface paths {
         patch: operations["update_project"];
         trace?: never;
     };
+    "/api/projects/{id}/builtins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_project_builtins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/design": {
         parameters: {
             query?: never;
@@ -1174,6 +1190,12 @@ export interface components {
             spec: string;
             total: number;
         };
+        BuiltinToolDto: {
+            available: boolean;
+            description: string;
+            enabled: boolean;
+            name: string;
+        };
         /** @description Add project, "Clone from GitHub": `repo` into `location/<repo name>`. */
         CloneProjectRequest: {
             location: string;
@@ -1461,9 +1483,12 @@ export interface components {
         };
         ProjectToolDto: {
             enabled?: boolean;
+            kind?: components["schemas"]["ProjectToolKindDto"];
             name: string;
             url?: string;
         };
+        /** @enum {string} */
+        ProjectToolKindDto: "mcp" | "builtin";
         PromptDto: {
             activeHash: string;
             defaultHash: string;
@@ -2793,6 +2818,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_project_builtins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The built-in tools a Project can switch off */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuiltinToolDto"][];
+                };
             };
             /** @description Project not found */
             404: {

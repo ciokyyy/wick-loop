@@ -408,7 +408,12 @@ impl SessionRunner {
 
     /// Writes the Session's skill catalog once, before its harness starts. A skill made later
     /// reaches the next Session, never this one.
-    fn freeze_catalog(&self, session_id: &str, project_root: &std::path::Path, tools: &[String]) {
+    fn freeze_catalog(
+        &self,
+        session_id: &str,
+        project_root: &std::path::Path,
+        policy: &store::ToolPolicy,
+    ) {
         let dir = self.data_root.session_dir(session_id);
         let path = dir.join("skill-catalog.md");
         if path.exists() {
@@ -425,7 +430,7 @@ impl SessionRunner {
             extra: self.plugin_skills(),
             servers: Some(tools::mcpclient::McpRegistry::visible(
                 mcp_file.as_deref(),
-                Some(&tools::mcpclient::ToolGate::from_enabled(tools)),
+                Some(policy),
             )),
         };
         let text = tools::skills::catalog_in(&intro, global, project_root, &scope);
@@ -468,8 +473,7 @@ impl SessionRunner {
         });
         let launch = launch.with_plugin_skills(self.plugin_skills());
         let wiring = launch.wiring();
-        let tools: Vec<String> = project.enabled_tools().map(str::to_string).collect();
-        self.freeze_catalog(session_id, &project.root, &tools);
+        self.freeze_catalog(session_id, &project.root, &project.policy());
         let session = Arc::<dyn HarnessSession>::from(
             self.harness_router
                 .spawn(session_id, wiring)

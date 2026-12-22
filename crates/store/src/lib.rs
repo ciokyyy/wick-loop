@@ -13,5 +13,7 @@ pub use archive::{ArchivalConfig, ArchivalError, ArchivalSweeper, SweepReport};
 pub use coalesce::{CoalescedWriter, EventCoalescer};
 pub use data_root::DataRoot;
 pub use event_log::{session_event_lines, EventLog};
-pub use projects::{Project, ProjectTool, ProjectsStore};
+pub use projects::{
+    valid_tool_name, Project, ProjectTool, ProjectToolKind, ProjectsStore, ToolPolicy, MAX_TOOLS,
+};
 pub use sessions::{SessionMeta, SessionState, SessionsStore};

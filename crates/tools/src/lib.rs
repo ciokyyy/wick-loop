@@ -155,7 +155,7 @@ pub struct ToolConfig {
     pub tool_keys_file: Option<PathBuf>,
     /// `<config root>/mcp.json`: the MCP servers `execute` can reach.
     pub mcp_file: Option<PathBuf>,
-    pub project_tools: Option<Vec<String>>,
+    pub tool_policy: Option<wick_core::tool_policy::ToolPolicy>,
     /// The global skills root (`~/.agents/skills`), readable beyond the project root.
     pub global_skills: Option<PathBuf>,
     pub plugin_skills: Vec<PathBuf>,
@@ -189,7 +189,7 @@ impl ToolConfig {
             project_env: BTreeMap::new(),
             tool_keys_file: None,
             mcp_file: None,
-            project_tools: None,
+            tool_policy: None,
             global_skills: None,
             plugin_skills: Vec::new(),
             prompts_dir: None,
@@ -266,11 +266,7 @@ impl Toolbox {
         let mcp = mcpclient::McpRegistry::load_with(
             &config.root,
             config.mcp_file.as_deref(),
-            config
-                .project_tools
-                .as_deref()
-                .map(mcpclient::ToolGate::from_enabled)
-                .as_ref(),
+            config.tool_policy.as_ref(),
         );
         let mcp = mcp.with_project_env(config.project_env.clone());
         let mcp = match &config.mcp_host_url {
@@ -550,6 +546,9 @@ impl Toolbox {
     }
 
     fn denied_reason(&self, name: &str) -> Option<String> {
+        if self.builtin_disabled(name) {
+            return Some(format!("{name} is disabled for this Project"));
+        }
         if !self.config.supervision_enabled && matches!(name, "spawn" | "steer" | "stop" | "result")
         {
             return Some("plugin.supervision is disabled".into());
@@ -574,8 +573,16 @@ impl Toolbox {
             session: self.config.session_url.is_some(),
         }
     }
-
+    fn builtin_disabled(&self, name: &str) -> bool {
+        self.config
+            .tool_policy
+            .as_ref()
+            .is_some_and(|policy| policy.blocks_builtin(name))
+    }
     pub(crate) fn tool_available(&self, name: &str) -> bool {
+        if self.builtin_disabled(name) {
+            return false;
+        }
         if !self.config.supervision_enabled && matches!(name, "spawn" | "steer" | "stop" | "result")
         {
             return false;
@@ -678,5 +685,30 @@ mod tests {
         })
         .unwrap();
         assert!(enabled.tool_available("spawn"));
+    }
+
+    #[test]
+    fn a_disabled_builtin_is_denied_and_hidden_and_the_rest_stay() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("project");
+        let spill = dir.path().join("spill");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&spill).unwrap();
+        let toolbox = Toolbox::new(ToolConfig {
+            tool_policy: Some(wick_core::tool_policy::ToolPolicy::from_names(
+                [],
+                [],
+                ["bash", "execute"],
+            )),
+            ..ToolConfig::new(&root, &spill)
+        })
+        .unwrap();
+        assert!(!toolbox.tool_available("bash"));
+        assert_eq!(
+            toolbox.denied_reason("bash").as_deref(),
+            Some("bash is disabled for this Project")
+        );
+        assert!(toolbox.tool_available("read") && toolbox.tool_available("execute"));
+        assert!(toolbox.denied_reason("execute").is_none());
     }
 }

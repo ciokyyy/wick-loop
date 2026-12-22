@@ -14,6 +14,7 @@ fn tool(name: &str, enabled: bool) -> ProjectTool {
         name: name.to_string(),
         url: String::new(),
         enabled,
+        kind: Default::default(),
     }
 }
 
@@ -86,7 +87,7 @@ fn one_launch_feeds_the_harness_and_the_toolbox() {
     let command = wiring.mcp_command.expect("the daemon names its own binary");
     assert_eq!(
         mcp_argv_tool_names(&command, &fixture),
-        Some("photocraft,craft"),
+        Some("craft,photocraft"),
         "the argv carries the same enabled tools as the Toolbox"
     );
 }
@@ -142,9 +143,10 @@ fn assert_wiring(fixture: &Fixture, wiring: &harness::HarnessWiring) {
 
 fn assert_toolbox(fixture: &Fixture) {
     let config = fixture.launch.tool_config();
+    let policy = config.tool_policy.expect("a launch carries a policy");
     assert_eq!(
-        config.project_tools,
-        Some(vec!["photocraft".to_string(), "craft".to_string()])
+        policy.enabled_mcp().collect::<Vec<_>>(),
+        ["craft", "photocraft"]
     );
     assert_eq!(config.session_url.as_deref(), Some(SESSION_URL));
     assert!(!config.image_input);
@@ -221,7 +223,7 @@ fn a_launch_without_a_config_root_names_no_config_files() {
     assert_eq!(config.tool_keys_file, None);
     assert_eq!(config.mcp_file, None);
     assert_eq!(config.prompts_dir, None);
-    assert_eq!(config.project_tools, Some(Vec::new()));
+    assert_eq!(config.tool_policy, Some(Default::default()));
     let command = launch.wiring().mcp_command.expect("daemon binary");
     assert_eq!(command[1], "mcp", "no --config-root pair comes first");
     assert_eq!(

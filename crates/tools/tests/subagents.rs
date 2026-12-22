@@ -238,3 +238,42 @@ async fn scouts_lose_edit_and_write_and_enforce_readonly_bash_allowlist() {
     );
     assert!(tools::intercept::scout_blocked("tree && fd Cargo.toml && jq . package.json && file notes.txt && stat notes.txt && which ls").is_none());
 }
+
+#[tokio::test]
+async fn a_builtin_the_project_switches_off_is_denied_everywhere_and_the_rest_work() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("notes.txt"), "hello").unwrap();
+    let toolbox = Toolbox::new(ToolConfig {
+        tool_policy: Some(wick_core::tool_policy::ToolPolicy::from_names(
+            Vec::<String>::new(),
+            Vec::new(),
+            vec!["bash".to_string()],
+        )),
+        ..ToolConfig::new(dir.path(), dir.path().join("spill"))
+    })
+    .unwrap();
+    let denied = toolbox
+        .call("bash", &json!({"command": "true"}))
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        denied.contains("bash is disabled for this Project"),
+        "{denied}"
+    );
+    let out = toolbox
+        .call(
+            "execute",
+            &json!({"code":"import tools\nprint(tools.read(path='notes.txt'))\ntry:\n tools.bash(command='true')\nexcept tools.ToolError as e:\n print('DENIED:', e)"}),
+        )
+        .await
+        .unwrap();
+    assert!(out.contains("hello"), "{out}");
+    assert!(
+        out.contains("DENIED:") && out.contains("disabled for this Project"),
+        "{out}"
+    );
+    let server = McpServer::new(Arc::new(toolbox));
+    let result = server.call("bash", None).await;
+    assert_eq!(result.is_error, Some(true));
+}
