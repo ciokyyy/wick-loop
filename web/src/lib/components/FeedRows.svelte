@@ -211,9 +211,9 @@
 {/snippet}
 
 {#snippet userBubble(item: FeedItem)}
-  <div class="group/msg my-1.5 self-end" in:launch|global={{ skip: !arrived.has(item.id), delay: staggerDelay([...arrived].indexOf(item.id)) }}>
-    <div class="max-w-[85vw] rounded-2xl rounded-br-sm border border-white/[0.11] bg-surface-raised px-4 py-3 text-[13.5px] leading-relaxed text-fg-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] sm:max-w-[85%]">
-      <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{item.text}</p>
+  <div class="group/msg my-1.5 flex w-full justify-end flex-col items-end" in:launch|global={{ skip: !arrived.has(item.id), delay: staggerDelay([...arrived].indexOf(item.id)) }}>
+    <div class="max-w-[85%] wrap-break-word rounded-2xl rounded-br-sm border border-white/[0.11] bg-surface-raised px-4 py-3 text-[13.5px] leading-relaxed text-fg-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.07)]">
+      <p class="whitespace-pre-wrap">{item.text}</p>
       {#if item.imagesCount}
         <div class="mt-2 flex gap-2">
           <div

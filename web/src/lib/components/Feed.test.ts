@@ -382,6 +382,30 @@ describe('delivered steer alignment', () => {
   });
 });
 
+describe('user bubble width', () => {
+  it('right-aligns a full-width flex row and wraps user text up to 85%', () => {
+    const view = render(Feed, {
+      feed: state([
+        { id: 'u1', kind: 'user', text: 'yes' } as FeedItem,
+        { id: 'u2', kind: 'user', text: 'a longer prompt with enough words to wrap naturally' } as FeedItem
+      ])
+    });
+    const wrappers = [...view.container.querySelectorAll('.group\\/msg')];
+    expect(wrappers).toHaveLength(2);
+    for (const wrapper of wrappers) {
+      expect(wrapper.className).toContain('flex w-full justify-end');
+      expect(wrapper.className).toContain('flex-col items-end');
+      expect(wrapper.className).not.toContain('self-end');
+      const bubble = wrapper.querySelector('div');
+      expect(bubble?.className).toContain('max-w-[85%]');
+      expect(bubble?.className).toContain('wrap-break-word');
+      expect(bubble?.className).not.toContain('max-w-[85vw]');
+      expect(bubble?.className).not.toContain('sm:max-w-[85%]');
+      expect(wrapper.innerHTML).not.toContain('[overflow-wrap:anywhere]');
+    }
+  });
+});
+
 describe('OpenUI blocks in assistant turns', () => {
   it('renders prose and a closed openui block from one assistant message', () => {
     const text = 'Here is the status:\n\n```openui\nroot = MetricGrid([{label: "Saved", value: "42%"}, {label: "Cost", value: "$0.12", delta: "-8%"}])\n```';
