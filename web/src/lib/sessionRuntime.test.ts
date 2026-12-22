@@ -418,3 +418,19 @@ it('closeStatusStream cancels queued frames and refreshSessions ignores stale er
   await staleRefresh;
   expect(sessionRuntime.error).toBe('');
 });
+
+it('clears hydrating on closeStream and switching Sessions', () => {
+  vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+  vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => {});
+  sessionRuntime.selected = 's1';
+  sessionRuntime.openStream('s1');
+  expect(sessionRuntime.hydrating).toBe(true);
+  sessionRuntime.syncSelectedStream('s2');
+  expect(sessionRuntime.hydrating).toBe(true);
+  sessionRuntime.syncSelectedStream(null);
+  expect(sessionRuntime.hydrating).toBe(false);
+  sessionRuntime.selected = 's1';
+  sessionRuntime.openStream('s1');
+  sessionRuntime.closeStream();
+  expect(sessionRuntime.hydrating).toBe(false);
+});

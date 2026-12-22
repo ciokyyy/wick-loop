@@ -5,6 +5,7 @@ import { api } from '$lib/api';
 import type { PluginStatusDto } from '$lib/api/types';
 import { pollBuilds } from '$lib/buildPoll';
 import { pluginStore } from '$lib/plugins/store.svelte';
+import { sessionRuntime } from '$lib/sessionRuntime.svelte';
 import Layout from './+layout.svelte';
 import { beforeNavigate, goto } from '$app/navigation';
 
@@ -106,11 +107,24 @@ class FakeEventSource {
   url: string;
   onmessage: ((message: MessageEvent) => void) | null = null;
   onerror: (() => void) | null = null;
+  listeners = new Map<string, Array<(message: MessageEvent) => void>>();
   constructor(url: string) {
     this.url = url;
     FakeEventSource.instances.push(this);
   }
-  addEventListener() {}
+  addEventListener(type: string, listener: (message: MessageEvent) => void) {
+    const list = this.listeners.get(type) ?? [];
+    list.push(listener);
+    this.listeners.set(type, list);
+  }
+  emit(type: string, payload: unknown) {
+    const event = { data: JSON.stringify(payload) } as MessageEvent;
+    if (type === 'message') {
+      this.onmessage?.(event);
+      return;
+    }
+    for (const listener of this.listeners.get(type) ?? []) listener(event);
+  }
   close() {}
 }
 
@@ -575,9 +589,10 @@ it('flushes buffered SSE events when the tab becomes visible or focused', async 
   await waitFor(() => expect(screen.getAllByText('Session one').length).toBeGreaterThan(0));
   let stream: FakeEventSource | undefined;
   await waitFor(() => {
-    stream = FakeEventSource.instances.find((source) => source.url.includes('/api/sessions/s1/events'));
+    stream = FakeEventSource.instances.filter((source) => source.url.includes('/api/sessions/s1/events')).at(-1);
     expect(stream).toBeTruthy();
   });
+  stream!.emit('snapshot', { status: { state: 'idle' } });
   const sendTitle = (seq: number, title: string) => {
     stream!.onmessage?.(new MessageEvent('message', {
       data: JSON.stringify({ sessionId: 's1', seq, kind: 'session_title', data: { title } })
@@ -596,4 +611,77 @@ it('flushes buffered SSE events when the tab becomes visible or focused', async 
   visibility.mockReturnValue('visible');
   window.dispatchEvent(new Event('focus'));
   await waitFor(() => expect(screen.getAllByText('Focused title').length).toBeGreaterThan(0));
+});
+
+it('buffers initial replay events until the snapshot and flushes them as one silent batch', async () => {
+  setPage('/p/[project]/s/[session]', '/p/p1/s/s1', { project: 'p1', session: 's1' });
+  stubBoot([], [session]);
+  localStorage.setItem('wick.sidebar', 'closed');
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+    frames.push(callback);
+    return frames.length;
+  });
+  vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => {});
+  const animate = vi.spyOn(Element.prototype, 'animate');
+  render(Layout, { children: child });
+  await waitFor(() => expect(screen.getAllByText('Session one').length).toBeGreaterThan(0));
+  let stream: FakeEventSource | undefined;
+  await waitFor(() => {
+    stream = FakeEventSource.instances.filter((source) => source.url.includes('/api/sessions/s1/events')).at(-1);
+    expect(stream).toBeTruthy();
+  });
+  await waitFor(() => expect(sessionRuntime.hydrating).toBe(true));
+  const framesBefore = frames.length;
+  const animateBefore = animate.mock.calls.length;
+  const now = Date.now();
+  stream!.emit('message', { sessionId: 's1', seq: 1, kind: 'prompt', data: { text: 'Replay prompt' }, at: now - 100 });
+  stream!.emit('message', { sessionId: 's1', seq: 2, kind: 'assistant_chunk', data: { text: 'Replay ' }, at: now - 90 });
+  stream!.emit('message', { sessionId: 's1', seq: 3, kind: 'assistant_chunk', data: { text: 'answer' }, at: now - 80 });
+  expect(frames.length).toBe(framesBefore);
+  expect(sessionRuntime.feed.items).toEqual([]);
+  expect(screen.queryByText('Replay prompt')).toBeNull();
+
+  stream!.emit('snapshot', { status: { state: 'idle' }, usage: { inputTokens: 12, contextWindow: 100 } });
+  await waitFor(() => expect(screen.getByText('Replay prompt')).toBeTruthy());
+  expect(sessionRuntime.feed.items.map((item) => item.kind)).toEqual(['user', 'assistant']);
+  expect(sessionRuntime.feed.items[1].text).toBe('Replay answer');
+  expect(sessionRuntime.feed.status).toBe('idle');
+  await waitFor(() => expect(sessionRuntime.hydrating).toBe(false));
+  expect(animate.mock.calls.length).toBe(animateBefore);
+  expect(document.querySelector('.stream-beam')).toBeNull();
+
+  stream!.emit('message', { sessionId: 's1', seq: 4, kind: 'assistant_chunk', data: { text: ' live' }, at: now + 10 });
+  await waitFor(() => expect(frames.length).toBeGreaterThan(framesBefore));
+  frames[frames.length - 1](0);
+  await waitFor(() => expect(sessionRuntime.feed.items.at(-1)?.text).toContain('live'));
+  expect(animate.mock.calls.length).toBeGreaterThan(animateBefore);
+});
+
+it('flushes buffered replay events after the 1.5 s fallback when snapshot is missing', async () => {
+  vi.useFakeTimers();
+  setPage('/p/[project]/s/[session]', '/p/p1/s/s1', { project: 'p1', session: 's1' });
+  stubBoot([], [session]);
+  localStorage.setItem('wick.sidebar', 'closed');
+  vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+  vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => {});
+  const animate = vi.spyOn(Element.prototype, 'animate');
+  render(Layout, { children: child });
+  let stream: FakeEventSource | undefined;
+  for (let i = 0; i < 20 && !stream; i++) {
+    await vi.advanceTimersByTimeAsync(1);
+    stream = FakeEventSource.instances.filter((source) => source.url.includes('/api/sessions/s1/events')).at(-1);
+  }
+  expect(stream).toBeTruthy();
+  const animateBefore = animate.mock.calls.length;
+  stream!.emit('message', { sessionId: 's1', seq: 1, kind: 'prompt', data: { text: 'Fallback prompt' }, at: Date.now() });
+  expect(sessionRuntime.feed.items).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1400);
+  expect(sessionRuntime.feed.items).toEqual([]);
+  expect(screen.queryByText('Fallback prompt')).toBeNull();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(sessionRuntime.feed.items.map((item) => item.kind)).toEqual(['user']);
+  expect(screen.getByText('Fallback prompt')).toBeTruthy();
+  expect(sessionRuntime.hydrating).toBe(false);
+  expect(animate.mock.calls.length).toBe(animateBefore);
 });

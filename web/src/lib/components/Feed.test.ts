@@ -43,6 +43,26 @@ describe('Feed motion', () => {
   });
 });
 
+describe('replay hydration', () => {
+  it('skips arrive animations and missed counts while hydrating', async () => {
+    const view = render(Feed, { feed: state([]), hydrating: true });
+    const scroller = view.getByTestId('feed-scroller');
+    Object.defineProperty(scroller, 'scrollHeight', { value: 1000, configurable: true });
+    Object.defineProperty(scroller, 'clientHeight', { value: 400, configurable: true });
+    Object.defineProperty(scroller, 'scrollTop', { value: 100, writable: true, configurable: true });
+    await fireEvent.scroll(scroller);
+    await view.rerender({ feed: state([msg('a')]), hydrating: true });
+    expect(animate).not.toHaveBeenCalled();
+    expect(view.queryByRole('button', { name: /new · Jump to latest/i })).toBeNull();
+    await view.rerender({ feed: state([msg('a'), msg('b')]), hydrating: true });
+    expect(animate).not.toHaveBeenCalled();
+    expect(view.queryByRole('button', { name: /new · Jump to latest/i })).toBeNull();
+    await view.rerender({ feed: state([msg('a'), msg('b'), msg('c')]), hydrating: false });
+    await waitFor(() => expect(view.getByRole('button', { name: /1 new · Jump to latest/i })).toBeTruthy());
+    expect(view.getByRole('button', { name: /1 new · Jump to latest/i })).toBeTruthy();
+  });
+});
+
 describe('session switch', () => {
   it('drops every row when the feed resets to empty', async () => {
     const many = Array.from({ length: 12 }, (_, index) => msg(`m${index}`));

@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import { api, eventsUrl, statusEventsUrl } from '$lib/api';
 import type {
   BuildSummary,
@@ -86,6 +87,7 @@ let projectSessionCount = $state(0);
 let selected = $state<string | null>(null);
 let activeProjectId = $state<string | null>(null);
 let inFlightSends = $state(0);
+let hydrating = $state(false);
 
 const selectedLookup = new Set<string>();
 let source: EventSource | null = null;
@@ -99,6 +101,20 @@ let bootToken = 0;
 let retry: ReturnType<typeof setTimeout> | null = null;
 let frame: number | null = null;
 let flush: (() => void) | null = null;
+let awaitingSnapshot = false;
+let hydrationTimer: ReturnType<typeof setTimeout> | null = null;
+let hydrationToken = 0;
+
+function clearHydrationTimer() {
+  if (hydrationTimer !== null) clearTimeout(hydrationTimer);
+  hydrationTimer = null;
+}
+
+function releaseHydration(token: number) {
+  void tick().then(() => {
+    if (token === hydrationToken) hydrating = false;
+  });
+}
 
 function fail(cause: unknown) {
   error = cause instanceof Error ? cause.message : String(cause);
@@ -147,6 +163,10 @@ function sessionPageQuery(
 }
 
 function closeStream() {
+  hydrationToken += 1;
+  clearHydrationTimer();
+  awaitingSnapshot = false;
+  hydrating = false;
   if (retry) clearTimeout(retry);
   retry = null;
   if (frame !== null) cancelAnimationFrame(frame);
@@ -398,6 +418,10 @@ function applyStreamBatch(id: string, batch: SessionEvent[], openedAt: number) {
 function openStream(id: string, startAfter = 0) {
   if (selected !== id) return;
   closeStream();
+  const hydrate = startAfter === 0;
+  const token = hydrationToken;
+  awaitingSnapshot = hydrate;
+  hydrating = hydrate;
   let after = startAfter;
   const openedAt = Date.now();
   let pending: SessionEvent[] = [];
@@ -420,6 +444,15 @@ function openStream(id: string, startAfter = 0) {
     };
     frame = requestAnimationFrame(flush);
   };
+  if (hydrate) {
+    hydrationTimer = setTimeout(() => {
+      if (token !== hydrationToken || selected !== id) return;
+      hydrationTimer = null;
+      awaitingSnapshot = false;
+      apply();
+      releaseHydration(token);
+    }, 1500);
+  }
   const stream = new EventSource(eventsUrl(id, after, after === 0 ? PAGE : 0));
   stream.onmessage = (message) => {
     try {
@@ -427,14 +460,20 @@ function openStream(id: string, startAfter = 0) {
       if (event.sessionId !== id) return;
       pending.push(event);
       after = Math.max(after, event.seq);
-      schedule();
+      if (!awaitingSnapshot) schedule();
     } catch (cause) {
       console.warn('Invalid session event', cause);
     }
   };
   stream.addEventListener('snapshot', (message) => {
-    apply();
+    const settling = awaitingSnapshot;
+    if (settling) {
+      awaitingSnapshot = false;
+      clearHydrationTimer();
+    }
     if (selected !== id) return;
+    apply();
+    if (settling) releaseHydration(token);
     try {
       const next = applySnapshot(feed, JSON.parse((message as MessageEvent).data));
       feed = next;
@@ -476,15 +515,13 @@ function hasMore() {
 }
 
 function syncSelectedStream(id: string | null) {
+  closeStream();
   selected = id;
   log = [];
   loadingMore = false;
   historyExhausted = false;
   feed = emptyFeedState();
-  if (!id) {
-    closeStream();
-    return;
-  }
+  if (!id) return;
   openStream(id);
   return () => closeStream();
 }
@@ -560,6 +597,7 @@ export const sessionRuntime = {
   get activeProjectId() { return activeProjectId; },
   set activeProjectId(value: string | null) { activeProjectId = value; },
   get inFlightSends() { return inFlightSends; },
+  get hydrating() { return hydrating; },
   set inFlightSends(value: number) { inFlightSends = value; },
   fail,
   boot,

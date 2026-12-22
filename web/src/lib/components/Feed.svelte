@@ -15,6 +15,7 @@
     feed,
     projectId = '',
     sessionId = '',
+    hydrating = false,
     hasMore = false,
     loadingMore = false,
     liveThinking = true,
@@ -25,6 +26,7 @@
     feed: FeedState;
     projectId?: string;
     sessionId?: string;
+    hydrating?: boolean;
     hasMore?: boolean;
     loadingMore?: boolean;
     liveThinking?: boolean;
@@ -60,8 +62,8 @@
   let first = true;
   $effect.pre(() => {
     const fresh = feed.items.filter((item) => !known.has(item.id));
-    if (!first && !stick && fresh.length > 0) missed += fresh.length;
-    arrived = first || fresh.length > 2 ? new Set() : new Set(fresh.map((item) => item.id));
+    if (!first && !stick && !hydrating && fresh.length > 0) missed += fresh.length;
+    arrived = first || hydrating || fresh.length > 2 ? new Set() : new Set(fresh.map((item) => item.id));
     fresh.forEach((item) => known.add(item.id));
     first = false;
   });

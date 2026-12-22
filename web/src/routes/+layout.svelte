@@ -835,7 +835,7 @@
         onpalette={() => { paletteOpen = true; }}
         registerback={setRightPanelBack}
       >
-        <Feed feed={sessionRuntime.feed} projectId={current.projectId} sessionId={current.id} {liveThinking} hasMore={sessionRuntime.hasMore} loadingMore={sessionRuntime.loadingMore} {findJump} onloadmore={sessionRuntime.loadEarlier} />
+        <Feed feed={sessionRuntime.feed} projectId={current.projectId} sessionId={current.id} hydrating={sessionRuntime.hydrating} {liveThinking} hasMore={sessionRuntime.hasMore} loadingMore={sessionRuntime.loadingMore} {findJump} onloadmore={sessionRuntime.loadEarlier} />
         {#key selected}
           {#if isOneShot(current.reviewerRole)}
             <p class="px-4 pb-3 text-center text-[12px] text-fg-3">One-shot Goldfish: ask the main Session for follow-up.</p>

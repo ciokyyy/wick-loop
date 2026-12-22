@@ -296,6 +296,13 @@ describe('open snapshot', () => {
   });
 });
 
+it('closes the live row when the open snapshot says the session is idle', () => {
+  const windowed = run(ev('assistant_chunk', { text: 'replayed' }));
+  const state = applySnapshot(windowed, { status: { state: 'idle' }, usage: null });
+  expect(state.status).toBe('idle');
+  expect(state.items[0]).toMatchObject({ live: false });
+});
+
 it('keeps repeated reviewer reports distinct and preserves metadata on delivery', () => {
   const report = { sessionId: 'child', role: 'spec', ticketPath: 'ticket.md', status: 'done', summary: 'Review complete', report: 'No findings.' };
   const state = run(ev('steer_queued', { id: 'one', text: 'same', kind: 'subagent', report }), ev('steer_queued', { id: 'two', text: 'same', kind: 'subagent', report }, 2), ev('steer_delivered', { id: 'one', route: 'injected' }, 3));

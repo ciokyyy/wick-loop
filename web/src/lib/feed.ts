@@ -326,7 +326,8 @@ function cacheCounts(data: Record<string, unknown>): { cachedTokens?: number; ca
 }
 
 /** The server's view at open: a tail window's status or usage event can sit far behind, so without
- *  this a working Session opens as idle with a stale ring. It touches no feed row. */
+ *  this a working Session opens as idle with a stale ring. A non-working snapshot also closes a
+ *  replayed live row so historical turns do not show a stream beam. */
 interface Snapshot {
   status?: Record<string, unknown> | null;
   usage?: Record<string, unknown> | null;
@@ -334,7 +335,10 @@ interface Snapshot {
 
 export function applySnapshot(state: FeedState, snapshot: Snapshot): FeedState {
   let next = state;
-  if (snapshot.status) next = { ...next, status: statusOf(snapshot.status.state ?? snapshot.status.status) };
+  if (snapshot.status) {
+    const status = statusOf(snapshot.status.state ?? snapshot.status.status);
+    next = { ...next, status, ...(status === 'working' ? {} : { items: closeLive(next.items) }) };
+  }
   if (snapshot.usage) {
     next = {
       ...next,
