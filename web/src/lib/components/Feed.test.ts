@@ -2,6 +2,8 @@ import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeedItem, FeedState } from '$lib/feed';
 import Feed from './Feed.svelte';
+import feedSource from './Feed.svelte?raw';
+import rowsSource from './FeedRows.svelte?raw';
 
 const root = document.documentElement.style;
 const state = (items: FeedItem[]) => ({ items, status: 'idle' }) as unknown as FeedState;
@@ -426,6 +428,15 @@ describe('OpenUI blocks in assistant turns', () => {
     const view = render(Feed, { feed: state([{ id: 'a', kind: 'assistant', text } as FeedItem]) });
     await fireEvent.click(view.getByRole('button', { name: 'Copy me' }));
     expect(writeText).toHaveBeenCalledWith('Use this prompt');
+  });
+});
+
+describe('feed split', () => {
+  it('keeps virtualizer and scroll state in Feed.svelte and row rendering in FeedRows.svelte', () => {
+    expect(feedSource).toMatch(/from '\.\/FeedRows\.svelte'/);
+    expect(feedSource).not.toMatch(/splitOpenUIBlocks|renderMarkdown|WorkFold/);
+    expect(rowsSource).not.toMatch(/@tanstack\/svelte-virtual|createVirtualizer|scrollTop/);
+    expect(rowsSource).toMatch(/splitOpenUIBlocks/);
   });
 });
 
