@@ -248,11 +248,12 @@ async fn first_load_ends_with_a_snapshot_of_the_current_status_and_usage() {
 async fn the_status_stream_seeds_every_session_then_follows_live_changes() {
     let dir = tempdir().unwrap();
     let state = state(&dir).await;
-    for id in ["s1", "s2"] {
+    for (id, project_id) in [("s1", "p1"), ("s2", "p2")] {
         state
             .sessions
             .insert(store::SessionMeta {
                 id: id.into(),
+                project_id: project_id.into(),
                 ..store::SessionMeta::default()
             })
             .await
@@ -281,17 +282,30 @@ async fn the_status_stream_seeds_every_session_then_follows_live_changes() {
     ));
     let frames = frames(response.into_body(), 3).await;
     let body = |frame: &str| {
-        let data = frame.lines().find_map(|line| line.strip_prefix("data:"));
-        serde_json::from_str::<serde_json::Value>(data.unwrap().trim()).unwrap()
+        let data = frame
+            .lines()
+            .find_map(|line| line.strip_prefix("data:"))
+            .unwrap();
+        serde_json::from_str::<serde_json::Value>(data.trim()).unwrap()
     };
-    let mut seeded: Vec<String> = frames
+    let mut seeded: Vec<(String, String)> = frames
         .iter()
         .take(2)
-        .map(|frame| body(frame)["sessionId"].as_str().unwrap().to_string())
+        .map(|frame| {
+            let parsed = body(frame);
+            (
+                parsed["sessionId"].as_str().unwrap().to_string(),
+                parsed["projectId"].as_str().unwrap().to_string(),
+            )
+        })
         .collect();
     seeded.sort();
-    assert_eq!(seeded, ["s1", "s2"]);
+    assert_eq!(
+        seeded,
+        [("s1".into(), "p1".into()), ("s2".into(), "p2".into())]
+    );
     assert_eq!(body(&frames[2])["sessionId"], "s2");
+    assert_eq!(body(&frames[2])["projectId"], "p2");
     assert_eq!(body(&frames[2])["status"]["state"], "idle");
 }
 

@@ -16,8 +16,8 @@ use wick_core::events::{EventKind, SessionEvent};
 /// A page of history behind the tail window: the newest `limit` blocks (runs of chunks, whole tool calls, prompts) with
 /// `seq < before`. The client asks for one page per click, so its cost never
 /// depends on how long the Session has been running.
-const PAGE_LIMIT: usize = 8;
-const MAX_PAGE_LIMIT: usize = 100;
+pub(crate) const PAGE_LIMIT: usize = 8;
+pub(crate) const MAX_PAGE_LIMIT: usize = 100;
 
 #[derive(Debug, Deserialize)]
 pub struct EventsQuery {
@@ -110,15 +110,18 @@ fn release_freed_heap() {
 /// The Session's current status and context usage as one named SSE frame. It is not a log event
 /// and has no seq, so paging behind the window never sees it.
 async fn snapshot_event(log: &store::EventLog) -> Option<Event> {
-    let status = log.latest(&EventKind::Status).await.ok().flatten();
-    let usage = log.latest(&EventKind::Usage).await.ok().flatten();
-    let body = serde_json::json!({
-        "status": status.map(|event| event.data),
-        "usage": usage.map(|event| event.data),
-    });
-    serde_json::to_string(&body)
+    serde_json::to_string(&snapshot_body(log).await)
         .ok()
         .map(|json| Event::default().event("snapshot").data(json))
+}
+
+pub(crate) async fn snapshot_body(log: &store::EventLog) -> serde_json::Value {
+    let status = log.latest(&EventKind::Status).await.ok().flatten();
+    let usage = log.latest(&EventKind::Usage).await.ok().flatten();
+    serde_json::json!({
+        "status": status.map(|event| event.data),
+        "usage": usage.map(|event| event.data),
+    })
 }
 
 /// Every Session's current status, then every status change as it lands. The sidebar marks
@@ -130,27 +133,39 @@ pub async fn status_events_handler(
     let mut initial_events = Vec::new();
     for meta in state.sessions.list(None).await {
         if let Some(status) = latest_status(&state, &meta).await {
-            initial_events.push(status_frame(&meta.id, status));
+            initial_events.push(status_frame(&meta.id, Some(&meta.project_id), status));
         }
     }
     let initial_stream = tokio_stream::iter(initial_events.into_iter().map(Ok));
-    let live_stream = BroadcastStream::new(rx).filter_map(|res| match res {
-        Ok(event) if event.kind == EventKind::Status => {
-            Some(Ok(status_frame(&event.session_id, event.data)))
-        }
-        Ok(event) if event.kind == EventKind::PluginsChanged => Some(Ok(Event::default()
-            .event("plugins_changed")
-            .data(event.data.to_string()))),
-        _ => None,
-    });
+    let live_state = state.clone();
+    let live_stream = BroadcastStream::new(rx)
+        .then(move |res| {
+            let state = live_state.clone();
+            async move {
+                match res {
+                    Ok(event) if event.kind == EventKind::Status => {
+                        let meta = state.sessions.get(&event.session_id).await;
+                        let project_id = meta.as_ref().map(|meta| meta.project_id.as_str());
+                        Some(Ok(status_frame(&event.session_id, project_id, event.data)))
+                    }
+                    Ok(event) if event.kind == EventKind::PluginsChanged => {
+                        Some(Ok(Event::default()
+                            .event("plugins_changed")
+                            .data(event.data.to_string())))
+                    }
+                    _ => None,
+                }
+            }
+        })
+        .filter_map(|frame| frame);
     let stream: Pin<Box<dyn Stream<Item = Result<Event, Infallible>> + Send>> =
         Box::pin(initial_stream.chain(live_stream));
     Sse::new(stream).keep_alive(KeepAlive::default())
 }
 
-/// One Session's status: the `status` event's data, which carries `state`.
-fn status_frame(session_id: &str, status: serde_json::Value) -> Event {
-    let body = serde_json::json!({ "sessionId": session_id, "status": status });
+fn status_frame(session_id: &str, project_id: Option<&str>, status: serde_json::Value) -> Event {
+    let body =
+        serde_json::json!({ "sessionId": session_id, "projectId": project_id, "status": status });
     Event::default().event("status").data(body.to_string())
 }
 

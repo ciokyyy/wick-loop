@@ -1492,6 +1492,7 @@ export interface components {
             manifest?: components["schemas"]["ExternalPluginSummary"] | null;
             restartPending?: boolean;
             state: string;
+            throttled?: boolean;
         };
         PluginUpdateRequest: {
             devMode?: boolean | null;

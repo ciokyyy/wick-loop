@@ -255,6 +255,7 @@ pub struct AppState {
     pub archive_db: Option<Arc<ArchiveDb>>,
     pub plugins: Arc<dyn PluginController>,
     pub build_version: String,
+    pub app_breaker: Arc<crate::plugin_host::AppBreaker>,
 }
 
 impl AppState {
@@ -316,6 +317,7 @@ impl AppState {
             archive_db,
             plugins: Arc::new(NoopPluginController),
             build_version: env!("CARGO_PKG_VERSION").to_string(),
+            app_breaker: Arc::default(),
         }
     }
 

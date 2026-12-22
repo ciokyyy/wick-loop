@@ -525,6 +525,7 @@ impl PluginController for AppPlugins {
             manifest: None,
             app_project_id: Some("app_notes".into()),
             restart_pending: false,
+            throttled: false,
         }]
     }
     async fn update(

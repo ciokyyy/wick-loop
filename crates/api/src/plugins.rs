@@ -148,6 +148,8 @@ pub struct PluginStatusDto {
     pub app_project_id: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub restart_pending: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub throttled: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, ToSchema)]
@@ -343,7 +345,11 @@ pub fn require_figcraft(
     responses((status = 200, description = "All registered plugins", body = Vec<PluginStatusDto>))
 )]
 pub async fn list_plugins(State(state): State<AppState>) -> Json<Vec<PluginStatusDto>> {
-    Json(state.plugins.list().await)
+    let mut plugins = state.plugins.list().await;
+    for plugin in &mut plugins {
+        plugin.throttled = state.app_breaker.throttled(&plugin.id);
+    }
+    Json(plugins)
 }
 
 #[utoipa::path(

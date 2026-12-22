@@ -227,7 +227,7 @@ struct McpConfig {
     env: BTreeMap<String, String>,
 }
 
-const ALLOWED_CAPABILITIES: &[&str] = &["projects.read"];
+const ALLOWED_CAPABILITIES: &[&str] = &["projects.read", "sessions.write"];
 const SERVER_PLACEHOLDERS: &[&str] = &[
     "WICK_PLUGIN_PORT",
     "WICK_PLUGIN_DIR",
@@ -704,6 +704,7 @@ impl PluginRuntime {
             manifest: Some(summary),
             app_project_id: manifest.app.as_ref().map(|_| format!("app_{}", self.id)),
             restart_pending: st.restart_pending,
+            throttled: false,
         }
     }
 }

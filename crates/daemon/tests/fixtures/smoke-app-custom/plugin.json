@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "smoke-app-custom",
+  "title": "Smoke App Custom",
+  "version": "1.0.0",
+  "capabilities": ["projects.read", "sessions.write"],
+  "app": {
+    "title": "Smoke App Custom",
+    "icon": "layout-grid",
+    "entry": "ui/app.mjs",
+    "layout": "custom"
+  },
+  "server": {
+    "command": ["python3", "-B", "${WICK_PLUGIN_DIR}/server.py"],
+    "healthPath": "/health",
+    "lazy": false
+  }
+}

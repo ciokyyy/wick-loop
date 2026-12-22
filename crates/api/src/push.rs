@@ -129,13 +129,11 @@ impl Push {
             .unwrap_or(0)
     }
 
-    /// Sends `{title, body, url}` to every subscribed browser, and forgets the endpoints the push
-    /// service reports as gone.
-    pub async fn send(&self, title: &str, body: &str, url: &str) {
+    pub async fn send(&self, title: &str, body: &str, url: &str, app_id: Option<&str>) {
         #[cfg(test)]
         self.sends
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let payload = serde_json::json!({ "title": title, "body": body, "url": url }).to_string();
+        let payload = payload(title, body, url, app_id);
         let held = self
             .subscriptions
             .lock()
@@ -294,7 +292,10 @@ pub async fn visible(State(state): State<AppState>, Json(body): Json<Seen>) -> S
     responses((status = 204, description = "Sent"))
 )]
 pub async fn test(State(state): State<AppState>) -> StatusCode {
-    state.push.send("Wick", "Notifications work.", "/").await;
+    state
+        .push
+        .send("Wick", "Notifications work.", "/", None)
+        .await;
     StatusCode::NO_CONTENT
 }
 
@@ -374,9 +375,28 @@ async fn notify(state: &AppState, event: &SessionEvent) {
         meta.title.clone()
     };
     let url = format!("/p/{}/s/{}", meta.project_id, event.session_id);
-    state.push.send(&title, &body, &url).await;
+    let app_id = match state.projects.get(&meta.project_id).await {
+        Some(project) if project.kind == store::ProjectKind::App => project.app_plugin_id,
+        _ => None,
+    };
+    state
+        .push
+        .send(&title, &body, &url, app_id.as_deref())
+        .await;
 }
 
+fn payload(title: &str, body: &str, url: &str, app_id: Option<&str>) -> String {
+    let mut payload = serde_json::json!({
+        "title": title,
+        "body": body,
+        "url": url,
+        "projectKind": if app_id.is_some() { "app" } else { "project" },
+    });
+    if let Some(app_id) = app_id {
+        payload["appId"] = app_id.into();
+    }
+    payload.to_string()
+}
 fn alert(event: &SessionEvent) -> Option<String> {
     match &event.kind {
         EventKind::Status if event.data["state"] == "idle" => Some("Turn finished".to_string()),
@@ -552,5 +572,18 @@ mod tests {
         state.plugins = Arc::new(Toggle(true));
         notify(&state, &event).await;
         assert_eq!(state.push.sends(), 1);
+    }
+
+    #[test]
+    fn payload_marks_app_sessions_and_nothing_else() {
+        let project: serde_json::Value =
+            serde_json::from_str(&payload("t", "b", "/u", None)).unwrap();
+        assert_eq!(project["projectKind"], "project");
+        assert!(project.get("appId").is_none());
+        let app: serde_json::Value =
+            serde_json::from_str(&payload("t", "b", "/u", Some("notes"))).unwrap();
+        assert_eq!(app["projectKind"], "app");
+        assert_eq!(app["appId"], "notes");
+        assert_eq!(app["url"], "/u");
     }
 }

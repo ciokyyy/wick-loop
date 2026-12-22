@@ -236,6 +236,7 @@ impl PluginManager {
             manifest: None,
             app_project_id: None,
             restart_pending: false,
+            throttled: false,
         })
     }
 

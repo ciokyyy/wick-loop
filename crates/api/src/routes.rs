@@ -1372,7 +1372,18 @@ pub async fn list_sessions(
         members: Vec<usize>,
     }
 
-    let meta = state.sessions.list(query.project_id.as_deref()).await;
+    let mut meta = state.sessions.list(query.project_id.as_deref()).await;
+    if query.project_id.is_none() {
+        let apps: HashSet<String> = state
+            .projects
+            .list_all()
+            .await
+            .into_iter()
+            .filter(|project| project.kind == store::ProjectKind::App)
+            .map(|project| project.id)
+            .collect();
+        meta.retain(|session| !apps.contains(&session.project_id));
+    }
     let active_only = query.active_only == Some(true);
     let mut working = HashSet::new();
     if active_only {
@@ -1520,6 +1531,15 @@ pub async fn create_session(
     State(state): State<AppState>,
     Json(payload): Json<CreateSessionRequest>,
 ) -> Result<(StatusCode, Json<SessionDto>), (StatusCode, String)> {
+    create_session_in(&state, payload)
+        .await
+        .map(|dto| (StatusCode::CREATED, Json(dto)))
+}
+
+pub(crate) async fn create_session_in(
+    state: &AppState,
+    payload: CreateSessionRequest,
+) -> Result<SessionDto, (StatusCode, String)> {
     let project = state
         .projects
         .get(&payload.project_id)
@@ -1556,7 +1576,7 @@ pub async fn create_session(
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
-    Ok((StatusCode::CREATED, Json(session_dto(saved))))
+    Ok(session_dto(saved))
 }
 
 #[utoipa::path(
@@ -1625,7 +1645,7 @@ pub async fn delete_session(
     Ok(Json(session_dto(deleted)))
 }
 
-fn session_dto(s: SessionMeta) -> SessionDto {
+pub(crate) fn session_dto(s: SessionMeta) -> SessionDto {
     SessionDto {
         id: s.id,
         project_id: s.project_id,
@@ -1664,7 +1684,10 @@ pub async fn prompt_session(
 }
 
 /// `400` when the Session is a one-shot goldfish; every HTTP and subagent entry point shares it.
-async fn reject_one_shot(state: &AppState, id: &str) -> Result<(), (StatusCode, String)> {
+pub(crate) async fn reject_one_shot(
+    state: &AppState,
+    id: &str,
+) -> Result<(), (StatusCode, String)> {
     match state.sessions.get(id).await {
         Some(meta) => crate::supervision::ensure_not_one_shot(&meta),
         None => Err((StatusCode::NOT_FOUND, "Session not found".into())),

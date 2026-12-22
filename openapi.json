@@ -4477,6 +4477,9 @@
           },
           "state": {
             "type": "string"
+          },
+          "throttled": {
+            "type": "boolean"
           }
         }
       },

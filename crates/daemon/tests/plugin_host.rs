@@ -259,3 +259,176 @@ async fn plugin_child_resolves_project_during_health_check_with_host_api_token()
     server.abort();
     drop(daemon);
 }
+
+#[tokio::test]
+async fn smoke_app_fixture_drives_own_sessions_and_gets_403_on_coding_session() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let data_root = dir.path().join("data");
+    let models_dir = data_root.join("models");
+    std::fs::create_dir_all(&models_dir).unwrap();
+    std::fs::write(
+        models_dir.join("catalogue.json"),
+        serde_json::to_string(&json!([{
+            "id": "opencode-go/glm-5",
+            "provider": "opencode-go",
+            "label": "GLM-5",
+            "kind": "chat",
+            "efforts": ["low", "high"],
+            "image_input": true,
+            "context_window": 200000,
+            "source": "pi",
+            "stale": false,
+            "updated_at": 1
+        }]))
+        .unwrap(),
+    )
+    .unwrap();
+    let agy_dir = data_root.join("agy-acp/1.5.2");
+    std::fs::create_dir_all(&agy_dir).unwrap();
+    let fake_agy = agy_dir.join("agy_acp_server.par");
+    std::fs::write(&fake_agy, "#!/bin/sh\nexit 1\n").unwrap();
+    std::fs::set_permissions(&fake_agy, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let pi_dir = data_root.join("pi/v0.12.77");
+    std::fs::create_dir_all(&pi_dir).unwrap();
+    let fake_pi = "#!/bin/sh\n\
+        while IFS= read -r line; do\n\
+          id=$(printf '%s' \"$line\" | sed -n 's/^{\"jsonrpc\":\"2.0\",\"id\":\\([^,}]*\\).*/\\1/p')\n\
+          rpcid=$(printf '%s' \"$line\" | sed -n 's/.*\"id\":\\(\"[^\"]*\"\\).*/\\1/p')\n\
+          case \"$line\" in\n\
+            *\"get_available_models\"*)\n\
+              printf '{\"id\":%s,\"success\":true,\"data\":{\"models\":[{\"id\":\"glm-5\",\"provider\":\"opencode-go\",\"name\":\"GLM-5\",\"reasoning\":true,\"input\":[\"text\",\"image\"],\"contextWindow\":200000}]}}\\n' \"$rpcid\"\n\
+              ;;\n\
+            *\"get_available_thinking_levels\"*)\n\
+              printf '{\"id\":%s,\"success\":true,\"data\":{\"levels\":[\"low\",\"high\"]}}\\n' \"$rpcid\"\n\
+              ;;\n\
+            *\"set_model\"*)\n\
+              printf '{\"id\":%s,\"success\":true,\"data\":{}}\\n' \"$rpcid\"\n\
+              ;;\n\
+            *\"initialize\"*)\n\
+              printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}\\n' \"$id\"\n\
+              ;;\n\
+            *\"session/new\"*)\n\
+              printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"sessionId\":\"pi-s1\",\"configOptions\":[{\"id\":\"model\",\"name\":\"Model\",\"type\":\"select\",\"currentValue\":\"opencode-go/glm-5\",\"options\":[{\"value\":\"opencode-go/glm-5\",\"name\":\"opencode-go: GLM-5\"}]}]}}\\n' \"$id\"\n\
+              ;;\n\
+            *\"session/set_config_option\"*)\n\
+              printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"configOptions\":[]}}\\n' \"$id\"\n\
+              ;;\n\
+            *\"session/prompt\"*)\n\
+              printf '{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"pi-s1\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"from-pi\"}}}}\\n'\n\
+              printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"stopReason\":\"end_turn\"}}\\n' \"$id\"\n\
+              ;;\n\
+          esac\n\
+        done\n";
+    let pi_bin = pi_dir.join("pi");
+    std::fs::write(&pi_bin, fake_pi).unwrap();
+    std::fs::set_permissions(&pi_bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let (daemon, app, _port, server) = start(&dir).await;
+    let (status, text) = send(
+        &app,
+        Method::PUT,
+        "/api/providers/opencode-go/key",
+        None,
+        Some(json!({"key": "sk-test"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let project_dir = dir.path().join("project");
+    std::fs::create_dir_all(&project_dir).unwrap();
+    let (status, text) = send(
+        &app,
+        Method::POST,
+        "/api/projects",
+        None,
+        Some(json!({"name": "Coding", "root": project_dir.display().to_string()})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{text}");
+    let project: Value = serde_json::from_str(&text).unwrap();
+    let (status, text) = send(
+        &app,
+        Method::POST,
+        "/api/sessions",
+        None,
+        Some(json!({"projectId": project["id"], "title": "Main", "model": "opencode-go/glm-5"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{text}");
+    let coding_session: Value = serde_json::from_str(&text).unwrap();
+    let coding_sid = coding_session["id"].as_str().unwrap().to_string();
+
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let (status, text) = send(
+        &app,
+        Method::POST,
+        "/api/plugins/external",
+        None,
+        Some(json!({"path": fixtures.join("smoke-app-default").display().to_string()})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "smoke-app-default: {text}");
+    wait_for_running(&app, "smoke-app-default").await;
+
+    let drive_uri = format!(
+        "/ext/smoke-app-default/smoke/drive?codingSessionId={coding_sid}&model=opencode-go%2Fglm-5"
+    );
+    let (status, text) = send(&app, Method::POST, &drive_uri, None, None).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let result: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(result["archiveStatus"], 200, "{result}");
+    assert_eq!(result["codingGetStatus"], 403, "{result}");
+    assert_eq!(result["codingPromptStatus"], 403, "{result}");
+    let (status, text) = send(&app, Method::GET, "/api/sessions", None, None).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let listed: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(listed.as_array().unwrap().len(), 1, "{listed}");
+    assert_eq!(listed[0]["id"], coding_sid);
+
+    let (status, text) = send(
+        &app,
+        Method::GET,
+        "/api/sessions?projectId=app_smoke-app-default",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let app_listed: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(app_listed[0]["id"], result["sessionId"], "{app_listed}");
+
+    server.abort();
+    drop(daemon);
+}
+
+#[tokio::test]
+async fn smoke_app_custom_fixture_installs_and_serves_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let (daemon, app, _port, server) = start(&dir).await;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let (status, text) = send(
+        &app,
+        Method::POST,
+        "/api/plugins/external",
+        None,
+        Some(json!({"path": fixtures.join("smoke-app-custom").display().to_string()})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{text}");
+    wait_for_running(&app, "smoke-app-custom").await;
+
+    let (status, text) = send(
+        &app,
+        Method::GET,
+        "/ext/smoke-app-custom/ui/app.mjs",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert!(text.contains("hostApi?.blocks?.mount"), "{text}");
+
+    server.abort();
+    drop(daemon);
+}

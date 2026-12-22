@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "smoke-app-default",
+  "title": "Smoke App Default",
+  "version": "1.0.0",
+  "capabilities": ["projects.read", "sessions.write"],
+  "app": {
+    "title": "Smoke App Default",
+    "icon": "sparkles",
+    "entry": "ui/app.mjs",
+    "layout": "default",
+    "tools": {
+      "builtin": { "disable": ["bash"] }
+    }
+  },
+  "server": {
+    "command": ["python3", "-B", "${WICK_PLUGIN_DIR}/server.py"],
+    "healthPath": "/health",
+    "lazy": false
+  }
+}
