@@ -57,13 +57,18 @@ function displayChildrenOf(display?: Record<string, unknown>): ToolRun[] | undef
     });
 }
 
-export function turnFilesFor(items: FeedItem[], assistantId: string): TurnFile[] {
+export function turnFilesFor(items: FeedItem[], assistantId: string, turnEnded = true): TurnFile[] {
   const index = items.findIndex((item) => item.id === assistantId);
   if (index < 0) return [];
+  let hasLaterUser = false;
   for (let i = index + 1; i < items.length; i += 1) {
-    if (items[i]?.kind === 'user') break;
+    if (items[i]?.kind === 'user') {
+      hasLaterUser = true;
+      break;
+    }
     if (items[i]?.kind === 'assistant') return [];
   }
+  if (!turnEnded && !hasLaterUser) return [];
   const files = new Map<string, TurnFile>();
   for (let i = index - 1; i >= 0; i -= 1) {
     const item = items[i];

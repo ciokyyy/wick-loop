@@ -6,7 +6,7 @@ import feedSource from './Feed.svelte?raw';
 import rowsSource from './FeedRows.svelte?raw';
 
 const root = document.documentElement.style;
-const state = (items: FeedItem[]) => ({ items, status: 'idle' }) as unknown as FeedState;
+const state = (items: FeedItem[], status: FeedState['status'] = 'idle') => ({ items, status }) as unknown as FeedState;
 const msg = (id: string): FeedItem => ({ id, kind: 'assistant', text: id }) as FeedItem;
 let animate: ReturnType<typeof vi.fn>;
 
@@ -53,6 +53,38 @@ describe('session switch', () => {
 
     expect(view.container.querySelectorAll('[data-index]').length).toBe(0);
     expect(view.getByText(/No messages yet/)).toBeTruthy();
+  });
+});
+
+describe('updated files', () => {
+  const tool = (id: string): FeedItem =>
+    ({
+      id,
+      kind: 'tool',
+      tool: 'execute',
+      input: '{}',
+      output: 'ok',
+      finished: true,
+      status: 'completed',
+      display: { children: [{ name: 'edit', target: 'a.ts', ms: 5, status: 'completed', files: [{ path: 'a.ts', status: 'M', added: 3, removed: 1 }] }] }
+    }) as FeedItem;
+
+  it('hides the summary while working and shows it collapsed when the turn finishes', async () => {
+    const items: FeedItem[] = [
+      { id: 'u', kind: 'user', text: 'go' },
+      tool('t1'),
+      { id: 'a', kind: 'assistant', text: 'done' }
+    ];
+    const view = render(Feed, { feed: state(items, 'working') });
+    expect(view.queryByTestId('turn-files')).toBeNull();
+
+    await view.rerender({ feed: state(items, 'idle') });
+
+    const card = view.getByTestId('turn-files');
+    expect(card.tagName).toBe('DETAILS');
+    expect(card.hasAttribute('open')).toBe(false);
+    expect(card.textContent).toContain('Updated 1 file');
+    expect(card.textContent).toContain('+3');
   });
 });
 

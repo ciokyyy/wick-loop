@@ -161,7 +161,7 @@
   {:else if item.kind === 'assistant'}
     {@const parts = splitOpenUIBlocks(item.text ?? '')}
     {@const markdownBase = sessionId ? sessionFileBase(sessionId) : ''}
-    {@const files = item.live ? [] : turnFilesFor(feed.items, item.id)}
+    {@const files = item.live ? [] : turnFilesFor(feed.items, item.id, feed.status !== 'working')}
     <div class="group/msg my-1.5 min-w-0 w-full" in:arrive|global={{ skip: !arrived.has(item.id), delay: staggerDelay([...arrived].indexOf(item.id)) }}>
       {#each parts as part, partIndex (partIndex)}
         {#if part.kind === 'openui'}

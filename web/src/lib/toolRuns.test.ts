@@ -63,4 +63,21 @@ describe('segments', () => {
     ]);
     expect(turnFilesFor(items, 'final2')).toEqual([{ path: 'c.ts', status: 'M', added: 1, removed: 0 }]);
   });
+
+  it('suppresses working-turn files unless a later user message ended the turn', () => {
+    const items: FeedItem[] = [
+      { id: 'u', kind: 'user', text: 'go' },
+      tool('t1', {
+        tool: 'execute',
+        display: { children: [{ name: 'edit', target: 'a.ts', ms: 5, status: 'completed', files: [{ path: 'a.ts', status: 'M', added: 3, removed: 1 }] }] }
+      }),
+      { id: 'mid', kind: 'assistant', text: 'working' }
+    ];
+    const files = [{ path: 'a.ts', status: 'M', added: 3, removed: 1 }];
+    expect(turnFilesFor(items, 'mid', false)).toEqual([]);
+    expect(turnFilesFor(items, 'mid')).toEqual(files);
+    const withLaterTool = [...items, tool('t2')];
+    expect(turnFilesFor(withLaterTool, 'mid', false)).toEqual([]);
+    expect(turnFilesFor([...items, { id: 'u2', kind: 'user', text: 'next' }], 'mid', false)).toEqual(files);
+  });
 });
