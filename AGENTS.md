@@ -61,6 +61,7 @@ Only after the User picks does implementation start, test-first. This does not a
 - Pre-0.1 releases are 0.0.x. Until v0.1, an update may drop Sessions and data-root layout without migration; that is not a defect and needs no compatibility code.
 - No auth, loopback bind only. A non-loopback bind needs an explicit flag.
 - Claude runs as the real `claude` binary through the proxy's `claude` route; the proxy forwards the client's own Authorization header in transit and never stores, logs or generates a token.
+- Every agent commits its own finished work before it ends its turn or reports done: stage only the paths it changed, one commit per coherent change, check passing. Work left uncommitted is not done.
 
 ## Child DOX Index
 

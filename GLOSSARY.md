@@ -63,3 +63,11 @@ _Avoid_: mode, isolation level
 **Issue**:
 A bug or change the user files in the Issues tab: a folder `.wick/issues/NNN-slug/` in the Project root with `issue.md` and `attachments/`. The user starts the fix; no agent claims it. Not the build tickets `ember-slice` writes under `.scratch/<slug>/issues/`.
 _Avoid_: ticket, bug report
+
+**App**:
+A plugin whose `plugin.json` has an `app` block. It works like a Project of its own: its own root (the App data folder), MCP tools, env, Rules and Sessions, and its own page in the Apps section of the left Sidebar. Its server can start and drive its Sessions.
+_Avoid_: app plugin, mini-app, bot
+
+**Docs**:
+The right-panel tab and editor for every Markdown document a Project keeps: specs (decisions, design, Issues), loose Issues and ADRs under `.wick/docs/`, plus `docs/**`, README.md, GLOSSARY.md, CLAUDE.md and AGENTS.md. Each file is tracked by git unless its frontmatter says `local: true` (ADR 0089, ADR 0090).
+_Avoid_: notes, wiki, scratch
