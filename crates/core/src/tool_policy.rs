@@ -4,7 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub const MAX_TOOLS: usize = 128;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum ProjectToolKind {
     #[default]

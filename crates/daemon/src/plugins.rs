@@ -234,6 +234,8 @@ impl PluginManager {
             generation,
             error: None,
             manifest: None,
+            app_project_id: None,
+            restart_pending: false,
         })
     }
 
@@ -304,6 +306,14 @@ impl PluginManager {
         self.external.reconcile_mcp()
     }
 
+    pub(crate) async fn provision_apps(
+        &self,
+        stores: crate::ext_plugins::AppStores,
+    ) -> anyhow::Result<()> {
+        self.external.attach_apps(stores);
+        self.external.provision_apps().await
+    }
+
     pub async fn reap_idle_at(&self, now_ms: u64) {
         self.external.reap_idle_at(now_ms).await;
     }
@@ -367,6 +377,23 @@ impl PluginController for PluginManager {
 
     async fn remove_external(&self, id: &str) -> Result<(), PluginApiError> {
         self.external.remove_external(id).await
+    }
+
+    async fn secret_names(&self, id: &str) -> Result<Vec<String>, PluginApiError> {
+        self.external.secret_names(id)
+    }
+
+    async fn update_secrets(
+        &self,
+        id: &str,
+        set: std::collections::BTreeMap<String, String>,
+        remove: Vec<String>,
+    ) -> Result<(), PluginApiError> {
+        self.external.update_secrets(id, set, remove).await
+    }
+
+    async fn quiesce(&self, id: &str) -> Result<(), PluginApiError> {
+        self.external.quiesce(id).await
     }
 
     async fn logs(&self, id: &str) -> Result<Vec<String>, PluginApiError> {

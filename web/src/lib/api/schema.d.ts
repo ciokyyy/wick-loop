@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/api/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_apps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/builds": {
         parameters: {
             query?: never;
@@ -271,6 +287,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["reload_plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plugins/{id}/secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_plugin_secrets"];
+        put: operations["put_plugin_secrets"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1144,6 +1176,12 @@ export interface components {
             signedIn: boolean;
             tier: string;
         };
+        AppManifestDto: {
+            entry: string;
+            icon?: string | null;
+            layout: string;
+            title: string;
+        };
         AttachRequest: {
             imageBase64: string;
             name: string;
@@ -1292,6 +1330,7 @@ export interface components {
             path: string;
         };
         ExternalPluginSummary: {
+            app?: components["schemas"]["AppManifestDto"] | null;
             capabilities: string[];
             hasDevUrl: boolean;
             hasMcp: boolean;
@@ -1442,6 +1481,7 @@ export interface components {
         };
         PluginStatusDto: {
             active: boolean;
+            appProjectId?: string | null;
             devMode: boolean;
             enabled: boolean;
             error?: string | null;
@@ -1450,6 +1490,7 @@ export interface components {
             id: string;
             kind: string;
             manifest?: components["schemas"]["ExternalPluginSummary"] | null;
+            restartPending?: boolean;
             state: string;
         };
         PluginUpdateRequest: {
@@ -1474,13 +1515,17 @@ export interface components {
             projectId: string;
         };
         ProjectDto: {
+            appPluginId?: string | null;
             defaultModel?: string | null;
             defaultReasoningEffort?: string | null;
             id: string;
+            kind?: components["schemas"]["ProjectKindDto"];
             name: string;
             root: string;
             tools: components["schemas"]["ProjectToolDto"][];
         };
+        /** @enum {string} */
+        ProjectKindDto: "project" | "app";
         ProjectToolDto: {
             enabled?: boolean;
             kind?: components["schemas"]["ProjectToolKindDto"];
@@ -1946,6 +1991,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_apps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List installed Apps */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDto"][];
+                };
+            };
+        };
+    };
     list: {
         parameters: {
             query?: never;
@@ -2515,7 +2580,10 @@ export interface operations {
     };
     remove_external_plugin: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Required (true) to remove an App, which archives its Sessions */
+                confirm?: boolean;
+            };
             header?: never;
             path: {
                 /** @description Plugin id */
@@ -2532,7 +2600,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Plugin is not removable */
+            /** @description Plugin is not removable, or an App without confirm=true */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2541,6 +2609,13 @@ export interface operations {
             };
             /** @description Unknown plugin */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A Session of the App is running */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2641,6 +2716,77 @@ export interface operations {
                 };
             };
             /** @description Plugin cannot be reloaded */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown plugin */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_plugin_secrets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Names of the Server secrets; values never leave the daemon */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvDto"];
+                };
+            };
+            /** @description Unknown plugin */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    put_plugin_secrets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvRequest"];
+            };
+        };
+        responses: {
+            /** @description Names of the Server secrets after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvDto"];
+                };
+            };
+            /** @description Invalid variable name */
             400: {
                 headers: {
                     [name: string]: unknown;

@@ -5,19 +5,23 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{anyhow, Context as _};
 use api::plugins::{
-    ActivityTracker, ExternalPluginSummary, ExternalProxyTarget, PluginApiError, PluginIdentity,
-    PluginStatusDto, PluginUpdateRequest,
+    ActivityTracker, AppManifestDto, ExternalPluginSummary, ExternalProxyTarget, PluginApiError,
+    PluginIdentity, PluginStatusDto, PluginUpdateRequest,
 };
 use regex::Regex;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use store::{
+    valid_tool_name, PluginSecretsStore, ProjectTool, ProjectToolKind, ProjectsStore, SessionsStore,
+};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::{watch, Mutex as AsyncMutex};
 use tools::mcp_config;
 use tools::mcp_host::McpHost;
 use wick_core::events::{EventBus, EventKind, SessionEvent};
+use wick_core::steer::SteerQueues;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -98,6 +102,39 @@ struct RawManifest {
     skills: Option<String>,
     #[serde(default)]
     ui: Option<Value>,
+    #[serde(default)]
+    app: Option<RawApp>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawApp {
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    icon: Option<String>,
+    #[serde(default)]
+    entry: Option<String>,
+    #[serde(default)]
+    layout: Option<String>,
+    #[serde(default)]
+    tools: RawAppTools,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct RawAppTools {
+    #[serde(default)]
+    mcp: RawSwitches,
+    #[serde(default)]
+    builtin: RawSwitches,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct RawSwitches {
+    #[serde(default)]
+    enable: Vec<String>,
+    #[serde(default)]
+    disable: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -138,6 +175,16 @@ struct Manifest {
     mcp: Option<McpConfig>,
     skills: Option<String>,
     ui: Option<Value>,
+    app: Option<AppConfig>,
+}
+
+#[derive(Debug, Clone)]
+struct AppConfig {
+    title: String,
+    icon: Option<String>,
+    entry: String,
+    layout: String,
+    tools: Vec<ProjectTool>,
 }
 
 fn manifest_summary(manifest: &Manifest) -> ExternalPluginSummary {
@@ -153,6 +200,12 @@ fn manifest_summary(manifest: &Manifest) -> ExternalPluginSummary {
             .is_some(),
         has_mcp: manifest.mcp.is_some(),
         ui: manifest.ui.clone(),
+        app: manifest.app.as_ref().map(|app| AppManifestDto {
+            title: app.title.clone(),
+            icon: app.icon.clone(),
+            entry: app.entry.clone(),
+            layout: app.layout.clone(),
+        }),
     }
 }
 
@@ -311,6 +364,10 @@ fn validate_manifest(raw: RawManifest) -> Result<Manifest, String> {
     } else {
         raw.title
     };
+    let app = raw
+        .app
+        .map(|app| validate_app(app, &raw.id, &title, raw.ui.as_ref(), mcp.is_some()))
+        .transpose()?;
     Ok(Manifest {
         id: raw.id,
         title,
@@ -320,6 +377,68 @@ fn validate_manifest(raw: RawManifest) -> Result<Manifest, String> {
         mcp,
         skills: raw.skills,
         ui: raw.ui,
+        app,
+    })
+}
+
+fn validate_app(
+    raw: RawApp,
+    id: &str,
+    title: &str,
+    ui: Option<&Value>,
+    has_mcp: bool,
+) -> Result<AppConfig, String> {
+    let entry = raw
+        .entry
+        .or_else(|| ui?.get("entry")?.as_str().map(str::to_string))
+        .filter(|entry| !entry.trim().is_empty())
+        .ok_or("app needs an entry (app.entry or ui.entry)")?;
+    let layout = raw.layout.unwrap_or_else(|| "default".into());
+    if !matches!(layout.as_str(), "default" | "custom") {
+        return Err(format!("app.layout '{layout}' must be default or custom"));
+    }
+    let mut switches: BTreeMap<(String, ProjectToolKind), bool> = BTreeMap::new();
+    if has_mcp {
+        switches.insert((format!("plugin.{id}"), ProjectToolKind::Mcp), true);
+    }
+    let groups = [
+        (ProjectToolKind::Mcp, raw.tools.mcp),
+        (ProjectToolKind::Builtin, raw.tools.builtin),
+    ];
+    for (kind, group) in groups {
+        let named = group
+            .enable
+            .into_iter()
+            .map(|name| (name, true))
+            .chain(group.disable.into_iter().map(|name| (name, false)));
+        for (name, enabled) in named {
+            let known = match kind {
+                ProjectToolKind::Mcp => valid_tool_name(&name),
+                ProjectToolKind::Builtin => {
+                    wick_core::toolset::get(&name).is_some_and(wick_core::toolset::is_toggleable)
+                }
+            };
+            if !known {
+                return Err(format!("app.tools names an unknown tool '{name}'"));
+            }
+            switches.insert((name, kind), enabled);
+        }
+    }
+    let tools = switches
+        .into_iter()
+        .map(|((name, kind), enabled)| ProjectTool {
+            name,
+            url: String::new(),
+            enabled,
+            kind,
+        })
+        .collect();
+    Ok(AppConfig {
+        title: raw.title.unwrap_or_else(|| title.to_string()),
+        icon: raw.icon,
+        entry,
+        layout,
+        tools,
     })
 }
 
@@ -413,6 +532,9 @@ fn mcp_entry(manifest: &Manifest, plugin_dir: &Path, config_root: &Path) -> Opti
         entry.insert("env".into(), Value::Object(env));
     }
     entry.insert("enabled".into(), json!(true));
+    if manifest.app.is_some() {
+        entry.insert("gated".into(), json!(true));
+    }
     Some(Value::Object(entry))
 }
 
@@ -484,6 +606,7 @@ struct Status {
     child: Option<ManagedChild>,
     live_token: Option<String>,
     crash_times: Vec<u64>,
+    restart_pending: bool,
 }
 
 struct PluginRuntime {
@@ -501,6 +624,7 @@ struct PluginRuntime {
     config_root: PathBuf,
     host_api_port: Arc<OnceLock<u16>>,
     orphan_dir: PathBuf,
+    secrets: PluginSecretsStore,
 }
 
 impl PluginRuntime {
@@ -578,6 +702,8 @@ impl PluginRuntime {
             generation: st.generation,
             error: st.error.clone(),
             manifest: Some(summary),
+            app_project_id: manifest.app.as_ref().map(|_| format!("app_{}", self.id)),
+            restart_pending: st.restart_pending,
         }
     }
 }
@@ -593,6 +719,15 @@ pub struct ExternalPluginHost {
     plugins: Mutex<HashMap<String, Arc<PluginRuntime>>>,
     ops: AsyncMutex<()>,
     host_api_port: Arc<OnceLock<u16>>,
+    secrets: PluginSecretsStore,
+    apps: OnceLock<AppStores>,
+}
+
+#[derive(Clone)]
+pub(crate) struct AppStores {
+    pub(crate) projects: ProjectsStore,
+    pub(crate) sessions: SessionsStore,
+    pub(crate) steers: SteerQueues,
 }
 
 impl ExternalPluginHost {
@@ -606,6 +741,8 @@ impl ExternalPluginHost {
         let host = Arc::new(Self {
             config_path: config_root.join("plugins.json"),
             mcp_file: config_root.join("mcp.json"),
+            secrets: PluginSecretsStore::new(config_root.join("plugin-secrets.json")),
+            apps: OnceLock::new(),
             config_root,
             data_root,
             events,
@@ -781,6 +918,7 @@ impl ExternalPluginHost {
                 child: None,
                 live_token: None,
                 crash_times: Vec::new(),
+                restart_pending: false,
             }),
             startup: AsyncMutex::new(()),
             logs: Mutex::new(VecDeque::new()),
@@ -790,6 +928,7 @@ impl ExternalPluginHost {
             config_root: self.config_root.clone(),
             host_api_port: Arc::clone(&self.host_api_port),
             orphan_dir: self.data_root.join("ext-plugins"),
+            secrets: self.secrets.clone(),
         })
     }
 
@@ -1037,6 +1176,9 @@ impl ExternalPluginHost {
             .unwrap_or_else(|poison| poison.into_inner())
             .insert(id, Arc::clone(&runtime));
         runtime.emit(0);
+        if runtime.status().enabled {
+            self.provision(&manifest).await?;
+        }
         if runtime.status().state == State::Starting {
             spawn_background(Arc::clone(&runtime));
         }
@@ -1095,10 +1237,14 @@ impl ExternalPluginHost {
             status.live_token = None;
             status.error = None;
             status.crash_times.clear();
+            status.restart_pending = false;
             status.generation += 1;
             status.generation
         };
         runtime.emit(generation);
+        if new_enabled {
+            self.provision(&manifest).await?;
+        }
         if spawn_eager {
             spawn_background(Arc::clone(&runtime));
         }
@@ -1291,6 +1437,7 @@ impl ExternalPluginHost {
             status.live_token = None;
             status.error = None;
             status.crash_times.clear();
+            status.restart_pending = false;
             if !enabled {
                 status.state = State::Disabled;
             } else if status.dev_mode {
@@ -1307,6 +1454,9 @@ impl ExternalPluginHost {
             generation = status.generation;
         }
         runtime.emit(generation);
+        if enabled {
+            self.provision(&manifest).await?;
+        }
         if spawn_eager {
             spawn_background(Arc::clone(&runtime));
         }
@@ -1373,6 +1523,122 @@ impl ExternalPluginHost {
         Ok(target)
     }
 
+    pub(crate) fn attach_apps(&self, stores: AppStores) {
+        let _ = self.apps.set(stores);
+    }
+
+    pub(crate) async fn provision_apps(&self) -> anyhow::Result<()> {
+        let manifests: Vec<Manifest> = {
+            let plugins = self
+                .plugins
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            plugins
+                .values()
+                .filter(|runtime| runtime.status().enabled)
+                .map(|runtime| runtime.manifest())
+                .collect()
+        };
+        for manifest in manifests {
+            self.provision(&manifest)
+                .await
+                .map_err(|error| anyhow!("provisioning App '{}': {error:?}", manifest.id))?;
+        }
+        Ok(())
+    }
+
+    async fn provision(&self, manifest: &Manifest) -> Result<(), PluginApiError> {
+        let (Some(app), Some(stores)) = (&manifest.app, self.apps.get()) else {
+            return Ok(());
+        };
+        let dir = store::DataRoot::new(&self.data_root).app_dir(&manifest.id);
+        std::fs::create_dir_all(&dir)
+            .map_err(|error| PluginApiError::Internal(format!("{}: {error}", dir.display())))?;
+        stores
+            .projects
+            .upsert_app(&manifest.id, &app.title, dir, app.tools.clone())
+            .await
+            .map_err(|error| PluginApiError::Internal(error.to_string()))?;
+        Ok(())
+    }
+
+    async fn app_busy(&self, runtime: &Arc<PluginRuntime>) -> bool {
+        let Some(stores) = self.apps.get() else {
+            return false;
+        };
+        runtime.manifest().app.is_some()
+            && api::plugins::project_turn_active(
+                &stores.sessions,
+                &stores.steers,
+                &format!("app_{}", runtime.id),
+            )
+            .await
+    }
+
+    async fn restart_for_secrets(&self, runtime: &Arc<PluginRuntime>, respawn: bool) {
+        let eager = respawn && runtime.manifest().server.as_ref().is_some_and(|s| !s.lazy);
+        let generation = {
+            let _gate = runtime.startup.lock().await;
+            stop_child(runtime).await;
+            let mut status = runtime.status();
+            status.restart_pending = false;
+            status.child = None;
+            if status.state == State::Running && !status.dev_mode {
+                status.state = if eager { State::Starting } else { State::Idle };
+            }
+            status.generation += 1;
+            status.generation
+        };
+        runtime.emit(generation);
+        if eager {
+            spawn_background(Arc::clone(runtime));
+        }
+    }
+
+    pub(crate) fn secret_names(&self, id: &str) -> Result<Vec<String>, PluginApiError> {
+        self.runtime_for(id)?;
+        self.secrets
+            .names(id)
+            .map_err(|error| PluginApiError::Internal(error.to_string()))
+    }
+
+    pub(crate) async fn update_secrets(
+        &self,
+        id: &str,
+        set: BTreeMap<String, String>,
+        remove: Vec<String>,
+    ) -> Result<(), PluginApiError> {
+        let runtime = self.runtime_for(id)?;
+        self.secrets
+            .update(id, &set, &remove)
+            .map_err(|error| match error.kind() {
+                std::io::ErrorKind::InvalidInput => PluginApiError::BadRequest(error.to_string()),
+                _ => PluginApiError::Internal(error.to_string()),
+            })?;
+        if runtime.status().child.is_none() {
+            return Ok(());
+        }
+        if self.app_busy(&runtime).await {
+            runtime.status().restart_pending = true;
+            runtime.emit(runtime.status().generation);
+        } else {
+            self.restart_for_secrets(&runtime, true).await;
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn quiesce(&self, id: &str) -> Result<(), PluginApiError> {
+        let runtime = self.runtime_for(id)?;
+        if matches!(runtime.origin, Origin::Discovered) {
+            return Err(PluginApiError::BadRequest(format!(
+                "plugin '{id}' is discovered from {}; remove its directory or disable it instead",
+                self.config_root.join("plugins").display()
+            )));
+        }
+        self.restart_for_secrets(&runtime, false).await;
+        Ok(())
+    }
+
     pub(crate) async fn reap_idle_at(&self, now_ms: u64) {
         let runtimes: Vec<Arc<PluginRuntime>> = self
             .plugins
@@ -1382,6 +1648,9 @@ impl ExternalPluginHost {
             .cloned()
             .collect();
         for runtime in runtimes {
+            if runtime.status().restart_pending && !self.app_busy(&runtime).await {
+                self.restart_for_secrets(&runtime, true).await;
+            }
             let manifest = runtime.manifest();
             let Some(server) = manifest.server.as_ref() else {
                 continue;
@@ -1803,6 +2072,11 @@ async fn spawn_and_health(
             ),
         );
     }
+    let secrets = runtime
+        .secrets
+        .values(&runtime.id)
+        .map_err(|error| format!("reading secrets of '{}': {error}", runtime.id))?;
+    process.envs(secrets);
     process.env("WICK_PLUGIN_PORT", port.to_string());
     process.env("WICK_PLUGIN_DIR", &runtime.manifest_dir);
     process.env("WICK_CONFIG_ROOT", &runtime.config_root);

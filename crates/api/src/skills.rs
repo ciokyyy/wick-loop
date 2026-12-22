@@ -29,7 +29,7 @@ pub struct SkillsQuery {
 async fn roots(state: &AppState) -> (Option<PathBuf>, Vec<PathBuf>) {
     let projects = state
         .projects
-        .list()
+        .list_all()
         .await
         .into_iter()
         .map(|p| p.root)

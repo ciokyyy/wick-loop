@@ -237,6 +237,7 @@ async fn new_sessions_use_the_default_model_and_reject_unknown_defaults() {
             env: Default::default(),
             default_model: None,
             default_reasoning_effort: None,
+            ..Default::default()
         })
         .await
         .unwrap();
@@ -373,6 +374,7 @@ async fn project_state(
             env: Default::default(),
             default_model: None,
             default_reasoning_effort: None,
+            ..Default::default()
         })
         .await
         .unwrap();

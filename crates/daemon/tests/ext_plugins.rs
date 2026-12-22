@@ -1486,3 +1486,281 @@ async fn unbound_host_port_rejects_resolution_without_crashing_plugin() {
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
 }
+
+fn app_manifest(id: &str, script: &Path, app: Value) -> Value {
+    let mut manifest = server_manifest(id, script, true, json!({}));
+    manifest["mcp"] = json!({"command": ["python3", "-c", "print('mcp')"]});
+    manifest["app"] = app;
+    manifest
+}
+
+#[tokio::test]
+async fn an_app_manifest_makes_a_gated_tool_and_an_app_project() {
+    let h = harness().await;
+    let app = h.daemon.router();
+    let script = mock_script(h.dir.path());
+    let dir = write_plugin(
+        &h.dir.path().join("notes"),
+        &app_manifest(
+            "notes",
+            &script,
+            json!({"entry": "app.js", "tools": {"builtin": {"disable": ["bash"]}}}),
+        ),
+    );
+    let (status, body) = add_external(&app, &dir).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["manifest"]["app"]["layout"], "default");
+    assert_eq!(body["appProjectId"], "app_notes");
+    let (_, apps) = send_json(&app, Method::GET, "/api/apps", None).await;
+    assert_eq!(apps[0]["id"], "app_notes");
+    assert_eq!(apps[0]["kind"], "app");
+    let tools = &apps[0]["tools"];
+    assert!(tools
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|t| t["name"] == "plugin.notes" && t["enabled"] == true));
+    assert!(tools
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|t| t["name"] == "bash" && t["kind"] == "builtin" && t["enabled"] == false));
+    let mcp: Value =
+        serde_json::from_str(&std::fs::read_to_string(h.config_root.join("mcp.json")).unwrap())
+            .unwrap();
+    assert_eq!(mcp["mcpServers"]["plugin.notes"]["gated"], true);
+    assert!(h.data_root.join("apps/notes").is_dir());
+    let (_, projects) = send_json(&app, Method::GET, "/api/projects", None).await;
+    assert_eq!(projects, json!([]));
+}
+
+#[tokio::test]
+async fn a_bad_app_block_is_rejected_and_custom_layout_is_kept() {
+    let h = harness().await;
+    let app = h.daemon.router();
+    let script = mock_script(h.dir.path());
+    let custom = write_plugin(
+        &h.dir.path().join("custom"),
+        &app_manifest(
+            "custom",
+            &script,
+            json!({"entry": "a.js", "layout": "custom"}),
+        ),
+    );
+    let (status, body) = add_external(&app, &custom).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["manifest"]["app"]["layout"], "custom");
+    for (id, block) in [
+        ("noentry", json!({})),
+        ("badlayout", json!({"entry": "a.js", "layout": "wide"})),
+        (
+            "badtool",
+            json!({"entry": "a.js", "tools": {"builtin": {"enable": ["build"]}}}),
+        ),
+    ] {
+        let dir = write_plugin(&h.dir.path().join(id), &app_manifest(id, &script, block));
+        let (status, body) = add_external(&app, &dir).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{id}: {body}");
+    }
+}
+
+#[tokio::test]
+async fn secrets_reach_the_child_env_and_never_the_project() {
+    let h = harness().await;
+    let app = h.daemon.router();
+    let script = h.dir.path().join("secret_plugin.py");
+    std::fs::write(
+        &script,
+        MOCK.replace(
+            r#"os.environ.get("CAPTURED_API", "")"#,
+            r#"os.environ.get("APP_SECRET", "")"#,
+        ),
+    )
+    .unwrap();
+    let capture = h.dir.path().join("secret.txt");
+    let mut manifest = app_manifest("vault", &script, json!({"entry": "a.js"}));
+    manifest["server"]["env"] = json!({"CAPTURE_FILE": capture.display().to_string()});
+    let dir = write_plugin(&h.dir.path().join("vault"), &manifest);
+    let (status, body) = add_external(&app, &dir).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (status, text) = send(
+        &app,
+        Method::PUT,
+        "/api/plugins/vault/secrets",
+        Some(json!({"set": {"APP_SECRET": "hunter2"}, "remove": []})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert!(!text.contains("hunter2"));
+    drop(
+        h.daemon
+            .app_state
+            .plugins
+            .resolve_external_target("vault")
+            .await
+            .unwrap(),
+    );
+    let captured = std::fs::read_to_string(&capture).unwrap();
+    assert_eq!(captured.lines().nth(1), Some("hunter2"));
+    let project = h.daemon.app_state.projects.get("app_vault").await.unwrap();
+    assert!(project.env.is_empty());
+}
+
+#[tokio::test]
+async fn removing_an_app_needs_confirm_and_keeps_its_data_dir() {
+    let h = harness().await;
+    let app = h.daemon.router();
+    let script = mock_script(h.dir.path());
+    let dir = write_plugin(
+        &h.dir.path().join("gone"),
+        &app_manifest("gone", &script, json!({"entry": "a.js"})),
+    );
+    let (status, body) = add_external(&app, &dir).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let uri = "/api/plugins/external/gone";
+    let (status, _) = send(&app, Method::DELETE, uri, None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, text) = send(&app, Method::DELETE, &format!("{uri}?confirm=true"), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    assert!(h.data_root.join("apps/gone").is_dir());
+    let mcp: Value =
+        serde_json::from_str(&std::fs::read_to_string(h.config_root.join("mcp.json")).unwrap())
+            .unwrap();
+    assert!(mcp["mcpServers"]["plugin.gone"].is_null());
+    let (_, apps) = send_json(&app, Method::GET, "/api/apps", None).await;
+    assert_eq!(apps, json!([]));
+}
+
+async fn eager_app(h: &Harness, id: &str) -> (Router, PathBuf) {
+    let app = h.daemon.router();
+    let script = mock_script(h.dir.path());
+    let pid_file = h.dir.path().join(format!("{id}.pids"));
+    let mut manifest = app_manifest(id, &script, json!({"entry": "a.js"}));
+    manifest["server"]["lazy"] = json!(false);
+    manifest["server"]["env"] = json!({"PID_FILE": pid_file.display().to_string()});
+    let dir = write_plugin(&h.dir.path().join(id), &manifest);
+    let (status, body) = add_external(&app, &dir).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    wait_for_state(&app, id, "running", Duration::from_secs(5)).await;
+    (app, pid_file)
+}
+
+async fn wait_pids(pid_file: &Path, count: usize) -> Vec<u32> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut tick = tokio::time::interval(Duration::from_millis(50));
+    tick.tick().await;
+    loop {
+        let pids = read_pids(pid_file);
+        if pids.len() >= count || Instant::now() >= deadline {
+            return pids;
+        }
+        tick.tick().await;
+    }
+}
+
+#[tokio::test]
+async fn a_secret_change_restarts_an_eager_app_server_at_once() {
+    let h = harness().await;
+    let (app, pid_file) = eager_app(&h, "eager").await;
+    assert_eq!(wait_pids(&pid_file, 1).await.len(), 1);
+    let (status, text) = send(
+        &app,
+        Method::PUT,
+        "/api/plugins/eager/secrets",
+        Some(json!({"set": {"K": "v"}, "remove": []})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let pids = wait_pids(&pid_file, 2).await;
+    assert_eq!(pids.len(), 2, "{pids:?}");
+    wait_dead(pids[0]).await;
+    assert!(!plugin_status(&app, "eager").await["restartPending"]
+        .as_bool()
+        .unwrap_or(false));
+}
+
+#[tokio::test]
+async fn a_secret_change_during_a_turn_waits_for_the_idle_boundary() {
+    let h = harness().await;
+    let (app, pid_file) = eager_app(&h, "busy").await;
+    let first = wait_pids(&pid_file, 1).await;
+    let state = &h.daemon.app_state;
+    state
+        .sessions
+        .insert(store::SessionMeta {
+            id: "busy_s".into(),
+            project_id: "app_busy".into(),
+            ..store::SessionMeta::default()
+        })
+        .await
+        .unwrap();
+    state.steers.queue("busy_s").set_turn_active(true).await;
+    let (status, text) = send(
+        &app,
+        Method::PUT,
+        "/api/plugins/busy/secrets",
+        Some(json!({"set": {"K": "v"}, "remove": []})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert!(plugin_status(&app, "busy").await["restartPending"]
+        .as_bool()
+        .unwrap_or(false));
+    h.daemon.plugins().reap_idle_at(now_ms()).await;
+    assert_eq!(read_pids(&pid_file), first);
+    assert!(alive(first[0]));
+    state.steers.queue("busy_s").set_turn_active(false).await;
+    h.daemon.plugins().reap_idle_at(now_ms()).await;
+    assert!(!plugin_status(&app, "busy").await["restartPending"]
+        .as_bool()
+        .unwrap_or(false));
+    assert_eq!(wait_pids(&pid_file, 2).await.len(), 2);
+    wait_dead(first[0]).await;
+}
+
+#[tokio::test]
+async fn a_discovered_app_is_refused_before_anything_is_archived() {
+    let h = harness().await;
+    let script = mock_script(h.dir.path());
+    let discovered = h.config_root.join("plugins");
+    write_plugin(
+        &discovered.join("disc"),
+        &app_manifest("disc", &script, json!({"entry": "a.js"})),
+    );
+    let daemon = Daemon::open(config(h.dir.path(), h.config_root.clone()))
+        .await
+        .unwrap();
+    let app = daemon.router();
+    let uri = "/api/plugins/external/disc?confirm=true";
+    let (status, text) = send(&app, Method::DELETE, uri, None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
+    let project = daemon.app_state.projects.get("app_disc").await.unwrap();
+    assert!(!project.removed);
+}
+
+#[tokio::test]
+async fn a_disabled_app_leaves_the_app_list_and_returns_when_enabled() {
+    let h = harness().await;
+    let app = h.daemon.router();
+    let script = mock_script(h.dir.path());
+    let dir = write_plugin(
+        &h.dir.path().join("toggle"),
+        &app_manifest("toggle", &script, json!({"entry": "a.js"})),
+    );
+    let (status, body) = add_external(&app, &dir).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let put = |enabled| {
+        send(
+            &app,
+            Method::PUT,
+            "/api/plugins/toggle",
+            Some(json!({"enabled": enabled})),
+        )
+    };
+    assert_eq!(put(false).await.0, StatusCode::OK);
+    let (_, apps) = send_json(&app, Method::GET, "/api/apps", None).await;
+    assert_eq!(apps, json!([]));
+    assert_eq!(put(true).await.0, StatusCode::OK);
+    let (_, apps) = send_json(&app, Method::GET, "/api/apps", None).await;
+    assert_eq!(apps[0]["id"], "app_toggle");
+}

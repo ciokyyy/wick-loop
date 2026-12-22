@@ -122,6 +122,7 @@ async fn setup(path: &Path, disabled: &[&str]) -> AppState {
             env: Default::default(),
             default_model: None,
             default_reasoning_effort: None,
+            ..Default::default()
         })
         .await
         .unwrap();
@@ -500,4 +501,205 @@ async fn disabled_personas_plugin_rejects_goldfish_persona_spawn() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body, "plugin.personas is disabled");
+}
+
+#[derive(Default)]
+struct AppPlugins {
+    disabled: std::sync::atomic::AtomicBool,
+    secrets: std::sync::Mutex<std::collections::BTreeMap<String, String>>,
+    calls: std::sync::Mutex<Vec<String>>,
+}
+
+#[async_trait]
+impl PluginController for AppPlugins {
+    async fn list(&self) -> Vec<PluginStatusDto> {
+        vec![PluginStatusDto {
+            id: "notes".into(),
+            kind: "external".into(),
+            enabled: !self.disabled.load(std::sync::atomic::Ordering::SeqCst),
+            dev_mode: false,
+            active: true,
+            state: "running".into(),
+            generation: 1,
+            error: None,
+            manifest: None,
+            app_project_id: Some("app_notes".into()),
+            restart_pending: false,
+        }]
+    }
+    async fn update(
+        &self,
+        id: &str,
+        _patch: PluginUpdateRequest,
+    ) -> Result<PluginStatusDto, PluginApiError> {
+        self.calls.lock().unwrap().push(format!("update {id}"));
+        Ok(self.list().await.remove(0))
+    }
+    async fn reload(&self, id: &str) -> Result<PluginStatusDto, PluginApiError> {
+        Err(PluginApiError::NotFound(id.to_string()))
+    }
+    async fn add_external(&self, _path: &str) -> Result<PluginStatusDto, PluginApiError> {
+        Err(PluginApiError::Unavailable("unavailable".into()))
+    }
+    async fn remove_external(&self, id: &str) -> Result<(), PluginApiError> {
+        self.calls.lock().unwrap().push(format!("remove {id}"));
+        Ok(())
+    }
+    async fn logs(&self, id: &str) -> Result<Vec<String>, PluginApiError> {
+        Err(PluginApiError::NotFound(id.to_string()))
+    }
+    async fn is_enabled(&self, _id: &str) -> bool {
+        true
+    }
+    async fn is_model_available(&self, _model: &str) -> Result<(), String> {
+        Ok(())
+    }
+    async fn resolve_external_target(
+        &self,
+        id: &str,
+    ) -> Result<ExternalProxyTarget, PluginApiError> {
+        Err(PluginApiError::NotFound(id.to_string()))
+    }
+    fn authenticate_plugin_token(&self, _token: &str) -> Option<api::plugins::PluginIdentity> {
+        None
+    }
+    async fn secret_names(&self, _id: &str) -> Result<Vec<String>, PluginApiError> {
+        Ok(self.secrets.lock().unwrap().keys().cloned().collect())
+    }
+    async fn update_secrets(
+        &self,
+        _id: &str,
+        set: std::collections::BTreeMap<String, String>,
+        remove: Vec<String>,
+    ) -> Result<(), PluginApiError> {
+        let mut secrets = self.secrets.lock().unwrap();
+        secrets.extend(set);
+        secrets.retain(|name, _| !remove.contains(name));
+        Ok(())
+    }
+    async fn quiesce(&self, id: &str) -> Result<(), PluginApiError> {
+        self.calls.lock().unwrap().push(format!("quiesce {id}"));
+        Ok(())
+    }
+}
+
+async fn app_state(path: &Path) -> (AppState, Arc<AppPlugins>) {
+    let state = setup(path, &[]).await;
+    state
+        .projects
+        .upsert_app("notes", "Notes", path.join("apps/notes"), Vec::new())
+        .await
+        .unwrap();
+    state
+        .sessions
+        .insert(SessionMeta {
+            id: "app_s".into(),
+            project_id: "app_notes".into(),
+            ..SessionMeta::default()
+        })
+        .await
+        .unwrap();
+    let plugins = Arc::new(AppPlugins::default());
+    (state.with_plugins(plugins.clone()), plugins)
+}
+
+#[tokio::test]
+async fn apps_have_their_own_list_and_stay_out_of_the_project_list_and_delete() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, plugins) = app_state(dir.path()).await;
+    let (_, projects) = call_text(&state, Method::GET, "/api/projects", None).await;
+    let projects: serde_json::Value = serde_json::from_str(&projects).unwrap();
+    let ids: Vec<_> = projects
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["id"].clone())
+        .collect();
+    assert_eq!(ids, [json!("p")]);
+    assert_eq!(projects[0]["kind"], "project");
+
+    let (status, apps) = call_text(&state, Method::GET, "/api/apps", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let apps: serde_json::Value = serde_json::from_str(&apps).unwrap();
+    assert_eq!(apps[0]["id"], "app_notes");
+    assert_eq!(apps[0]["kind"], "app");
+    assert_eq!(apps[0]["appPluginId"], "notes");
+
+    plugins
+        .disabled
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let (_, apps) = call_text(&state, Method::GET, "/api/apps", None).await;
+    assert_eq!(apps, "[]");
+
+    let status = call(&state, Method::DELETE, "/api/projects/app_notes", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(state.projects.get("app_notes").await.is_some());
+}
+
+#[tokio::test]
+async fn secrets_are_written_and_only_their_names_come_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, _) = app_state(dir.path()).await;
+    let put = json!({"set": {"API_TOKEN": "hunter2", "REGION": "eu"}, "remove": []});
+    let (status, body) =
+        call_text(&state, Method::PUT, "/api/plugins/notes/secrets", Some(put)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&body).unwrap(),
+        json!({"names": ["API_TOKEN", "REGION"]})
+    );
+    let del = json!({"set": {}, "remove": ["REGION"]});
+    call_text(&state, Method::PUT, "/api/plugins/notes/secrets", Some(del)).await;
+    let (_, body) = call_text(&state, Method::GET, "/api/plugins/notes/secrets", None).await;
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&body).unwrap(),
+        json!({"names": ["API_TOKEN"]})
+    );
+    assert!(!body.contains("hunter2"));
+    let bad = json!({"set": {"1bad": "x"}, "remove": []});
+    let status = call(&state, Method::PUT, "/api/plugins/notes/secrets", Some(bad)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn an_app_is_not_disabled_or_removed_during_a_turn_and_removal_is_idempotent() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, plugins) = app_state(dir.path()).await;
+    state.steers.queue("app_s").set_turn_active(true).await;
+
+    let off = json!({"enabled": false});
+    let status = call(&state, Method::PUT, "/api/plugins/notes", Some(off.clone())).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    let status = call(&state, Method::DELETE, "/api/plugins/external/notes", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(plugins.calls.lock().unwrap().is_empty());
+
+    let uri = "/api/plugins/external/notes?confirm=true";
+    let status = call(&state, Method::DELETE, uri, None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(*plugins.calls.lock().unwrap(), ["quiesce notes"]);
+    assert!(!state.projects.get("app_notes").await.unwrap().removed);
+
+    state.steers.queue("app_s").set_turn_active(false).await;
+    assert_eq!(
+        call(&state, Method::DELETE, uri, None).await,
+        StatusCode::NO_CONTENT
+    );
+    let project = state.projects.get("app_notes").await.unwrap();
+    assert!(project.removed);
+    assert_eq!(
+        state.sessions.get("app_s").await.unwrap().state,
+        store::SessionState::Archived
+    );
+    assert_eq!(
+        plugins.calls.lock().unwrap().last().map(String::as_str),
+        Some("remove notes")
+    );
+    let (_, apps) = call_text(&state, Method::GET, "/api/apps", None).await;
+    assert_eq!(apps, "[]");
+    assert_eq!(
+        call(&state, Method::PUT, "/api/plugins/notes", Some(off)).await,
+        StatusCode::OK
+    );
 }

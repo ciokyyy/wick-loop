@@ -63,6 +63,7 @@ async fn mcp_servers_list() {
             env: Default::default(),
             default_model: None,
             default_reasoning_effort: None,
+            ..Default::default()
         })
         .await
         .unwrap();
@@ -123,6 +124,7 @@ async fn add_project(state: &AppState, id: &str, root: &Path) {
             env: Default::default(),
             default_model: None,
             default_reasoning_effort: None,
+            ..Default::default()
         })
         .await
         .unwrap();

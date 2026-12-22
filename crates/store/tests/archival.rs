@@ -233,3 +233,38 @@ async fn the_scheduler_sweeps_at_boot() {
         SessionState::Archived
     );
 }
+
+#[tokio::test]
+async fn a_project_archives_now_without_waiting_for_idle() {
+    let now = 10 * DAY;
+    let (_dir, data_root, sessions, sweeper) = setup(now - HOUR).await;
+    let mut other = meta("ses_2", now - HOUR);
+    other.project_id = "proj_2".into();
+    sessions.insert(other).await.unwrap();
+    append(&data_root, "ses_2", "keep me").await;
+
+    let ids = sessions
+        .archive_project_sessions("proj_1", now)
+        .await
+        .unwrap();
+    assert_eq!(ids, ["ses_1"]);
+    assert!(sessions
+        .archive_project_sessions("proj_1", now)
+        .await
+        .unwrap()
+        .is_empty());
+    sweeper.archive_session_ids(&ids, now).await.unwrap();
+
+    let db = ArchiveDb::open(&data_root.archive_db_file()).unwrap();
+    assert!(db.has_files("ses_1").unwrap());
+    assert!(!data_root.session_events_dir("ses_1").exists());
+    let archived = sessions.get("ses_1").await.unwrap();
+    assert_eq!(archived.state, SessionState::Archived);
+    assert_eq!(archived.archived_at, Some(now));
+    assert_eq!(sessions.list(None).await.len(), 2);
+    assert_eq!(
+        sessions.get("ses_2").await.unwrap().state,
+        SessionState::Active
+    );
+    assert!(data_root.session_events_dir("ses_2").exists());
+}

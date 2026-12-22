@@ -20,6 +20,7 @@ use crate::state::{AppState, Settings};
     info(license(name = "Wick Trusted Use License", url = "https://github.com/ciokyyy/wick-loop/blob/master/LICENSE")),
     paths(
         list_projects,
+list_apps,
         create_project,
         clone_project,
         update_project,
@@ -100,6 +101,8 @@ use crate::state::{AppState, Settings};
         crate::plugins::plugin_logs,
         crate::plugins::add_external_plugin,
         crate::plugins::remove_external_plugin,
+crate::plugins::get_plugin_secrets,
+crate::plugins::put_plugin_secrets,
         crate::session_files::list_session_files,
         crate::blocks::list_blocks,
         crate::blocks::restore_block,
@@ -199,6 +202,8 @@ use crate::state::{AppState, Settings};
             crate::plugins::PluginLogsDto,
             crate::plugins::ExternalPluginRequest,
             crate::plugins::ExternalPluginSummary,
+crate::plugins::AppManifestDto,
+ProjectKindDto,
             crate::issues::IssueSummaryDto,
             crate::issues::IssueDto,
             crate::issues::CreateIssueRequest,
@@ -226,6 +231,18 @@ pub struct ProjectDto {
     )]
     pub default_reasoning_effort: Option<String>,
     pub tools: Vec<ProjectToolDto>,
+    #[serde(default)]
+    pub kind: ProjectKindDto,
+    #[serde(rename = "appPluginId", skip_serializing_if = "Option::is_none")]
+    pub app_plugin_id: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, ToSchema, Default, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ProjectKindDto {
+    #[default]
+    Project,
+    App,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -304,6 +321,11 @@ impl From<Project> for ProjectDto {
                 .into_iter()
                 .map(ProjectToolDto::from)
                 .collect(),
+            kind: match project.kind {
+                store::ProjectKind::Project => ProjectKindDto::Project,
+                store::ProjectKind::App => ProjectKindDto::App,
+            },
+            app_plugin_id: project.app_plugin_id,
         }
     }
 }
@@ -424,7 +446,7 @@ pub struct ListSessionsQuery {
     )
 )]
 pub async fn list_projects(State(state): State<AppState>) -> Json<Vec<ProjectDto>> {
-    let list = state.projects.list().await;
+    let list = state.projects.list_projects().await;
     let dtos = list
         .into_iter()
         .map(|p| {
@@ -437,6 +459,38 @@ pub async fn list_projects(State(state): State<AppState>) -> Json<Vec<ProjectDto
         })
         .collect();
     Json(dtos)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/apps",
+    responses(
+        (status = 200, description = "List installed Apps", body = Vec<ProjectDto>)
+    )
+)]
+pub async fn list_apps(State(state): State<AppState>) -> Json<Vec<ProjectDto>> {
+    let enabled: std::collections::HashSet<String> = state
+        .plugins
+        .list()
+        .await
+        .into_iter()
+        .filter(|plugin| plugin.enabled)
+        .map(|plugin| plugin.id)
+        .collect();
+    Json(
+        state
+            .projects
+            .list_apps()
+            .await
+            .into_iter()
+            .filter(|app| {
+                app.app_plugin_id
+                    .as_ref()
+                    .is_some_and(|id| enabled.contains(id))
+            })
+            .map(ProjectDto::from)
+            .collect(),
+    )
 }
 
 #[utoipa::path(
@@ -461,6 +515,7 @@ pub async fn create_project(
         env: Default::default(),
         default_model: None,
         default_reasoning_effort: None,
+        ..Default::default()
     };
     let saved = state
         .projects
@@ -504,6 +559,7 @@ pub async fn clone_project(
         env: Default::default(),
         default_model: None,
         default_reasoning_effort: None,
+        ..Default::default()
     };
     let saved = state
         .projects
@@ -589,18 +645,18 @@ pub async fn delete_project(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Json<ProjectDto>, (StatusCode, String)> {
-    let running = state
-        .sessions
-        .list(Some(&id))
+    if state
+        .projects
+        .get(&id)
         .await
-        .into_iter()
-        .any(|session| {
-            state
-                .steers
-                .get(&session.id)
-                .is_some_and(|queue| queue.is_turn_active())
-        });
-    if running {
+        .is_some_and(|project| project.kind == store::ProjectKind::App)
+    {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "An App is removed by removing its plugin".into(),
+        ));
+    }
+    if crate::plugins::project_turn_active(&state.sessions, &state.steers, &id).await {
         return Err((
             StatusCode::CONFLICT,
             "Stop its running Sessions first".into(),
@@ -2012,6 +2068,7 @@ pub fn build_router(state: AppState) -> Router {
     let providers = crate::providers::router(&state);
     Router::new()
         .route("/api/projects", get(list_projects).post(create_project))
+        .route("/api/apps", get(list_apps))
         .route("/api/projects/clone", post(clone_project))
         .route(
             "/api/projects/{id}",
@@ -2084,6 +2141,10 @@ pub fn build_router(state: AppState) -> Router {
             post(crate::plugins::reload_plugin),
         )
         .route("/api/plugins/{id}/logs", get(crate::plugins::plugin_logs))
+        .route(
+            "/api/plugins/{id}/secrets",
+            get(crate::plugins::get_plugin_secrets).put(crate::plugins::put_plugin_secrets),
+        )
         .route("/api/sessions", get(list_sessions).post(create_session))
         .route(
             "/api/sessions/{id}",
@@ -2657,6 +2718,7 @@ mod prompt_routes_tests {
                 env: Default::default(),
                 default_model: None,
                 default_reasoning_effort: None,
+                ..Default::default()
             })
             .await
             .unwrap();
@@ -2980,7 +3042,7 @@ mod openapi_tests {
         let paths = doc.paths.paths;
         assert_eq!(
             paths.len(),
-            70,
+            72,
             "paths: {:?}",
             paths.keys().collect::<Vec<_>>()
         );
@@ -2993,7 +3055,7 @@ mod openapi_tests {
                     .count()
             })
             .sum::<usize>();
-        assert_eq!(operations, 90);
+        assert_eq!(operations, 93);
 
         for path in [
             "/api/skills",

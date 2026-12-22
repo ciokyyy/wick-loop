@@ -8,7 +8,21 @@ pub use wick_core::tool_policy::{
 };
 use wick_core::toolset;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ProjectKind {
+    #[default]
+    Project,
+    App,
+}
+
+impl ProjectKind {
+    fn is_project(&self) -> bool {
+        *self == Self::Project
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct Project {
     pub id: String,
     pub name: String,
@@ -22,6 +36,16 @@ pub struct Project {
     pub default_model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_reasoning_effort: Option<String>,
+    #[serde(default, skip_serializing_if = "ProjectKind::is_project")]
+    pub kind: ProjectKind,
+    #[serde(
+        default,
+        rename = "appPluginId",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub app_plugin_id: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub removed: bool,
 }
 
 impl Project {
@@ -88,9 +112,65 @@ impl ProjectsStore {
         Ok(())
     }
 
-    pub async fn list(&self) -> Vec<Project> {
+    pub async fn list_all(&self) -> Vec<Project> {
         let map = self.projects.read().await;
         map.values().cloned().collect()
+    }
+
+    pub async fn list_projects(&self) -> Vec<Project> {
+        let mut projects = self.list_all().await;
+        projects.retain(|p| p.kind == ProjectKind::Project);
+        projects
+    }
+
+    pub async fn list_apps(&self) -> Vec<Project> {
+        let mut projects = self.list_all().await;
+        projects.retain(|p| p.kind == ProjectKind::App && !p.removed);
+        projects
+    }
+
+    pub async fn upsert_app(
+        &self,
+        plugin_id: &str,
+        name: &str,
+        root: PathBuf,
+        defaults: Vec<ProjectTool>,
+    ) -> Result<Project, ProjectStoreError> {
+        let id = format!("app_{plugin_id}");
+        let mut map = self.projects.write().await;
+        let mut project = map.get(&id).cloned().unwrap_or_else(|| Project {
+            id: id.clone(),
+            ..Project::default()
+        });
+        project.name = name.to_string();
+        project.root = root;
+        project.kind = ProjectKind::App;
+        project.app_plugin_id = Some(plugin_id.to_string());
+        project.removed = false;
+        for tool in defaults {
+            if !project
+                .tools
+                .iter()
+                .any(|t| t.name == tool.name && t.kind == tool.kind)
+            {
+                project.tools.push(tool);
+            }
+        }
+        validate_tools(&project.tools)?;
+        map.insert(id, project.clone());
+        self.persist(&map).await?;
+        Ok(project)
+    }
+
+    pub async fn mark_removed(&self, id: &str) -> Result<Project, ProjectStoreError> {
+        let mut map = self.projects.write().await;
+        let p = map
+            .get_mut(id)
+            .ok_or_else(|| ProjectStoreError::NotFound(id.to_string()))?;
+        p.removed = true;
+        let removed = p.clone();
+        self.persist(&map).await?;
+        Ok(removed)
     }
 
     pub async fn get(&self, id: &str) -> Option<Project> {
@@ -228,8 +308,7 @@ mod tests {
             root: PathBuf::from("/tmp/test"),
             tools: Vec::new(),
             env: BTreeMap::new(),
-            default_model: None,
-            default_reasoning_effort: None,
+            ..Project::default()
         };
 
         store.insert(p1.clone()).await.unwrap();
@@ -301,6 +380,7 @@ mod tests {
                 env: BTreeMap::new(),
                 default_model: None,
                 default_reasoning_effort: None,
+                ..Default::default()
             })
             .await
             .unwrap();
@@ -341,6 +421,7 @@ mod tests {
                 env: BTreeMap::new(),
                 default_model: None,
                 default_reasoning_effort: None,
+                ..Default::default()
             })
             .await
             .unwrap();
@@ -407,6 +488,7 @@ mod tests {
             env: BTreeMap::new(),
             default_model: None,
             default_reasoning_effort: None,
+            ..Default::default()
         };
         assert_eq!(
             project.enabled_tools().collect::<Vec<_>>(),
@@ -432,6 +514,7 @@ mod tests {
             env: BTreeMap::new(),
             default_model: None,
             default_reasoning_effort: None,
+            ..Default::default()
         };
         let policy = project.policy();
         assert!(!policy.is_mcp_enabled("alpha", false));
@@ -453,6 +536,7 @@ mod tests {
                 env: BTreeMap::new(),
                 default_model: None,
                 default_reasoning_effort: None,
+                ..Default::default()
             })
             .await
             .unwrap();
@@ -487,5 +571,85 @@ mod tests {
 
         let reloaded = ProjectsStore::load(&file).await.unwrap();
         assert_eq!(reloaded.get("p").await.unwrap().default_model, None);
+    }
+
+    #[tokio::test]
+    async fn apps_stay_out_of_the_project_list_and_keep_their_state_across_reinstall() {
+        let dir = tempdir().unwrap();
+        let store = ProjectsStore::load(dir.path().join("projects.json"))
+            .await
+            .unwrap();
+        store
+            .insert(Project {
+                id: "proj_1".into(),
+                name: "Plain".into(),
+                ..Project::default()
+            })
+            .await
+            .unwrap();
+        let app_root = dir.path().join("apps/notes");
+        let first = store
+            .upsert_app(
+                "notes",
+                "Notes",
+                app_root.clone(),
+                vec![tool("plugin.notes", "", true)],
+            )
+            .await
+            .unwrap();
+        assert_eq!(first.id, "app_notes");
+        assert_eq!(first.kind, ProjectKind::App);
+        assert_eq!(first.app_plugin_id.as_deref(), Some("notes"));
+
+        let ids = |mut list: Vec<Project>| {
+            list.sort_by(|a, b| a.id.cmp(&b.id));
+            list.into_iter().map(|p| p.id).collect::<Vec<_>>()
+        };
+        assert_eq!(ids(store.list_projects().await), ["proj_1"]);
+        assert_eq!(ids(store.list_apps().await), ["app_notes"]);
+        assert_eq!(ids(store.list_all().await), ["app_notes", "proj_1"]);
+
+        store
+            .set_env("app_notes", BTreeMap::from([("A".into(), "1".into())]))
+            .await
+            .unwrap();
+        store
+            .update(
+                "app_notes",
+                None,
+                None,
+                Some(vec![tool("plugin.notes", "", false)]),
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(store.mark_removed("app_notes").await.unwrap().removed);
+        assert!(store.list_apps().await.is_empty());
+        assert_eq!(ids(store.list_all().await), ["app_notes", "proj_1"]);
+
+        let again = store
+            .upsert_app(
+                "notes",
+                "Notes 2",
+                app_root,
+                vec![tool("plugin.notes", "", true), tool("extra", "", true)],
+            )
+            .await
+            .unwrap();
+        assert!(!again.removed);
+        assert_eq!(again.name, "Notes 2");
+        assert_eq!(again.env["A"], "1");
+        let enabled: Vec<_> = again
+            .tools
+            .iter()
+            .map(|t| (t.name.as_str(), t.enabled))
+            .collect();
+        assert_eq!(enabled, [("plugin.notes", false), ("extra", true)]);
+
+        let file = std::fs::read_to_string(dir.path().join("projects.json")).unwrap();
+        assert!(file.contains("\"appPluginId\": \"notes\""));
+        assert!(file.contains("\"kind\": \"app\""));
+        assert!(!file.contains("\"removed\""));
     }
 }

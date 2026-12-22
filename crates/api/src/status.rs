@@ -355,7 +355,7 @@ pub async fn get_token_status(
     };
 
     let sessions = state.sessions.list(None).await;
-    let projects = state.projects.list().await;
+    let projects = state.projects.list_all().await;
     let models = state.models.entries().await;
     let data_root = state.data_root.clone();
 

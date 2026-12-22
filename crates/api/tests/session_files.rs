@@ -29,6 +29,7 @@ async fn state(data_dir: &Path, project_root: &Path) -> AppState {
             env: BTreeMap::new(),
             default_model: None,
             default_reasoning_effort: None,
+            ..Default::default()
         })
         .await
         .unwrap();

@@ -102,6 +102,23 @@ impl ArchivalSweeper {
         Ok(report)
     }
 
+    pub async fn archive_session_ids(&self, ids: &[String], now: u64) -> Result<(), ArchivalError> {
+        let db = self.open_db().await?;
+        for id in ids {
+            self.archive(&db, id).await?;
+            if let Some(mut meta) = self.sessions.get(id).await {
+                if meta.state != SessionState::Archived {
+                    meta.state = SessionState::Archived;
+                    meta.archived_at = Some(now);
+                    meta.restored_at = None;
+                    meta.restored_seq = None;
+                    self.sessions.save(&meta).await?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     async fn open_db(&self) -> Result<Arc<ArchiveDb>, ArchivalError> {
         let path = self.data_root.archive_db_file();
         blocking(move || Ok(Arc::new(ArchiveDb::open(&path)?))).await

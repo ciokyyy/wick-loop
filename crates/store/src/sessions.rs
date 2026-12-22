@@ -147,6 +147,27 @@ impl SessionsStore {
             .collect()
     }
 
+    pub async fn archive_project_sessions(
+        &self,
+        project_id: &str,
+        now: u64,
+    ) -> Result<Vec<String>, SessionStoreError> {
+        let mut ids = Vec::new();
+        for mut meta in self.list(Some(project_id)).await {
+            if meta.state == SessionState::Archived {
+                continue;
+            }
+            meta.state = SessionState::Archived;
+            meta.archived_at = Some(now);
+            meta.restored_at = None;
+            meta.restored_seq = None;
+            self.save(&meta).await?;
+            ids.push(meta.id);
+        }
+        ids.sort();
+        Ok(ids)
+    }
+
     pub async fn get(&self, id: &str) -> Option<SessionMeta> {
         let map = self.sessions.read().await;
         map.get(id).cloned()

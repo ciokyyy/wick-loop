@@ -19,6 +19,10 @@ impl DataRoot {
         self.root.join("projects.json")
     }
 
+    pub fn app_dir(&self, plugin_id: &str) -> PathBuf {
+        self.root.join("apps").join(plugin_id)
+    }
+
     pub fn sessions_dir(&self) -> PathBuf {
         self.root.join("sessions")
     }

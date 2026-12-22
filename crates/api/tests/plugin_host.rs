@@ -89,6 +89,7 @@ async fn setup(path: &Path) -> (AppState, String) {
             env: Default::default(),
             default_model: None,
             default_reasoning_effort: None,
+            ..Default::default()
         })
         .await
         .unwrap();

@@ -201,6 +201,7 @@ mod tests {
             env: Default::default(),
             default_model: None,
             default_reasoning_effort: None,
+            ..Default::default()
         };
         let meta = SessionMeta {
             id: "ses_1".into(),
@@ -245,6 +246,7 @@ mod tests {
             env: BTreeMap::from([("TOKEN".to_string(), "abc".to_string())]),
             default_model: None,
             default_reasoning_effort: None,
+            ..Default::default()
         };
         let meta = SessionMeta {
             id: "ses_1".into(),
@@ -294,6 +296,7 @@ mod tests {
             env: BTreeMap::new(),
             default_model: None,
             default_reasoning_effort: None,
+            ..Default::default()
         };
         let meta = SessionMeta {
             id: "ses_1".into(),
@@ -329,6 +332,7 @@ mod tests {
             env: BTreeMap::new(),
             default_model: None,
             default_reasoning_effort: None,
+            ..Default::default()
         };
         let meta = SessionMeta {
             id: "ses_1".into(),

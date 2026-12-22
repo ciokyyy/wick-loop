@@ -74,6 +74,7 @@ async fn fs_guard_lists_inside_and_refuses_outside() {
             env: Default::default(),
             default_model: None,
             default_reasoning_effort: None,
+            ..Default::default()
         })
         .await
         .unwrap();

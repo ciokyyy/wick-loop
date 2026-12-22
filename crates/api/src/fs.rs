@@ -70,7 +70,7 @@ fn guarded(path: &str, roots: &[PathBuf]) -> Result<PathBuf, (StatusCode, String
 async fn project_roots(state: &AppState) -> Vec<PathBuf> {
     state
         .projects
-        .list()
+        .list_projects()
         .await
         .into_iter()
         .map(|project| project.root)

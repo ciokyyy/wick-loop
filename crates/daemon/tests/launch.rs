@@ -48,6 +48,7 @@ fn fixture_with_env(env: BTreeMap<String, String>) -> Fixture {
         env,
         default_model: None,
         default_reasoning_effort: None,
+        ..Default::default()
     };
     let meta = SessionMeta {
         id: "ses_1".into(),
@@ -201,6 +202,7 @@ fn a_launch_without_a_config_root_names_no_config_files() {
         env: Default::default(),
         default_model: None,
         default_reasoning_effort: None,
+        ..Default::default()
     };
     let meta = SessionMeta {
         id: "ses_1".into(),

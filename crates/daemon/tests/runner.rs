@@ -196,6 +196,7 @@ async fn runner_with_options(
             env: Default::default(),
             default_model: None,
             default_reasoning_effort: None,
+            ..Default::default()
         })
         .await
         .unwrap();

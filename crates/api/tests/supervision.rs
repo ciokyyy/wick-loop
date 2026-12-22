@@ -110,6 +110,7 @@ async fn setup_with(path: &std::path::Path, fail_cancel: bool) -> (AppState, Arc
             env: Default::default(),
             default_model: None,
             default_reasoning_effort: None,
+            ..Default::default()
         })
         .await
         .unwrap();
@@ -198,6 +199,7 @@ async fn setup_with_sources(
             env: Default::default(),
             default_model: None,
             default_reasoning_effort: None,
+            ..Default::default()
         })
         .await
         .unwrap();

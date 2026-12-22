@@ -10,6 +10,27 @@
     "version": "0.0.40"
   },
   "paths": {
+    "/api/apps": {
+      "get": {
+        "tags": [],
+        "operationId": "list_apps",
+        "responses": {
+          "200": {
+            "description": "List installed Apps",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/builds": {
       "get": {
         "tags": [
@@ -546,6 +567,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "description": "Required (true) to remove an App, which archives its Sessions",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -553,10 +583,13 @@
             "description": "External plugin removed"
           },
           "400": {
-            "description": "Plugin is not removable"
+            "description": "Plugin is not removable, or an App without confirm=true"
           },
           "404": {
             "description": "Unknown plugin"
+          },
+          "409": {
+            "description": "A Session of the App is running"
           }
         }
       }
@@ -672,6 +705,85 @@
           },
           "400": {
             "description": "Plugin cannot be reloaded"
+          },
+          "404": {
+            "description": "Unknown plugin"
+          }
+        }
+      }
+    },
+    "/api/plugins/{id}/secrets": {
+      "get": {
+        "tags": [
+          "crate::plugins"
+        ],
+        "operationId": "get_plugin_secrets",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Plugin id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Names of the Server secrets; values never leave the daemon",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown plugin"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "crate::plugins"
+        ],
+        "operationId": "put_plugin_secrets",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Plugin id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Names of the Server secrets after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid variable name"
           },
           "404": {
             "description": "Unknown plugin"
@@ -3163,6 +3275,31 @@
           }
         }
       },
+      "AppManifestDto": {
+        "type": "object",
+        "required": [
+          "title",
+          "entry",
+          "layout"
+        ],
+        "properties": {
+          "entry": {
+            "type": "string"
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "layout": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "AttachRequest": {
         "type": "object",
         "required": [
@@ -3724,6 +3861,16 @@
           "hasMcp"
         ],
         "properties": {
+          "app": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AppManifestDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "capabilities": {
             "type": "array",
             "items": {
@@ -4286,6 +4433,12 @@
           "active": {
             "type": "boolean"
           },
+          "appProjectId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "devMode": {
             "type": "boolean"
           },
@@ -4318,6 +4471,9 @@
                 "type": "null"
               }
             ]
+          },
+          "restartPending": {
+            "type": "boolean"
           },
           "state": {
             "type": "string"
@@ -4409,6 +4565,12 @@
           "tools"
         ],
         "properties": {
+          "appPluginId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "defaultModel": {
             "type": [
               "string",
@@ -4424,6 +4586,9 @@
           "id": {
             "type": "string"
           },
+          "kind": {
+            "$ref": "#/components/schemas/ProjectKindDto"
+          },
           "name": {
             "type": "string"
           },
@@ -4437,6 +4602,13 @@
             }
           }
         }
+      },
+      "ProjectKindDto": {
+        "type": "string",
+        "enum": [
+          "project",
+          "app"
+        ]
       },
       "ProjectToolDto": {
         "type": "object",

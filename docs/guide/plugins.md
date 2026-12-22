@@ -122,6 +122,23 @@ The `wickslate` plugin (a view-only board canvas, `<config_root>/plugins/wicksla
 }
 ```
 
+## App plugins
+
+An external plugin may add one `app` block to `plugin.json` and become an App: a plugin with its own Project-like workspace.
+
+```json
+"app": { "title": "Notes", "icon": "notebook", "entry": "ui/app.js", "layout": "default",
+         "tools": { "mcp": { "enable": [], "disable": [] }, "builtin": { "enable": [], "disable": ["bash"] } } }
+```
+
+`entry` falls back to `ui.entry`; a manifest with neither is rejected. `layout` is `default` or `custom` (default `default`). `tools` lists the switches the App Project starts with: `mcp` names pass `valid_tool_name`, `builtin` names must be switchable built-ins (see [MCP servers](mcp-servers.md)); anything else rejects the manifest. When the plugin has an `mcp` block, its `plugin.<id>` entry in `mcp.json` is written `gated: true` and the App Project starts with that tool on.
+
+The daemon creates `<data_root>/apps/<id>/` and an App Project `app_<id>` (kind `app`, `appPluginId` set) when the plugin loads or is enabled. Reinstalling reuses the same Project: its Env and User tool switches stay, and only missing default tools are added. `GET /api/apps` lists the App Projects of enabled plugins (disabling hides an App, keeping its Sessions and data); `GET /api/projects` does not, and `DELETE /api/projects/{id}` answers `400` for one.
+
+Secrets are plugin-owned variables in `<config_root>/plugin-secrets.json` (mode 0600). `GET /api/plugins/{id}/secrets` returns only names (`{ "names": [...] }`); `PUT` takes `{ "set": {NAME: value}, "remove": [NAME] }` and `400`s a name outside `[A-Za-z_][A-Za-z0-9_]*`. The daemon adds them to the plugin server's environment before its `WICK_*` variables. They never enter a Session Toolbox, Project Env or the status API. A change restarts a running server at once (an eager server starts again; a lazy one on its next request), or sets `restartPending` (present only when true) and restarts when the App has no active turn. A corrupt secrets file is an error; the daemon never overwrites it.
+
+Disabling an App plugin answers `409` while its Project has an active turn. `DELETE /api/plugins/external/{id}?confirm=true` removes an App: the daemon revokes the plugin token, stops the server, answers `409` if a turn is active, archives the App's Sessions, marks the Project removed and drops `plugin.<id>` from `mcp.json`. `apps/<id>/` stays on disk. Without `confirm=true` an App answers `400`; other plugins need no confirmation. A repeated call finishes the removal.
+
 ## External lifecycle
 
 `lazy: true` plugins start in `state: "idle"` and spawn on first target resolution (bound to an ephemeral loopback port with a 256-bit `WICK_PLUGIN_TOKEN`, health-checked for up to 5 seconds, with one early-exit retry). `lazy: false` plugins start asynchronously at boot, registration, or enable, reporting `state: "starting"` until healthy. `devMode` stops the managed child and reports `state: "dev"` (`active: true`); leaving `devMode` returns to `idle` or starts a non-lazy child. Unexpected exits retry with 1s/2s/4s backoff and latch `state: "crashed"` after three crashes within 60 seconds; target resolution then answers `503`, and `reload` or disable-then-enable clears the crash window. Idle reaping runs every 60 seconds and skips plugins with in-flight requests. Process-group records live in `<data_root>/ext-plugins/` and are adopted and cleaned at daemon startup. MCP-only plugins (`server` omitted) report `state: "running"` with `active: true` once synced and have no HTTP target. Managed children receive `WICK_HOST_API=http://127.0.0.1:<bound daemon port>/plugin-host/v1`, the base URL of the read-only plugin host API, and `${WICK_HOST_API}` expands in server command, `cwd`, and env values.
@@ -148,6 +165,7 @@ The management endpoints are:
 - `PUT /api/plugins/{id}`: update a plugin with `{ "enabled": bool }` or `{ "devMode": bool }` (at least one field is required; an empty body is `400`, an unknown id is `404`). Built-ins reject `devMode` with `400`; `devMode` is valid only for external plugins declaring `server.devUrl`.
 - `POST /api/plugins/external`: register an external plugin directory with `{ "path": "/absolute/path" }` and return `201`; relative or missing paths are `400`, duplicate IDs are `409`.
 - `DELETE /api/plugins/external/{id}`: remove an explicit external plugin (`204`). Directory-discovered plugins return `400`; remove their directory or disable them instead.
+- `GET /api/plugins/{id}/secrets`, `PUT /api/plugins/{id}/secrets`: App secret names and updates (see App plugins). `GET /api/apps` lists the App Projects of enabled plugins.
 - `POST /api/plugins/{id}/reload`: reload an external plugin from `plugin.json`. Invalid manifests return `400` and leave any running child untouched; a valid reload stops and restarts the plugin when enabled outside `devMode` and non-lazy, and resets the crash window. Built-ins return `400` with `built-in plugins cannot be reloaded; toggle enabled instead`; an unknown id is `404`.
 - `GET /api/plugins/{id}/logs`: `{ "lines": [...] }` from the child stderr ring buffer (last 200 lines, each capped at 4 KiB) for external plugins; `{ "lines": [] }` for built-ins; an unknown id is `404`.
 

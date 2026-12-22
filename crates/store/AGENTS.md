@@ -14,6 +14,8 @@ Filesystem persistence and storage layer:
 - `EventLog`: segmented append-only log with a sidecar segment/turn index, bounded live ring and tail reads. `session_event_lines(root, session_id)` returns every event line of one Session from the live `events/*.jsonl` files in name order, or from `archive.db` (then a legacy `events.zstd`) when the live files hold nothing; `crates/api` status and the digest read through it, so both see an archived Session the same way
 - `EventCoalescer` and `CoalescedWriter`: assistant-text buffer and one-event writes
 - `ArchivalSweeper`: active -> archived -> restored lifecycle over `ArchiveDb`, the one SQLite file `<data_root>/archive.db` (`DataRoot::archive_db_file`) with `search` and `tool_stats` for retros
+- `ProjectKind` (`project` default, `app`) and `Project.app_plugin_id`/`removed` mark App Projects (id `app_<plugin>`). `list_projects` is the user's list, `list_apps` the live Apps, `list_all` everything (skills, status); there is no bare `list`. `upsert_app` reuses the Project on reinstall, keeping Env and tool switches and adding only missing default tools. `DataRoot::app_dir` is `<data_root>/apps/<id>`.
+- `PluginSecretsStore`: `<config root>/plugin-secrets.json`, `plugin_id -> NAME -> value`, written atomically with 0600; `names` never returns values. `SessionsStore::archive_project_sessions` and `ArchivalSweeper::archive_session_ids` archive every Session of a Project at once.
 - `tool_keys`: the JSON file Settings writes tool keys into (`{ "BRAVE_API_KEY": "…" }`); `NAMES`/`variable` map the three Settings names to their stored names, `set` stores or removes one key, files are written atomically with 0600 because they hold keys.
 
 ## Event log

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -5,7 +6,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
-use axum::extract::{Path, Request, State};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -13,6 +14,7 @@ use axum::Json;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::routes::{EnvDto, EnvRequest};
 use crate::state::AppState;
 
 pub struct ActivityTracker {
@@ -120,6 +122,15 @@ pub struct ExternalPluginSummary {
     pub has_dev_url: bool,
     pub has_mcp: bool,
     pub ui: Option<serde_json::Value>,
+    pub app: Option<AppManifestDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct AppManifestDto {
+    pub title: String,
+    pub icon: Option<String>,
+    pub entry: String,
+    pub layout: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -134,6 +145,9 @@ pub struct PluginStatusDto {
     pub generation: u64,
     pub error: Option<String>,
     pub manifest: Option<ExternalPluginSummary>,
+    pub app_project_id: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub restart_pending: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, ToSchema)]
@@ -146,6 +160,11 @@ pub struct PluginUpdateRequest {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct PluginLogsDto {
     pub lines: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RemoveQuery {
+    confirm: Option<bool>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, ToSchema)]
@@ -181,6 +200,44 @@ pub trait PluginController: Send + Sync {
     fn skill_roots(&self) -> Vec<std::path::PathBuf> {
         Vec::new()
     }
+    async fn secret_names(&self, id: &str) -> Result<Vec<String>, PluginApiError> {
+        Err(PluginApiError::NotFound(format!("plugin '{id}' not found")))
+    }
+    async fn update_secrets(
+        &self,
+        id: &str,
+        _set: BTreeMap<String, String>,
+        _remove: Vec<String>,
+    ) -> Result<(), PluginApiError> {
+        Err(PluginApiError::NotFound(format!("plugin '{id}' not found")))
+    }
+    async fn quiesce(&self, _id: &str) -> Result<(), PluginApiError> {
+        Ok(())
+    }
+}
+
+pub async fn project_turn_active(
+    sessions: &store::SessionsStore,
+    steers: &wick_core::steer::SteerQueues,
+    project_id: &str,
+) -> bool {
+    sessions
+        .list(Some(project_id))
+        .await
+        .into_iter()
+        .any(|session| {
+            steers
+                .get(&session.id)
+                .is_some_and(|queue| queue.is_turn_active())
+        })
+}
+
+async fn app_project_id(state: &AppState, plugin_id: &str) -> Option<String> {
+    let plugins = state.plugins.list().await;
+    plugins
+        .into_iter()
+        .find(|plugin| plugin.id == plugin_id)?
+        .app_project_id
 }
 
 #[derive(Debug, Default)]
@@ -310,7 +367,67 @@ pub async fn update_plugin(
             "at least one of enabled or devMode is required".into(),
         ));
     }
+    if patch.enabled == Some(false) {
+        if let Some(project_id) = app_project_id(&state, &id).await {
+            if project_turn_active(&state.sessions, &state.steers, &project_id).await {
+                return Err(PluginApiError::Conflict(
+                    "Stop the App's running Sessions first".into(),
+                ));
+            }
+        }
+    }
     state.plugins.update(&id, patch).await.map(Json)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/plugins/{id}/secrets",
+    params(("id" = String, Path, description = "Plugin id")),
+    responses(
+        (status = 200, description = "Names of the Server secrets; values never leave the daemon", body = EnvDto),
+        (status = 404, description = "Unknown plugin")
+    )
+)]
+pub async fn get_plugin_secrets(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<EnvDto>, PluginApiError> {
+    let names = state.plugins.secret_names(&id).await?;
+    Ok(Json(EnvDto { names }))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/plugins/{id}/secrets",
+    request_body = EnvRequest,
+    params(("id" = String, Path, description = "Plugin id")),
+    responses(
+        (status = 200, description = "Names of the Server secrets after the change", body = EnvDto),
+        (status = 400, description = "Invalid variable name"),
+        (status = 404, description = "Unknown plugin")
+    )
+)]
+pub async fn put_plugin_secrets(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(request): Json<EnvRequest>,
+) -> Result<Json<EnvDto>, PluginApiError> {
+    if let Some(name) = request
+        .set
+        .keys()
+        .chain(&request.remove)
+        .find(|name| !store::plugin_secrets::valid_secret_name(name))
+    {
+        return Err(PluginApiError::BadRequest(format!(
+            "{name} is not a valid variable name"
+        )));
+    }
+    state
+        .plugins
+        .update_secrets(&id, request.set, request.remove)
+        .await?;
+    let names = state.plugins.secret_names(&id).await?;
+    Ok(Json(EnvDto { names }))
 }
 
 #[utoipa::path(
@@ -374,17 +491,56 @@ pub async fn add_external_plugin(
 #[utoipa::path(
     delete,
     path = "/api/plugins/external/{id}",
-    params(("id" = String, Path, description = "Plugin id")),
+    params(
+        ("id" = String, Path, description = "Plugin id"),
+        ("confirm" = Option<bool>, Query, description = "Required (true) to remove an App, which archives its Sessions")
+    ),
     responses(
         (status = 204, description = "External plugin removed"),
-        (status = 400, description = "Plugin is not removable"),
-        (status = 404, description = "Unknown plugin")
+        (status = 400, description = "Plugin is not removable, or an App without confirm=true"),
+        (status = 404, description = "Unknown plugin"),
+        (status = 409, description = "A Session of the App is running")
     )
 )]
 pub async fn remove_external_plugin(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    Query(query): Query<RemoveQuery>,
 ) -> Result<StatusCode, PluginApiError> {
+    if let Some(project_id) = app_project_id(&state, &id).await {
+        if query.confirm != Some(true) {
+            return Err(PluginApiError::BadRequest(
+                "removing an App archives its Sessions; pass confirm=true".into(),
+            ));
+        }
+        state.plugins.quiesce(&id).await?;
+        if project_turn_active(&state.sessions, &state.steers, &project_id).await {
+            return Err(PluginApiError::Conflict(
+                "Stop the App's running Sessions first".into(),
+            ));
+        }
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_millis() as u64);
+        let ids = state
+            .sessions
+            .archive_project_sessions(&project_id, now)
+            .await
+            .map_err(|error| PluginApiError::Internal(error.to_string()))?;
+        store::ArchivalSweeper::new(
+            state.data_root.clone(),
+            state.sessions.clone(),
+            store::ArchivalConfig::default(),
+        )
+        .archive_session_ids(&ids, now)
+        .await
+        .map_err(|error| PluginApiError::Internal(error.to_string()))?;
+        state
+            .projects
+            .mark_removed(&project_id)
+            .await
+            .map_err(|error| PluginApiError::Internal(error.to_string()))?;
+    }
     state.plugins.remove_external(&id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

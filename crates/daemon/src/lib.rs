@@ -655,6 +655,13 @@ impl Daemon {
         let service_flags = plugin_manager.service_flags();
         let harness = plugin_manager.harness_router();
         plugin_manager.reconcile_mcp()?;
+        plugin_manager
+            .provision_apps(ext_plugins::AppStores {
+                projects: projects.clone(),
+                sessions: sessions.clone(),
+                steers: app_state.steers.clone(),
+            })
+            .await?;
         let login = Arc::new(
             login::AgyLogin::new(accounts_dir, bins.agy)
                 .with_keys(keys_file.clone())

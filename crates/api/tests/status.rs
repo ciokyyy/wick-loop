@@ -64,6 +64,7 @@ async fn system_status_returns_host_memory_disk_and_runtime_rows() {
             env: Default::default(),
             default_model: None,
             default_reasoning_effort: None,
+            ..Default::default()
         })
         .await
         .unwrap();
@@ -150,6 +151,7 @@ async fn token_status_aggregates_active_archived_latency_and_tool_sinks() {
             env: Default::default(),
             default_model: None,
             default_reasoning_effort: None,
+            ..Default::default()
         })
         .await
         .unwrap();
