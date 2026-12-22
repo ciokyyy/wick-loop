@@ -74,7 +74,7 @@ export interface ContextBreakdown {
 export type SessionStatus = 'idle' | 'working' | 'failed' | 'paused';
 export type SteerRoute = 'pending' | 'injected' | 'idle' | 'cap' | 'retry';
 
-type EventKind =
+export type EventKind =
   | 'session_title'
   | 'status'
   | 'prompt'

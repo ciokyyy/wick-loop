@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { applyEvent, applySnapshot, emptyFeedState, type FeedState } from './feed';
-import type { SessionEvent } from './api/types';
+import type { EventKind, SessionEvent } from './api/types';
 
-const ev = (kind: SessionEvent['kind'], data: Record<string, unknown>, seq = 1): SessionEvent => ({
+const ev = (kind: EventKind, data: Record<string, unknown>, seq = 1): SessionEvent => ({
   v: 1,
   seq,
   sessionId: 's1',
@@ -505,4 +505,34 @@ it('matches exact ids before text fallback for duplicate queued steers', () => {
   expect(queued.items).toHaveLength(2);
   expect(queued.items[0]).toMatchObject({ id: 'opt-1', optimistic: true });
   expect(queued.items[1]).toMatchObject({ id: 'srv-2', optimistic: false });
+});
+
+const eventKinds: Record<EventKind, SessionEvent> = {
+  session_title: ev('session_title', { title: 'Named' }),
+  status: ev('status', { state: 'working' }),
+  prompt: ev('prompt', { text: 'hello' }),
+  assistant_chunk: ev('assistant_chunk', { text: 'hi' }),
+  thinking_chunk: ev('thinking_chunk', { text: 'thinking' }),
+  tool_started: ev('tool_started', { id: 't1', name: 'bash', input: { command: 'ls' } }),
+  tool_finished: ev('tool_finished', { id: 't1', result: 'ok' }),
+  steer_queued: ev('steer_queued', { id: 'st1', text: 'wait' }),
+  steer_delivered: ev('steer_delivered', { id: 'st1', kind: 'steer', text: 'wait', route: 'injected' }),
+  notice: ev('notice', { text: 'note' }),
+  compression: ev('compression', { action: 'compress', args: { ranges: [{ start: 1, end: 2 }] }, result: 'folded' }),
+  usage: ev('usage', { inputTokens: 10, contextWindow: 100 }),
+  error: ev('error', { message: 'boom' }),
+  plugins_changed: ev('plugins_changed', { pluginId: 'craft', generation: 1 }),
+  timing: ev('timing', { ms: 12 })
+};
+
+describe('EventKind exhaustiveness', () => {
+  it('routes every event kind through applyEvent', () => {
+    for (const event of Object.values(eventKinds)) {
+      expect(() => applyEvent(emptyFeedState(), event)).not.toThrow();
+    }
+  });
+
+  it('rejects an unknown event kind at the exhaustiveness guard', () => {
+    expect(() => applyEvent(emptyFeedState(), ev('unknown' as EventKind, {}))).toThrow('Unhandled EventKind: unknown');
+  });
 });

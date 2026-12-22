@@ -396,6 +396,10 @@ function applySteerQueued(state: FeedState, data: Record<string, unknown>): Feed
   };
 }
 
+function assertUnreachable(value: never): never {
+  throw new Error(`Unhandled EventKind: ${String(value)}`);
+}
+
 export function applyEvent(state: FeedState, event: SessionEvent): FeedState {
   const data = event.data ?? {};
   switch (event.kind) {
@@ -514,7 +518,12 @@ export function applyEvent(state: FeedState, event: SessionEvent): FeedState {
       };
     }
 
-    default:
+    case 'session_title':
+    case 'plugins_changed':
+    case 'timing':
       return state;
+
+    default:
+      return assertUnreachable(event.kind);
   }
 }
