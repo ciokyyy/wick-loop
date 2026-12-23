@@ -1189,6 +1189,9 @@ fn map_event(
             title,
         } => {
             let display = tracker.on_start(&id, &name, &input, title.as_deref(), project_root);
+            if !tracker.mark_started(&id) {
+                return None;
+            }
             let mut obj = serde_json::json!({ "id": id, "name": name, "input": input });
             if let Some(display) = display {
                 obj["display"] = display;
@@ -1228,11 +1231,17 @@ fn map_event(
             }
             (EventKind::ToolFinished, obj)
         }
-        HarnessEvent::TurnFinished { stop_reason, usage } => (
-            EventKind::Status,
-            serde_json::json!({ "state": "idle", "stopReason": stop_reason, "usage": usage }),
-        ),
-        HarnessEvent::Error(message) => (EventKind::Error, error_data(message, "harness", true)),
+        HarnessEvent::TurnFinished { stop_reason, usage } => {
+            tracker.clear_started();
+            (
+                EventKind::Status,
+                serde_json::json!({ "state": "idle", "stopReason": stop_reason, "usage": usage }),
+            )
+        }
+        HarnessEvent::Error(message) => {
+            tracker.clear_started();
+            (EventKind::Error, error_data(message, "harness", true))
+        }
     };
     Some(SessionEvent::new(session_id, 0, kind, data))
 }
@@ -1492,5 +1501,75 @@ mod tests {
         assert_eq!(upd.kind, EventKind::Error);
         assert_eq!(upd.data["terminal"], false);
         assert_eq!(upd.data["source"], "update");
+    }
+
+    #[test]
+    fn repeated_tool_input_updates_persist_one_started_and_finish_keeps_latest_input() {
+        let mut tracker = ToolTracker::default();
+        let root = Path::new("/tmp");
+        let mut persisted = Vec::new();
+        for step in 0..4 {
+            if let Some(mapped) = map_event(
+                "ses_1",
+                HarnessEvent::ToolStarted {
+                    id: "call-1".into(),
+                    name: "edit".into(),
+                    input: serde_json::json!({"step": step}),
+                    title: None,
+                },
+                &mut tracker,
+                root,
+            ) {
+                persisted.push(mapped);
+            }
+        }
+        if let Some(mapped) = map_event(
+            "ses_1",
+            HarnessEvent::ToolFinished {
+                id: "call-1".into(),
+                output: serde_json::json!("ok"),
+                status: Some("completed".into()),
+            },
+            &mut tracker,
+            root,
+        ) {
+            persisted.push(mapped);
+        }
+        let starts: Vec<_> = persisted
+            .iter()
+            .filter(|event| event.kind == EventKind::ToolStarted)
+            .collect();
+        assert_eq!(starts.len(), 1);
+        let finish = persisted
+            .iter()
+            .find(|event| event.kind == EventKind::ToolFinished)
+            .expect("one tool_finished");
+        assert_eq!(finish.data["input"], serde_json::json!({"step": 3}));
+        assert_eq!(persisted.len(), 2);
+
+        map_event(
+            "ses_1",
+            HarnessEvent::TurnFinished {
+                stop_reason: Some("end_turn".into()),
+                usage: None,
+            },
+            &mut tracker,
+            root,
+        );
+        let next_turn = map_event(
+            "ses_1",
+            HarnessEvent::ToolStarted {
+                id: "call-1".into(),
+                name: "edit".into(),
+                input: serde_json::json!({"fresh": true}),
+                title: None,
+            },
+            &mut tracker,
+            root,
+        );
+        assert!(
+            next_turn.is_some_and(|event| event.kind == EventKind::ToolStarted),
+            "each turn gets one tool_started again"
+        );
     }
 }

@@ -351,6 +351,9 @@ fn facts(lines: &[String]) -> Facts {
                     continue;
                 };
                 let call = &mut facts.tools[at];
+                if let Some(input) = event.data.get("input") {
+                    call.input = cap(&input.to_string(), MAX_INPUT_CHARS);
+                }
                 call.exit = exit_status(&output);
                 call.error = first_error_line(&output);
             }
@@ -776,5 +779,33 @@ mod tests {
         let (names, modules) = listed(catalog);
         assert!(names.contains("ember-flow"));
         assert!(modules.contains("media"));
+    }
+    #[test]
+    fn a_finished_tool_takes_the_latest_input_from_the_finish_event() {
+        let lines: Vec<String> = [
+            SessionEvent::new(
+                "s",
+                1,
+                EventKind::ToolStarted,
+                serde_json::json!({ "id": "call-1", "name": "edit", "input": { "step": 0 } }),
+            ),
+            SessionEvent::new(
+                "s",
+                2,
+                EventKind::ToolFinished,
+                serde_json::json!({
+                    "id": "call-1",
+                    "output": "ok",
+                    "status": "completed",
+                    "input": { "step": 3 }
+                }),
+            ),
+        ]
+        .iter()
+        .map(|event| serde_json::to_string(event).expect("event json"))
+        .collect();
+        let facts = facts(&lines);
+        assert_eq!(facts.tools.len(), 1);
+        assert_eq!(facts.tools[0].input, r#"{"step":3}"#);
     }
 }

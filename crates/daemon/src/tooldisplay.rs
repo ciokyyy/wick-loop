@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -11,6 +11,7 @@ const MAX_SNAPSHOTS: usize = 200;
 #[derive(Default)]
 pub struct ToolTracker {
     entries: HashMap<String, TrackedTool>,
+    started: HashSet<String>,
     spill_dir: Option<PathBuf>,
 }
 
@@ -25,8 +26,17 @@ impl ToolTracker {
     pub fn with_spill_dir(spill_dir: impl Into<PathBuf>) -> Self {
         Self {
             entries: HashMap::new(),
+            started: HashSet::new(),
             spill_dir: Some(spill_dir.into()),
         }
+    }
+
+    pub fn mark_started(&mut self, id: &str) -> bool {
+        self.started.insert(id.to_string())
+    }
+
+    pub fn clear_started(&mut self) {
+        self.started.clear();
     }
 
     pub fn on_start(
