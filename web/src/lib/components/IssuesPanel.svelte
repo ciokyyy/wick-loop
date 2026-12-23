@@ -16,7 +16,7 @@
   import { pluginStore } from '$lib/plugins/store.svelte';
   import { insertAt } from '$lib/voice';
   import { createVoiceInput } from '$lib/voiceInput.svelte';
-  import { acceptIssueText, appendGrillAnswers, fixText, joinFront, previewText, splitFront } from '$lib/issues';
+  import { acceptIssueText, appendGrillAnswers, fixText, hasGrillAnswers, joinFront, previewText, splitFront } from '$lib/issues';
   import { ISSUE_CONTEXT } from '$lib/openui/issueContext';
   import type { OpenUIActionResult } from '$lib/openui/ActionBar.svelte';
   import IssueStatusBadge from './IssueStatusBadge.svelte';
@@ -59,7 +59,8 @@
   const issueContext = {
     get projectId() { return projectId; },
     get wickslateEnabled() { return wickslateEnabled; },
-    get openEditor() { return openEditor; }
+    get openEditor() { return openEditor; },
+    get grillAnswered() { return (title: string, count: number) => hasGrillAnswers(current?.text ?? '', title, count); }
   };
   const issueContextMap = new Map([[ISSUE_CONTEXT, issueContext]]);
   setContext(ISSUE_CONTEXT, issueContext);

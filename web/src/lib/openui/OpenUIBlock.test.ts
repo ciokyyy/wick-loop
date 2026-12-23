@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { hasGrillAnswers } from '../issues';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import OpenUIBlock from './OpenUIBlock.svelte';
 import { splitOpenUIBlocks } from './parser';
@@ -309,6 +310,49 @@ describe('OpenUIBlock Grill flow', () => {
     expect(screen.queryByText('Answers sent to the agent')).toBeNull();
     expect(screen.queryByLabelText('Custom answer')).toBeNull();
     expect(grillAnswered).toHaveBeenCalledWith('Round 1', 2);
+  });
+
+  it('derives Issue saved status from the full marker and hides the question list', () => {
+    const saved =
+      '## Answers\n\nGrill: Round 1 (2 questions)\n1. Where should cards live?:\n  A · Inline feed — In the feed\n2. After sending?:\n  skipped\n';
+    const context = new Map([
+      [
+        ISSUE_CONTEXT,
+        {
+          ...issueContextDefaults(),
+          grillAnswered: (title: string, count: number) => hasGrillAnswers(saved, title, count)
+        }
+      ]
+    ]);
+    render(OpenUIBlock, {
+      props: { source: grillSource, closed: true },
+      context
+    });
+    expect(screen.getByText('Answers saved to the issue')).toBeTruthy();
+    expect(screen.getByText('2/2 saved')).toBeTruthy();
+    expect(screen.queryByText('Where should cards live?')).toBeNull();
+    expect(screen.queryByText('Inline feed')).toBeNull();
+    expect(screen.queryByLabelText('Custom answer')).toBeNull();
+  });
+
+  it('opens the Issue wizard for a legacy count-less marker', () => {
+    const legacy = '## Answers\n\nGrill: Round 1\n1. Where should cards live?:\n  A · Inline feed\n';
+    const context = new Map([
+      [
+        ISSUE_CONTEXT,
+        {
+          ...issueContextDefaults(),
+          grillAnswered: (title: string, count: number) => hasGrillAnswers(legacy, title, count)
+        }
+      ]
+    ]);
+    render(OpenUIBlock, {
+      props: { source: grillSource, closed: true },
+      context
+    });
+    expect(screen.getByText('Question 1 of 2')).toBeTruthy();
+    expect(screen.queryByText('Answers saved to the issue')).toBeNull();
+    expect(screen.queryByText('2/2 saved')).toBeNull();
   });
 });
 

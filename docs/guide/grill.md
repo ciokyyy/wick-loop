@@ -50,7 +50,11 @@ Click `Answers sent` to expand the raw compact message under the pill and use Co
 
 ## Issue answers
 
-When a Grill block renders inside an Issue editor, it uses the full question-and-answer form instead of the compact Session lines. Each numbered line repeats the question and the chosen option label and detail, with an optional `(note: ...)`; custom answers read `custom answer — text`, skipped questions read `skipped`, and the broader clarification gets its own section. Saving writes that block into the Issue's `## Answers` section.
+When a Grill block renders inside an Issue editor, it uses the full question-and-answer form instead of the compact Session lines. Each numbered line repeats the question and the chosen option label and detail, with an optional `(note: ...)`; custom answers read `custom answer — text`, skipped questions read `skipped`, and the broader clarification gets its own section.
+
+Saving writes that block once into the Issue's first exact `## Answers` section, before the next H2 heading, or creates the section when it is absent, so later sections such as `## Fix notes` and its `###` subsections stay intact. A count-bearing marker `Grill: <normalised title> (<N> question[s])` heads the block; question and answer lines follow once. Saved detection scans every exact `## Answers` section for a matching title and count marker, so legacy count-less markers are not treated as saved.
+
+Because saved status is read from the persisted Issue text, reloading the Issue shows only the `Answers saved to the issue` status row and the header count on the Grill card, with no repeated question or answer list. While saving or on a failed or 409 save, the card keeps the wizard open with an inline error and retry button; the editor keeps the optimistic text and the Issues panel keeps its conflict actions until the save succeeds.
 
 ## Multiple rounds
 

@@ -524,9 +524,17 @@ describe('IssuesPanel', () => {
     const body = mocks.saveIssue.mock.calls[0][2] as { text: string; baseVersion: string };
     expect(body.baseVersion).toBe('v1');
     expect(body.text).toContain('## Answers');
-    expect(body.text).toContain('Grill: Board preview placement');
+    expect(body.text).toContain('Grill: Board preview placement (1 question)');
     expect(body.text).toContain('1. Where should it open?:\n  A · Inline board — In the preview');
     expect(body.text).toContain('Broader clarification:\n  Keep it small');
+    expect((body.text.match(/^Grill: Board preview placement \(1 question\)$/gm) ?? [])).toHaveLength(1);
+    expect((body.text.match(/A · Inline board — In the preview/g) ?? [])).toHaveLength(1);
+    const card = await screen.findByTestId('grill');
+    expect(within(card).getByText('Answers saved to the issue')).toBeTruthy();
+    expect(within(card).getByText('1/1 saved')).toBeTruthy();
+    expect(within(card).queryByRole('button', { name: 'Send all answers' })).toBeNull();
+    expect(within(card).queryByText('Where should it open?')).toBeNull();
+    expect(within(card).queryByRole('button', { name: /Inline board/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Accept' })).toBeTruthy();
   });
 
@@ -553,10 +561,147 @@ describe('IssuesPanel', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Send A' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Send all answers' }));
     expect(await screen.findByRole('button', { name: 'Reload (discard mine)' })).toBeTruthy();
+    const card = await screen.findByTestId('grill');
+    expect((await within(card).findByRole('alert')).textContent).toBe('409 conflict');
+    expect(within(card).getByText('Before you send')).toBeTruthy();
+    expect(within(card).getByRole('button', { name: 'Send all answers again' })).toBeTruthy();
+    expect(within(card).queryByText('Answers saved to the issue')).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: 'Source' }));
     const textarea = screen.getByRole('textbox', { name: 'Issue text' }) as HTMLTextAreaElement;
     expect(textarea.value).toContain('## Answers');
-    expect(textarea.value).toContain('Grill: Board preview placement');
+    expect(textarea.value).toContain('Grill: Board preview placement (1 question)');
+    expect(textarea.value).toContain('1. Where should it open?:\n  A · Inline board');
+  });
+
+  it('retries a failed Grill save without duplicating the appended round', async () => {
+    const waiting = {
+      ...detail,
+      status: 'waiting-approval',
+      text: [
+        '---',
+        'title: Broken thing',
+        'status: waiting-approval',
+        '---',
+        '',
+        '```openui',
+        'root = Grill("Board preview placement", [{question: "Where should it open?", options: [{label: "Inline board", recommended: true}]}])',
+        '```',
+        ''
+      ].join('\n')
+    };
+    mocks.issue.mockResolvedValue(waiting);
+    mocks.saveIssue.mockRejectedValueOnce(new Error('disk full'));
+    mocks.saveIssue.mockImplementationOnce(async (_projectId: string, _issueId: string, body: { text: string }) => ({
+      ...waiting,
+      text: body.text,
+      version: 'v2'
+    }));
+    await openIssue();
+    await fireEvent.click(await screen.findByRole('button', { name: /Inline board/ }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Send A' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Send all answers' }));
+    const card = await screen.findByTestId('grill');
+    expect((await within(card).findByRole('alert')).textContent).toBe('disk full');
+    await fireEvent.click(within(card).getByRole('button', { name: 'Send all answers again' }));
+    await waitFor(() => expect(mocks.saveIssue).toHaveBeenCalledTimes(2));
+    const retried = mocks.saveIssue.mock.calls[1][2].text as string;
+    expect((retried.match(/^Grill: Board preview placement \(1 question\)$/gm) ?? [])).toHaveLength(1);
+    expect((retried.match(/A · Inline board/g) ?? [])).toHaveLength(1);
+    expect(await within(await screen.findByTestId('grill')).findByText('Answers saved to the issue')).toBeTruthy();
+    expect(within(screen.getByTestId('grill')).queryByRole('button', { name: 'Send all answers again' })).toBeNull();
+  });
+
+  it('keeps the Grill wizard and optimistic text on a failed save without conflict UI', async () => {
+    const waiting = {
+      ...detail,
+      status: 'waiting-approval',
+      text: [
+        '---',
+        'title: Broken thing',
+        'status: waiting-approval',
+        '---',
+        '',
+        '```openui',
+        'root = Grill("Board preview placement", [{question: "Where should it open?", options: [{label: "Inline board", recommended: true}]}])',
+        '```',
+        ''
+      ].join('\n')
+    };
+    mocks.issue.mockResolvedValue(waiting);
+    mocks.saveIssue.mockRejectedValueOnce(new Error('disk full'));
+    await openIssue();
+    await fireEvent.click(await screen.findByRole('button', { name: /Inline board/ }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Send A' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Send all answers' }));
+    const card = await screen.findByTestId('grill');
+    expect((await within(card).findByRole('alert')).textContent).toBe('disk full');
+    expect(within(card).getByText('Before you send')).toBeTruthy();
+    expect(within(card).getByRole('button', { name: 'Send all answers again' })).toBeTruthy();
+    expect(within(card).queryByText('Answers saved to the issue')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reload (discard mine)' })).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Source' }));
+    const textarea = screen.getByRole('textbox', { name: 'Issue text' }) as HTMLTextAreaElement;
+    expect(textarea.value).toContain('## Answers');
+    expect(textarea.value).toContain('Grill: Board preview placement (1 question)');
+  });
+
+  it('shows only the saved status row after reloading an Issue with a count marker', async () => {
+    const savedText = [
+      '---',
+      'title: Broken thing',
+      'status: waiting-approval',
+      '---',
+      '',
+      '```openui',
+      'root = Grill("Board preview placement", [{question: "Where should it open?", options: [{label: "Inline board", detail: "In the preview", recommended: true}]}, {question: "How compact?", options: [{label: "One row"}]}])',
+      '```',
+      '',
+      '## Answers',
+      '',
+      'Grill: Board preview placement (2 questions)',
+      '1. Where should it open?:',
+      '  A · Inline board — In the preview',
+      '2. How compact?:',
+      '  A · One row',
+      ''
+    ].join('\n');
+    mocks.issue.mockResolvedValue({ ...detail, status: 'waiting-approval', text: savedText });
+    await openIssue();
+    const card = await screen.findByTestId('grill');
+    expect(within(card).getByText('Answers saved to the issue')).toBeTruthy();
+    expect(within(card).getByText('2/2 saved')).toBeTruthy();
+    expect(within(card).queryByRole('button', { name: /Inline board/ })).toBeNull();
+    expect(within(card).queryByRole('button', { name: 'Send all answers' })).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Source' }));
+    const textarea = screen.getByRole('textbox', { name: 'Issue text' }) as HTMLTextAreaElement;
+    expect((textarea.value.match(/^Grill: Board preview placement \(2 questions\)$/gm) ?? [])).toHaveLength(1);
+    expect((textarea.value.match(/A · Inline board — In the preview/g) ?? [])).toHaveLength(1);
+  });
+
+  it('does not treat a legacy count-less Issue marker as saved', async () => {
+    const legacyText = [
+      '---',
+      'title: Broken thing',
+      'status: waiting-approval',
+      '---',
+      '',
+      '```openui',
+      'root = Grill("Board preview placement", [{question: "Where should it open?", options: [{label: "Inline board", recommended: true}]}, {question: "How compact?", options: [{label: "One row"}]}])',
+      '```',
+      '',
+      '## Answers',
+      '',
+      'Grill: Board preview placement',
+      '1. Where should it open?:',
+      '  A · Inline board',
+      ''
+    ].join('\n');
+    mocks.issue.mockResolvedValue({ ...detail, status: 'waiting-approval', text: legacyText });
+    await openIssue();
+    const card = await screen.findByTestId('grill');
+    expect(within(card).getByText('Question 1 of 2')).toBeTruthy();
+    expect(within(card).queryByText('Answers saved to the issue')).toBeNull();
+    expect(within(card).queryByText('2/2 saved')).toBeNull();
   });
 
   it('embeds a read-only Board iframe, resolves title/height and opens the Editor on header click', async () => {
