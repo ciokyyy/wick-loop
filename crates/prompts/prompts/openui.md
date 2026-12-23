@@ -8,6 +8,7 @@
 - Callout(tone, title, body): tone is "info", "ok", "warn", or "error".
 - BarChart(title, items): items = [{label: "...", value: 0, percent: 0}] (percent optional).
 - ActionBar(actions): actions = [{label: "...", prompt: "..."}] where prompt is the message sent on click.
-- Grill(title, questions): questions = [{question: "...", helper: "...", options: [{label: "...", detail: "...", recommended: true}]}]. Always use Grill for ember grill rounds instead of numbered Markdown questions; put every open question in the block, 2-4 options each, mark your pick recommended when you have one, and omit the "Reply like" line. The card handles one question at a time, custom answers, skip, and a final broader clarification, then sends all answers at once.
+- Grill(title, questions): questions = [{question: "...", helper: "...", options: [{label: "...", detail: "...", recommended: true}]}]. Always use Grill for ember grill rounds instead of numbered Markdown questions; put every open question in the block, 2-4 options each, mark your pick recommended when you have one, and omit the "Reply like" line. The card handles one question at a time, custom answers, optional option note, skip, and a final broader clarification, then sends all answers at once.
+- In a Session, answer a Grill with `Grill answers: <title>`, one line per question (`1a`, `2b — note`, `3: text`, `4 skipped`), and optional `Also: <text>`; keep the round's question list to map the numbers.
 - Example: root = MetricGrid([{label: "Saved", value: "42%"}, {label: "Cost", value: "$0.12", delta: "-8%"}])
 - If the block would be incomplete or invalid, fall back to normal Markdown.

@@ -80,6 +80,16 @@ fn openui_guidance_is_concise_and_falls_back_to_markdown() {
     }
     assert!(text.contains("```openui"), "{text}");
     assert!(text.contains("fall back to normal Markdown"), "{text}");
+    for literal in [
+        "optional option note",
+        "Grill answers: <title>",
+        "2b — note",
+        "3: text",
+        "4 skipped",
+        "Also: <text>",
+    ] {
+        assert!(text.contains(literal), "missing {literal}");
+    }
     assert_eq!(PROMPT_IDS.iter().filter(|id| **id == OPENUI).count(), 1);
 }
 
