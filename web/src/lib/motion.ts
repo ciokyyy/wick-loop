@@ -212,6 +212,11 @@ export function animateDrawerPush(targets: DrawerPushTarget[], opts: DrawerPushO
   return cancel;
 }
 
+export function cssTiming(step: Step, fallbackMs: number, easingToken = '', fallbackEasing = 'linear') {
+  const ms = readDuration(step);
+  const easing = (easingToken ? token(easingToken).trim() : '') || fallbackEasing;
+  return { durationMs: ms > 0 ? ms : fallbackMs, easing };
+}
 const SPRING_PRESETS: Record<SpringPreset, SpringConfig> = {
   snappy: SPRING_SNAPPY,
   gentle: SPRING_GENTLE,

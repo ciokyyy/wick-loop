@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import type { ComposerContextInput, HostApiExtras } from '$lib/plugins/hostApi';
   import { parsePanelPercent, resolveIcon, type RightPanelItem } from '$lib/plugins/types';
   import type { ContextBreakdown, SessionStatus } from '$lib/api/types';
@@ -12,7 +12,7 @@
   import SpecView from './SpecView.svelte';
   import CacheView from './CacheView.svelte';
   import SessionHub from './SessionHub.svelte';
-  import { viewSwap } from '$lib/motion';
+  import { animateDrawerPush, cssTiming, isReducedMotion, readTranslateX, viewSwap } from '$lib/motion';
 
   let {
     open = $bindable(false),
@@ -76,6 +76,8 @@
     { id: 'core.cache', title: 'Cache' }
   ];
   let splitEl = $state<HTMLElement | null>(null);
+  let mainContentEl = $state<HTMLElement | null>(null);
+  let panelSlideEl = $state<HTMLElement | null>(null);
   const stored = readStoredWidth();
   let width = $state(stored ?? 420);
   let userSized = $state(stored !== null);
@@ -83,6 +85,9 @@
   let containerWidth = $state(0);
   let layout = $state<number[]>([100]);
   let syncedKey = '';
+  let pushGen = 0;
+  let cancelPush: (() => void) | null = null;
+  let pendingPush: { gen: number; targetOpen: boolean; fromPanelX: number; fromMainX: number; targetWidth: number } | null = null;
   let mobileMounted = $state<Record<string, boolean>>({});
   let panelBack = $state<(() => boolean) | null>(null);
   let pendingEditor: { projectId: string; page: string; board: string } | null = null;
@@ -191,15 +196,112 @@
     if (pct !== null) width = (clampPercent(pct, total) / 100) * total;
   });
 
+  let panelPhase = $state<'closed' | 'entering' | 'open' | 'exiting'>(untrack(() => open && activeTab && !compact ? 'open' : 'closed'));
+  let exitingWidth = $state(untrack(() => width));
+  let prevCompact = untrack(() => compact);
+  let prevPanelOpen = untrack(() => open && Boolean(activeTab) && !compact);
+  const desktopMounted = $derived((open || panelPhase !== 'closed') && Boolean(activeTab) && !compact);
+  const desktopPanelWidth = $derived(
+    panelPhase === 'exiting'
+      ? exitingWidth
+      : Math.round(Math.min(Math.max(width, MIN_WIDTH), Math.max(MIN_WIDTH, 0.6 * totalWidth)))
+  );
+
+  function stopPush() {
+    pendingPush = null;
+    cancelPush?.();
+    cancelPush = null;
+  }
+
+  function settleActivePush() {
+    if (panelPhase !== 'entering' && panelPhase !== 'exiting') return;
+    ++pushGen;
+    stopPush();
+    const wantOpen = open && Boolean(activeTab) && !compact;
+    prevPanelOpen = wantOpen;
+    panelPhase = wantOpen ? 'open' : 'closed';
+  }
+
+  function runDesktopPush(gen: number, targetOpen: boolean, fromPanelX: number, fromMainX: number, targetWidth: number) {
+    if (!panelSlideEl || isReducedMotion()) {
+      if (gen === pushGen) panelPhase = targetOpen ? 'open' : 'closed';
+      return;
+    }
+    const timing = targetOpen
+      ? cssTiming('standard', 240, '--ease-out-expo', 'cubic-bezier(0.22, 1, 0.36, 1)')
+      : cssTiming('exit', 170, '--ease-exit', 'cubic-bezier(0.4, 0, 1, 1)');
+    const mainShift = Math.round(targetWidth / 2);
+    const targets = [{ el: panelSlideEl, fromX: fromPanelX, toX: targetOpen ? 0 : targetWidth }];
+    if (mainContentEl) targets.push({ el: mainContentEl, fromX: fromMainX, toX: targetOpen ? -mainShift : 0 });
+    cancelPush = animateDrawerPush(targets, {
+      ...timing,
+      onSettle: () => {
+        if (gen !== pushGen) return;
+        cancelPush = null;
+        panelPhase = targetOpen ? 'open' : 'closed';
+      }
+    });
+  }
+
   $effect(() => {
-    const showPanel = open && activeTab && !compact;
-    const count = showPanel ? 2 : 1;
+    const isCompact = compact;
+    const wantOpen = open && Boolean(activeTab) && !isCompact;
+    if (isCompact !== prevCompact) {
+      prevCompact = isCompact;
+      ++pushGen;
+      stopPush();
+      prevPanelOpen = wantOpen;
+      panelPhase = wantOpen ? 'open' : 'closed';
+      return;
+    }
+    if (wantOpen === prevPanelOpen) return;
+    prevPanelOpen = wantOpen;
+    if (!activeTab || isReducedMotion()) {
+      ++pushGen;
+      stopPush();
+      panelPhase = wantOpen ? 'open' : 'closed';
+      return;
+    }
+    const inFlight = panelPhase === 'entering' || panelPhase === 'exiting';
+    const targetWidth = Math.round(Math.min(Math.max(width, MIN_WIDTH), Math.max(MIN_WIDTH, 0.6 * totalWidth)));
+    const fromPanelX = inFlight && panelSlideEl ? readTranslateX(panelSlideEl) : (wantOpen ? targetWidth : 0);
+    const fromMainX = inFlight && mainContentEl ? readTranslateX(mainContentEl) : (wantOpen ? 0 : -Math.round(targetWidth / 2));
+    stopPush();
+    const gen = ++pushGen;
+    if (!wantOpen) exitingWidth = targetWidth;
+    panelPhase = wantOpen ? 'entering' : 'exiting';
+    if (panelSlideEl) {
+      runDesktopPush(gen, wantOpen, fromPanelX, fromMainX, targetWidth);
+    } else {
+      pendingPush = { gen, targetOpen: wantOpen, fromPanelX, fromMainX, targetWidth };
+    }
+  });
+
+  $effect(() => {
+    const next = pendingPush;
+    if (!next || !panelSlideEl) return;
+    pendingPush = null;
+    if (next.gen !== pushGen) return;
+    runDesktopPush(next.gen, next.targetOpen, next.fromPanelX, next.fromMainX, next.targetWidth);
+  });
+
+  $effect(() => () => {
+    ++pushGen;
+    stopPush();
+  });
+
+  $effect(() => {
+    const count = desktopMounted ? 2 : 1;
     const total = totalWidth;
-    const key = `${count}:${activeTab?.id ?? ''}:${active?.defaultWidth ?? ''}:${total}`;
+    const key = `${count}:${panelPhase}:${activeTab?.id ?? ''}:${active?.defaultWidth ?? ''}:${total}`;
     if (key === syncedKey) return;
     syncedKey = key;
-    if (!showPanel) {
+    if (!desktopMounted) {
       layout = [100];
+      return;
+    }
+    if (panelPhase === 'entering' || panelPhase === 'exiting') {
+      layout = [100, 0];
       return;
     }
     const pct = clampPercent((width / total) * 100, total);
@@ -207,7 +309,7 @@
   });
 
   function persistLayout(next: number[]) {
-    if (next.length < 2 || !splitEl) return;
+    if (panelPhase !== 'open' || next.length < 2 || !splitEl) return;
     const total = splitEl.getBoundingClientRect().width || viewportWidth;
     if (!total) return;
     const nextWidth = Math.round((next[1] / 100) * total);
@@ -542,11 +644,19 @@
       class="flex min-h-0 min-w-0 flex-1"
     >
       <ResizablePanel id="main" class="flex min-h-0 min-w-0 flex-1 flex-col">
-        {@render children()}
+        <div bind:this={mainContentEl} data-testid="session-main-content" class="flex min-h-0 min-w-0 flex-1 flex-col">
+          {@render children()}
+        </div>
       </ResizablePanel>
-      {#if open && activeTab && !compact}
+      {#if desktopMounted}
         <ResizableHandle
           aria-label="Resize right panel"
+          onpointerdown={settleActivePush}
+          onkeydown={(event) => {
+            if (event.key.startsWith('Arrow') || event.key === 'Home' || event.key === 'End' || event.key === 'Enter') {
+              settleActivePush();
+            }
+          }}
           class="group relative w-px shrink-0 cursor-col-resize bg-white/8 transition-colors hover:bg-white/14 data-[dragging]:bg-brand/70"
         >
           <span
@@ -556,22 +666,31 @@
         <ResizablePanel
           id="right-panel"
           defaultSize={`${width}px`}
-          minSize="320px"
+          minSize={panelPhase === 'open' ? `${MIN_WIDTH}px` : '0px'}
           maxSize="60%"
           data-testid="right-panel"
           aria-label={activeTitle}
-          class="panel-slide-in relative flex min-h-0 shrink-0 flex-col border-l border-white/[0.08] bg-sidebar"
+          class="relative flex min-h-0 shrink-0 flex-col {panelPhase === 'open' ? '' : 'overflow-visible'}"
         >
-          {#if activeTab.panel?.frameless}
-            <button
-              type="button"
-              title="Close panel"
-              aria-label="Close panel"
-              class="ui-press absolute top-2 right-2 z-10 inline-flex h-8 items-center gap-1 rounded-[10px] border border-overlay-border bg-overlay-button px-2.5 text-[12px] font-medium text-fg-1 shadow-lg transition-colors hover:bg-overlay-button-hover"
-              onclick={closePanel}
-            ><span class="text-[15px] leading-none" aria-hidden="true">×</span> Close</button>
-          {/if}
-          {@render panelContent()}
+          <div
+            bind:this={panelSlideEl}
+            data-testid="right-panel-slide"
+            class="flex min-h-0 flex-1 flex-col border-l border-white/[0.08] bg-sidebar {panelPhase === 'open' ? 'relative w-full' : 'absolute inset-y-0 right-0 z-20 h-full'} {panelPhase === 'exiting' ? 'pointer-events-none' : ''}"
+            style:width={panelPhase === 'open' ? undefined : `${desktopPanelWidth}px`}
+            aria-hidden={panelPhase === 'exiting' ? 'true' : undefined}
+            inert={panelPhase === 'exiting'}
+          >
+            {#if activeTab?.panel?.frameless}
+              <button
+                type="button"
+                title="Close panel"
+                aria-label="Close panel"
+                class="ui-press absolute top-2 right-2 z-10 inline-flex h-8 items-center gap-1 rounded-[10px] border border-overlay-border bg-overlay-button px-2.5 text-[12px] font-medium text-fg-1 shadow-lg transition-colors hover:bg-overlay-button-hover"
+                onclick={closePanel}
+              ><span class="text-[15px] leading-none" aria-hidden="true">×</span> Close</button>
+            {/if}
+            {@render panelContent()}
+          </div>
         </ResizablePanel>
       {/if}
     </Resizable>

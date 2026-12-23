@@ -86,6 +86,7 @@
   let settingsOpen = $state(false);
   let headerHeight = $state(0);
   let activeRightPanelId = $state<string | null>(null);
+  let mainEl = $state<HTMLElement | null>(null);
   let rightPanelBack: (() => void) | null = null;
   let seenEnabledPlugins = new Set<string>();
   const view = $derived<View>(viewOf(page.route.id));
@@ -622,10 +623,6 @@
         oncancel={cancel}
       />
       {/if}
-      <SessionDialog bind:open={detailsOpen} bind:tab={detailsTab} models={sessionRuntime.models}
-        model={sessionCurrent?.model ?? ''} thoughtLevel={sessionCurrent?.thoughtLevel ?? ''}
-        used={sessionRuntime.feed.usage?.used ?? null} size={contextSize} breakdown={sessionRuntime.feed.usage?.breakdown ?? null}
-        disabled={working} onapply={applyModel} oncache={openCache} sessionId={selected ?? ''} />
     {/key}
   </SessionSplitPane>
 {/snippet}
@@ -691,10 +688,11 @@
     <div class="grid h-[100dvh] place-items-center bg-surface-0 text-[13px] text-fg-3">Loading app…</div>
   {/if}
 {:else}
-<div class="flex h-[100dvh] min-h-[100dvh]">
+<div class="flex h-[100dvh] min-h-[100dvh] overflow-x-clip">
   {#if view !== 'design'}
     <Sidebar
       collapsed={sidebarCollapsed}
+      {mainEl}
       ready={sessionRuntime.pluginsReady}
       projects={sessionRuntime.projects}
       projectId={activeProject?.id ?? null}
@@ -729,7 +727,7 @@
       />
     </Sidebar>
   {/if}
-  <main class="flex min-w-0 flex-1 flex-col safe-pl safe-pr">
+  <main bind:this={mainEl} class="flex min-w-0 flex-1 flex-col safe-pl safe-pr">
     <header bind:offsetHeight={headerHeight} class="flex min-h-[54px] shrink-0 items-center gap-2.5 border-b border-white/[0.07] bg-surface-0/90 px-3.5 safe-pt backdrop-blur-xl">
       {#if view === 'project' && activeProject}
         <ProjectBar
@@ -903,11 +901,6 @@
         </div>
       </div>
     </header>
-    {#if view === 'session'}
-      {#if current && findOpen}
-        <SessionFind items={sessionRuntime.feed.items} onselect={jumpTo} onclose={() => (findOpen = false)} />
-      {/if}
-    {/if}
 
     {#if sessionRuntime.error}
       <div
@@ -1032,6 +1025,18 @@
     {/if}
   </main>
 </div>
+{/if}
+
+{#if view === 'session' && current && findOpen}
+  <SessionFind items={sessionRuntime.feed.items} onselect={jumpTo} onclose={() => (findOpen = false)} />
+{/if}
+{#if (view === 'session' || view === 'appSession') && sessionCurrent}
+  {#key selected}
+    <SessionDialog bind:open={detailsOpen} bind:tab={detailsTab} models={sessionRuntime.models}
+      model={sessionCurrent?.model ?? ''} thoughtLevel={sessionCurrent?.thoughtLevel ?? ''}
+      used={sessionRuntime.feed.usage?.used ?? null} size={contextSize} breakdown={sessionRuntime.feed.usage?.breakdown ?? null}
+      disabled={working} onapply={applyModel} oncache={openCache} sessionId={selected ?? ''} />
+  {/key}
 {/if}
 
 {@render children()}

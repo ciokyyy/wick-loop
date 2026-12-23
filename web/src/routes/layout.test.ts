@@ -966,3 +966,18 @@ it('shows Apps in the Settings menu for mobile navigation', async () => {
   const menu = await screen.findByLabelText('Settings menu');
   expect(within(menu).getByRole('link', { name: /Smoke App Default/ }).getAttribute('href')).toBe('/apps/smoke-app-default');
 });
+
+it('keeps overflow-x-clip on the shell and places SessionFind and SessionDialog outside main', async () => {
+  setPage('/p/[project]/s/[session]', '/p/p1/s/s1', { project: 'p1', session: 's1' });
+  stubBoot([], [session]);
+  const view = render(Layout, { children: child });
+  await waitFor(() => expect(screen.getAllByText('Session one').length).toBeGreaterThan(0));
+  const main = view.container.querySelector('main')!;
+  expect(main.parentElement?.className).toContain('overflow-x-clip');
+  await fireEvent.keyDown(window, { key: 'f', ctrlKey: true });
+  const findEl = await screen.findByTestId('session-find');
+  expect(main.contains(findEl)).toBe(false);
+  await fireEvent.click(screen.getByLabelText('Open context details'));
+  const dialog = await screen.findByRole('dialog');
+  expect(main.contains(dialog)).toBe(false);
+});

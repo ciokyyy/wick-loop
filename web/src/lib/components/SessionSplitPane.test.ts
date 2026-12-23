@@ -189,8 +189,8 @@ describe('SessionSplitPane', () => {
     const onclose = vi.fn();
     setup({ onclose });
     await fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByTestId('right-panel')).toBeNull();
     expect(onclose).toHaveBeenCalledWith('core');
+    await waitFor(() => expect(screen.queryByTestId('right-panel')).toBeNull());
   });
 
   it('opens as a compact slide-over drawer and closes from the backdrop', async () => {
@@ -406,7 +406,7 @@ describe('SessionSplitPane', () => {
     expect(rightPanel.querySelector('.plugin-host')).toBeTruthy();
     await fireEvent.click(close);
     expect(onclose).toHaveBeenCalledWith('demo-panel');
-    expect(screen.queryByTestId('right-panel')).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId('right-panel')).toBeNull());
   });
 
   it('does not draw the desktop Close pill over a compact frameless panel', async () => {
@@ -417,14 +417,259 @@ describe('SessionSplitPane', () => {
     await waitFor(() => expect(mount.count()).toBe(1));
   });
 
-  it('slides the desktop right panel in from the right', () => {
-    setup();
-    expect(screen.getByTestId('right-panel').className).toContain('panel-slide-in');
+  it('pushes desktop right panel and main content via WAAPI and settles layout', async () => {
+    const handles: {
+      target: Element;
+      keyframes: Keyframe[];
+      options: KeyframeAnimationOptions;
+      cancelled: boolean;
+      finish: () => void;
+    }[] = [];
+    Element.prototype.animate = function (this: Element, keyframes: Keyframe[] | PropertyIndexedKeyframes | null, options?: number | KeyframeAnimationOptions) {
+      let onfinish: (() => void) | null = null;
+      let oncancel: (() => void) | null = null;
+      let resolveFinished: (v: Animation) => void = () => {};
+      let rejectFinished: (r?: unknown) => void = () => {};
+      const finished = new Promise<Animation>((resolve, reject) => {
+        resolveFinished = resolve;
+        rejectFinished = reject;
+      });
+      finished.catch(() => {});
+      let playState: AnimationPlayState = 'running';
+      const record = {
+        target: this,
+        keyframes: (Array.isArray(keyframes) ? keyframes : []) as Keyframe[],
+        options: (typeof options === 'number' ? { duration: options } : (options ?? {})) as KeyframeAnimationOptions,
+        cancelled: false,
+        finish() {
+          if (record.cancelled) return;
+          playState = 'finished';
+          resolveFinished(animation);
+          onfinish?.();
+        }
+      };
+      const animation = {
+        get playState() { return playState; },
+        currentTime: 0,
+        effect: null,
+        get onfinish() { return onfinish; },
+        set onfinish(fn) { onfinish = fn; },
+        get oncancel() { return oncancel; },
+        set oncancel(fn) { oncancel = fn; },
+        finished,
+        cancel() {
+          if (record.cancelled) return;
+          record.cancelled = true;
+          playState = 'idle';
+          rejectFinished(new DOMException('Aborted', 'AbortError'));
+          oncancel?.();
+        }
+      } as unknown as Animation;
+      handles.push(record);
+      return animation;
+    };
+
+    const view = setup({ open: false }, 1000);
+    await view.rerender({ open: true, panels: [panel], activeId: panel.id, children });
+    const rightPanel = screen.getByTestId('right-panel');
+    expect(getComputedStyle(rightPanel).animationName).toBe('none');
+    expect(panelPct(rightPanel)).toBe(0);
+    expect(handles.length).toBe(2);
+    expect(handles[0].keyframes).toEqual([{ transform: 'translateX(420px)' }, { transform: 'translateX(0px)' }]);
+    expect(handles[0].options.duration).toBe(240);
+    expect(handles[1].keyframes).toEqual([{ transform: 'translateX(0px)' }, { transform: 'translateX(-210px)' }]);
+    expect(localStorage.getItem('wick:right-panel-width')).toBeNull();
+
+    handles[0].finish();
+    await waitFor(() => expect(panelPct(screen.getByTestId('right-panel'))).toBeCloseTo(42, 1));
+    expect(localStorage.getItem('wick:right-panel-width')).toBeNull();
+
+    await view.rerender({ open: false, panels: [panel], activeId: panel.id, children });
+    expect(screen.getByTestId('right-panel')).toBeTruthy();
+    expect(panelPct(screen.getByTestId('right-panel'))).toBe(0);
+    const exitCalls = handles.slice(-2);
+    expect(exitCalls[0].keyframes).toEqual([{ transform: 'translateX(0px)' }, { transform: 'translateX(420px)' }]);
+    expect(exitCalls[0].options.duration).toBe(170);
+    expect(exitCalls[1].keyframes).toEqual([{ transform: 'translateX(-210px)' }, { transform: 'translateX(0px)' }]);
+
+    exitCalls[0].finish();
+    await waitFor(() => expect(screen.queryByTestId('right-panel')).toBeNull());
   });
 
-  it('shows the compact right panel without the desktop slide', () => {
-    setup({}, 800);
-    expect(screen.getByTestId('right-panel').className).not.toContain('panel-slide-in');
+  it('mounts panelContent once across desktop enter, open, and exit', async () => {
+    const unmount = vi.fn();
+    runtimeMocks.mountExternalPlugin.mockReset();
+    runtimeMocks.mountExternalPlugin.mockResolvedValue({ unmount });
+    const handles: Array<{ finish: () => void }> = [];
+    Element.prototype.animate = () => {
+      let onfinish: (() => void) | null = null;
+      let playState: AnimationPlayState = 'running';
+      const animation = {
+        get playState() { return playState; },
+        set onfinish(fn: (() => void) | null) { onfinish = fn; },
+        get onfinish() { return onfinish; },
+        oncancel: null,
+        finished: Promise.resolve(),
+        cancel() { playState = 'idle'; }
+      } as unknown as Animation;
+      handles.push({
+        finish() {
+          playState = 'finished';
+          onfinish?.();
+        }
+      });
+      return animation;
+    };
+    const extPanel: RightPanelItem = {
+      id: 'ext.inspector',
+      pluginId: 'demo-panel',
+      externalPluginId: 'demo-panel',
+      entry: 'ui/panel.mjs',
+      order: 10,
+      title: 'External Inspector',
+      icon: 'panel-right'
+    };
+    const view = setup({ open: false, panels: [extPanel], activeId: extPanel.id }, 1000);
+    expect(runtimeMocks.mountExternalPlugin).not.toHaveBeenCalled();
+
+    await view.rerender({ open: true, panels: [extPanel], activeId: extPanel.id, children });
+    await waitFor(() => expect(runtimeMocks.mountExternalPlugin).toHaveBeenCalledTimes(1));
+    expect(unmount).not.toHaveBeenCalled();
+
+    handles[0].finish();
+    await waitFor(() => expect(panelPct(screen.getByTestId('right-panel'))).toBeCloseTo(42, 1));
+    expect(runtimeMocks.mountExternalPlugin).toHaveBeenCalledTimes(1);
+    expect(unmount).not.toHaveBeenCalled();
+
+    await view.rerender({ open: false, panels: [extPanel], activeId: extPanel.id, children });
+    expect(runtimeMocks.mountExternalPlugin).toHaveBeenCalledTimes(1);
+    expect(unmount).not.toHaveBeenCalled();
+
+    handles.at(-2)!.finish();
+    await waitFor(() => expect(screen.queryByTestId('right-panel')).toBeNull());
+    expect(unmount).toHaveBeenCalledTimes(1);
+  });
+
+  it('reverses desktop push mid-flight and settles immediately on compact or handle drag', async () => {
+    const handles: {
+      target: Element;
+      keyframes: Keyframe[];
+      cancelled: boolean;
+      finish: () => void;
+    }[] = [];
+    Element.prototype.animate = function (this: Element, keyframes: Keyframe[] | PropertyIndexedKeyframes | null) {
+      let onfinish: (() => void) | null = null;
+      let oncancel: (() => void) | null = null;
+      let resolveFinished: (v: Animation) => void = () => {};
+      let rejectFinished: (r?: unknown) => void = () => {};
+      const finished = new Promise<Animation>((resolve, reject) => {
+        resolveFinished = resolve;
+        rejectFinished = reject;
+      });
+      finished.catch(() => {});
+      let playState: AnimationPlayState = 'running';
+      const record = {
+        target: this,
+        keyframes: (Array.isArray(keyframes) ? keyframes : []) as Keyframe[],
+        cancelled: false,
+        finish() {
+          if (record.cancelled) return;
+          playState = 'finished';
+          resolveFinished(animation);
+          onfinish?.();
+        }
+      };
+      const animation = {
+        get playState() { return playState; },
+        currentTime: 0,
+        effect: null,
+        get onfinish() { return onfinish; },
+        set onfinish(fn) { onfinish = fn; },
+        get oncancel() { return oncancel; },
+        set oncancel(fn) { oncancel = fn; },
+        finished,
+        cancel() {
+          if (record.cancelled) return;
+          record.cancelled = true;
+          playState = 'idle';
+          rejectFinished(new DOMException('Aborted', 'AbortError'));
+          oncancel?.();
+        }
+      } as unknown as Animation;
+      handles.push(record);
+      return animation;
+    };
+
+    const origGetComputedStyle = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element) => {
+      if (el instanceof HTMLElement && el.dataset.testid === 'right-panel-slide') {
+        return { transform: 'matrix(1, 0, 0, 1, 180, 0)' } as CSSStyleDeclaration;
+      }
+      if (el instanceof HTMLElement && el.dataset.testid === 'session-main-content') {
+        return { transform: 'matrix(1, 0, 0, 1, -90, 0)' } as CSSStyleDeclaration;
+      }
+      return origGetComputedStyle(el);
+    });
+
+    const view = setup({ open: false }, 1000);
+    await view.rerender({ open: true, panels: [panel], activeId: panel.id, children });
+    const first = handles.slice(-2);
+    expect(first.length).toBe(2);
+
+    await view.rerender({ open: false, panels: [panel], activeId: panel.id, children });
+    expect(first[0].cancelled).toBe(true);
+    expect(first[1].cancelled).toBe(true);
+    const reverse = handles.slice(-2);
+    expect(reverse[0].keyframes).toEqual([{ transform: 'translateX(180px)' }, { transform: 'translateX(420px)' }]);
+    expect(reverse[1].keyframes).toEqual([{ transform: 'translateX(-90px)' }, { transform: 'translateX(0px)' }]);
+
+    await view.rerender({ open: true, panels: [panel], activeId: panel.id, children });
+    const dragBatch = handles.slice(-2);
+    expect(reverse[0].cancelled).toBe(true);
+    await fireEvent.pointerDown(screen.getByRole('separator'), {
+      clientX: 999, clientY: 400, button: 0, isPrimary: true, pointerId: 1, pointerType: 'mouse'
+    });
+    expect(dragBatch[0].cancelled).toBe(true);
+    await waitFor(() => expect(panelPct(screen.getByTestId('right-panel'))).toBeCloseTo(42, 1));
+
+    await view.rerender({ open: false, panels: [panel], activeId: panel.id, children });
+    const compactBatch = handles.slice(-2);
+    expect(compactBatch.length).toBe(2);
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 800 });
+    await fireEvent(window, new Event('resize'));
+    expect(compactBatch[0].cancelled).toBe(true);
+    await waitFor(() => expect(screen.queryByTestId('right-panel')).toBeNull());
+    vi.restoreAllMocks();
+  });
+
+  it('settles desktop right panel synchronously under reduced motion', async () => {
+    const handles: unknown[] = [];
+    Element.prototype.animate = function () {
+      handles.push(true);
+      return { playState: 'finished', onfinish: null, oncancel: null, finished: Promise.resolve({} as Animation), cancel() {} } as unknown as Animation;
+    };
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+      matches: q.includes('prefers-reduced-motion'),
+      media: q,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false
+    }));
+    try {
+      const view = setup({ open: false }, 1000);
+      await view.rerender({ open: true, panels: [panel], activeId: panel.id, children });
+      expect(handles.length).toBe(0);
+      expect(panelPct(screen.getByTestId('right-panel'))).toBeCloseTo(42, 1);
+      await view.rerender({ open: false, panels: [panel], activeId: panel.id, children });
+      expect(handles.length).toBe(0);
+      expect(screen.queryByTestId('right-panel')).toBeNull();
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
   });
 
   it('remounts the plugin when projectId changes', async () => {

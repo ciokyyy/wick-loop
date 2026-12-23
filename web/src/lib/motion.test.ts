@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  animateDrawerPush, arrive, collapse, createSpring, createTween, fadeAt, flip, flipAnimation, flipReady, intentSwap,
-  isReducedMotion, launch, MOTION_CLASS, motionParams, openuiReveal, popPanel, readTranslateX, rise, rowEnter,
-  sheetSlide, slide, slideDown, slideUp, springConfig, SPRING_GENTLE, SPRING_REDUCED, SPRING_SNAPPY,
+  animateDrawerPush, arrive, collapse, createSpring, createTween, cssTiming, fadeAt, flip, flipAnimation, flipReady,
+  intentSwap, isReducedMotion, launch, MOTION_CLASS, motionParams, openuiReveal, popPanel, readTranslateX, rise,
+  rowEnter, sheetSlide, slide, slideDown, slideUp, springConfig, SPRING_GENTLE, SPRING_REDUCED, SPRING_SNAPPY,
   SPRING_TACTILE, staggerDelay, viewSwap
 } from './motion';
 
 const root = document.documentElement.style;
-const tokens = ['--dur-micro', '--dur-fast', '--dur-instant', '--dur-base', '--dur-standard', '--dur-emphasis', '--dur-enter', '--dur-exit', '--ease-smooth', '--ease-out-expo'];
+const tokens = ['--dur-micro', '--dur-fast', '--dur-instant', '--dur-base', '--dur-standard', '--dur-emphasis', '--dur-enter', '--dur-exit', '--ease-smooth', '--ease-out-expo', '--ease-exit'];
 const setTokens = () => {
   root.setProperty('--dur-micro', '120ms');
   root.setProperty('--dur-fast', '180ms');
@@ -386,5 +386,27 @@ describe('drawer push and matrix helpers', () => {
     style.transform = 'none';
     vi.stubGlobal('DOMMatrix', MatrixStub);
     expect(readTranslateX(el)).toBe(0);
+  });
+
+  it('reads CSS timing tokens when present and falls back when absent', () => {
+    expect(cssTiming('standard', 240, '--ease-out-expo', 'cubic-bezier(0.22, 1, 0.36, 1)')).toEqual({
+      durationMs: 240,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+    });
+    expect(cssTiming('instant', 120, '', 'linear')).toEqual({
+      durationMs: 120,
+      easing: 'linear'
+    });
+    setTokens();
+    root.setProperty('--dur-base', '260ms');
+    root.setProperty('--ease-exit', 'cubic-bezier(0.4, 0, 1, 1)');
+    expect(cssTiming('standard', 240, '--ease-out-expo', 'fallback')).toEqual({
+      durationMs: 260,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+    });
+    expect(cssTiming('exit', 170, '--ease-exit', 'fallback')).toEqual({
+      durationMs: 170,
+      easing: 'cubic-bezier(0.4, 0, 1, 1)'
+    });
   });
 });
