@@ -28,7 +28,7 @@ View and workspace plugins:
 Service plugins:
 
 - `plugin.transcribe`: gates `POST /api/transcribe` and hides the Composer and Issue dictation buttons while disabled.
-- `plugin.push`: gates `/api/push/key`, `/api/push/subscribe`, `/api/push/unsubscribe`, `/api/push/visible`, and `/api/push/test`. While disabled the push watcher skips browser notifications, and Settings hides the notification controls.
+- `plugin.push`: gates `/api/push/key`, `/api/push/subscribe`, `/api/push/unsubscribe`, `/api/push/visible`, and `/api/push/test`. While disabled the push watcher drops alerts for hidden `Notify` blocks, question floors, and terminal errors without updating the guard, and Settings hides the notification controls.
 - `plugin.titles`: controls automatic Session title generation. While disabled, new title runs make no model call and persist nothing, in-flight retries stop promptly, and the runner does not start title generation.
 - `plugin.supervision`: gates `/api/sessions/{id}/subagents`, hides the `spawn`, `steer`, `stop`, and `result` tools from the model Toolbox with denied reason `plugin.supervision is disabled`, and launches tool processes with `WICK_SUPERVISION_ENABLED=0`.
 

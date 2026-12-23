@@ -18,7 +18,7 @@ Preferences is one scrolling form made of these sections, in order:
 1. **New sessions**: the default model picker and the Ponytail level (off, lite, full or ultra). The level applies to new Sessions only.
 2. **Remote access**: the Base URL used for share links, callbacks, redirects and OAuth logins. It must be a reachable origin, usually `https` and tailnet-only.
 3. **Session titles**: a switch to generate titles automatically, the title model picker and how saved provider credentials are used.
-4. **Notifications**: only shown when the push plugin is enabled. It has a browser switch for alerts, a test send button and an on/off control.
+4. **Notifications**: only shown when `plugin.push` is enabled. Switch browser push alerts on or off for hidden `Notify` blocks, question floors, and terminal errors (at most once per 10 minutes per Session), or click **Send test** (`Wick` / `Notifications work.`, opens `/`).
 5. **Context**: the compression thresholds. Every slider shows its current value on the right.
 6. **Tools and proxy**: switches for Billion context, injecting tools and injecting nudges, plus a comma-separated list of protected tools whose results never fold.
 7. **Web search and fetching**: save API keys for web search and page readers. The tools read the saved keys on their next call; an empty value removes a key.

@@ -1,0 +1,284 @@
+[
+  {
+    "name": "closed-notify",
+    "input": "Done.\n\n```openui\nroot = Notify(\"Ticket merged\", \"PR #12 is on main\")\n```",
+    "segments": [
+      {
+        "kind": "markdown",
+        "source": "Done.\n",
+        "closed": true
+      },
+      {
+        "kind": "notify",
+        "source": "root = Notify(\"Ticket merged\", \"PR #12 is on main\")",
+        "closed": true
+      }
+    ],
+    "visible": "Done.",
+    "notify": {
+      "title": "Ticket merged",
+      "body": "PR #12 is on main"
+    }
+  },
+  {
+    "name": "unclosed-notify",
+    "input": "Working\n\n```openui\nroot = Notify(\"Partial\", \"stream",
+    "segments": [
+      {
+        "kind": "markdown",
+        "source": "Working\n",
+        "closed": true
+      },
+      {
+        "kind": "notify",
+        "source": "root = Notify(\"Partial\", \"stream",
+        "closed": false
+      }
+    ],
+    "visible": "Working",
+    "notify": null
+  },
+  {
+    "name": "notify-only",
+    "input": "```openui\nroot = Notify(\"Spec done\", \"Ready for review\")\n```",
+    "segments": [
+      {
+        "kind": "notify",
+        "source": "root = Notify(\"Spec done\", \"Ready for review\")",
+        "closed": true
+      }
+    ],
+    "visible": "",
+    "notify": {
+      "title": "Spec done",
+      "body": "Ready for review"
+    }
+  },
+  {
+    "name": "notify-after-prose",
+    "input": "All checks passed.\n\n```openui\nroot = Notify(\"Checks green\", \"12 passed\")\n```",
+    "segments": [
+      {
+        "kind": "markdown",
+        "source": "All checks passed.\n",
+        "closed": true
+      },
+      {
+        "kind": "notify",
+        "source": "root = Notify(\"Checks green\", \"12 passed\")",
+        "closed": true
+      }
+    ],
+    "visible": "All checks passed.",
+    "notify": {
+      "title": "Checks green",
+      "body": "12 passed"
+    }
+  },
+  {
+    "name": "notify-before-prose",
+    "input": "```openui\nroot = Notify(\"First\", \"Body text\")\n```\n\nSummary follows.",
+    "segments": [
+      {
+        "kind": "notify",
+        "source": "root = Notify(\"First\", \"Body text\")",
+        "closed": true
+      },
+      {
+        "kind": "markdown",
+        "source": "\nSummary follows.",
+        "closed": true
+      }
+    ],
+    "visible": "Summary follows.",
+    "notify": {
+      "title": "First",
+      "body": "Body text"
+    }
+  },
+  {
+    "name": "notify-between-prose",
+    "input": "Before\n\n```openui\nroot = Notify(\"Mid\", \"Alert\")\n```\n\nAfter",
+    "segments": [
+      {
+        "kind": "markdown",
+        "source": "Before\n",
+        "closed": true
+      },
+      {
+        "kind": "notify",
+        "source": "root = Notify(\"Mid\", \"Alert\")",
+        "closed": true
+      },
+      {
+        "kind": "markdown",
+        "source": "\nAfter",
+        "closed": true
+      }
+    ],
+    "visible": "Before\n\nAfter",
+    "notify": {
+      "title": "Mid",
+      "body": "Alert"
+    }
+  },
+  {
+    "name": "escaped-quotes-and-newlines",
+    "input": "```openui\nroot = Notify(\"He said \\\"ok\\\"\", \"Line 1\\nLine 2\")\n```",
+    "segments": [
+      {
+        "kind": "notify",
+        "source": "root = Notify(\"He said \\\"ok\\\"\", \"Line 1\\nLine 2\")",
+        "closed": true
+      }
+    ],
+    "visible": "",
+    "notify": {
+      "title": "He said \"ok\"",
+      "body": "Line 1\nLine 2"
+    }
+  },
+  {
+    "name": "trailing-paren-and-whitespace",
+    "input": "  ```OPENUI  \n  root  =  Notify ( \"Trimmed\" , \"Has spaces\" )   \n  ```  ",
+    "segments": [
+      {
+        "kind": "notify",
+        "source": "  root  =  Notify ( \"Trimmed\" , \"Has spaces\" )   ",
+        "closed": true
+      }
+    ],
+    "visible": "",
+    "notify": {
+      "title": "Trimmed",
+      "body": "Has spaces"
+    }
+  },
+  {
+    "name": "prefix-false-matches",
+    "input": "```openui\nroot = Notifx(\"A\", \"B\")\n```\n\n```openui\nroot = NotifyExtra(\"C\", \"D\")\n```",
+    "segments": [
+      {
+        "kind": "openui",
+        "source": "root = Notifx(\"A\", \"B\")",
+        "closed": true
+      },
+      {
+        "kind": "openui",
+        "source": "root = NotifyExtra(\"C\", \"D\")",
+        "closed": true
+      }
+    ],
+    "visible": "```openui\nroot = Notifx(\"A\", \"B\")\n```\n\n```openui\nroot = NotifyExtra(\"C\", \"D\")\n```",
+    "notify": null
+  },
+  {
+    "name": "ordinary-openui-component",
+    "input": "Intro\n\n```openui\nroot = Callout(\"info\", \"Note\", \"Body\")\n```",
+    "segments": [
+      {
+        "kind": "markdown",
+        "source": "Intro\n",
+        "closed": true
+      },
+      {
+        "kind": "openui",
+        "source": "root = Callout(\"info\", \"Note\", \"Body\")",
+        "closed": true
+      }
+    ],
+    "visible": "Intro\n\n```openui\nroot = Callout(\"info\", \"Note\", \"Body\")\n```",
+    "notify": null
+  },
+  {
+    "name": "non-openui-fence-with-notify",
+    "input": "````ts\n```openui\nroot = Notify(\"Fake\", \"Inside ts\")\n```\n````",
+    "segments": [
+      {
+        "kind": "markdown",
+        "source": "````ts\n```openui\nroot = Notify(\"Fake\", \"Inside ts\")\n```\n````",
+        "closed": true
+      }
+    ],
+    "visible": "````ts\n```openui\nroot = Notify(\"Fake\", \"Inside ts\")\n```\n````",
+    "notify": null
+  },
+  {
+    "name": "indented-and-tilde-fences",
+    "input": "~~~openui\nroot = Notify(\"Tilde\", \"Ignored\")\n~~~\n\n   ```openui\n   root = Notify(\"Indented\", \"Works\")\n   ```",
+    "segments": [
+      {
+        "kind": "markdown",
+        "source": "~~~openui\nroot = Notify(\"Tilde\", \"Ignored\")\n~~~\n",
+        "closed": true
+      },
+      {
+        "kind": "notify",
+        "source": "   root = Notify(\"Indented\", \"Works\")",
+        "closed": true
+      }
+    ],
+    "visible": "~~~openui\nroot = Notify(\"Tilde\", \"Ignored\")\n~~~",
+    "notify": {
+      "title": "Indented",
+      "body": "Works"
+    }
+  },
+  {
+    "name": "malformed-missing-second-arg",
+    "input": "Keep prose.\n\n```openui\nroot = Notify(\"Only one\")\n```",
+    "segments": [
+      {
+        "kind": "markdown",
+        "source": "Keep prose.\n",
+        "closed": true
+      },
+      {
+        "kind": "notify",
+        "source": "root = Notify(\"Only one\")",
+        "closed": true
+      }
+    ],
+    "visible": "Keep prose.",
+    "notify": null
+  },
+  {
+    "name": "malformed-non-string-and-empty",
+    "input": "```openui\nroot = Notify(\"Title\", 42)\n```\n\n```openui\nroot = Notify(\"\", \"Body\")\n```",
+    "segments": [
+      {
+        "kind": "notify",
+        "source": "root = Notify(\"Title\", 42)",
+        "closed": true
+      },
+      {
+        "kind": "notify",
+        "source": "root = Notify(\"\", \"Body\")",
+        "closed": true
+      }
+    ],
+    "visible": "",
+    "notify": null
+  },
+  {
+    "name": "multiple-notify-first-wins",
+    "input": "```openui\nroot = Notify(\"First\", \"One\")\n```\n\n```openui\nroot = Notify(\"Second\", \"Two\")\n```",
+    "segments": [
+      {
+        "kind": "notify",
+        "source": "root = Notify(\"First\", \"One\")",
+        "closed": true
+      },
+      {
+        "kind": "notify",
+        "source": "root = Notify(\"Second\", \"Two\")",
+        "closed": true
+      }
+    ],
+    "visible": "",
+    "notify": {
+      "title": "First",
+      "body": "One"
+    }
+  }
+]
