@@ -48,8 +48,8 @@ tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["cors", "trace", "fs"] }
 utoipa = { version = "6.0", features = ["axum_extras"] }
 utoipa-axum = "0.3"
-agent-client-protocol = "=5.8.0"
-rmcp = { version = "=3.13.0", default-features = false, features = ["server", "client", "auth", "transport-io", "transport-child-process", "transport-streamable-http-client-reqwest"] }
+agent-client-protocol = "=5.9.0"
+rmcp = { version = "=3.16.0", default-features = false, features = ["server", "client", "auth", "transport-io", "transport-child-process", "transport-streamable-http-client-reqwest"] }
 sse-stream = "0.3"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
