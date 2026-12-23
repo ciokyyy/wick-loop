@@ -5,6 +5,7 @@ import {
   grillKey,
   normalizeGrillTitle,
   parseFullGrillAnswers,
+  parseGrillAnswers,
   type GrillAnswer,
   type GrillQuestion
 } from './grill';
@@ -145,5 +146,113 @@ describe('parseFullGrillAnswers', () => {
     for (const prompt of malformed) {
       expect(parseFullGrillAnswers(prompt), prompt).toBeNull();
     }
+  });
+});
+
+describe('compact Session Grill formatting', () => {
+  it('formats compact choices with notes, custom text, skipped answers and clarification', () => {
+    const prompt = formatGrillAnswers(
+      ' Board:\n preview  placement ',
+      questions,
+      answers,
+      '  keep it small:\n yes  ',
+      'session'
+    );
+    expect(prompt).toBe(
+      [
+        'Grill answers: Board: preview placement',
+        '1a — keep : this — (note: inner)',
+        '2a',
+        '3: use — this: text',
+        '4 skipped',
+        'Also: keep it small: yes'
+      ].join('\n')
+    );
+  });
+
+  it('omits whitespace-only notes and clarification and renders invalid choices or empty custom text as skipped', () => {
+    expect(
+      formatGrillAnswers(
+        'Round',
+        questions.slice(0, 3),
+        {
+          0: { kind: 'choice', choice: 1, note: '   ' },
+          1: { kind: 'choice', choice: 9, note: 'ignored' },
+          2: { kind: 'custom', text: '  \n  ' }
+        },
+        '   ',
+        'session'
+      )
+    ).toBe('Grill answers: Round\n1b\n2 skipped\n3 skipped');
+  });
+});
+
+describe('parseGrillAnswers', () => {
+  it('round-trips compact answers with colons, em dashes and note-like text', () => {
+    const prompt = formatGrillAnswers(
+      ' Board:\n preview  placement ',
+      questions,
+      answers,
+      'keep it small:\n yes',
+      'session'
+    );
+    const parsed = parseGrillAnswers(prompt);
+    expect(parsed).not.toBeNull();
+    expect(parsed?.title).toBe('Board: preview placement');
+    expect(parsed?.count).toBe(4);
+    expect(parsed?.also).toBe('keep it small: yes');
+    expect(parsed?.answers.size).toBe(4);
+    expect(parsed?.answers.get(1)).toEqual({ kind: 'choice', choice: 0, note: 'keep : this — (note: inner)' });
+    expect(parsed?.answers.get(2)).toEqual({ kind: 'choice', choice: 0, note: '' });
+    expect(parsed?.answers.get(3)).toEqual({ kind: 'custom', text: 'use — this: text' });
+    expect(parsed?.answers.get(4)).toEqual({ kind: 'skipped' });
+  });
+
+  it('parses compact custom text and notes containing colons and em dashes', () => {
+    const parsed = parseGrillAnswers(
+      'Grill answers: Round\n1: with — dash: and colon\n2b — note: value — more\n3 skipped'
+    );
+    expect(parsed?.title).toBe('Round');
+    expect(parsed?.count).toBe(3);
+    expect(parsed?.also).toBe('');
+    expect(parsed?.answers.get(1)).toEqual({ kind: 'custom', text: 'with — dash: and colon' });
+    expect(parsed?.answers.get(2)).toEqual({ kind: 'choice', choice: 1, note: 'note: value — more' });
+    expect(parsed?.answers.get(3)).toEqual({ kind: 'skipped' });
+  });
+
+  it('renders parsed compact answers through the displayed answer line helper', () => {
+    const parsed = parseGrillAnswers('Grill answers: Round\n1b — add context\n2 skipped');
+    expect(formatGrillAnswerLine(questions[0], parsed?.answers.get(1), 1)).toBe(
+      '1. Where: should it open?: B · Composer (note: add context)'
+    );
+    expect(formatGrillAnswerLine(questions[1], parsed?.answers.get(2), 2)).toBe(
+      '2. After sending?: skipped'
+    );
+  });
+
+  it('returns null for malformed compact replies', () => {
+    const malformed = [
+      '',
+      'Grill answers: Round',
+      'Grill answers:   \n1a',
+      'Grill answers: Round\n\n1a',
+      'Grill answers: Round\n1a\n\nAlso: extra',
+      'Grill answers: Round\n1A',
+      'Grill answers: Round\n0a',
+      'Grill answers: Round\n01a',
+      'Grill answers: Round\n1a\n1b',
+      'Grill answers: Round\n1a — ',
+      'Grill answers: Round\n1a —    ',
+      'Grill answers: Round\n1: ',
+      'Grill answers: Round\n1:    ',
+      'Grill answers: Round\n1  skipped',
+      'Grill answers: Round\n1 skipped extra',
+      'Grill answers: Round\nAlso: first\n1a',
+      'Grill answers: Round\n1a\nAlso: one\nAlso: two',
+      'Grill answers: Round\n1a\nAlso:   ',
+      'Grill answers: Round\nnot numbered',
+      'Grill answers: Round\n1. Full form?: A · Inline feed'
+    ];
+    for (const reply of malformed) expect(parseGrillAnswers(reply), reply).toBeNull();
   });
 });

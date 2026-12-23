@@ -66,6 +66,7 @@
   import RetryRow from './RetryRow.svelte';
   import Copy from '@lucide/svelte/icons/copy';
   import OpenUIBlock from '$lib/openui/OpenUIBlock.svelte';
+  import type { OpenUIAction, OpenUIActionResult } from '$lib/openui/ActionBar.svelte';
   import { splitOpenUIBlocks } from '$lib/openui/parser';
 
   let {
@@ -91,33 +92,39 @@
     arrived: Set<string>;
     opened: Set<string>;
     ontoggle: (id: string) => void;
-    onaction?: ((prompt: string) => void | Promise<void>) | null;
+    onaction?: OpenUIAction | null;
   } = $props();
 
-  async function handleAction(prompt: string) {
+  async function handleAction(prompt: string): Promise<OpenUIActionResult | void> {
     if (onaction) {
       try {
-        await onaction(prompt);
+        const result = await onaction(prompt);
+        return result ?? { ok: true };
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : 'Action failed');
+        const message = error instanceof Error ? error.message : 'Action failed';
+        toast.error(message);
+        return { ok: false, message };
       }
-      return;
     }
     if (sessionId) {
       try {
         const steering = feed.status === 'working';
         if (steering) await api.steer(sessionId, prompt, []);
         else await api.prompt(sessionId, prompt, []);
+        return { ok: true };
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : 'Could not send action');
+        const message = error instanceof Error ? error.message : 'Could not send action';
+        toast.error(message);
+        return { ok: false, message };
       }
-      return;
     }
     try {
       await navigator.clipboard?.writeText(prompt);
       toast.success('Copied prompt');
+      return { ok: true };
     } catch {
       toast.error('Could not copy prompt');
+      return { ok: false, message: 'Could not copy prompt' };
     }
   }
 

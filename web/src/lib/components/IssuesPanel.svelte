@@ -18,6 +18,7 @@
   import { createVoiceInput } from '$lib/voiceInput.svelte';
   import { acceptIssueText, appendGrillAnswers, fixText, joinFront, previewText, splitFront } from '$lib/issues';
   import { ISSUE_CONTEXT } from '$lib/openui/issueContext';
+  import type { OpenUIActionResult } from '$lib/openui/ActionBar.svelte';
   import IssueStatusBadge from './IssueStatusBadge.svelte';
 
   let {
@@ -338,17 +339,17 @@
     }
   }
 
-  async function saveGrillAnswers(prompt: string) {
-    if (saving) return;
+  async function saveGrillAnswers(prompt: string): Promise<OpenUIActionResult> {
+    if (saving) return { ok: false, message: 'Another save is still in progress.' };
     if (!current || isNew) {
       errorMessage = 'Save the issue before answering.';
-      return;
+      return { ok: false, message: errorMessage };
     }
     await uploadSaveChain;
-    if (saving) return;
+    if (saving) return { ok: false, message: 'Another save is still in progress.' };
     if (!current || isNew) {
       errorMessage = 'Save the issue before answering.';
-      return;
+      return { ok: false, message: errorMessage };
     }
     const nextText = appendGrillAnswers(text, prompt);
     text = nextText;
@@ -362,14 +363,16 @@
         baseVersion: current.version
       });
       applySaved(saved);
+      return { ok: true };
     } catch (error) {
       setFailure(error);
+      return { ok: false, message: errorMessage };
     } finally {
       saving = false;
     }
   }
 
-  function handleOpenUIAction(prompt: string) {
+  function handleOpenUIAction(prompt: string): Promise<OpenUIActionResult> | undefined {
     if (prompt.startsWith('Grill answers:')) return saveGrillAnswers(prompt);
     insertIntoComposer(sessionId, prompt);
     return undefined;
@@ -703,7 +706,12 @@
                       onerror={(message) => { errorMessage = message; }}
                       onuploadcancel={() => { pendingUploadSaves = Math.max(0, pendingUploadSaves - 1); }}
                       resolveSrc={resolveSrc}
-                      onaction={handleOpenUIAction}
+                      onaction={async (prompt) => {
+                        const result = await handleOpenUIAction(prompt);
+                        if (result && result.ok === false) {
+                          throw new Error(result.message || 'Could not send answers.');
+                        }
+                      }}
                       context={issueContextMap}
                     />
                   {:else}

@@ -11,6 +11,8 @@
   });
 
   export const OPENUI_ACTION = Symbol('openui-action');
+  export type OpenUIActionResult = { ok: true } | { ok: false; message?: string };
+  export type OpenUIAction = (prompt: string) => OpenUIActionResult | void | Promise<OpenUIActionResult | void>;
 </script>
 
 <script lang="ts">
@@ -18,7 +20,7 @@
   import type { ComponentRenderProps } from '@openuidev/svelte-lang';
 
   let { props }: ComponentRenderProps<typeof schema> = $props();
-  const trigger = getContext<((prompt: string) => void | Promise<void>) | undefined>(OPENUI_ACTION);
+  const trigger = getContext<OpenUIAction | undefined>(OPENUI_ACTION);
   const actions = $derived(Array.isArray(props.actions) ? props.actions : []);
 
   function run(prompt: string) {

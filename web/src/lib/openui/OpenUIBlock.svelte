@@ -2,26 +2,31 @@
   import { setContext } from 'svelte';
   import { Renderer, type Library, type OpenUIError, type ParseResult } from '@openuidev/svelte-lang';
   import { openuiReveal } from '$lib/motion';
-  import { OPENUI_ACTION } from './ActionBar.svelte';
+  import { OPENUI_ACTION, type OpenUIAction } from './ActionBar.svelte';
+  import { GRILL_REPLY } from './grill';
   import { openuiLibrary, parseOpenUI } from './library';
 
   let {
     source,
     closed = true,
     onaction = null,
+    reply = null,
     library = openuiLibrary,
     parse = parseOpenUI
   }: {
     source: string;
     closed?: boolean;
-    onaction?: ((prompt: string) => void | Promise<void>) | null;
+    onaction?: OpenUIAction | null;
+    reply?: string | null;
     library?: Library;
     parse?: (source: string) => ParseResult;
   } = $props();
-  setContext(OPENUI_ACTION, (prompt: string) => {
+  setContext(OPENUI_ACTION, (prompt: string): ReturnType<OpenUIAction> => {
     if (typeof prompt !== 'string' || prompt.trim().length === 0) return;
-    return onaction?.(prompt);
+    if (!onaction) return { ok: false, message: 'Actions are not connected here.' };
+    return onaction(prompt);
   });
+  setContext(GRILL_REPLY, () => reply);
 
   let renderErrors = $state<OpenUIError[]>([]);
 

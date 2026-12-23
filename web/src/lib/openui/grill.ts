@@ -23,6 +23,8 @@ type GrillFullParsedAnswers = GrillParsedAnswers & {
   lines: GrillFullAnswerLine[];
 };
 
+export const GRILL_REPLY = Symbol('openui-grill-reply');
+
 function foldLine(value: string): string {
   return value.trim().replace(/\s*\r?\n\s*/g, ' ');
 }
@@ -89,6 +91,24 @@ export function formatGrillAnswerLine(
   return line;
 }
 
+function formatCompactAnswerLine(
+  question: GrillQuestion,
+  answer: GrillAnswer | undefined,
+  number: number
+): string {
+  if (!answer || answer.kind === 'skipped') return `${number} skipped`;
+  if (answer.kind === 'custom') {
+    const text = foldLine(answer.text);
+    return text ? `${number}: ${text}` : `${number} skipped`;
+  }
+  const option =
+    Number.isInteger(answer.choice) && answer.choice >= 0 ? question.options?.[answer.choice] : undefined;
+  if (!option) return `${number} skipped`;
+  const letter = String.fromCharCode(97 + answer.choice);
+  const note = answer.note ? foldLine(answer.note) : '';
+  return note ? `${number}${letter} — ${note}` : `${number}${letter}`;
+}
+
 export function formatGrillAnswers(
   title: string,
   questions: GrillQuestion[],
@@ -96,14 +116,19 @@ export function formatGrillAnswers(
   finalText: string,
   surface: GrillSurface = 'issue'
 ): string {
+  const compact = surface === 'session';
   const lines = [`Grill answers: ${normalizeGrillTitle(title)}`];
   for (let index = 0; index < questions.length; index += 1) {
     const question = questions[index];
     if (!question) continue;
-    lines.push(formatGrillAnswerLine(question, answers[index], index + 1));
+    lines.push(
+      compact
+        ? formatCompactAnswerLine(question, answers[index], index + 1)
+        : formatGrillAnswerLine(question, answers[index], index + 1)
+    );
   }
   const also = foldLine(finalText);
-  if (also) lines.push(`Broader clarification: ${also}`);
+  if (also) lines.push(compact ? `Also: ${also}` : `Broader clarification: ${also}`);
   return lines.join('\n');
 }
 
@@ -173,4 +198,54 @@ export function parseFullGrillAnswers(prompt: string): GrillFullParsedAnswers | 
     answers.set(parsed.line.number, parsed.answer);
   }
   return { title, count: parsedLines.length, answers, also, lines: parsedLines };
+}
+
+export function parseGrillAnswers(text: string): GrillParsedAnswers | null {
+  const raw = text.trim().replace(/\r\n?/g, '\n');
+  if (!raw) return null;
+  const lines = raw.split('\n');
+  const header = lines[0]?.match(/^Grill answers:\s*(.*)$/);
+  if (!header || !header[1]?.trim()) return null;
+  const title = normalizeGrillTitle(header[1]);
+  const answers = new Map<number, GrillAnswer>();
+  let also = '';
+  for (let index = 1; index < lines.length; index += 1) {
+    const line = lines[index]!;
+    if (!line.trim()) return null;
+    const alsoMatch = line.match(/^Also: (.+)$/);
+    if (alsoMatch) {
+      if (index !== lines.length - 1) return null;
+      const value = foldLine(alsoMatch[1] ?? '');
+      if (!value) return null;
+      also = value;
+      continue;
+    }
+    const choice = line.match(/^([1-9]\d*)([a-z])(?: — (.+))?$/);
+    if (choice) {
+      const number = Number(choice[1]);
+      const note = foldLine(choice[3] ?? '');
+      if (choice[3] !== undefined && !note) return null;
+      if (answers.has(number)) return null;
+      answers.set(number, { kind: 'choice', choice: choice[2]!.charCodeAt(0) - 97, note });
+      continue;
+    }
+    const custom = line.match(/^([1-9]\d*): (.+)$/);
+    if (custom) {
+      const number = Number(custom[1]);
+      const value = foldLine(custom[2] ?? '');
+      if (!value || answers.has(number)) return null;
+      answers.set(number, { kind: 'custom', text: value });
+      continue;
+    }
+    const skipped = line.match(/^([1-9]\d*) skipped$/);
+    if (skipped) {
+      const number = Number(skipped[1]);
+      if (answers.has(number)) return null;
+      answers.set(number, { kind: 'skipped' });
+      continue;
+    }
+    return null;
+  }
+  if (answers.size === 0) return null;
+  return { title, count: answers.size, answers, also };
 }

@@ -23,6 +23,7 @@ One page per feature, for agents and users in other projects. A page says what t
 - [Docs](docs.md): organize Project specs, Issues, ADRs, guides and repo docs under `.wick/docs/`, toggle per-file git tracking, and fix ignore rules.
 - [Build status](build-status.md): link a Session to a ticket spec, read the Session list sub-line and the spec page, write ticket frontmatter the daemon understands.
 - [Quota line](quota-line.md): read subscription quota windows in the header pill popover or phone Session menu row, refreshed every 60 s and kept during working turns.
+- [Grill](grill.md): answer OpenUI Grill rounds with options, option notes, custom answers, skip and a compact reply that restores after reload.
 - [Updated files](updated-files.md): review the files a Session turn changed in a collapsed card under the final answer.
 
 ## Harnesses and models

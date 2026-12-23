@@ -1,0 +1,53 @@
+---
+title: Grill
+description: Answer OpenUI Grill rounds with options, option notes, custom answers, skip and a compact reply that restores after reload.
+sidebar:
+  order: 8
+---
+
+# Grill
+
+An OpenUI `Grill` block asks one round of questions in a Session, Issue editor or other chat surface. The card shows one question at a time, with the question's helper text and 2-4 option buttons; options can carry a detail and a recommended marker.
+
+## Answering a round
+
+For each question you can:
+
+- Pick an option. Typed text in the answer field is kept as an optional note on the picked option; the field is labelled `Answer note` and shows the `NOTE` badge.
+- Click the picked option again to deselect it and return to the custom-answer field.
+- Type your own answer. The field is labelled `Custom answer`, shows the `CUSTOM` badge, and typing does not clear a picked option.
+- Press **Skip** to clear both the choice and the text for that question.
+- Add an optional final **Broader clarification** after the last question.
+
+Use **Back** to return to a previous question. Pick an option or type a custom answer and press **Send answer** (or the letter button) to move on, or press **Skip**. The header shows how many questions are answered.
+
+## Session replies
+
+In a Session, the card sends a compact message. It keeps the round title, each numbered answer, and the optional broader clarification:
+
+```text
+Grill answers: Round 1
+1a — keep it small
+2b
+3: my own text
+4 skipped
+Also: Keep it short
+```
+
+- A picked option is its number and lowercase letter (`1a`), with an optional ` — note` when the option note is not empty.
+- A custom answer is `N: text`.
+- A skipped question is `N skipped`.
+- `Also: ...` is present only when a broader clarification is non-empty.
+- Option labels and details are not repeated in the message; the agent maps each number from the round's question list.
+
+Submitting does not mark the card as sent locally. While the send is pending the card shows **Sending answers…**. If the action returns an error or throws, the wizard reopens with an inline error and a **Send all answers again** button, keeping the answers you entered.
+
+The sent view is derived from the matching persisted reply (`Grill answers: <title>` with the same title and question count). It shows **Answers sent to the agent** with one displayed row per answer, including the question, chosen option label and detail, and any note. Because the sent state comes from the persisted reply, reloading the Session restores the same view without local component state. A reply with a different title or question count does not resolve this block.
+
+## Issue answers
+
+When a Grill block renders inside an Issue editor, it uses the full question-and-answer form instead of the compact Session lines. Each numbered line repeats the question and the chosen option label and detail, with an optional `(note: ...)`; custom answers read `custom answer — text`, skipped questions read `skipped`, and the broader clarification gets its own section. Saving writes that block into the Issue's `## Answers` section.
+
+## Multiple rounds
+
+Use a distinct descriptive title for each round, such as `Round 1` then `Round 2`. The card pairs a Session reply with a block by the normalised title and the question count, so reusing the same title and count for different questions would make the pairing ambiguous.
