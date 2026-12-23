@@ -1,9 +1,9 @@
-//! The browser that `agent-browser` must use, exported into every shell.
+//! The browser environment for browser-python in `execute`, exported into every shell.
 //!
-//! A Session's `HOME` is a fresh pi-home, so `agent-browser` looks for its browser in an empty
-//! cache, finds nothing, and every command fails with "Chrome not found" until the model gives up.
-//! Resolving one executable once and exporting it makes the browser work on the first call. Chrome
-//! is the default engine; obscura is opt-in with `AGENT_BROWSER_ENGINE=obscura` (ADR 0055).
+//! Resolving one Chrome once and exporting it makes the browser work on the first call, because a
+//! Session's `HOME` is a fresh pi-home with an empty browser cache. Chrome is the default engine;
+//! obscura is opt-in with `AGENT_BROWSER_ENGINE=obscura` (ADR 0055). The prelude also aliases the
+//! old browser CLI to a dash-safe helper that prints the block message and returns 127.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -16,6 +16,8 @@ const DEFAULT_ARGS: &str = "--js-flags=--max-old-space-size=512 --disable-dev-sh
 /// the ~1.4 GB of Chromium processes. Verified: the whole process tree is gone seconds after the
 /// last command.
 const DEFAULT_IDLE_MS: &str = "300000";
+
+pub const BLOCK_MESSAGE: &str = "use browser-python in execute";
 
 /// Shell prelude lines. The obscura lines apply only when the env file set
 /// `AGENT_BROWSER_ENGINE=obscura` and the binary is on `PATH`; `agent-browser` rejects Chrome args there.
@@ -47,6 +49,9 @@ fn prelude(obscura: Option<&Path>, chrome: Option<&Path>) -> String {
     }
     out.push_str(&format!(
         ": \"${{AGENT_BROWSER_IDLE_TIMEOUT_MS:={DEFAULT_IDLE_MS}}}\"; export AGENT_BROWSER_IDLE_TIMEOUT_MS\n"
+    ));
+    out.push_str(&format!(
+        "__wick_agent_browser_block() {{ printf '%s\\n' '{BLOCK_MESSAGE}' >&2; return 127; }}\nalias agent-browser=__wick_agent_browser_block\n"
     ));
     out
 }
@@ -392,5 +397,64 @@ mod tests {
             "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin";
         assert_eq!(home_for_uid(passwd, 0).unwrap(), Path::new("/root"));
         assert!(home_for_uid(passwd, 99).is_none());
+    }
+
+    fn capture_script(script: &str) -> (Option<i32>, String, String) {
+        let out = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(script)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            String::from_utf8(out.stdout).unwrap(),
+            String::from_utf8(out.stderr).unwrap(),
+        )
+    }
+
+    fn capture(prelude: &str, command: &str) -> (Option<i32>, String, String) {
+        capture_script(&format!("{prelude}{command}"))
+    }
+
+    #[test]
+    fn the_prelude_blocks_the_agent_browser_command() {
+        let prelude = prelude(None, None);
+        let helper = format!(
+            "__wick_agent_browser_block() {{ printf '%s\\n' '{BLOCK_MESSAGE}' >&2; return 127; }}\n"
+        );
+        let alias = "alias agent-browser=__wick_agent_browser_block\n";
+        assert!(prelude.contains(BLOCK_MESSAGE));
+        assert!(prelude.ends_with(&format!("{helper}{alias}")));
+
+        let message = format!("{BLOCK_MESSAGE}\n");
+        let direct = capture(&prelude, "agent-browser open x");
+        assert_eq!(direct, (Some(127), String::new(), message.clone()));
+
+        let chained = capture(&prelude, "agent-browser open x; echo after");
+        assert_eq!(chained, (Some(0), "after\n".to_string(), message.clone()));
+
+        let and = capture(&prelude, "agent-browser open x && echo bad");
+        assert_eq!(and, (Some(127), String::new(), message.clone()));
+
+        let env_prefix = capture(&prelude, "FOO=1 agent-browser open x");
+        assert_eq!(env_prefix, (Some(127), String::new(), message.clone()));
+
+        let subst = capture(&prelude, "echo $(agent-browser open x)");
+        assert_eq!(subst, (Some(0), "\n".to_string(), message.clone()));
+
+        let dir = tempfile::tempdir().unwrap();
+        let tmp = dir.path().join("rc");
+        let exit = dir.path().join("exit");
+        let composite = format!(
+            "__wick_exit_trap() {{ __wick_rc=$?; printf '%d\\n' \"$__wick_rc\" > {} && mv -f {} {}; }}\ntrap __wick_exit_trap EXIT\n{prelude}exec 2>&1\nagent-browser open x",
+            tmp.display(),
+            tmp.display(),
+            exit.display()
+        );
+        let bg = capture_script(&composite);
+        assert_eq!(bg, (Some(127), message, String::new()));
+
+        let ok = capture(&prelude, "echo ok");
+        assert_eq!(ok, (Some(0), "ok\n".to_string(), String::new()));
     }
 }

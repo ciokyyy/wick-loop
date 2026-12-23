@@ -173,6 +173,7 @@ export default defineConfig({
             { label: "Reading URLs", slug: "docs/read-urls" },
             { label: "grep runs as rg", slug: "docs/grep-as-rg" },
             { label: "Wake timers", slug: "docs/wake-timers" },
+            { label: "Browser in a Session", slug: "docs/browser" },
           ],
         },
         {

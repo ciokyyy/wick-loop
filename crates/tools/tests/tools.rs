@@ -1627,6 +1627,45 @@ fn background_loads_the_runtime_env_file_too() {
 }
 
 #[test]
+fn bash_tool_blocks_the_agent_browser_cli() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().join("project");
+    fs::create_dir(&root).expect("project root");
+    let spill = dir.path().join("spill");
+    let config = ToolConfig {
+        env_file: None,
+        ..ToolConfig::new(&root, spill)
+    };
+    let fixture = Fixture {
+        toolbox: Arc::new(Toolbox::new(config).expect("toolbox")),
+        root,
+        _dir: dir,
+    };
+    let direct = output(
+        &fixture,
+        "bash",
+        json!({"command": "agent-browser open http://127.0.0.1:1"}),
+    );
+    let data = direct.data.as_ref().expect("bash data");
+    assert_eq!(data["code"], 127);
+    assert_eq!(data["ok"], false);
+    assert_eq!(data["timed_out"], false);
+    assert_eq!(data["signal"], serde_json::Value::Null);
+    assert_eq!(data["stdout"], "");
+    assert_eq!(data["stderr"], "use browser-python in execute\n");
+
+    let chained = output(
+        &fixture,
+        "bash",
+        json!({"command": "agent-browser open http://127.0.0.1:1; echo after"}),
+    );
+    let data = chained.data.as_ref().expect("bash data");
+    assert_eq!(data["code"], 0);
+    assert_eq!(data["stdout"], "after\n");
+    assert_eq!(data["stderr"], "use browser-python in execute\n");
+}
+
+#[test]
 fn bash_routes_python_to_execute() {
     let fixture = setup();
     let error = call(

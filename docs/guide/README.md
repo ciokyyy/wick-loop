@@ -41,6 +41,7 @@ One page per feature, for agents and users in other projects. A page says what t
 - [Reading URLs](read-urls.md): how `read` fetches a page (site handlers, user-agent rotation, Firecrawl, Parallel, Jina) and which Settings keys it uses.
 - [grep runs as rg](grep-as-rg.md): `bash` rewrites a plain `grep` to `rg` when an `rg` binary exists, which patterns it translates, and what stays grep.
 - [Wake timers](wake-timers.md): schedule a zero-process wakeup with `background(action="wake")` so a Session can end its turn instead of running sleep loops.
+- [Browser in a Session](browser.md): drive a browser from Python in `execute` with browser-python, choose Chrome or obscura, and understand why the old browser CLI is blocked.
 
 ## Extending
 
