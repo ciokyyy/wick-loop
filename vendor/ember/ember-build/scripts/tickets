@@ -8,6 +8,7 @@
 --final (with --check) also fails when a ticket is neither done nor parked.
 The frontmatter is flat `key: value` lines, lists as `[01, 02]`; status aliases normalize (todo -> open,
 in-review/waiting-approval -> in-progress, fixed/accepted -> done, parked -> blocked + resolution parked).
+`tier` is `smol`, `mid` or `top`; wayfinder tickets set `type:` (`research`, `prototype`, `grilling`, `task`).
 The daemon parses the same rules.
 """
 import glob
@@ -17,7 +18,9 @@ import sys
 import tempfile
 
 KEYS = ("status", "blocked_by", "starting_point", "review", "check", "commit", "docs")
-OPTIONAL = ("tier", "resolution")
+OPTIONAL = ("tier", "resolution", "type")
+TIERS = ("smol", "mid", "top")
+TYPES = ("research", "prototype", "grilling", "task")
 STATUSES = ("open", "in-progress", "blocked", "done")
 ALIASES = {"todo": "open", "in-review": "in-progress", "waiting-approval": "in-progress",
            "fixed": "done", "accepted": "done", "parked": "blocked"}
@@ -54,7 +57,10 @@ def load(issues_dir):
                     errs.append(f"unknown or malformed frontmatter line: {line!r}")
                 else:
                     fm[key.strip()] = value.strip()
-            errs += [f"missing key: {k}" for k in KEYS if k not in fm and k != "status"]
+            if not fm.get("type"):
+                errs += [f"missing key: {k}" for k in KEYS if k not in fm and k != "status"]
+            elif fm["type"] not in TYPES:
+                errs.append(f"type must be one of {', '.join(TYPES)}")
         body = m.group(2) if m else ""
         title = re.search(rf"^# {nn}: (.+)$", body, re.M)
         if not title:
@@ -66,6 +72,9 @@ def load(issues_dir):
             errs.append(f"resolution must be one of {', '.join(RESOLUTIONS)}")
         elif resolution and status in STATUSES and RESOLUTION_STATUS.get(resolution) != status:
             errs.append(f"resolution {resolution} does not fit status {status}")
+        tier = (fm.get("tier") or "").strip().lower()
+        if tier and tier not in TIERS:
+            errs.append(f"tier must be one of {', '.join(TIERS)}")
         if "blocked_by" in fm and not LIST.fullmatch(fm["blocked_by"]):
             errs.append("blocked_by must look like [] or [01, 02]")
         tickets.append({"nn": nn, "path": path, "fm": fm, "errs": errs, "body": body,
@@ -87,10 +96,11 @@ def problems(tickets, final):
                 out.append((t["path"], f"blocked_by names missing ticket {b}"))
             elif status in ("in-progress", "done") and by_nn[b]["status"] != "done":
                 out.append((t["path"], f"{status} while blocker {b} is not done"))
-        if (status == "done" or raw in ("in-review", "waiting-approval")) and not fm.get("starting_point"):
-            out.append((t["path"], f"{status} needs starting_point"))
-        if status == "done":
-            out += [(t["path"], f"done needs {k}") for k in ("review", "check", "commit", "docs") if not fm.get(k)]
+        if not fm.get("type"):
+            if (status == "done" or raw in ("in-review", "waiting-approval")) and not fm.get("starting_point"):
+                out.append((t["path"], f"{status} needs starting_point"))
+            if status == "done":
+                out += [(t["path"], f"done needs {k}") for k in ("review", "check", "commit", "docs") if not fm.get(k)]
         if status == "blocked" and resolution == "parked" and not re.search(r"^## Parked$", t["body"], re.M):
             out.append((t["path"], "parked needs a '## Parked' section naming the open question"))
         if final and not (status == "done" or (status == "blocked" and resolution == "parked")):
@@ -108,12 +118,17 @@ def show(issues_dir, tickets):
 
 
 def selftest():
-    def write(d, name, status, blocked="[]", done_fields=True, parked=False, resolution="", starting="abc123"):
-        fields = {"status": status, "blocked_by": blocked, "starting_point": starting,
-                  "review": "r.md" if done_fields else "", "check": "ok", "commit": "uncommitted", "docs": "none"}
+    def write(d, name, status, blocked="[]", done_fields=True, parked=False, resolution="", starting="abc123", tier="mid", kind=""):
+        fields = {"status": status, "blocked_by": blocked}
+        if kind:
+            fields["type"] = kind
+        else:
+            fields.update({"starting_point": starting, "review": "r.md" if done_fields else "",
+                           "check": "ok", "commit": "uncommitted", "docs": "none"})
         if resolution:
             fields["resolution"] = resolution
-            fields["resolution"] = resolution
+        if tier:
+            fields["tier"] = tier
         head = "\n".join(f"{k}: {v}" for k, v in fields.items())
         extra = "\n## Parked\nWhich name?\n" if parked else ""
         folder = os.path.join(d, name)
@@ -121,7 +136,7 @@ def selftest():
         open(os.path.join(folder, "issue.md"), "w").write(f"---\n{head}\n---\n# {name[:2]}: title\n{extra}")
 
     with tempfile.TemporaryDirectory() as tmp:
-        d = os.path.join(tmp, "slug", "issues")
+        d = os.path.join(tmp, ".wick", "docs", "specs", "slug", "issues")
         os.makedirs(d)
         write(d, "01-a", "done")
         write(d, "02-b", "done", "[01]", done_fields=False)
@@ -148,7 +163,15 @@ def selftest():
         assert any("resolution parked does not fit status open" in m for m in got), got
         assert any("resolution must be one of" in m for m in got), got
         assert any("in-progress needs starting_point" in m for m in got), got
-
+        write(d, "11-k", "open", "[]", tier="top")
+        assert load(d)[-1]["fm"]["tier"] == "top"
+        write(d, "12-l", "open", "[]", tier="huge")
+        assert any("tier must be one of" in m for _, m in problems(load(d), final=False))
+        write(d, "13-m", "done", "[]", starting="", kind="research")
+        row = load(d)[-1]
+        assert row["status"] == "done" and not row["errs"], row
+        write(d, "14-n", "open", "[]", kind="bogus")
+        assert any("type must be one of" in m for _, m in problems(load(d), final=False))
 
 def main(argv):
     if argv == ["--selftest"]:

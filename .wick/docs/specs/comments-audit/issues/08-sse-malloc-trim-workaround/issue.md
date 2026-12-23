@@ -1,6 +1,11 @@
 ---
 status: open
 blocked_by: []
+starting_point:
+review:
+check:
+commit:
+docs:
 ---
 # 08: glibc malloc_trim(0) workaround on large SSE replays
 

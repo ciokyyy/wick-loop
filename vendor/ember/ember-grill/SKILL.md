@@ -1,6 +1,6 @@
 ---
 name: ember-grill
-description: Use when a request has open decisions, fuzzy terms or unstated scope, before any design or code. Grills the user in numbered rounds until human and agent share one understanding, and records every decision in GLOSSARY.md, ADRs and .scratch/<slug>/decisions.md.
+description: Use when a request has open decisions, fuzzy terms or unstated scope, before any design or code. Grills the user in numbered rounds until human and agent share one understanding, and records every decision in GLOSSARY.md, ADRs and .wick/docs/specs/<slug>/decisions.md.
 metadata:
   origin: agent
 ---
@@ -30,16 +30,16 @@ Match the fidelity of the answer to the question. Terms, rules, edge cases and d
 
 1. Put "prototype it?" in the round as an open question with your pick. It is not a decision yet: the id comes with the verdict. A "no" returns to words. Never prototype what the user can answer in a sentence.
 2. After a yes, build it as the `prototype` skill says: `UI.md` for a look or interaction question (variants differ in structure, not colour; at most 5), `LOGIC.md` for a behaviour question (its single HTML file, answered in a normal round). The yes is the agreement `ember-build` asks for before skipping test-first. A prototype is the only code a grill writes: throwaway, not build progress, never part of the deliverable.
-3. Capture it after every variant round: `git add -N -- <paths> && git diff HEAD -- <paths> > .scratch/<slug>/prototype-<n>.patch` (`.scratch` is gitignored, so the patch never reaches a commit). The patch holds whole-file diffs: when a path already has uncommitted changes, someone else's hunks ride along and the restore in step 6 would drop them, so ask the user first or put the prototype in a new file. Name `<paths>` under `## Prototypes`.
+3. Capture it after every variant round: `git add -N -- <paths> && git diff HEAD -- <paths> > .tmp/<slug>/prototype-<n>.patch` (`.tmp` is gitignored, so the patch never reaches a commit). The patch holds whole-file diffs: when a path already has uncommitted changes, someone else's hunks ride along and the restore in step 6 would drop them, so ask the user first or put the prototype in a new file. Name `<paths>` under `## Prototypes`.
 4. Ask for the reaction in the question format: one OpenUI `Grill` block with one question per variant (options are the variants, with no recommended choice because nothing is recommended before the user looks), plus the custom answer for a mix such as `search from A, layout from C`. Give the run command or URL and which key, as the switcher shows it, is which variant. Build the mix as the next variant. Stop when the user keeps a variant unchanged, or after 3 mix rounds: record the closest variant and the disagreement still open.
 5. Compress after each answered round, never with a round open. Keep the decisions, the patch path and the next variant keys; never clear, the prototype is what the decisions cite.
-6. At the verdict, rewrite the open question as `D<n>` in the user's words (superseded mixes are not decisions) and fill `## Prototypes`. Before the grill exits, restore the tree: `git apply -R .scratch/<slug>/prototype-<n>.patch && git reset -q -- <paths>`; files outside `<paths>` keep their changes. Exit is blocked while a prototype question is open. Only when the user asks to share it: `git worktree add -b prototype/<slug> <tmp> HEAD`, apply the patch there, commit, `git worktree remove <tmp>`; never switch the main tree.
+6. At the verdict, rewrite the open question as `D<n>` in the user's words (superseded mixes are not decisions) and fill `## Prototypes`. Before the grill exits, restore the tree: `git apply -R .tmp/<slug>/prototype-<n>.patch && git reset -q -- <paths>`; files outside `<paths>` keep their changes. Exit is blocked while a prototype question is open. Only when the user asks to share it: `git worktree add -b prototype/<slug> <tmp> HEAD`, apply the patch there, commit, `git worktree remove <tmp>`; never switch the main tree.
 
 The prototype is evidence for decisions, not the spec. A decision the user states beats what the prototype happens to show.
 
 ## Grill against the docs
 
-Read these before round 1, if they exist: `GLOSSARY.md` (or `GLOSSARY-MAP.md` and the per-context `GLOSSARY.md` it points to), `docs/adr/`, and the nearest `AGENTS.md`.
+Read these before round 1, if they exist: `GLOSSARY.md` (or `GLOSSARY-MAP.md` and the per-context `GLOSSARY.md` it points to), `.wick/docs/adr/`, and the nearest `AGENTS.md`.
 
 - Challenge each term against the glossary. When the user uses a word in a different sense, or uses a word that `_Avoid_` lists, say so and ask which meaning holds.
 - Sharpen fuzzy words. "Fast", "simple", "the session" each get a concrete meaning or a number.
@@ -55,7 +55,7 @@ While you read the code for facts, run `ember-improve-codebase-architecture` in 
 
 ## Outputs
 
-Write `.scratch/<slug>/decisions.md` and keep it current after every round:
+Create `.wick/docs/specs/<slug>/decisions.md` with `doc_create(template="decisions", slug="<slug>")` when the tool exists (otherwise write it), and keep it current after every round:
 
 ```markdown
 # <Feature>: decisions
@@ -77,11 +77,11 @@ Write `.scratch/<slug>/decisions.md` and keep it current after every round:
 - <module>: <friction>. Deletion test: <concentrates or only moves>. Strength: <Strong | Worth exploring | Speculative>. Report: <FigCraft page name, or none>. Asked in round <n>.
 
 ## Prototypes
-- <question>. Patch: `.scratch/<slug>/prototype-<n>.patch` (branch `prototype/<slug>` if asked). Files: <paths>. Markers: <switcher component, query parameter, other strings a grep finds>. Verdict: <variant kept and why, or the logic verdict>. Decisions: <D-ids>.
+- <question>. Patch: `.tmp/<slug>/prototype-<n>.patch` (branch `prototype/<slug>` if asked). Files: <paths>. Markers: <switcher component, query parameter, other strings a grep finds>. Verdict: <variant kept and why, or the logic verdict>. Decisions: <D-ids>.
 
 ## Docs touched
 - GLOSSARY.md: <terms added or changed>
-- docs/adr/NNNN-<slug>.md: <title>
+- .wick/docs/adr/NNNN-<slug>.md: <title>
 ```
 
 Number decisions once and never renumber them; later stages cite `D3`. When the user changes a decision, edit it in place and add `(changed: <reason>)`.
@@ -107,9 +107,9 @@ Glossary (`GLOSSARY.md`), only terms specific to this project, no implementation
 _Avoid_: <synonyms that must not be used>
 ```
 
-Be opinionated: pick one word per concept and list the rest under `_Avoid_`. Group related terms under `###` subheadings when the list grows. A repository with several contexts has a `GLOSSARY-MAP.md` at the root that links one `GLOSSARY.md` and one `docs/adr/` per context.
+Be opinionated: pick one word per concept and list the rest under `_Avoid_`. Group related terms under `###` subheadings when the list grows. A repository with several contexts has a `GLOSSARY-MAP.md` at the root that links one `GLOSSARY.md` and one `.wick/docs/adr/` per context.
 
-ADR (`docs/adr/NNNN-<slug>.md`, number = highest existing + 1, start at `0001`):
+ADR (`.wick/docs/adr/NNNN-<slug>.md`, number = highest existing + 1, start at `0001`; scaffold with `doc_create(template="adr", slug="<slug>")` when the tool exists):
 
 ```markdown
 # <Decision title>

@@ -1,6 +1,11 @@
 ---
 status: open
 blocked_by: []
+starting_point:
+review:
+check:
+commit:
+docs:
 ---
 # 02: Compressor trait has a single implementation and Phase 1 phrasing
 

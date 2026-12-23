@@ -1,13 +1,13 @@
 ---
 name: ember-design
-description: Use when decisions.md is confirmed and the work needs a design document before tickets. Writes .scratch/<slug>/design.md from the recorded decisions, with a detailed implementation plan that leaves the implementer no impactful decision, then hands it to ember-audit.
+description: Use when decisions.md is confirmed and the work needs a design document before tickets. Writes .wick/docs/specs/<slug>/design.md from the recorded decisions, with a detailed implementation plan that leaves the implementer no impactful decision, then hands it to ember-audit.
 metadata:
   origin: agent
 ---
 
 # Ember design
 
-Input: the confirmed `.scratch/<slug>/decisions.md` from `ember-grill`, plus `GLOSSARY.md` and `docs/adr/`. Output: `.scratch/<slug>/design.md`.
+Input: the confirmed `.wick/docs/specs/<slug>/decisions.md` from `ember-grill`, plus `GLOSSARY.md` and `.wick/docs/adr/`. Output: `.wick/docs/specs/<slug>/design.md`, scaffolded with `doc_create(template="design", slug="<slug>")` when the tool exists; otherwise write the built-in design template headings.
 
 The design does not open new decisions. When drafting finds a question that `decisions.md` does not answer, and it has more than one defensible answer, stop and run one `ember-grill` round for it in the question format (`ember-flow`, "Asking the user"), then record the result as a new decision id. Decide mechanical choices with one defensible answer (file names, formatting) yourself.
 

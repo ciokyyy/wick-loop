@@ -1,6 +1,6 @@
 ---
 name: ember-audit
-description: Use when a design document (usually .scratch/<slug>/design.md from ember-design) must be checked for holes before tickets or code. Runs staged reviews with fresh-context goldfish personas (zoom-out, comprehension, critic, implementation readiness), then resolves each finding with the user.
+description: Use when a design document (usually .wick/docs/specs/<slug>/design.md from ember-design) must be checked for holes before tickets or code. Runs staged reviews with fresh-context goldfish personas (zoom-out, comprehension, critic, implementation readiness), then resolves each finding with the user.
 metadata:
   origin: agent
 ---
@@ -14,7 +14,7 @@ The personas are the `audit-*` files in this skill's `agents/` folder. Their sta
 ## Setup
 
 1. Target: the absolute path of the design. Read it and find the line `L` of `## Detailed implementation plan` (also accept `## Implementation plan`, `## Work breakdown`, `## Implementation steps`). `FeatureRange` = lines `1..L-1`; `DetailedRange` = `L..end`. No such heading: `FeatureRange` = whole file, skip stage 4, tell the user.
-2. Context files: absolute paths the reviewers may read to learn the system. Add `decisions.md`, `GLOSSARY.md`, the ADRs the design cites, and every file the design links that exists inside the Project. Ask the user about links outside the Project; a goldfish can read only the Project and the skill roots. Save each needed URL as a file under `.scratch/<slug>/audit/sources/` and pass that path.
+2. Context files: absolute paths the reviewers may read to learn the system. Add `.wick/docs/specs/<slug>/decisions.md`, `GLOSSARY.md`, the ADRs the design cites, and every file the design links that exists inside the Project. Ask the user about links outside the Project; a goldfish can read only the Project and the skill roots. Save each needed URL as a file under `.wick/docs/specs/<slug>/audit/sources/` and pass that path.
 3. Standards: `$HOME/.agents/skills/ember-audit/resources/document_standards/<name>.md`, expanded to an absolute path.
 4. Mode: by default stop after each stage. When the user says "run all", or asks to continue until their input is needed, run every stage without stops (spawn stages 2 to 4 together in one `execute` loop, since they do not depend on each other's reports) and write one consolidated report; stop at the Resolve step, which needs the user's answers.
 
@@ -70,7 +70,7 @@ Rules:
 - Before classifying a finding about remote or deployed state (migrations applied, secrets set, bindings, rows in production), query the live host read-only (for example `wrangler d1 migrations list DB --remote`, `wrangler secret list`). Goldfish read files only, so a Blocker built on a repo file can be false on the host: CONTEST it with the command output.
 - A finding that adds a new decision or reverses a recorded decision in `decisions.md` goes back to the user as an `ember-grill` round (classify it `ESCALATE` with options rather than rewriting `design.md` silently), and updates `decisions.md` once answered.
 
-Write `.scratch/<slug>/audit/resolution.md` with each finding, its class, the reason and the proposed edit. In chat, ask one round in the question format (`ember-flow`, "Asking the user"). Each `ESCALATE` item is a full question with options and your pick. Then continue the numbering with one line per `PROPOSE FIX`, `CONTEST` and `DECLINE` item, with options `a` keep the class (recommended) and `b` reverse it. "ok" takes every pick; "1a 4b" answers per item. Apply approved edits, re-read the design, and recompute the ranges.
+Write `.wick/docs/specs/<slug>/audit/resolution.md` with each finding, its class, the reason and the proposed edit. In chat, ask one round in the question format (`ember-flow`, "Asking the user"). Each `ESCALATE` item is a full question with options and your pick. Then continue the numbering with one line per `PROPOSE FIX`, `CONTEST` and `DECLINE` item, with options `a` keep the class (recommended) and `b` reverse it. "ok" takes every pick; "1a 4b" answers per item. Apply approved edits, re-read the design, and recompute the ranges.
 
 ## Converge
 

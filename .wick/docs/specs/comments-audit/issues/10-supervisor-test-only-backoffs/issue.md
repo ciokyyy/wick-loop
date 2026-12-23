@@ -1,6 +1,11 @@
 ---
 status: open
 blocked_by: []
+starting_point:
+review:
+check:
+commit:
+docs:
 ---
 # 10: Test-only constructor on production Supervisor
 

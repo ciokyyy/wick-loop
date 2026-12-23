@@ -11,7 +11,7 @@ Use when the question is whether skills (or the retro that writes them) are read
 5. Judge quality on a sample of 5-10 loads: did the later turns follow the rule (count the behaviour before and after the change, e.g. `status=$?` in bash calls)? Then check granularity: SKILL.md bytes and heading count, growth per change, changes that repeat a rule the skill already has, `description:` edits (the trigger tightens only through these), and contradictions between skills.
 6. Find silent deletions: a skill name in old catalogs or events but in no skill root. Its text survives in `~/.agents/skills/.backup/`.
 7. Add cost: a retro is a normal Session, so its `usage` events carry its whole cost. Report retro spend per change it made.
-8. Compare against the cheapest alternative producer, not against nothing: skills the main agent created itself, or no writer at all. Score the writer against the gates below. Done when the report names keep, slim or replace, and states each open question with its options in `.scratch/<slug>/decisions.md`.
+8. Compare against the cheapest alternative producer, not against nothing: skills the main agent created itself, or no writer at all. Score the writer against the gates below. Done when the report names keep, slim or replace, and states each open question with its options in `.wick/docs/specs/<slug>/decisions.md`.
 
 ## Gates a skill writer should pass
 

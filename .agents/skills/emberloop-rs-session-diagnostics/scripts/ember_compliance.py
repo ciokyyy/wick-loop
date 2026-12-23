@@ -2,22 +2,22 @@
 """Check stored build Sessions against ember-build rules. Deterministic, no model.
 
 usage: python3 -I ember_compliance.py [SESSIONS_DIR]
-A build Session = one that sets a ticket to status in-progress/in-review (edit, write, bash or execute).
+A build Session = one that sets a ticket to status in-progress (edit, write, bash or execute).
 Rules (each prints ok/FAIL per Session):
   order   first source edit comes after the first in-progress edit
   gate    a check command (scripts/check, cargo, bun run check, nextest) runs before the first reviewer spawn
   pair    both `role: spec` and `role: standards` reviewers were spawned
-  record  a done/in-review edit or the tickets script shows the record was kept on disk
+  record  a done edit or the tickets script shows the record was kept on disk
 """
 import json, os, re, subprocess, sys
 from concurrent.futures import ProcessPoolExecutor
 
 ROOT = "/root/.local/share/emberloop-rs/sessions"
-TICK = re.compile(r"\.scratch/[A-Za-z0-9_.-]+/(?:issues|tickets)/[0-9]{2}[A-Za-z0-9_.-]*\.md")
-START = re.compile(r"(?i)(?:^|\\n|\+)\s*(?:-\s*)?status:\s*(in[ -]progress|in[ -]review)\b")
-DONE = re.compile(r"(?i)status:\s*(done|in[ -]review)\b|scripts/tickets|/tickets\b")
+TICK = re.compile(r"\.wick/docs/(?:specs/[A-Za-z0-9_.-]+/)?issues/[0-9]{2,3}-[A-Za-z0-9_.-]+/issue\.md")
+START = re.compile(r"(?i)(?:^|\\n|\+)\s*(?:-\s*)?status:\s*(in[ -]progress)\b")
+DONE = re.compile(r"(?i)status:\s*done\b|scripts/tickets|/tickets\b")
 GATE = re.compile(r"scripts/check|cargo (?:nextest|test|clippy)|bun run (?:check|test)|vitest")
-SCRATCH = re.compile(r"\.scratch/|/\.agents/|/\.tmp/|\.md$")
+DOC = re.compile(r"\.wick/docs/|/\.agents/|/\.tmp/|\.md$")
 
 
 def load(root, sid):
@@ -69,7 +69,7 @@ def one(args):
     for i, c in enumerate(cs):
         n, s = c["name"], c["inp"].replace("\\\\n", "\\n")
         paths = re.findall(r"\[([^\]#]+)#", s) + re.findall(r'"path": "([^"]+)"', s)
-        if n in ("edit", "write") and src is None and any(not SCRATCH.search(p) for p in paths):
+        if n in ("edit", "write") and src is None and any(not DOC.search(p) for p in paths):
             src = i
         if n in ("edit", "write", "bash", "execute") and TICK.search(s) and START.search(s) and started is None:
             started = i

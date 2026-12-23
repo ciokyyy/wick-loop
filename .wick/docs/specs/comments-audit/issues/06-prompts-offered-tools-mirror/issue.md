@@ -1,6 +1,11 @@
 ---
 status: open
 blocked_by: []
+starting_point:
+review:
+check:
+commit:
+docs:
 ---
 # 06: Hand-maintained OFFERED_TOOLS list in prompts tests
 

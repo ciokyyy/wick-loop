@@ -1,6 +1,11 @@
 ---
 status: open
 blocked_by: []
+starting_point:
+review:
+check:
+commit:
+docs:
 ---
 # 07: Legacy single-range compress schema compatibility branch
 

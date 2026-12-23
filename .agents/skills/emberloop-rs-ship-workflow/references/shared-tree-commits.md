@@ -4,8 +4,8 @@ When another agent's uncommitted work fills the checkout, `git add <file>` commi
 
 1. `git reset -q` to empty the index (this also unstages their staged artifacts; the content stays in the working tree).
 2. Stage the files that are wholly yours: `git add <paths>`. Confirm each is yours alone with `git diff -- <path>`; a file where you edited one doc comment can carry their code hunks.
-3. For a mixed file, build the patch from the real diff instead of typing one. In `execute`, run `git diff -U0 -- <path>`, split it at the `@@` lines, keep the diff header plus the hunks whose changed lines are yours, and `tools.write` the result to a scratch path such as `.scratch/patches/<name>.patch`. `-U0` makes one hunk per changed line, so a shared function or fixture does not glue your line to theirs.
-4. `git apply --cached --unidiff-zero .scratch/patches/<name>.patch` for each patch, then `rm -rf .scratch/patches`. Verify with `git diff --cached --stat` (only your files and lines) and `git diff -- <path>` (their hunks still uncommitted).
+3. For a mixed file, build the patch from the real diff instead of typing one. In `execute`, run `git diff -U0 -- <path>`, split it at the `@@` lines, keep the diff header plus the hunks whose changed lines are yours, and `tools.write` the result to a scratch path such as `.tmp/patches/<name>.patch`. `-U0` makes one hunk per changed line, so a shared function or fixture does not glue your line to theirs.
+4. `git apply --cached --unidiff-zero .tmp/patches/<name>.patch` for each patch, then `rm -rf .tmp/patches`. Verify with `git diff --cached --stat` (only your files and lines) and `git diff -- <path>` (their hunks still uncommitted).
 5. `git commit -m "…"` with no paths, so the commit is exactly the index; split unrelated changes into separate commits while the files are still separate.
 
 - Hand-written hunks fail with `error: corrupt patch at line N`: a genuinely empty context line still needs its leading space, and the header counts must match. Always regenerate from `git diff`.

@@ -19,7 +19,7 @@ Update every ember and repository skill (`vendor/ember/*` and `.agents/skills/*`
 ## Acceptance criteria
 - [ ] `python3 -I vendor/ember/ember-build/scripts/tickets --selftest` passes and validates `.wick/docs/specs/*/issues/*.md` (including `tier:` metadata).
 - [ ] `scripts/install-ember` succeeds and `$HOME/.agents/skills/ember-*` matches `vendor/ember/ember-*`.
-- [ ] `git grep --untracked -nE '\.scratch|docs/adr|\.wick/issues' -- . ':!.git/**'` returns zero matches outside the explicit allowlist named in `design.md` (`design.md`, `specs/compression/compression-pipeline-design.md`, and historical migration notes).
+- [ ] `git grep --untracked -Pn '(?<!\.wick/)docs/adr|\.wick/issues|\.scratch/' -- vendor/ember .agents/skills scripts/install-ember` returns zero matches across the migrated skill files (the negative lookbehind avoids the false hit on `.wick/docs/adr`; historical docs remain allowlisted per `design.md`).
 - [ ] `scripts/check` passes cleanly on the whole repository.
 - [ ] Boundary: lowered-bar grep in `ember-review` finds no unexplained match and no extraneous files remain under `.scratch/`.
 

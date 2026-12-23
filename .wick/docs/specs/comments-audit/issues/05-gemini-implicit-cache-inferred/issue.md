@@ -1,6 +1,11 @@
 ---
 status: open
 blocked_by: []
+starting_point:
+review:
+check:
+commit:
+docs:
 ---
 # 05: Gemini implicit caching inclusion in promptTokenCount is unverified
 

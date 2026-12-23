@@ -9,14 +9,14 @@ metadata:
 
 Adapted from Matt Pocock's `improve-codebase-architecture` (`vendor/ember/UPSTREAM.md`). A **deepening opportunity** is a refactor that turns a shallow module into a deep one. The aim is testability and navigability for the next change.
 
-Use the `codebase-design` vocabulary exactly (**module**, **interface**, **depth**, **seam**, **adapter**, **leverage**, **locality**): read that skill first. Never say "component", "service", "API" or "boundary" for these. Use `GLOSSARY.md` words for the domain ("the Order intake module", not "the FooBarHandler"). ADRs in `docs/adr/` are decisions you do not re-litigate.
+Use the `codebase-design` vocabulary exactly (**module**, **interface**, **depth**, **seam**, **adapter**, **leverage**, **locality**): read that skill first. Never say "component", "service", "API" or "boundary" for these. Use `GLOSSARY.md` words for the domain ("the Order intake module", not "the FooBarHandler"). ADRs in `.wick/docs/adr/` are decisions you do not re-litigate.
 
 ## Two modes
 
 - **Touched** (called from `ember-grill`): scope is the modules this request will change plus their direct callers. No repo-wide scan. A refactor pays back most where the code is already open.
 - **Review** (the user asks for an architecture review): scope is the area the user names. With no area, run `git log --oneline` back a good stretch and start where the same paths keep changing; with scattered changes and no hot spot, widen the net. Spawn a `scout` (tier `mid`) with a fresh context to walk that scope, then judge its findings yourself.
 
-Review mode slug: a short name for the review, used for `.scratch/<slug>/`.
+Review mode slug: a short name for the review, used for `.wick/docs/specs/<slug>/`.
 
 ## 1. Explore
 
@@ -32,7 +32,7 @@ Apply the deletion test to each suspect: delete it in your head. It stays a cand
 
 ## 2. Record
 
-Write each survivor under `## Deepening candidates` in `.scratch/<slug>/decisions.md` (format in `ember-grill`, "Outputs"): module, friction in one line, deletion-test result, strength (`Strong`, `Worth exploring`, `Speculative`), the report page name, the round that asks it. Review mode creates `decisions.md` with that section. Back every claim with evidence a fresh reader can check: the file and symbol for the friction, and for what the deletion test would concentrate. A finding is a claim about the code, and goldfish verify it later (see Exit).
+Write each survivor under `## Deepening candidates` in `.wick/docs/specs/<slug>/decisions.md` (format in `ember-grill`, "Outputs"): module, friction in one line, deletion-test result, strength (`Strong`, `Worth exploring`, `Speculative`), the report page name, the round that asks it. Review mode creates `decisions.md` with that section. Back every claim with evidence a fresh reader can check: the file and symbol for the friction, and for what the deletion test would concentrate. A finding is a claim about the code, and goldfish verify it later (see Exit).
 
 ## 3. Report: a FigCraft page, never HTML
 

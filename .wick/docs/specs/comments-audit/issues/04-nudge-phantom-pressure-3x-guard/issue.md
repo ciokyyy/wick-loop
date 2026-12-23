@@ -1,6 +1,11 @@
 ---
 status: open
 blocked_by: []
+starting_point:
+review:
+check:
+commit:
+docs:
 ---
 # 04: Unmeasured 3x estimate-vs-billed workaround in NudgeConfig
 
