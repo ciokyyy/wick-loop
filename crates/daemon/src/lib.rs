@@ -979,15 +979,7 @@ fn warn_if_remote(config: &Config) {
 }
 
 pub fn tool_descriptions(prompts: &PromptStore) -> HashMap<String, String> {
-    prompts::PROMPT_IDS
-        .iter()
-        .filter_map(|id| {
-            let name = prompts::tool_name(id)?;
-            let text = prompts.text(id)?;
-            Some((name.to_string(), text))
-        })
-        .filter(|(_, text)| !text.trim().is_empty())
-        .collect()
+    prompts::tool_descriptions(prompts)
 }
 
 fn mcp_policy(

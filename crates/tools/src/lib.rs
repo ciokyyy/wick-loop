@@ -228,6 +228,7 @@ pub struct Toolbox {
     /// A graph RPC failure spends the rest of the 60s cooldown, so `find` goes local first.
     graph_unhealthy_until: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
     repl: Option<Arc<execute::ReplRuntime>>,
+    descriptions: Arc<execute::DescriptionCache>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -284,6 +285,7 @@ impl Toolbox {
             mcp,
             graph_unhealthy_until: Arc::new(std::sync::Mutex::new(None)),
             repl: Some(Arc::new(execute::ReplRuntime::new())),
+            descriptions: Arc::new(execute::DescriptionCache::new()),
         })
     }
 
@@ -352,6 +354,10 @@ impl Toolbox {
 
     pub(crate) fn repl(&self) -> Option<&Arc<execute::ReplRuntime>> {
         self.repl.as_ref()
+    }
+
+    pub(crate) fn description_cache(&self) -> Arc<execute::DescriptionCache> {
+        Arc::clone(&self.descriptions)
     }
 
     pub(crate) fn repl_rss_warn_bytes(&self) -> Option<u64> {

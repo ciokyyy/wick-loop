@@ -14,7 +14,7 @@ Execute-only is permanent; there is no per-Project toggle.
 ## What the model sees
 
 - One workspace tool, `execute`. Its description ends with a list of `tools.<signature> -> <returns>` stubs. Native proxy tools (`compress`, `decompress`, `search_context`, `acp_status`) and `submit` (when declared) stay direct calls, never `tools.<name>`.
-- `tools.help('edit')` prints one tool's full description. `tools.search('file')` finds tools by word.
+- `tools.help('edit')` prints one tool's full description. A Prompt Store override applies to new Sessions and stays pinned for the Session's life. `tools.search('file')` finds tools by word.
 - The shared policy text still names tools like `read` and `edit`; the `execute` description tells the model to call them as `tools.<name>(...)`.
 
 ## Example
@@ -83,7 +83,7 @@ ToolError: nope.txt: No such file or directory
 
 `exec #N` is the saved file, so `tools.exec_path(N)` opens it. Launcher and bridge frames, the `Traceback` header, `~~~^^^` marks and exception chains are left out. A syntax error keeps one caret line. A background script prints the same text. In the web UI a failed `execute` row shows the last frame and the exception line in a red card.
 
-`tools.help('edit')` prints the full description of a built-in tool, including the `edit` patch syntax.
+`tools.help('edit')` prints the full description of a built-in tool, including the `edit` patch syntax, using the Session's pinned Prompt Store override when one exists.
 ## What the feed shows
 
 The tool description asks the model to start each script with a `# ` comment line saying what it does. The web UI shows that line as the title. While a turn runs, the feed shows one live line: the intent, the latest call and the elapsed time. When the turn ends, the calls fold into one line such as `Worked for 1m 12s · 2 scripts · 4 calls · +2 −1`. Click it to see every call. The answer and the diff counts stay outside the fold.

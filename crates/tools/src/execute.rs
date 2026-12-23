@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -89,6 +89,8 @@ fn session_exec_dir(spill_dir: &Path) -> PathBuf {
         .join("exec")
 }
 
+pub(crate) type DescriptionCache = OnceLock<Mutex<HashMap<String, Option<String>>>>;
+
 struct BridgeState {
     session_dir: PathBuf,
     exec_id: u64,
@@ -98,10 +100,18 @@ struct BridgeState {
     images: Mutex<Vec<Image>>,
     /// A background script has no caller left to flush on exit 0, so each `store` lands now.
     flush_store: bool,
+    prompts_dir: Option<PathBuf>,
+    descriptions: Arc<DescriptionCache>,
 }
 
 impl BridgeState {
-    fn create(spill_dir: &Path, code: &str, flush_store: bool) -> std::io::Result<(Self, PathBuf)> {
+    fn create(
+        spill_dir: &Path,
+        prompts_dir: Option<PathBuf>,
+        descriptions: Arc<DescriptionCache>,
+        code: &str,
+        flush_store: bool,
+    ) -> std::io::Result<(Self, PathBuf)> {
         let session_dir = spill_dir
             .parent()
             .map(Path::to_path_buf)
@@ -139,6 +149,8 @@ impl BridgeState {
                         children: Mutex::new(Vec::new()),
                         images: Mutex::new(Vec::new()),
                         flush_store,
+                        prompts_dir,
+                        descriptions,
                     };
                     return Ok((state, path));
                 }
@@ -192,7 +204,7 @@ impl BridgeState {
             "script" => self.op_script(args),
             "delete" => self.op_delete(args),
             "exec_path" => self.op_exec_path(args),
-            "describe" => Self::op_describe(args),
+            "describe" => self.op_describe(args),
             other => Err(format!("unknown execute operation {other:?}")),
         }
     }
@@ -363,13 +375,18 @@ impl BridgeState {
         Ok(path.to_string_lossy().into_owned())
     }
 
-    fn op_describe(args: &Value) -> Result<String, String> {
+    fn op_describe(&self, args: &Value) -> Result<String, String> {
         let name = args.get("name").and_then(Value::as_str).unwrap_or_default();
-        prompts::PROMPT_IDS
-            .iter()
-            .find(|id| prompts::tool_name(id) == Some(name))
-            .map(|id| prompts::default_text(id).to_string())
-            .ok_or_else(|| format!("no description for {name:?}"))
+        let descriptions = self.descriptions.get_or_init(|| Mutex::new(HashMap::new()));
+        let mut descriptions = descriptions.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(text) = descriptions.get(name) {
+            return text
+                .clone()
+                .ok_or_else(|| format!("no description for {name:?}"));
+        }
+        let text = prompts::tool_description(self.prompts_dir.as_deref(), name);
+        descriptions.insert(name.to_string(), text.clone());
+        text.ok_or_else(|| format!("no description for {name:?}"))
     }
 
     fn flush(&self) {
@@ -550,7 +567,13 @@ fn prepare_bridge(
     mcp: &McpListing,
     exit_path: &Path,
 ) -> ToolResult<Bridge> {
-    let (state, exec_path) = BridgeState::create(toolbox.spill_dir(), code, true)?;
+    let (state, exec_path) = BridgeState::create(
+        toolbox.spill_dir(),
+        toolbox.prompts_dir().map(Path::to_path_buf),
+        toolbox.description_cache(),
+        code,
+        true,
+    )?;
     let exec_id = state.exec_id;
     let sock_path = dir.join("sock");
     let mcp_json = serde_json::to_string(&mcp_stub(mcp)).unwrap_or_else(|_| "{}".to_string());
@@ -1296,7 +1319,13 @@ async fn repl_turn(
     mcp: &McpListing,
     exec_slot: &std::sync::Mutex<Option<u64>>,
 ) -> ToolResult<ReplOutput> {
-    let (state, exec_path) = BridgeState::create(toolbox.spill_dir(), code, false)?;
+    let (state, exec_path) = BridgeState::create(
+        toolbox.spill_dir(),
+        toolbox.prompts_dir().map(Path::to_path_buf),
+        toolbox.description_cache(),
+        code,
+        false,
+    )?;
     let state = Arc::new(state);
     *exec_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(state.exec_id);
     *worker.active.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&state));
@@ -3859,9 +3888,15 @@ print(json.dumps(out))
         fs::write(dir.path().join("a.txt"), "hello\n").unwrap();
         let tb = basic_toolbox(dir.path(), spill.path());
         let state = Arc::new(
-            BridgeState::create(tb.spill_dir(), "print(1)", false)
-                .unwrap()
-                .0,
+            BridgeState::create(
+                tb.spill_dir(),
+                tb.prompts_dir().map(Path::to_path_buf),
+                tb.description_cache(),
+                "print(1)",
+                false,
+            )
+            .unwrap()
+            .0,
         );
 
         let stale = state.exec_id + 1;
@@ -4043,7 +4078,14 @@ print("fields-ok", len(fields))
         let spill = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("notes.txt"), "alpha\nbeta\ngamma\n").unwrap();
         let tb = basic_toolbox(dir.path(), spill.path());
-        let (state, _) = BridgeState::create(tb.spill_dir(), "print(1)", false).unwrap();
+        let (state, _) = BridgeState::create(
+            tb.spill_dir(),
+            tb.prompts_dir().map(Path::to_path_buf),
+            tb.description_cache(),
+            "print(1)",
+            false,
+        )
+        .unwrap();
         let cases = [
             ("read", json!({"path": "notes.txt"}), Some("file")),
             (
@@ -5284,5 +5326,96 @@ print("attr-ok", len(checks))
             .await
             .unwrap();
         assert!(out.contains("attr-ok 7"), "got: {out}");
+    }
+    #[tokio::test]
+    async fn bridge_descriptions_use_prompt_overrides_and_pin_per_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        let prompts_dir = tempfile::tempdir().unwrap();
+        let read_file = prompts_dir.path().join("tool.read.description.md");
+        fs::write(&read_file, "Custom read").unwrap();
+        fs::write(prompts_dir.path().join("tool.write.description.md"), "  \n").unwrap();
+        let mut config = ToolConfig::new(dir.path(), spill.path().join("spill"));
+        config.prompts_dir = Some(prompts_dir.path().to_path_buf());
+        let tb = Arc::new(Toolbox::new(config).unwrap());
+        let prompts_path = tb.prompts_dir().map(Path::to_path_buf);
+        let descriptions =
+            prompts::tool_descriptions(&prompts::PromptStore::new(prompts_dir.path()));
+        let default_write = descriptions["write"].clone();
+        let (state, _) = BridgeState::create(
+            tb.spill_dir(),
+            prompts_path.clone(),
+            tb.description_cache(),
+            "print(1)",
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            state.op_describe(&json!({"name": "read"})),
+            Ok("Custom read".to_string())
+        );
+        assert_eq!(
+            state.op_describe(&json!({"name": "write"})),
+            Ok(default_write.clone())
+        );
+        fs::write(&read_file, "Changed read").unwrap();
+        assert_eq!(
+            state.op_describe(&json!({"name": "read"})),
+            Ok("Custom read".to_string())
+        );
+        let (fresh, _) = BridgeState::create(
+            tb.spill_dir(),
+            prompts_path,
+            tb.description_cache(),
+            "print(1)",
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            fresh.op_describe(&json!({"name": "read"})),
+            Ok("Custom read".to_string())
+        );
+        let (plain, _) = BridgeState::create(
+            tb.spill_dir(),
+            None,
+            Arc::new(DescriptionCache::new()),
+            "print(1)",
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            plain.op_describe(&json!({"name": "write"})),
+            Ok(default_write)
+        );
+        assert!(state.op_describe(&json!({"name": "missing"})).is_err());
+        assert!(state.op_describe(&json!({"name": "policy"})).is_err());
+        for name in ["read", "write", "execute", "submit"] {
+            assert_eq!(
+                state.op_describe(&json!({"name": name})),
+                Ok(descriptions[name].clone()),
+                "{name}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn execute_bridge_descriptions_pin_an_override_for_the_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = tempfile::tempdir().unwrap();
+        let prompts_dir = tempfile::tempdir().unwrap();
+        let read_file = prompts_dir.path().join("tool.read.description.md");
+        fs::write(&read_file, "Custom read").unwrap();
+        let mut config = ToolConfig::new(dir.path(), spill.path().join("spill"));
+        config.prompts_dir = Some(prompts_dir.path().to_path_buf());
+        let tb = Arc::new(Toolbox::new(config.clone()).unwrap());
+        let script = json!({"code": "import tools\nprint(tools.help('read'))"});
+        let first = run(Arc::clone(&tb), &script).await.unwrap();
+        assert!(first.contains("Custom read"), "{first}");
+        fs::write(&read_file, "Changed read").unwrap();
+        let second = run(Arc::clone(&tb), &script).await.unwrap();
+        assert!(second.contains("Custom read"), "{second}");
+        let fresh = Arc::new(Toolbox::new(config).unwrap());
+        let next_session = run(fresh, &script).await.unwrap();
+        assert!(next_session.contains("Changed read"), "{next_session}");
     }
 }

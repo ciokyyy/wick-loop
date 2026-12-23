@@ -786,3 +786,52 @@ fn broken_custom_model_overlay_keeps_last_good_text() {
     let pins = PinnedPrompts::pin(&store, &vars()).unwrap();
     assert_eq!(pins.model_overlay("qwen3-coder"), Some("Good qwen tip"));
 }
+
+#[test]
+fn tool_description_resolves_valid_overrides_and_falls_back_to_defaults() {
+    let overrides = tempdir().unwrap();
+    let empty = tempdir().unwrap();
+    let default_read = default_text(TOOL_READ).to_string();
+    assert_eq!(tool_description(None, "read"), Some(default_read.clone()));
+    assert_eq!(
+        tool_description(Some(empty.path()), "read"),
+        Some(default_read.clone())
+    );
+    write_override(
+        overrides.path(),
+        TOOL_READ,
+        "Read override {{ project_name }}",
+    );
+    assert_eq!(
+        tool_description(Some(overrides.path()), "read"),
+        Some("Read override {{ project_name }}".to_string())
+    );
+    write_override(overrides.path(), TOOL_READ, "  \n\t");
+    assert_eq!(
+        tool_description(Some(overrides.path()), "read"),
+        Some(default_read.clone())
+    );
+    write_override(overrides.path(), TOOL_READ, "Bad {{ nope }}");
+    assert_eq!(
+        tool_description(Some(overrides.path()), "read"),
+        Some(default_read)
+    );
+    assert_eq!(tool_description(Some(overrides.path()), "policy"), None);
+    assert_eq!(tool_description(Some(overrides.path()), "../read"), None);
+    assert_eq!(tool_description(Some(overrides.path()), "missing"), None);
+}
+
+#[test]
+fn tool_descriptions_maps_tool_ids_without_empty_texts() {
+    let dir = tempdir().unwrap();
+    write_override(dir.path(), TOOL_READ, "Custom read");
+    let store = PromptStore::new(dir.path());
+    let descriptions = tool_descriptions(&store);
+    assert_eq!(
+        descriptions.get("read").map(String::as_str),
+        Some("Custom read")
+    );
+    assert!(descriptions.contains_key("execute"));
+    assert!(!descriptions.contains_key("policy"));
+    assert!(descriptions.values().all(|text| !text.trim().is_empty()));
+}

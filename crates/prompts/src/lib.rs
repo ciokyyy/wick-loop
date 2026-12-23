@@ -177,6 +177,34 @@ pub fn default_text(id: &str) -> &'static str {
     }
 }
 
+pub fn tool_description(dir: Option<&Path>, name: &str) -> Option<String> {
+    let id = PROMPT_IDS
+        .iter()
+        .copied()
+        .find(|id| tool_name(id) == Some(name))?;
+    if let Some(dir) = dir {
+        if let Ok(raw) = std::fs::read_to_string(dir.join(format!("{id}.md"))) {
+            if !raw.trim().is_empty() && validate(id, &raw).is_ok() {
+                return Some(raw);
+            }
+        }
+    }
+    let text = default_text(id);
+    (!text.trim().is_empty()).then(|| text.to_string())
+}
+
+pub fn tool_descriptions(prompts: &PromptStore) -> HashMap<String, String> {
+    PROMPT_IDS
+        .iter()
+        .filter_map(|id| {
+            let name = tool_name(id)?;
+            let text = prompts.text(id)?;
+            Some((name.to_string(), text))
+        })
+        .filter(|(_, text)| !text.trim().is_empty())
+        .collect()
+}
+
 #[derive(Debug, thiserror::Error, Clone, PartialEq, Eq)]
 pub enum PromptError {
     #[error("unknown placeholder {{{name}}} in prompt {id}")]
