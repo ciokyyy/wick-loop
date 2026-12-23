@@ -55,7 +55,7 @@ pub async fn session_events_handler(
     session_id: String,
     query: Query<EventsQuery>,
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>> + Send> {
-    // See docs/adr/0012-api-sse-replay-ordering-and-first-load-window.md
+    // See .wick/docs/adr/0012-api-sse-replay-ordering-and-first-load-window.md
     let rx = state.event_bus.subscribe();
     let mut replayed_events = Vec::new();
     let mut snapshot = None;

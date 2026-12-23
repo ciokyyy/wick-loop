@@ -106,7 +106,7 @@ pub(crate) async fn live(
     ) {
         return Err((StatusCode::FORBIDDEN, "same-origin connection required"));
     }
-    // See docs/adr/0003-api-design-relay-same-origin-and-frame-limits.md
+    // See .wick/docs/adr/0003-api-design-relay-same-origin-and-frame-limits.md
     let config = tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()
         .max_message_size(Some(SOCKET_LIMIT))
         .max_frame_size(Some(SOCKET_LIMIT));

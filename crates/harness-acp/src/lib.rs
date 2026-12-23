@@ -59,7 +59,7 @@ pub struct AcpSession {
 
 const CLOSE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
-// See docs/adr/0080-harnesses-sync-acp-and-pi.md
+// See .wick/docs/adr/0080-harnesses-sync-acp-and-pi.md
 const SESSION_READY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
 
 fn event_stream(events: &EventSlot) -> EventStream {
@@ -515,7 +515,7 @@ async fn try_load(
     Some(serde_json::to_value(&response.config_options).unwrap_or_default())
 }
 
-// See docs/adr/0080-harnesses-sync-acp-and-pi.md
+// See .wick/docs/adr/0080-harnesses-sync-acp-and-pi.md
 fn level_option(config_options: &serde_json::Value) -> Option<&str> {
     config_options
         .as_array()?

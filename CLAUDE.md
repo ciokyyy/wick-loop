@@ -4,7 +4,7 @@
 
 ### Issue tracker
 
-Local markdown files under `.scratch/<feature-slug>/` (`spec.md` and `issues/<NN>-<slug>.md`). See `docs/agents/issue-tracker.md`.
+Local markdown files under `.wick/docs/specs/<feature-slug>/` (`decisions.md`, `design.md`, and `issues/<NN>-<slug>/issue.md`). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
@@ -12,4 +12,4 @@ Canonical labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-hu
 
 ### Domain docs
 
-Single-context layout (`GLOSSARY.md` and `docs/adr/` at repo root). See `docs/agents/domain.md`.
+Single-context layout (`GLOSSARY.md` and `.wick/docs/adr/` at repo root). See `docs/agents/domain.md`.

@@ -12,15 +12,14 @@ use tower::ServiceExt;
 use wick_core::events::{EventBus, EventKind, SessionEvent};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/build");
-
-async fn setup(path: &Path) -> AppState {
-    let root = DataRoot::new(path.join("data"));
+async fn setup_at(data_path: &Path, project_root: &Path) -> AppState {
+    let root = DataRoot::new(data_path.join("data"));
     let projects = ProjectsStore::load(root.projects_file()).await.unwrap();
     projects
         .insert(Project {
             id: "p".into(),
             name: "Project".into(),
-            root: path.into(),
+            root: project_root.into(),
             tools: Vec::new(),
             env: Default::default(),
             default_model: None,
@@ -41,6 +40,10 @@ async fn setup(path: &Path) -> AppState {
             .unwrap();
     }
     AppState::new(root, projects, sessions, Arc::new(EventBus::default()))
+}
+
+async fn setup(path: &Path) -> AppState {
+    setup_at(path, path).await
 }
 
 async fn call(state: &AppState, id: &str, body: Value) -> (StatusCode, String) {
@@ -812,4 +815,29 @@ async fn a_symlinked_build_log_cannot_leave_the_project() {
 
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert!(body.contains("leaves the Project root"), "{body}");
+}
+
+#[tokio::test]
+async fn every_repository_spec_builds() {
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap();
+    let mut specs: Vec<String> = std::fs::read_dir(repo_root.join(".wick/docs/specs"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    specs.sort();
+    assert!(!specs.is_empty(), "expected specs under .wick/docs/specs");
+
+    let dir = tempfile::tempdir().unwrap();
+    let state = setup_at(dir.path(), repo_root).await;
+    for spec in specs {
+        let (status, body) = call(&state, "parent", json!({ "spec": spec })).await;
+        assert_eq!(status, StatusCode::OK, "{spec}: {body}");
+        assert!(body.contains("tickets:"), "{spec}: {body}");
+    }
 }

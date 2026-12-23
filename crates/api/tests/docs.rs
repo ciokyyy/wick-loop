@@ -553,7 +553,7 @@ async fn ignore_warnings_and_ignore_fix_validate_rule_and_blast_radius() {
             "source": ".gitignore",
             "line": 99,
             "baseVersion": preview["sourceVersion"],
-            "edit": ".wick/issues/\n"
+            "edit": "scratch/\n"
         }),
     )
     .await;
@@ -567,7 +567,7 @@ async fn ignore_warnings_and_ignore_fix_validate_rule_and_blast_radius() {
             "source": ".gitignore",
             "line": 1,
             "baseVersion": "wrong",
-            "edit": ".wick/issues/\n"
+            "edit": "scratch/\n"
         }),
     )
     .await;
@@ -581,7 +581,7 @@ async fn ignore_warnings_and_ignore_fix_validate_rule_and_blast_radius() {
             "source": ".gitignore",
             "line": 1,
             "baseVersion": preview["sourceVersion"],
-            "edit": ".wick/issues/\n"
+            "edit": "scratch/\n"
         }),
     )
     .await;

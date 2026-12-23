@@ -111,7 +111,7 @@ impl Rpc {
 }
 
 impl PiHarness {
-    // See docs/adr/0080-harnesses-sync-acp-and-pi.md
+    // See .wick/docs/adr/0080-harnesses-sync-acp-and-pi.md
     pub async fn catalogue(&self) -> Result<Vec<ModelDetails>, HarnessError> {
         let keys = self.keys()?;
         let mut providers: Vec<String> = keys.keys().cloned().collect();

@@ -76,7 +76,7 @@ pub async fn link(
         .get(&id)
         .await
         .ok_or((StatusCode::NOT_FOUND, format!("Session {id} not found")))?;
-    // See docs/adr/0007-api-refuses-subagent-callers-on-http-routes.md
+    // See .wick/docs/adr/0007-api-refuses-subagent-callers-on-http-routes.md
     if session.reviewer.is_some() {
         return Err((
             StatusCode::FORBIDDEN,

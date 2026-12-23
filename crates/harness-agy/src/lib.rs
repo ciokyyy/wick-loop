@@ -215,7 +215,7 @@ impl Harness for AgyHarness {
     }
 }
 
-// See docs/adr/0080-harnesses-sync-acp-and-pi.md
+// See .wick/docs/adr/0080-harnesses-sync-acp-and-pi.md
 const MAX_CALL_SECS: &str = "170";
 
 fn mcp_servers(command: Option<Vec<String>>) -> Vec<McpServer> {

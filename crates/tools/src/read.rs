@@ -190,7 +190,7 @@ fn read_skill(
     Ok(rendered)
 }
 
-/// See docs/adr/0078-tools-runtime-skills-and-mcp.md.
+/// See .wick/docs/adr/0078-tools-runtime-skills-and-mcp.md.
 const SKILL_PAGE_BYTES: usize = 16 * 1024;
 
 fn skill_page(text: &str, offset: usize) -> usize {

@@ -61,7 +61,7 @@ How widely one running MCP server is shared, set per server in `mcp.json`: `root
 _Avoid_: mode, isolation level
 
 **Issue**:
-A bug or change the user files in the Issues tab: a folder `.wick/issues/NNN-slug/` in the Project root with `issue.md` and `attachments/`. The user starts the fix; no agent claims it. Not the build tickets `ember-slice` writes under `.scratch/<slug>/issues/`.
+A bug, change, or build ticket the user or an agent files under `.wick/docs/`: either a loose Issue in `.wick/docs/issues/NNN-slug/issue.md` (with `attachments/`) or a spec ticket in `.wick/docs/specs/<slug>/issues/NN-slug/issue.md`. Both share one format, status model, and Docs editor (ADR 0089).
 _Avoid_: ticket, bug report
 
 **App**:

@@ -93,7 +93,7 @@ pub async fn session_file(
         [
             (header::CONTENT_TYPE, content_type(&real)),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-            // See docs/adr/0010-api-serves-project-files-under-csp-sandbox.md
+            // See .wick/docs/adr/0010-api-serves-project-files-under-csp-sandbox.md
             (header::CONTENT_SECURITY_POLICY, "sandbox"),
             (header::CACHE_CONTROL, "no-store"),
         ],

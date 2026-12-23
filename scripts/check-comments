@@ -69,6 +69,6 @@ if [ "$update" -eq 1 ]; then
     exit 0
 fi
 if [ "$failed" -ne 0 ]; then
-    echo "Delete the comment, or follow vendor/ember/ember-comments/SKILL.md (decisions go to docs/adr)." >&2
+    echo "Delete the comment, or follow vendor/ember/ember-comments/SKILL.md (decisions go to .wick/docs/adr)." >&2
     exit 1
 fi
