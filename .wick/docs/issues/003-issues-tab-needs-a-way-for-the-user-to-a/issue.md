@@ -4,6 +4,8 @@ status: done
 resolution: accepted
 ---
 
+## Problem
+
 Currently there's no button for the user to accept a tickets recommendation,and questions, the user answer the questions in the file but needs to accept it, he doesn't need to know statuses, he presses a button, the button should show only if a status put by the agent for egg, waiting user approval is set
 
 ## Fix report (accepted)

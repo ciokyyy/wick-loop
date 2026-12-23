@@ -37,7 +37,7 @@ As in [decisions.md](decisions.md) (the authority): no replacement graph; the MC
 ## Open questions
 None.
 
-## CUJs
+## Critical user journeys
 1. A model edits a file after another tool changed lines far from its anchors, using an old tag. The edit applies and the reply carries the new tag and the note `tag #X was stale; rebased N ops` (rebase path) or `tag #X was stale; every anchored line is unchanged, applied` (positional path).
 2. A model edits with an old tag where an anchored line changed. The error shows `changed lines 40-44` and lines around the anchors. The model copies the tag from the error and re-sends the same patch; it applies.
 3. A model sends `PUT 59.=63:` with no `+` lines on line 14 of its input. The error is `patch line 14: PUT 59.=63: needs at least one body line starting with '+'`.

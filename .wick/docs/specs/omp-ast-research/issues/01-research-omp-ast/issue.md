@@ -13,7 +13,7 @@ docs:
 - Blocked by: user approval of the Research-first table below
 - Spike home: `crates/spike` (not a workspace member of the product build)
 
-## Question
+## Problem
 
 Can the `omp-ast` crate from the pinned `oh-my-pi` rev (9866fb8) give the model structural search, rewrite preview and outline without a heavy build or a second tree-sitter stack?
 
@@ -39,10 +39,12 @@ Can the `omp-ast` crate from the pinned `oh-my-pi` rev (9866fb8) give the model 
 
 Hidden tool (`Advertise::Never`, like `build`), reachable as `tools.ast(...)` inside `execute`: pattern + lang + path to matches, rewrite as a preview diff applied through `edit`, outline mode. Needs: tool prompt, schema, contract test, `crates/tools/AGENTS.md` bullet, docs/guide page.
 
-## Out of scope
+## Notes
+
+Out of scope:
 
 `omp-vcs` (heavy gitoxide + jj-lib, the model already uses git through bash), `omp-edit`, `omp-xfs`.
 
-## Done when
+## Acceptance
 
 The table is filled, the user has approved or rejected adoption, and the result is recorded here.

@@ -10,7 +10,7 @@ docs: none
 
 # 01: Built-in View Plugins (`plugin.usage`, `plugin.status`, `plugin.cache`, `plugin.spec`)
 
-## Goal
+## Problem
 Register `plugin.usage`, `plugin.status`, `plugin.cache`, and `plugin.spec` in `PluginManager`, gate their REST routes with `require_plugin`, wire their UI surfaces through the Wave 2 slot registry and `pluginStore`, and add human titles/descriptions in `Plugins.svelte`.
 
 ## Scope & Behavior
@@ -49,13 +49,15 @@ Register `plugin.usage`, `plugin.status`, `plugin.cache`, and `plugin.spec` in `
 - `web/src/routes/+layout.svelte`
 - `web/src/lib/plugins/builtins.test.ts` (or extend existing test files)
 
-## Acceptance Criteria
+## Acceptance
 - [x] AC1: `GET /api/plugins` lists `plugin.usage`, `plugin.status`, `plugin.cache`, `plugin.spec` (all default enabled); `Plugins.svelte` displays their clean titles & descriptions.
 - [x] AC2: `crates/api/tests/plugins.rs` proves disabling each plugin returns `404` on its gated endpoints while `/api/status/sessions/events` stays reachable when `plugin.status` is disabled.
 - [x] AC3: Disabling `plugin.usage`/`plugin.status` hides sidebar & settings tabs; disabling `plugin.cache` hides Prompt cache button & skips `sessionUsage` in `ContextDetails`; disabling `plugin.spec` hides `BuildLine` in `SessionList` and stops `pollBuilds` reactively.
 - [x] AC4: `cd web && bun run check && bun run test && bun run build && cd .. && ./scripts/check` passes cleanly (warm run exit 0; reviewer cold web rerun exceeded wall-clock budget with every stage green).
 
-## Review
+## Notes
+
+Review:
 - Spec (`ses_dbcfc689952a`): PASS; all blockers resolved, zero blockers/nits.
 - Standards (`ses_f4089129c28c`): PASS (improves); all blockers resolved, zero blockers; optional nits only.
 - Cold web rerun by standards reviewer exited 1 only on wall-clock budgets (`web 267069ms > 180000ms`, `total 351910ms > 240000ms`) after deleting `target/web-inputs.sha`; all stages and tests passed. Warm check command passed exit 0.

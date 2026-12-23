@@ -1,3 +1,7 @@
+---
+type: note
+---
+
 # Wick Plugin System — Wave 3: Optional Product Features as Built-in Plugins
 
 Status: Ready (audited by goldfish `ses_9e136d873ca7`; all B1 & M2–M11 resolved)

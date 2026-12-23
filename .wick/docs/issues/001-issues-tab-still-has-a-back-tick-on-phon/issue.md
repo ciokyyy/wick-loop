@@ -4,6 +4,8 @@ status: done
 resolution: fixed
 ---
 
+## Problem
+
 ![133639](attachments/133639.png)
 
 As you can see the issues tab still has the back tick over there that I hate, again, like the editor, make the top header back button do the back execution instead of the issues, and don't even show a header, this is on phones, on windows we need a back button

@@ -3,6 +3,8 @@ title: Issues status badges and block editor with image paste
 status: in-progress
 ---
 
+## Problem
+
 Show status on issues, replace the Preview/Edit toggle with an always-rendered block editor, and paste or drop images instead of the Attach button.
 
 ## Design report (waiting for approval)

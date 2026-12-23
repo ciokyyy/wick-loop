@@ -231,10 +231,10 @@ const TEMPLATE_META: Record<DocTemplate, { required: string[]; allowed: string[]
   },
   issue: {
     required: ['Problem', 'Acceptance', 'Notes'],
-    allowed: ['CodeDiff', 'Board', 'Callout', 'DataTable', 'MetricGrid']
+    allowed: ['CodeDiff', 'Board', 'Callout', 'DataTable', 'MetricGrid', 'Grill']
   },
   adr: {
-    required: ['Context', 'Decision', 'Consequences'],
+    required: [],
     allowed: ['Callout', 'DataTable']
   },
   guide: {
@@ -289,12 +289,14 @@ function openuiComponents(source: string): string[] {
   return names;
 }
 
-export function templateDiagnostics(text: string, template?: DocTemplate | null): TemplateDiagnostic[] {
+export function templateDiagnostics(text: string, template?: DocTemplate | null, looseIssue = false): TemplateDiagnostic[] {
   if (!template) return [];
   const meta = TEMPLATE_META[template];
   const body = splitFront(text).body;
   const headings = bodyHeadings(body);
-  const diagnostics: TemplateDiagnostic[] = meta.required
+  // A loose Issue is a User bug report: no acceptance or notes until a fix lands.
+  const required = template === 'issue' && looseIssue ? ['Problem'] : meta.required;
+  const diagnostics: TemplateDiagnostic[] = required
     .filter((name) => !headings.has(name))
     .map((name) => ({
       kind: 'missing-section',

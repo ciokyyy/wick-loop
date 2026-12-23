@@ -10,7 +10,7 @@ docs: docs/guide/plugins.md (also docs/guide/README.md, crates/api/AGENTS.md, cr
 
 # 03: Built-in Daemon Service Plugins (`plugin.transcribe`, `plugin.push`, `plugin.titles`, `plugin.supervision`)
 
-## Goal
+## Problem
 Register `plugin.transcribe`, `plugin.push`, `plugin.titles`, and `plugin.supervision` as toggleable built-in plugins with live runtime `Arc<AtomicBool>` flags flipped by `apply`/`on_dispose`, gating HTTP routes, background title/push loops, and subagent `Toolbox` tools cleanly.
 
 ## Scope & Behavior
@@ -57,7 +57,7 @@ Register `plugin.transcribe`, `plugin.push`, `plugin.titles`, and `plugin.superv
 - `web/src/lib/components/Settings.svelte`
 - `docs/guide/plugins.md`
 
-## Acceptance Criteria
+## Acceptance
 - [x] AC1: `GET /api/plugins` lists all 16 built-in plugins (`plugin.design`, 3 `harness.*`, and 12 Wave 3 feature plugins), all default-enabled with clean titles/descriptions in `Plugins.svelte`.
 - [x] AC2: `crates/api/tests/plugins.rs` proves 404 gating on `/api/transcribe`, `/api/push/*`, and supervision routes when disabled.
 - [x] AC3: Unit/integration tests prove `plugin.titles` stops both new and in-flight title generation retries, `plugin.push` skips Web Push delivery when disabled, and `plugin.supervision` removes `spawn`/`steer`/`stop`/`result` from `Toolbox`.
@@ -65,7 +65,9 @@ Register `plugin.transcribe`, `plugin.push`, `plugin.titles`, and `plugin.superv
 - [x] AC5: `docs/guide/plugins.md` documents the full built-in plugin catalog accurately.
 - [x] AC6: `cd web && bun run check && bun run test && bun run build && cd .. && ./scripts/check` passes cleanly.
 
-## Review
+## Notes
+
+Review:
 - Spec (`ses_f1fb8e91ee67`): PASS, zero blockers; verified AC1-AC6 with focused tests and full chain; optional nit: no direct runner-level test for `titles_enabled == false` (covered by titles tests and daemon plugin toggle test).
 - Standards (`ses_e1935c2d3cd4`): PASS (`improves`), zero blockers; lowered-bar grep 0 hits; removed-test grep 1 hit (renamed/expanded `Plugins.test.ts`); `scripts/check-comments` and `rustfmt --check` clean; optional nits: duplicate supervision match in `crates/tools/src/lib.rs` `denied_reason`/`tool_available`; unchecked `.then` in `Settings.svelte` push effect (pre-existing pattern); redundant `plugin.push` gate in `push::watch` before `notify`.
 - Optional nits declined: runner `titles_enabled` is covered indirectly by `titles.rs` and daemon toggle tests; the two-line supervision match stays readable without a helper; Settings keeps the pre-existing notify pattern; the double push gate is harmless since `notify` is private and tested directly.

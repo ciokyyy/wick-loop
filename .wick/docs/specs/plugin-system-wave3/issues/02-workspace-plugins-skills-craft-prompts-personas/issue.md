@@ -10,7 +10,7 @@ docs: none
 
 # 02: Built-in Workspace Feature Plugins (`plugin.skills`, `plugin.craft`, `plugin.prompts`, `plugin.personas`)
 
-## Goal
+## Problem
 Register `plugin.skills`, `plugin.craft`, `plugin.prompts`, and `plugin.personas` as default-enabled built-in plugins, gate their REST endpoints and Web UI surfaces cleanly, and guard persona lookup in supervision spawn without touching dirty `crates/proxy/*`.
 
 ## Scope & Behavior
@@ -53,13 +53,15 @@ Register `plugin.skills`, `plugin.craft`, `plugin.prompts`, and `plugin.personas
 - `web/src/lib/components/Settings.svelte`
 - `web/src/routes/+layout.svelte`
 
-## Acceptance Criteria
+## Acceptance
 - [x] AC1: `GET /api/plugins` lists `plugin.skills`, `plugin.craft`, `plugin.prompts`, `plugin.personas` (all default enabled) with clean titles/descriptions in `Plugins.svelte`.
 - [x] AC2: `crates/api/tests/plugins.rs` proves 404 gating on all 4 route families and 400 on persona-bearing goldfish spawn when `plugin.personas` is disabled.
 - [x] AC3: Disabling `plugin.skills`, `plugin.craft`, or `plugin.prompts` in web tests hides their tabs/sections and skips fetches with zero red 404 banners across `ProjectPage`, `Skills`, `DraftSession`, `Composer`, and `Settings`.
 - [x] AC4: `cd web && bun run check && bun run test && bun run build && cd .. && ./scripts/check` passes cleanly (warm scripts/check exit 0, 64s; cold web stage green but wall-clock 220.5s > 180s budget under host load).
 
-## Review
+## Notes
+
+Review:
 - Spec (`ses_dbcfc689952a`): PASS round 2, zero blockers; optional nit: no dedicated daemon `/craft/` disabled request assertion.
 - Standards (`ses_f4089129c28c`): PASS round 2 (`improves`), zero blockers; optional nits: `/craft` static gate lacks a dedicated request test; McpTools cold-load ready transition repeats `listMcpServers` and does not clear `error` before reload.
 - Round 1 standards blockers resolved: `crates/daemon/AGENTS.md` and `crates/api/AGENTS.md` updated; `McpTools.svelte` and `DraftSession.svelte` cold-load guards plus reactive McpTools reload without swallowed `listCraft` error; optional Composer loaded guard, `tab-skills` palette mapping, and `/craft` static mount gate added.

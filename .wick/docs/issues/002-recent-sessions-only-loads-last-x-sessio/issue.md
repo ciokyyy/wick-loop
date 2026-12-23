@@ -4,6 +4,8 @@ status: done
 resolution: fixed
 ---
 
+## Problem
+
 If I go in a different  project I need to, press load more until globally the sessions for that project are loaded, the limit should be per project not globally and fetch active + last x for that project
 
 ## Fix report (pending acceptance)

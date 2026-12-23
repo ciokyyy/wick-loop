@@ -283,8 +283,8 @@ describe('docTemplate and templateDiagnostics', () => {
   const cases = [
     ['decisions', ['Problem', 'Facts', 'Decisions', 'Open questions'], ['Callout', 'DataTable', 'MetricGrid', 'ActionBar'], 'BarChart'],
     ['design', ['Overview', 'The problem', 'Goals', 'Non-goals', 'Open questions', 'Critical user journeys', 'Technical plan', 'Alternatives considered', 'Risks & Limits', 'Detailed implementation plan'], ['Callout', 'DataTable', 'MetricGrid', 'BarChart', 'ActionBar'], 'CodeDiff'],
-    ['issue', ['Problem', 'Acceptance', 'Notes'], ['CodeDiff', 'Board', 'Callout', 'DataTable', 'MetricGrid'], 'BarChart'],
-    ['adr', ['Context', 'Decision', 'Consequences'], ['Callout', 'DataTable'], 'MetricGrid'],
+    ['issue', ['Problem', 'Acceptance', 'Notes'], ['CodeDiff', 'Board', 'Callout', 'DataTable', 'MetricGrid', 'Grill'], 'BarChart'],
+    ['adr', [], ['Callout', 'DataTable'], 'MetricGrid'],
     ['guide', ['Overview', 'Usage', 'Example'], ['Callout', 'DataTable', 'MetricGrid', 'ActionBar'], 'BarChart']
   ] as const;
 
@@ -305,6 +305,11 @@ describe('docTemplate and templateDiagnostics', () => {
         message: `Component ${disallowed} is not allowed in ${template} docs.`
       }
     ]);
+  });
+
+  it('requires only Problem in a loose Issue', () => {
+    expect(templateDiagnostics('## Problem\n\nBroken.\n', 'issue', true)).toEqual([]);
+    expect(templateDiagnostics('Broken.\n', 'issue', true).map((item) => item.name)).toEqual(['Problem']);
   });
 
   it('ignores headings inside frontmatter and fenced code and reports unique components', () => {

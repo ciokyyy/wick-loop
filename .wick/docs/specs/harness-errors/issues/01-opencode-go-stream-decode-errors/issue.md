@@ -47,3 +47,7 @@ Session-level error in 8 of its 20 digests.
 - A test in `crates/api` drives a rung that fails transient N+1 times and asserts escalation.
 - A subagent whose only rung keeps failing ends with an `error` event the parent sees, never
   a silent `end_turn` with no report.
+
+## Notes
+
+- Out of scope: not recorded when this ticket was written.

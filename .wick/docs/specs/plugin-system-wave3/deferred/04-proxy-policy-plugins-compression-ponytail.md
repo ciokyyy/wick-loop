@@ -10,6 +10,10 @@ docs: [docs/guide/plugins.md, crates/api/AGENTS.md, crates/core/AGENTS.md]
 
 # 04 (DEFERRED — run after committing local `crates/proxy/*` WIP): Proxy Policy Plugins (`plugin.compression`, `plugin.ponytail`)
 
+## Problem
+
+Add the proxy policy plugins `plugin.compression` and `plugin.ponytail`; deferred until the local `crates/proxy/*` WIP is committed.
+
 ## Why Deferred
 `crates/proxy/src/{compressor,history,server,tests,wire}.rs` and `crates/proxy/AGENTS.md` had pre-existing uncommitted local user edits when Wave 3 ran overnight. Once those proxy changes are committed or stashed, move this file into `issues/` and run `ember-build`.
 
@@ -27,3 +31,11 @@ docs: [docs/guide/plugins.md, crates/api/AGENTS.md, crates/core/AGENTS.md]
    - Add `plugin.compression` and `plugin.ponytail` to `BUILTIN` in `Plugins.svelte:8-13`.
    - In `Settings.svelte:188-201` (Ponytail level picker) and `:310-330` (compression controls), show a subtle disabled notice linking to `/plugins` when the corresponding plugin is disabled (NOT `DraftSession.svelte`, which has no Ponytail picker).
 5. **Docs**: update `docs/guide/plugins.md`, `crates/api/AGENTS.md:37,52`, `crates/core/AGENTS.md:51`.
+
+## Acceptance
+
+- See the audited implementation plan above.
+
+## Notes
+
+- Out of scope: not recorded when this ticket was written.

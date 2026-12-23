@@ -1085,6 +1085,7 @@
                     }}
                     context={docContextMap}
                     template={docEditorTemplate}
+                    looseIssue={Boolean(current && !current.spec)}
                   />
                 {:else}
                   <p class="py-8 text-center text-[12.5px] text-fg-4" role="status">Loading editor…</p>

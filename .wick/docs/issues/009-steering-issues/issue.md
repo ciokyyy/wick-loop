@@ -4,6 +4,8 @@ status: done
 resolution: fixed
 ---
 
+## Problem
+
 whenever i basically whenever i steer something it sticks to the bottom instead of it going to the center and also the message shows that steer sent but there is still one bubble on client side saying steer cute also there are different font sizes for steaming and normal messages we gotta make them all consistent I really like the smaller font size on normal messages.
 
 ![captur--de-ecran-2026-12-18-200824](attachments/captur--de-ecran-2026-12-18-200824.png)

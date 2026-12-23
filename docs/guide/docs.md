@@ -81,8 +81,8 @@ For example, `tools.doc_create("issue", "retry-budget", spec="caching")` writes 
 | --- | --- | --- | --- |
 | `decisions` | `.wick/docs/specs/<spec>/decisions.md` (`spec` defaults to `slug`) | `## Problem`, `## Facts`, `## Decisions`, `## Open questions` | `Callout`, `DataTable`, `MetricGrid`, `ActionBar` |
 | `design` | `.wick/docs/specs/<spec>/design.md` (`spec` defaults to `slug`) | `## Overview`, `## The problem`, `## Goals`, `## Non-goals`, `## Open questions`, `## Critical user journeys`, `## Technical plan`, `## Alternatives considered`, `## Risks & Limits`, `## Detailed implementation plan` | `Callout`, `DataTable`, `MetricGrid`, `BarChart`, `ActionBar` |
-| `issue` | `.wick/docs/specs/<spec>/issues/<NN>-<slug>/issue.md`, or `.wick/docs/issues/<NNN>-<slug>/issue.md` without `spec` | `## Problem`, `## Acceptance`, `## Notes` | `CodeDiff`, `Board`, `Callout`, `DataTable`, `MetricGrid` |
-| `adr` | `.wick/docs/adr/<NNNN>-<slug>.md` | `## Context`, `## Decision`, `## Consequences` | `Callout`, `DataTable` |
+| `issue` | `.wick/docs/specs/<spec>/issues/<NN>-<slug>/issue.md`, or `.wick/docs/issues/<NNN>-<slug>/issue.md` without `spec` | `## Problem`, `## Acceptance`, `## Notes` (a loose Issue without `spec` needs only `## Problem`) | `CodeDiff`, `Board`, `Callout`, `DataTable`, `MetricGrid`, `Grill` |
+| `adr` | `.wick/docs/adr/<NNNN>-<slug>.md` | none (`# title` plus 1-3 sentences) | `Callout`, `DataTable` |
 | `guide` | `.wick/docs/guides/<slug>.md` | `## Overview`, `## Usage`, `## Example` | `Callout`, `DataTable`, `MetricGrid`, `ActionBar` |
 
 ## Per-file git tracking

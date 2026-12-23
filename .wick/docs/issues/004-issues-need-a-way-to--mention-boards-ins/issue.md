@@ -4,6 +4,8 @@ status: done
 resolution: accepted
 ---
 
+## Problem
+
 Sometimes an issue might be UI related, and the agent must propose an UI change and show it to the user. Best way is to do it with the editor, we either make a way to mention like wickslate:: some markdown specific: that points to a board on a page or directly the agent needs to take screenshots of it, also it might need a skill change
 
 ## Fix report (accepted)

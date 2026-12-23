@@ -3,6 +3,10 @@
 ## Problem
 The retro of 2026-11-29 measured three costs. Models lose 8.1% of `edit` calls to patch and tag errors and burn 10.3M input tokens polling `result` and `sleep` while reviewers run; a steer waits for a running `bash`. 582 archived Sessions still hold 1.7 GB (`seen/`, `spill/`, `splices.jsonl`, `agent-work/`) because the sweep archives only `events/` and `exec/`. The codebase-memory MCP (`graph.*`) costs a child process, a 237 MB index and daemon plumbing for a feature nobody called in 317 of 318 scanned Sessions.
 
+## Facts
+
+- Written before the Facts section joined the decisions template; the measured facts sit in Problem above.
+
 ## Decisions
 - D1: `edit` applies a patch with a stale tag when every anchored line is byte-identical in the recorded view and on disk, and returns the new tag. Otherwise the error shows the changed hunk and records those lines in `SeenLines`. Why: 19 stale-tag failures, 6 followed by a second failure. Rejected: refuse every stale tag (status quo; costs a read and a full re-send).
 - D2: Every `edit` parse error names the op (`PUT 59.=63`) and the patch line, and repeats the ops it parsed. Why: 22 missing-`+` errors re-sent 6.1K characters each; a one-op retry through `retry_call` is cheap. Rejected: none.

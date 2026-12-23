@@ -4,6 +4,8 @@ status: done
 resolution: fixed
 ---
 
+## Problem
+
 ![captur--de-ecran-2026-12-18-200704](attachments/captur--de-ecran-2026-12-18-200704.png)
 
 As you can see, if i want to add an issue before a session, i cant, tehres no way to acces it, specifically on desktop, on a phone theres another way of doing it

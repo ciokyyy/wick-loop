@@ -40,3 +40,7 @@ machine reboot).
   `crates/daemon/tests/runner.rs:910`): an adopted command that exits 3 reports `exited (code 3)`.
 - A test where the exit file is missing still reports `exited (code unknown)`.
 - Update the `crates/tools/AGENTS.md` paragraph.
+
+## Notes
+
+- Out of scope: not recorded when this ticket was written.

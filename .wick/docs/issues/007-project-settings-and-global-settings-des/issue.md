@@ -4,6 +4,8 @@ status: done
 resolution: fixed
 ---
 
+## Problem
+
 ![captur--de-ecran-2026-12-18-200355](attachments/captur--de-ecran-2026-12-18-200355.png)
 
 ![captur--de-ecran-2026-12-18-200409](attachments/captur--de-ecran-2026-12-18-200409.png)

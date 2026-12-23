@@ -4,6 +4,8 @@ status: done
 resolution: accepted
 ---
 
+## Problem
+
 Idea is we have seen that maybe it's better to move issues into html, we just find a way to render and edit them , the user can, but how? It would only be text editor, but it would allow the ai to show the user with diffed codes, and stuff like that, syntax highlighting, we basically provide components for the agent to use, like, grill questions, header and a multitude of them, what do you think
 
 ## Fix report (accepted)

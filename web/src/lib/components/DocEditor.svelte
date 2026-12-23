@@ -26,6 +26,7 @@
     onaction?: ((prompt: string) => void | Promise<void>) | null;
     context?: Map<any, any>;
     template?: DocTemplate | null;
+    looseIssue?: boolean;
   };
 
   const inheritedContexts = getAllContexts();
@@ -38,7 +39,8 @@
     resolveSrc,
     onaction,
     context = inheritedContexts,
-    template = null
+    template = null,
+    looseIssue = false
   }: Props = $props();
 
   let host: HTMLDivElement;
@@ -47,7 +49,7 @@
   let focused = $state(false);
   let lastEmitted = '';
   let currentBody = $state(value);
-  const diagnostics = $derived(templateDiagnostics(currentBody, template));
+  const diagnostics = $derived(templateDiagnostics(currentBody, template, looseIssue));
   function imageStem(path: string): string {
     const name = path.split('/').pop() ?? path;
     return name.replace(/\.[^.]+$/, '') || name;
