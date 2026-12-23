@@ -56,7 +56,7 @@
   import PanelRight from '@lucide/svelte/icons/panel-right';
   import Search from '@lucide/svelte/icons/search';
   import { sessionRuntime } from '$lib/sessionRuntime.svelte';
-  import { appsStore, refreshApps } from '$lib/apps/store.svelte';
+  import { appsStore, loadAppSessions, addAppSession, updateAppSession, refreshApps } from '$lib/apps/store.svelte';
   import { chosenWindow, contextPct } from '$lib/contextMeter';
   import { cancel, sendDraft, sendPrompt, takePendingDraftPrompt, type PendingDraftPrompt } from '$lib/sessionSend.svelte';
   import { modelIconId } from '$lib/brands';
@@ -114,7 +114,7 @@
     return ui?.css ?? null;
   });
   const appSettingsTab = $derived(projectTab === 'sessions' ? 'general' : projectTab);
-  let appSessions = $state<Session[]>([]);
+  const appSessions = $derived<Session[]>(appProject ? appsStore.sessions[appProject.id] ?? [] : []);
   const appCurrent = $derived(view === 'appSession' ? appSessions.find((session) => session.id === selected) ?? null : null);
   const sessionCurrent = $derived(appView ? appCurrent : current);
   const pluginPage = $derived.by(() => {
@@ -228,20 +228,9 @@
     const target = appRedirectPath(plugin.id, scope, pathname);
     if (target !== pathname) void goto(target, { replaceState: true });
   });
-  let appSessionsSeq = 0;
-  let appSessionsProject = '';
   $effect(() => {
     if (!appView || !appProject) return;
-    const projectId = appProject.id;
-    if (appSessionsProject !== projectId) {
-      appSessionsProject = projectId;
-      appSessions = [];
-    }
-    const seq = ++appSessionsSeq;
-    void api.listSessionsPage({ projectId, limit: 200 }).then((loaded) => {
-      if (seq !== appSessionsSeq) return;
-      appSessions = loaded.sessions;
-    }).catch((cause) => sessionRuntime.fail(cause));
+    void loadAppSessions(appProject.id).catch((cause) => sessionRuntime.fail(cause));
   });
   $effect(() => {
     const enabled = new Set(pluginStore.plugins.filter((plugin) => plugin.enabled).map((plugin) => plugin.id));
@@ -417,7 +406,7 @@
     if (!appProject || !appPluginId) return;
     try {
       const created = await api.createSession(appProject.id, undefined, sessionRuntime.settings.default_model);
-      appSessions = [created, ...appSessions.filter((item) => item.id !== created.id)];
+      addAppSession(appProject.id, created);
       await goto(appSessionPath(appPluginId, created.id));
     } catch (cause) {
       sessionRuntime.fail(cause);
@@ -513,7 +502,7 @@
     if (!selected) throw new Error('Select a Session first.');
     const updated = await api.updateSession(selected, input);
     sessionRuntime.sessions = sessionRuntime.sessions.map((item) => (item.id === updated.id ? updated : item));
-    if (appView) appSessions = appSessions.map((item) => (item.id === updated.id ? updated : item));
+    if (appView && appProject) updateAppSession(appProject.id, updated);
   }
 
   async function saveSettings(next: SettingsDto) {
@@ -634,7 +623,7 @@
       entry={appMountEntry}
       css={appMountCss}
       generation={appPlugin?.generation ?? 0}
-      hostApiOptions={{ session: { id: selected, projectId: appProject?.id ?? null } }}
+      hostApiOptions={{ session: { id: selected, projectId: appProject?.id ?? null }, appProjectId: appProject?.id ?? null, navigate: (target: string) => goto(target) }}
       fill
       onReload={() => { if (appPluginId) void reloadPlugin(appPluginId).catch((cause) => console.warn('Plugin reload failed', cause)); }}
     />

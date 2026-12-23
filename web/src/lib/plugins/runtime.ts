@@ -1,4 +1,6 @@
 import { createHostApi, scopedExtPath, type HostApi, type HostApiExtras, type HostApiSession, type HostApiTheme } from './hostApi';
+import { createHostApiBlocks } from './blocks';
+import { applyWickStyles } from '$lib/design-system/styles';
 
 export interface PluginModule {
   mount(shadowRoot: ShadowRoot, hostApi: HostApi): (() => void) | void;
@@ -100,7 +102,7 @@ function trackSubscription<T>(
   return stop;
 }
 
-function wrapHostApi(api: HostApi, cleanups: Set<() => void>): HostApi {
+function wrapHostApi(api: HostApi, cleanups: Set<() => void>, extras: HostApiExtras = {}): HostApi {
   const session: HostApiSession = {
     get id() {
       return api.session.id;
@@ -114,7 +116,13 @@ function wrapHostApi(api: HostApi, cleanups: Set<() => void>): HostApi {
     current: () => api.theme.current(),
     subscribe: (fn) => trackSubscription((listener) => api.theme.subscribe(listener), fn, cleanups)
   };
-  return { ...api, session, theme };
+  const blocks = createHostApiBlocks({
+    pluginId: api.pluginId,
+    appProjectId: extras.appProjectId,
+    navigate: extras.navigate,
+    cleanups
+  });
+  return { ...api, session, theme, blocks };
 }
 
 function clearOwnedRoot(hostEl: Element, shadowRoot: ShadowRoot, token: symbol): void {
@@ -171,10 +179,13 @@ export async function mountExternalPlugin(
   const token = Symbol(opts.pluginId);
   owners.set(hostEl, token);
   shadowRoot.replaceChildren();
-  shadowRoot.adoptedStyleSheets = sheet ? [sheet] : [];
+  try {
+    shadowRoot.adoptedStyleSheets = sheet ? [sheet] : [];
+  } catch {}
+  applyWickStyles(shadowRoot);
   const cleanups = new Set<() => void>();
   const baseApi = createHostApi({ ...(opts.hostApiOptions ?? {}), pluginId: opts.pluginId });
-  const hostApi = wrapHostApi(baseApi, cleanups);
+  const hostApi = wrapHostApi(baseApi, cleanups, opts.hostApiOptions ?? {});
   const registry: { pluginUnmount?: () => void; cleanups: Set<() => void>; unmounted: boolean } = {
     cleanups,
     unmounted: false

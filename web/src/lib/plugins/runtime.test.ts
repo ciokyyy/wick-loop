@@ -81,9 +81,9 @@ describe('mountExternalPlugin', () => {
     expect(host.shadowRoot?.mode).toBe('open');
     expect(seenRoot).toBe(host.shadowRoot);
     expect(seenHost).toBe(host);
-    expect(sheetCountAtMount).toBe(1);
+    expect(sheetCountAtMount).toBe(3);
     expect(host.shadowRoot?.textContent).toBe('mounted');
-    expect(host.shadowRoot?.adoptedStyleSheets).toHaveLength(1);
+    expect(host.shadowRoot?.adoptedStyleSheets).toHaveLength(3);
     expect(importer).toHaveBeenCalledWith('/ext/demo-panel/ui/panel.mjs?v=3');
     expect(fetcher).toHaveBeenCalledWith('/ext/demo-panel/ui/panel.css?v=3');
     handle.unmount();

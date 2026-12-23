@@ -1,3 +1,9 @@
+export type BlockKind = 'sessionList' | 'sessionView' | 'feed' | 'composer' | 'newSessionButton';
+
+export interface HostApiBlocks {
+  mount(target: Element, kind: BlockKind, props?: Record<string, unknown>): () => void;
+}
+
 export interface ComposerContextChip {
   pluginId: string;
   id: string;
@@ -64,6 +70,7 @@ export interface HostApi {
   composer: HostApiComposer;
   state: HostApiState;
   panel: HostApiPanel;
+  blocks?: HostApiBlocks;
 }
 
 export interface HostApiExtras {
@@ -71,6 +78,8 @@ export interface HostApiExtras {
   subscribeSession?: (fn: (session: PluginSessionInfo) => void) => () => void;
   composer?: Partial<HostApiComposer>;
   panel?: Partial<HostApiPanel>;
+  appProjectId?: string | null;
+  navigate?: (path: string) => void | Promise<void>;
 }
 
 interface HostApiOptions extends HostApiExtras {

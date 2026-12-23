@@ -72,7 +72,7 @@ describe('PluginMount', () => {
     });
     const host = view.container.querySelector('.plugin-host') as HTMLElement;
     expect(host.shadowRoot?.mode).toBe('open');
-    expect(host.shadowRoot?.adoptedStyleSheets).toHaveLength(1);
+    expect(host.shadowRoot?.adoptedStyleSheets).toHaveLength(3);
     expect(mocks.importer).toHaveBeenCalledWith('/ext/demo-panel/ui/panel.mjs?v=1');
   });
 

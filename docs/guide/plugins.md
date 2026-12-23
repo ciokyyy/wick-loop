@@ -285,6 +285,13 @@ Your stylesheet is scoped to the plugin's Shadow Root. Rules such as `button { b
 - `composer`: `{ addContext({ id, label, content }), removeContext(id) }`. Chips are deduped by `(pluginId, id)`; the store keeps at most **5 chips** and **8 KiB** of UTF-8 content total. Oversized chip content is truncated with `\n[truncated]`; adding chips over the byte budget drops the oldest chips until the total fits.
 - `state`: `{ get<T>(), set<T>(value) }`. JSON-serialized best-effort storage in `sessionStorage` under `wick:plugin-state:<pluginId>`.
 - `panel`: `{ close() }`. Closes the active Session right panel.
+- `blocks`: `{ mount(target, kind, props?) }`. App plugins only; mounts a Wick Session block into `target` (`Element`) and returns an `unmount()` callback that is also registered with the plugin's cleanup set. `kind` is `sessionList`, `sessionView`, `feed`, `composer`, or `newSessionButton`. Throws when the plugin has no App Project, `target` is not an Element, `kind` is unknown, props are invalid, or `props.projectId`/`props.sessionId` belongs to another Project or App. Mounted blocks inherit the App's Session runtime and are cleaned up automatically on plugin unmount.
+
+### App blocks and Shadow DOM styling
+
+Supported `blocks.mount` props: `sessionId` (bind a block to an App Session; `sessionView`, `feed`, `composer` and `sessionList` also use the current runtime Session when omitted), `onselect` (override default navigation), `compact`, `placeholder`, `showHeader`, `label`, and `composerLabel` (`sessionView`). Passing `sessionId` makes that Session the active App Session stream, and the last explicit binding wins. Blocks expose CSS parts: `session-list`, `session-row`, `session-view`, `feed`, `composer`, and `new-session-button`. Style them in your plugin stylesheet with `[part="..."]` or `::part(...)`.
+
+`applyWickStyles` keeps the plugin's own adopted stylesheet and appends the missing host sheets (`WICK_STYLES` and `WICK_BLOCKS_STYLES`) to `root.adoptedStyleSheets`; where `adoptedStyleSheets` is unavailable it injects `style[data-wick-style]` tags instead. Blocks consume the host `--fg-*`, `--surface-*`, `--border*`, `--brand*`, `--status-*`, `--font-*` and radius tokens with fallbacks, so they follow light/dark theme changes without leaking styles between plugins. Custom feed-row renderers are not supported in v1.
 
 ### Design System elements and CSS tokens
 

@@ -223,7 +223,7 @@ describe('demo-panel external plugin integration', () => {
     const host = view.container.querySelector('.plugin-host') as HTMLElement;
     const shadow = host.shadowRoot as ShadowRoot;
     expect(shadow.mode).toBe('open');
-    expect(shadow.adoptedStyleSheets).toHaveLength(1);
+    expect(shadow.adoptedStyleSheets).toHaveLength(3);
     expect(shadow.querySelector('wick-input')).toBeTruthy();
     expect(shadow.querySelector('wick-button')).toBeTruthy();
     const input = shadow.querySelector('wick-input') as HTMLElement & { value: string };

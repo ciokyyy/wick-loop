@@ -1,4 +1,7 @@
-const WICK_STYLES = `
+import blocksCss from './blocks.css?inline';
+
+export const WICK_BLOCKS_STYLES = blocksCss;
+export const WICK_STYLES = `
 :host { box-sizing: border-box; font-family: var(--font-sans, "IBM Plex Sans", system-ui, sans-serif); color: var(--fg-1, #f3f4f8); }
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -68,28 +71,46 @@ button, input { font: inherit; }
 `;
 
 let sharedSheet: CSSStyleSheet | null | undefined;
+let blocksSheet: CSSStyleSheet | null | undefined;
 
-function wickStyleSheet(): CSSStyleSheet | null {
-  if (sharedSheet !== undefined) return sharedSheet;
+function makeSheet(source: string): CSSStyleSheet | null {
   try {
     const next = new CSSStyleSheet();
-    next.replaceSync(WICK_STYLES);
-    sharedSheet = next;
+    next.replaceSync(source);
+    return next;
   } catch {
-    sharedSheet = null;
+    return null;
   }
+}
+
+function wickStyleSheet(): CSSStyleSheet | null {
+  if (sharedSheet === undefined) sharedSheet = makeSheet(WICK_STYLES);
   return sharedSheet;
 }
 
-export function applyWickStyles(root: ShadowRoot) {
-  const sheet = wickStyleSheet();
-  if (sheet) {
+function wickBlocksSheet(): CSSStyleSheet | null {
+  if (blocksSheet === undefined) blocksSheet = makeSheet(WICK_BLOCKS_STYLES);
+  return blocksSheet;
+}
+
+export function applyWickStyles(root: ShadowRoot, extraSheets: CSSStyleSheet[] = []) {
+  const base = wickStyleSheet();
+  const blocks = wickBlocksSheet();
+  if (base && blocks) {
     try {
-      root.adoptedStyleSheets = [sheet];
+      const merged: CSSStyleSheet[] = [];
+      for (const sheet of [...(root.adoptedStyleSheets ?? []), ...extraSheets, base, blocks]) {
+        if (!merged.includes(sheet)) merged.push(sheet);
+      }
+      root.adoptedStyleSheets = merged;
       return;
     } catch {}
   }
-  const style = document.createElement('style');
-  style.textContent = WICK_STYLES;
-  root.append(style);
+  for (const [key, source] of [['wick-styles', WICK_STYLES], ['wick-blocks', WICK_BLOCKS_STYLES]] as const) {
+    if (root.querySelector(`style[data-wick-style="${key}"]`)) continue;
+    const style = document.createElement('style');
+    style.dataset.wickStyle = key;
+    style.textContent = source;
+    root.append(style);
+  }
 }

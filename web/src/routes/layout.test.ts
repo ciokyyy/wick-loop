@@ -177,6 +177,7 @@ const emptyState = (view: { container: HTMLElement }) =>
 function resetAppsStore() {
   appsStore.apps = [];
   appsStore.statuses = {};
+  appsStore.sessions = {};
   appsStore.loading = false;
   appsStore.loaded = false;
   appsStore.error = null;
