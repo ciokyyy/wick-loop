@@ -167,6 +167,19 @@ describe('OpenUIBlock Grill flow', () => {
     expect(screen.getByText('Pick a home')).toBeTruthy();
   });
 
+  it('marks only the current question before the next one is answered', async () => {
+    render(OpenUIBlock, { source: grillSource, closed: true });
+    const segments = () =>
+      Array.from(screen.getByTestId('grill').querySelectorAll('div.flex.gap-1 > span')) as HTMLElement[];
+    expect(segments()[0].className).toContain('bg-[#EB5324]');
+    expect(segments()[1].className).toContain('bg-white/[0.10]');
+    await fireEvent.click(screen.getByRole('button', { name: /Inline feed/ }));
+    expect(segments()[0].className).toContain('bg-[#3ECF8E]');
+    expect(segments()[1].className).toContain('bg-white/[0.10]');
+    await fireEvent.click(screen.getByRole('button', { name: 'Send A' }));
+    expect(segments()[1].className).toContain('bg-[#EB5324]');
+  });
+
   it('advances through custom and skipped answers, adds broader clarification and sends the compact Session prompt once', async () => {
     const onaction = vi.fn().mockResolvedValue({ ok: true });
     render(OpenUIBlock, { source: grillSource, closed: true, onaction });

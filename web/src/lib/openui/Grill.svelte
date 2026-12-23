@@ -171,7 +171,7 @@
   <div class="flex gap-1 px-3 pt-2">
     {#each questions as _q, index (index)}
       <span
-        class="h-1 min-w-0 flex-1 rounded-full {sent || index < step || answers[index]?.skipped || answers[index]?.choice !== null || answers[index]?.text.trim()
+        class="h-1 min-w-0 flex-1 rounded-full {sent || index < step || answers[index]?.skipped || answers[index]?.choice != null || answers[index]?.text.trim()
           ? 'bg-[#3ECF8E]'
           : index === step
             ? 'bg-[#EB5324]'
