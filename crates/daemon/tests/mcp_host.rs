@@ -205,3 +205,38 @@ async fn adoption_kills_a_recorded_group_and_ignores_a_record_whose_start_time_d
     let _ = alive.kill();
     let _ = alive.wait();
 }
+
+#[tokio::test]
+async fn daemon_open_runs_project_docs_startup_sync() {
+    let dir = tempfile::tempdir().unwrap();
+    let project_root = dir.path().join("proj");
+    std::fs::create_dir_all(&project_root).unwrap();
+    assert!(std::process::Command::new("git")
+        .arg("-C")
+        .arg(&project_root)
+        .arg("init")
+        .status()
+        .unwrap()
+        .success());
+    std::fs::create_dir_all(project_root.join(".wick/docs/issues/001-local")).unwrap();
+    std::fs::write(
+        project_root.join(".wick/docs/issues/001-local/issue.md"),
+        "---\ntitle: Local bug\nstatus: open\nlocal: true\n---\n\nprivate",
+    )
+    .unwrap();
+
+    let cfg = config(dir.path());
+    let data = store::DataRoot::new(cfg.data_root.clone());
+    data.ensure_layout().await.unwrap();
+    std::fs::write(
+        data.projects_file(),
+        json!([{"id": "p_sync", "name": "Sync", "root": project_root}]).to_string(),
+    )
+    .unwrap();
+
+    let _daemon = Daemon::open(cfg).await.unwrap();
+    let exclude = std::fs::read_to_string(project_root.join(".git/info/exclude")).unwrap();
+    assert!(exclude.contains(".wick/docs/issues/001-local/issue.md"));
+    assert!(exclude.contains(".wick/docs/issues/001-local/"));
+    assert!(project_root.join(".git/hooks/pre-commit").is_file());
+}

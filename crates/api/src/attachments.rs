@@ -1,5 +1,5 @@
 //! Saves prompt attachments under the Project and hosts the shared `ignore`, `write_unique` and
-//! `decode` helpers used by Issues too, so the agent can read files without carrying them in context.
+//! `decode` helpers used by Docs too, so the agent can read files without carrying them in context.
 
 use std::fs;
 use std::io::{self, Write};

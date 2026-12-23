@@ -107,11 +107,15 @@ crate::plugins::put_plugin_secrets,
         crate::blocks::list_blocks,
         crate::blocks::restore_block,
         crate::blocks::fold_session,
-        crate::issues::list_issues,
-        crate::issues::create_issue,
-        crate::issues::get_issue,
-        crate::issues::put_issue,
-        crate::issues::attach_issue_image,
+        crate::docs::list_docs,
+        crate::docs::create_doc,
+        crate::docs::get_doc,
+        crate::docs::put_doc,
+        crate::docs::move_doc,
+        crate::docs::set_doc_tracking,
+        crate::docs::preview_ignore_fix_handler,
+        crate::docs::apply_ignore_fix_handler,
+        crate::docs::attach_doc_image,
     ),
     components(
         schemas(
@@ -204,12 +208,19 @@ crate::plugins::put_plugin_secrets,
             crate::plugins::ExternalPluginSummary,
 crate::plugins::AppManifestDto,
 ProjectKindDto,
-            crate::issues::IssueSummaryDto,
-            crate::issues::IssueDto,
-            crate::issues::CreateIssueRequest,
-            crate::issues::UpdateIssueRequest,
-            crate::issues::AttachRequest,
-            crate::issues::AttachedDto,
+            crate::docs::DocKind,
+            crate::docs::DocSummaryDto,
+            crate::docs::DocDto,
+            crate::docs::CreateDocRequest,
+            crate::docs::UpdateDocRequest,
+            crate::docs::MoveDocRequest,
+            crate::docs::TrackingRequest,
+            crate::docs::ApplyIgnoreFixRequest,
+            crate::docs::AttachDocRequest,
+            crate::docs::AttachedDocDto,
+            crate::project_docs::IgnoreHit,
+            crate::project_docs::IgnoreFixPreview,
+            crate::project_docs::IgnoreFixResult,
         )
     ),
     tags(
@@ -522,6 +533,9 @@ pub async fn create_project(
         .insert(project)
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    if let Err(error) = crate::project_docs::startup_sync(&saved.root).await {
+        tracing::warn!(project = %saved.id, %error, "project docs startup sync failed");
+    }
     Ok((StatusCode::CREATED, Json(ProjectDto::from(saved))))
 }
 
@@ -566,6 +580,9 @@ pub async fn clone_project(
         .insert(project)
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    if let Err(error) = crate::project_docs::startup_sync(&saved.root).await {
+        tracing::warn!(project = %saved.id, %error, "project docs startup sync failed");
+    }
     Ok((StatusCode::CREATED, Json(ProjectDto::from(saved))))
 }
 
@@ -2129,16 +2146,26 @@ pub fn build_router(state: AppState) -> Router {
             get(get_project_env).put(update_project_env),
         )
         .route(
-            "/api/projects/{id}/issues",
-            get(crate::issues::list_issues).post(crate::issues::create_issue),
+            "/api/projects/{id}/docs",
+            get(crate::docs::list_docs).post(crate::docs::create_doc),
         )
         .route(
-            "/api/projects/{id}/issues/{issue}",
-            get(crate::issues::get_issue).put(crate::issues::put_issue),
+            "/api/projects/{id}/docs/item",
+            get(crate::docs::get_doc).put(crate::docs::put_doc),
+        )
+        .route("/api/projects/{id}/docs/move", post(crate::docs::move_doc))
+        .route(
+            "/api/projects/{id}/docs/tracking",
+            post(crate::docs::set_doc_tracking),
         )
         .route(
-            "/api/projects/{id}/issues/{issue}/attachments",
-            post(crate::issues::attach_issue_image)
+            "/api/projects/{id}/docs/ignore-fix",
+            get(crate::docs::preview_ignore_fix_handler)
+                .post(crate::docs::apply_ignore_fix_handler),
+        )
+        .route(
+            "/api/projects/{id}/docs/attachments",
+            post(crate::docs::attach_doc_image)
                 .layer(axum::extract::DefaultBodyLimit::max(32 * 1024 * 1024)),
         )
         .route("/api/rules", get(get_global_rules).put(update_global_rules))
@@ -3081,7 +3108,7 @@ mod openapi_tests {
         let paths = doc.paths.paths;
         assert_eq!(
             paths.len(),
-            72,
+            75,
             "paths: {:?}",
             paths.keys().collect::<Vec<_>>()
         );
@@ -3094,7 +3121,7 @@ mod openapi_tests {
                     .count()
             })
             .sum::<usize>();
-        assert_eq!(operations, 93);
+        assert_eq!(operations, 97);
 
         for path in [
             "/api/skills",
@@ -3108,9 +3135,12 @@ mod openapi_tests {
             "/api/push/unsubscribe",
             "/api/push/visible",
             "/api/push/test",
-            "/api/projects/{id}/issues",
-            "/api/projects/{id}/issues/{issue}",
-            "/api/projects/{id}/issues/{issue}/attachments",
+            "/api/projects/{id}/docs",
+            "/api/projects/{id}/docs/item",
+            "/api/projects/{id}/docs/move",
+            "/api/projects/{id}/docs/tracking",
+            "/api/projects/{id}/docs/ignore-fix",
+            "/api/projects/{id}/docs/attachments",
         ] {
             assert!(paths.contains_key(path), "{path} is missing from the spec");
         }
@@ -3130,12 +3160,19 @@ mod openapi_tests {
             "Transcript",
             "PersonaSummary",
             "VersionDto",
-            "IssueSummaryDto",
-            "IssueDto",
-            "CreateIssueRequest",
-            "UpdateIssueRequest",
-            "AttachRequest",
-            "AttachedDto",
+            "DocKind",
+            "DocSummaryDto",
+            "DocDto",
+            "CreateDocRequest",
+            "UpdateDocRequest",
+            "MoveDocRequest",
+            "TrackingRequest",
+            "ApplyIgnoreFixRequest",
+            "AttachDocRequest",
+            "AttachedDocDto",
+            "IgnoreHit",
+            "IgnoreFixPreview",
+            "IgnoreFixResult",
         ] {
             assert!(
                 schemas.contains_key(name),

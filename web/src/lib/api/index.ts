@@ -52,15 +52,15 @@ export const api = {
   putProjectEnv: (projectId: string, set: Record<string, string>, remove: string[] = []) =>
     call('put', '/api/projects/{id}/env', { path: { id: projectId }, json: { set, remove } }),
   issues: (projectId: string) =>
-    call('get', '/api/projects/{id}/issues', { path: { id: projectId } }) as Promise<IssueSummaryDto[]>,
+    requestJson<IssueSummaryDto[]>(`/api/projects/${encodeURIComponent(projectId)}/issues`),
   issue: (projectId: string, issue: string) =>
-    call('get', '/api/projects/{id}/issues/{issue}', { path: { id: projectId, issue } }) as Promise<IssueDto>,
+    requestJson<IssueDto>(`/api/projects/${encodeURIComponent(projectId)}/issues/${encodeURIComponent(issue)}`),
   createIssue: (projectId: string, body: CreateIssueRequest) =>
-    call('post', '/api/projects/{id}/issues', { path: { id: projectId }, json: body }) as Promise<IssueDto>,
+    requestJson<IssueDto>(`/api/projects/${encodeURIComponent(projectId)}/issues`, { method: 'POST', body: JSON.stringify(body) }),
   saveIssue: (projectId: string, issue: string, body: UpdateIssueRequest) =>
-    call('put', '/api/projects/{id}/issues/{issue}', { path: { id: projectId, issue }, json: body }) as Promise<IssueDto>,
+    requestJson<IssueDto>(`/api/projects/${encodeURIComponent(projectId)}/issues/${encodeURIComponent(issue)}`, { method: 'PUT', body: JSON.stringify(body) }),
   attachIssueImage: (projectId: string, issue: string, body: AttachRequest) =>
-    call('post', '/api/projects/{id}/issues/{issue}/attachments', { path: { id: projectId, issue }, json: body }) as Promise<AttachedDto>,
+    requestJson<AttachedDto>(`/api/projects/${encodeURIComponent(projectId)}/issues/${encodeURIComponent(issue)}/attachments`, { method: 'POST', body: JSON.stringify(body) }),
   listFolders: (path?: string, hidden?: boolean) =>
     call('get', '/api/fs', { query: { path, hidden: hidden ? 1 : undefined } }),
   makeFolder: (parent: string, name: string) =>

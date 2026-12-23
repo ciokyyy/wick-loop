@@ -762,6 +762,41 @@ pub async fn is_git_repo(root: &Path) -> bool {
         .is_ok_and(|out| out.trim() == "true")
 }
 
+pub async fn unstage_cached(root: &Path, rel: &str) -> Result<(), DocGitError> {
+    if !is_git_repo(root).await {
+        return Ok(());
+    }
+    let output = run_git_raw(
+        root,
+        &["rm", "--cached", "--ignore-unmatch", "--", rel],
+        None,
+    )
+    .await?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        if !stderr.contains("did not match any files") {
+            return Err(DocGitError::Git(stderr));
+        }
+    }
+    Ok(())
+}
+
+pub async fn exists_in_head(root: &Path, rel: &str) -> Result<bool, DocGitError> {
+    if !is_git_repo(root).await {
+        return Ok(false);
+    }
+    let spec = format!("HEAD:{rel}");
+    let output = run_git_raw(root, &["cat-file", "-e", &spec], None).await?;
+    Ok(output.status.success())
+}
+
+pub async fn stage_path(root: &Path, rel: &str) -> Result<(), DocGitError> {
+    if !is_git_repo(root).await {
+        return Ok(());
+    }
+    run_git_stdout(root, &["add", "--", rel]).await?;
+    Ok(())
+}
 async fn git_path(root: &Path, rel: &str) -> Result<PathBuf, DocGitError> {
     let out = run_git_stdout(root, &["rev-parse", "--git-path", rel]).await?;
     let p = PathBuf::from(out.trim());

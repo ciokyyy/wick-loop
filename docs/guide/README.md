@@ -19,7 +19,7 @@ One page per feature, for agents and users in other projects. A page says what t
 - [Rules](rules.md): write standing instructions for a Project, watch the 8 KiB cap and byte counter, and know when they reach a turn.
 - [Context compression](context-compression.md): how Wick folds long Sessions with billion-context blocks, nudges, preflight folds and `ctx:` handles.
 - [Find in a Session](session-find.md): press `⌘F` to search loaded turns and tool calls, or walk the delivered prompts as a turn navigator with `Enter`.
-- [Issues](issues.md): track issues in a Project, review an agent report, and hand back a fix with attachments and OpenUI components.
+- [Docs](docs.md): organize Project specs, Issues, ADRs, guides and repo docs under `.wick/docs/`, toggle per-file git tracking, and fix ignore rules.
 - [Build status](build-status.md): link a Session to a ticket spec, read the Session list sub-line and the spec page, write ticket frontmatter the daemon understands.
 - [Quota line](quota-line.md): read subscription quota windows in the header pill popover or phone Session menu row, refreshed every 60 s and kept during working turns.
 - [Updated files](updated-files.md): review the files a Session turn changed in a collapsed card under the final answer.

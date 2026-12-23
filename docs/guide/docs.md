@@ -1,0 +1,70 @@
+---
+title: Docs
+description: Organize Project specs, Issues, ADRs, guides and repo docs under .wick/docs/, toggle per-file git tracking, and resolve ignore rules.
+sidebar:
+  order: 5
+---
+
+# Docs
+
+Wick stores Project specifications, loose Issues, ADRs, guides and notes under `<Project root>/.wick/docs/`, and discovers existing repository Markdown files in place so humans and agents share one Docs tree.
+
+## Storage layout
+
+Managed Docs live under `.wick/docs/`:
+
+```
+.wick/docs/
+  specs/<slug>/
+    decisions.md
+    design.md
+    build-log.md              # type: note
+    issues/<NN>-<slug>/
+      issue.md
+      attachments/<name>.<ext>
+  issues/<NNN>-<slug>/        # loose Issues
+    issue.md
+    attachments/<name>.<ext>
+  adr/NNNN-<slug>.md          # Architecture Decision Records
+  guides/<slug>.md
+```
+
+Repository Docs are discovered and edited in place (never moved into `.wick/docs/`):
+
+- `README.md`, `GLOSSARY.md`, `CLAUDE.md`, `AGENTS.md`
+- `docs/**/*.md`
+
+Frontmatter uses lowercase keys (`title`, `status`, `resolution`, `local`, `type`, `blocked_by`, ...). Unknown keys are preserved on save, and `local` is omitted unless `local: true`.
+
+### Canonical statuses and aliases
+
+Normalized status values are:
+
+- `open`
+- `in-progress`
+- `blocked`
+- `done`
+
+Optional `resolution` values are `fixed`, `accepted`, and `parked`. Legacy aliases (`todo` -> `open`, `in-review` / `waiting-approval` -> `in-progress`, `fixed` -> `done` + `resolution: fixed`, `accepted` -> `done` + `resolution: accepted`, `parked` -> `blocked` + `resolution: parked`) normalize on read.
+
+## HTTP API
+
+All endpoints live under `/api/projects/{id}/docs`:
+
+- `GET /api/projects/{id}/docs`: list managed and repo Docs (`DocSummaryDto`), running one batched `git check-ignore -v --no-index -z` across tracked `.wick/docs/**` files.
+- `POST /api/projects/{id}/docs`: scaffold a new Doc from one of the five templates (`decisions`, `design`, `issue`, `adr`, `guide`) under `.wick/docs/` (`201 DocDto`; `409` if a singleton file exists). Does not write `.wick/.gitignore`.
+- `GET /api/projects/{id}/docs/item?path=<rel>`: read a managed or repo Doc (`DocDto` with `text`, `version`, and `ignoreHits`).
+- `PUT /api/projects/{id}/docs/item`: update a Doc with `baseVersion` conflict checking (`409` unless `force: true`; `256 KiB` text cap). Rejects `local: true` frontmatter on repo Docs with `400`.
+- `POST /api/projects/{id}/docs/move`: move a loose Issue folder (`.wick/docs/issues/<NNN>-<slug>/` with `issue.md` and `attachments/`) into `.wick/docs/specs/<spec>/issues/<NN>-<slug>/`, updating `.git/info/exclude` if `local: true`.
+- `POST /api/projects/{id}/docs/tracking`: toggle `local` on a `.wick/docs/**` file (`400` for repo Docs; `409` on stale `baseVersion`).
+- `GET /api/projects/{id}/docs/ignore-fix?path=<rel>`: inspect the matching ignore rule (`source`, `line`, `pattern`) and blast radius (`affectedPaths`).
+- `POST /api/projects/{id}/docs/ignore-fix`: verify `{path, source, line, baseVersion, edit}` against `git check-ignore` and atomically update the ignore file (`409` if the rule or file changed).
+- `POST /api/projects/{id}/docs/attachments`: attach a PNG, JPEG, WebP or GIF (max `10 MiB`) to a loose or spec Issue under `<ticket-dir>/attachments/` (and `originals/`).
+
+## Per-file git tracking
+
+Only Docs under `.wick/docs/**` support `local: true` tracking:
+
+1. **Tracked -> Local only**: sets `local: true` in frontmatter, writes the path (and `<ticket-dir>/` for `issue.md`) into the `# >>> wick-docs-local` block in `$(git rev-parse --git-path info/exclude)` under `<git-common-dir>/wick-docs-exclude.lock`, installs the `.git/hooks/pre-commit` guard (from `.githooks/pre-commit`, chaining any prior user hook via `pre-commit.wick-user`), and runs `git rm --cached -- <path>`. If `HEAD:<path>` exists in git history, the response carries a warning that the next commit deletes the Doc for other clones while git history retains earlier versions.
+2. **Local only -> Tracked**: removes `local`, removes the path from `.git/info/exclude` while preserving entries from other worktrees, runs `git check-ignore -v --no-index -z`, and stages the file with `git add` when not ignored.
+3. **Startup sync**: `Daemon::open`, `POST /api/projects`, and `POST /api/projects/clone` run `startup_sync` so `.git/info/exclude` and the pre-commit hook stay in sync whenever `.wick/docs/` or a managed exclude block exists.

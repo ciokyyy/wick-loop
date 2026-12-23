@@ -1022,6 +1022,424 @@
         }
       }
     },
+    "/api/projects/{id}/docs": {
+      "get": {
+        "tags": [
+          "crate::docs"
+        ],
+        "operationId": "list_docs",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Project Docs (managed and repo Docs)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DocSummaryDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "crate::docs"
+        ],
+        "operationId": "create_doc",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDocRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Doc created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid template, title, slug, or size"
+          },
+          "404": {
+            "description": "Project not found"
+          },
+          "409": {
+            "description": "Doc already exists"
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/docs/attachments": {
+      "post": {
+        "tags": [
+          "crate::docs"
+        ],
+        "operationId": "attach_doc_image",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachDocRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Image saved under ticket attachments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachedDocDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path, attachment name, base64, or size over 10 MiB"
+          },
+          "404": {
+            "description": "Project or ticket Doc not found"
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/docs/ignore-fix": {
+      "get": {
+        "tags": [
+          "crate::docs"
+        ],
+        "operationId": "preview_ignore_fix_handler",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ignore rule and blast-radius preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IgnoreFixPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Doc is not ignored or ignore file is outside Project root"
+          },
+          "404": {
+            "description": "Project not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "crate::docs"
+        ],
+        "operationId": "apply_ignore_fix_handler",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyIgnoreFixRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Ignore file updated and re-checked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IgnoreFixResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Doc is not ignored or ignore source is outside Project root"
+          },
+          "404": {
+            "description": "Project not found"
+          },
+          "409": {
+            "description": "Ignore rule or ignore file version changed"
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/docs/item": {
+      "get": {
+        "tags": [
+          "crate::docs"
+        ],
+        "operationId": "get_doc",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Doc with text and version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid Doc path"
+          },
+          "404": {
+            "description": "Project or Doc not found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "crate::docs"
+        ],
+        "operationId": "put_doc",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDocRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Doc saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid Doc path, local: true on repo Doc, or text over 256 KiB"
+          },
+          "404": {
+            "description": "Project or Doc not found"
+          },
+          "409": {
+            "description": "Doc changed on disk"
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/docs/move": {
+      "post": {
+        "tags": [
+          "crate::docs"
+        ],
+        "operationId": "move_doc",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveDocRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Loose Issue moved into spec",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid loose Issue path or spec slug"
+          },
+          "404": {
+            "description": "Project or Doc not found"
+          },
+          "409": {
+            "description": "Doc changed on disk"
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/docs/tracking": {
+      "post": {
+        "tags": [
+          "crate::docs"
+        ],
+        "operationId": "set_doc_tracking",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Doc tracking updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Doc is not under .wick/docs/"
+          },
+          "404": {
+            "description": "Project or Doc not found"
+          },
+          "409": {
+            "description": "Doc changed on disk"
+          }
+        }
+      }
+    },
     "/api/projects/{id}/env": {
       "get": {
         "tags": [],
@@ -1094,247 +1512,6 @@
           },
           "500": {
             "description": "projects.json unwritable"
-          }
-        }
-      }
-    },
-    "/api/projects/{id}/issues": {
-      "get": {
-        "tags": [
-          "crate::issues"
-        ],
-        "operationId": "list_issues",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Project id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Project Issues, newest first",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/IssueSummaryDto"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Project not found"
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "crate::issues"
-        ],
-        "operationId": "create_issue",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Project id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateIssueRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Issue created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IssueDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Empty or invalid title"
-          },
-          "404": {
-            "description": "Project not found"
-          }
-        }
-      }
-    },
-    "/api/projects/{id}/issues/{issue}": {
-      "get": {
-        "tags": [
-          "crate::issues"
-        ],
-        "operationId": "get_issue",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Project id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "issue",
-            "in": "path",
-            "description": "Issue id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Issue with its full text and version",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IssueDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Malformed issue id"
-          },
-          "404": {
-            "description": "Project or Issue not found"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "crate::issues"
-        ],
-        "operationId": "put_issue",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Project id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "issue",
-            "in": "path",
-            "description": "Issue id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateIssueRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Issue saved",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IssueDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Malformed issue id or text over 256 KiB"
-          },
-          "404": {
-            "description": "Project or Issue not found"
-          },
-          "409": {
-            "description": "Issue changed on disk"
-          }
-        }
-      }
-    },
-    "/api/projects/{id}/issues/{issue}/attachments": {
-      "post": {
-        "tags": [
-          "crate::issues"
-        ],
-        "operationId": "attach_issue_image",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Project id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "issue",
-            "in": "path",
-            "description": "Issue id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AttachRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Image saved under the Issue folder",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AttachedDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid name, base64 or image over 10 MiB"
-          },
-          "404": {
-            "description": "Project or Issue not found"
           }
         }
       }
@@ -3311,9 +3488,40 @@
           }
         }
       },
-      "AttachRequest": {
+      "ApplyIgnoreFixRequest": {
         "type": "object",
         "required": [
+          "path",
+          "source",
+          "line",
+          "edit"
+        ],
+        "properties": {
+          "baseVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "edit": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "path": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "AttachDocRequest": {
+        "type": "object",
+        "required": [
+          "path",
           "name",
           "imageBase64"
         ],
@@ -3335,10 +3543,13 @@
               "string",
               "null"
             ]
+          },
+          "path": {
+            "type": "string"
           }
         }
       },
-      "AttachedDto": {
+      "AttachedDocDto": {
         "type": "object",
         "required": [
           "path"
@@ -3674,14 +3885,35 @@
           }
         }
       },
-      "CreateIssueRequest": {
+      "CreateDocRequest": {
         "type": "object",
         "required": [
-          "title",
-          "body"
+          "template",
+          "title"
         ],
         "properties": {
           "body": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "local": {
+            "type": "boolean"
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "template": {
             "type": "string"
           },
           "title": {
@@ -3764,6 +3996,138 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "DocDto": {
+        "type": "object",
+        "required": [
+          "path",
+          "title",
+          "kind",
+          "status",
+          "local",
+          "trackingManaged",
+          "text",
+          "version"
+        ],
+        "properties": {
+          "ignoreHits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IgnoreHit"
+            }
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DocKind"
+          },
+          "local": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          },
+          "resolution": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "trackingManaged": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          },
+          "warning": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "DocKind": {
+        "type": "string",
+        "enum": [
+          "decisions",
+          "design",
+          "issue",
+          "adr",
+          "guide",
+          "note",
+          "repo"
+        ]
+      },
+      "DocSummaryDto": {
+        "type": "object",
+        "required": [
+          "path",
+          "title",
+          "kind",
+          "status",
+          "local",
+          "trackingManaged",
+          "ignored"
+        ],
+        "properties": {
+          "ignoreHit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IgnoreHit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ignored": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DocKind"
+          },
+          "local": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          },
+          "resolution": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "trackingManaged": {
+            "type": "boolean"
           }
         }
       },
@@ -3979,52 +4343,91 @@
           }
         }
       },
-      "IssueDto": {
+      "IgnoreFixPreview": {
         "type": "object",
         "required": [
-          "id",
-          "title",
-          "status",
-          "text",
-          "version",
-          "path"
+          "source",
+          "line",
+          "pattern",
+          "affectedPaths",
+          "sourceVersion",
+          "sourceText"
         ],
         "properties": {
-          "id": {
+          "affectedPaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pattern": {
             "type": "string"
           },
-          "path": {
+          "source": {
             "type": "string"
           },
-          "status": {
+          "sourceText": {
             "type": "string"
           },
-          "text": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "version": {
+          "sourceVersion": {
             "type": "string"
           }
         }
       },
-      "IssueSummaryDto": {
+      "IgnoreFixResult": {
         "type": "object",
         "required": [
-          "id",
-          "title",
-          "status"
+          "source",
+          "line",
+          "affectedPaths",
+          "remainingHits"
         ],
         "properties": {
-          "id": {
+          "affectedPaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "remainingHits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IgnoreHit"
+            }
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "IgnoreHit": {
+        "type": "object",
+        "required": [
+          "source",
+          "line",
+          "pattern",
+          "path"
+        ],
+        "properties": {
+          "line": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "path": {
             "type": "string"
           },
-          "status": {
+          "pattern": {
             "type": "string"
           },
-          "title": {
+          "source": {
             "type": "string"
           }
         }
@@ -4393,6 +4796,33 @@
               "null"
             ],
             "default": null
+          }
+        }
+      },
+      "MoveDocRequest": {
+        "type": "object",
+        "required": [
+          "path",
+          "spec"
+        ],
+        "properties": {
+          "baseVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "force": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "spec": {
+            "type": "string"
           }
         }
       },
@@ -5942,6 +6372,31 @@
           }
         }
       },
+      "TrackingRequest": {
+        "type": "object",
+        "required": [
+          "path",
+          "local",
+          "baseVersion"
+        ],
+        "properties": {
+          "baseVersion": {
+            "type": "string"
+          },
+          "force": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "local": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
       "Transcript": {
         "type": "object",
         "required": [
@@ -5953,9 +6408,10 @@
           }
         }
       },
-      "UpdateIssueRequest": {
+      "UpdateDocRequest": {
         "type": "object",
         "required": [
+          "path",
           "text",
           "baseVersion"
         ],
@@ -5968,6 +6424,9 @@
               "boolean",
               "null"
             ]
+          },
+          "path": {
+            "type": "string"
           },
           "text": {
             "type": "string"

@@ -544,6 +544,16 @@ pub struct Daemon {
     resume: Vec<(Arc<runner::SessionRunner>, String, String)>,
 }
 
+async fn sync_project_docs(projects: &ProjectsStore) {
+    for project in projects.list_all().await {
+        if !project.removed && project.kind == store::projects::ProjectKind::Project {
+            if let Err(error) = api::project_docs::startup_sync(&project.root).await {
+                tracing::warn!(project = %project.id, %error, "project docs startup sync failed");
+            }
+        }
+    }
+}
+
 impl Daemon {
     pub async fn open(config: Config) -> anyhow::Result<Self> {
         config.validate()?;
@@ -553,6 +563,7 @@ impl Daemon {
 
         let projects = ProjectsStore::load(data_root.projects_file()).await?;
         let sessions = SessionsStore::load(data_root.clone()).await?;
+        sync_project_docs(&projects).await;
         let prompts = Arc::new(PromptStore::new(config.config_root.join("prompts")));
         let watcher = prompts::watch(Arc::clone(&prompts), Duration::from_millis(500), |error| {
             tracing::warn!(%error, "prompt reload failed; keeping last good text");
