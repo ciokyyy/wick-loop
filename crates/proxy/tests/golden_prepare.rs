@@ -1,7 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! The golden corpus for request preparation: four wires × four scenarios, captured from the
-//! code as it prepared a request. The inputs below and the fixtures
-//! are the contract.
+//! The golden corpus for request preparation: four wires × five scenarios, captured from the
+//! code as it prepared a request. The inputs below and the fixtures are the contract.
 //!
 //! `cargo nextest run -p proxy --test golden_prepare --run-ignored ignored-only` rewrites the
 //! fixtures.
@@ -40,6 +39,7 @@ enum Scenario {
     AfterReset,
     AfterFold,
     FirstNudge,
+    SubagentFresh,
 }
 
 const WIRES: [(&str, WireKind); 4] = [
@@ -49,11 +49,12 @@ const WIRES: [(&str, WireKind); 4] = [
     ("openai-responses", WireKind::OpenAiResponses),
 ];
 
-const SCENARIOS: [(&str, Scenario); 4] = [
+const SCENARIOS: [(&str, Scenario); 5] = [
     ("fresh", Scenario::Fresh),
     ("after-reset", Scenario::AfterReset),
     ("after-fold", Scenario::AfterFold),
     ("first-nudge", Scenario::FirstNudge),
+    ("subagent-fresh", Scenario::SubagentFresh),
 ];
 
 fn cases() -> Vec<Case> {
@@ -109,7 +110,7 @@ fn window(scenario: Scenario) -> usize {
     }
 }
 
-async fn state(dir: &Path) -> ProxyState {
+async fn state(dir: &Path, scenario: Scenario) -> ProxyState {
     let data_root = DataRoot::new(dir);
     let sessions = SessionsStore::load(data_root.clone()).await.unwrap();
     let projects = ProjectsStore::load(data_root.projects_file())
@@ -135,6 +136,16 @@ async fn state(dir: &Path) -> ProxyState {
             title: "corpus".into(),
             created_at: 1,
             updated_at: 1,
+            reviewer: (scenario == Scenario::SubagentFresh).then(|| {
+                store::sessions::ReviewerAssignment {
+                    parent_id: "parent".into(),
+                    role: "worker".into(),
+                    ticket_path: String::new(),
+                    starting_point: String::new(),
+                    tier: None,
+                    persona: None,
+                }
+            }),
             ..SessionMeta::default()
         })
         .await
@@ -181,7 +192,7 @@ fn result(id: &'static str, name: &'static str, chars: usize) -> Turn {
 
 fn history(scenario: Scenario) -> Vec<Turn> {
     match scenario {
-        Scenario::Fresh => vec![
+        Scenario::Fresh | Scenario::SubagentFresh => vec![
             Turn::Text("hello"),
             call("call_1", "bash"),
             result("call_1", "bash", 40),
@@ -294,7 +305,9 @@ fn responses_item(turn: &Turn) -> Value {
 fn script(scenario: Scenario, wire: WireKind) -> Vec<PrepareStep> {
     let body = body(wire, &history(scenario));
     match scenario {
-        Scenario::Fresh | Scenario::FirstNudge => vec![PrepareStep::Request(body)],
+        Scenario::Fresh | Scenario::FirstNudge | Scenario::SubagentFresh => {
+            vec![PrepareStep::Request(body)]
+        }
         Scenario::AfterReset => vec![
             PrepareStep::Request(body.clone()),
             PrepareStep::Reset,
@@ -316,7 +329,7 @@ fn script(scenario: Scenario, wire: WireKind) -> Vec<PrepareStep> {
 
 async fn run(case: Case) -> PreparedCorpus {
     let dir = tempdir().unwrap();
-    let state = state(dir.path()).await;
+    let state = state(dir.path(), case.scenario).await;
     prepare_for_test(
         &state,
         SESSION,

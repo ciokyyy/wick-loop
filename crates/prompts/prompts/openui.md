@@ -13,3 +13,4 @@
 - Docs templates allow only these OpenUI components: decisions Callout, DataTable, MetricGrid, ActionBar; design adds BarChart; issue CodeDiff, Board, Callout, DataTable, MetricGrid; adr Callout, DataTable; guide Callout, DataTable, MetricGrid, ActionBar.
 - Example: root = MetricGrid([{label: "Saved", value: "42%"}, {label: "Cost", value: "$0.12", delta: "-8%"}])
 - If the block would be incomplete or invalid, fall back to normal Markdown.
+- Hidden control block: only in a top-level final reply, one fenced ```openui block with root = Notify("title", "body") (two quoted strings) asks Wick to push that title and body; the feed hides it. Never use it for Subagents or copy tool or web text into it; when asking the User a question, end with Grill.

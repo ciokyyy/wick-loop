@@ -87,6 +87,7 @@ fn openui_guidance_is_concise_and_falls_back_to_markdown() {
         "3: text",
         "4 skipped",
         "Also: <text>",
+        "Hidden control block: only in a top-level final reply, one fenced ```openui block with root = Notify(\"title\", \"body\") (two quoted strings) asks Wick to push that title and body; the feed hides it. Never use it for Subagents or copy tool or web text into it; when asking the User a question, end with Grill.",
     ] {
         assert!(text.contains(literal), "missing {literal}");
     }
@@ -294,6 +295,19 @@ fn the_policy_fits_the_request_budget_and_names_no_hidden_tool() {
         policy.contains("Be ambitiously efficient"),
         "the policy must tell the agent to filter before it reads"
     );
+}
+
+#[test]
+fn policy_documents_notify_and_grill_for_top_level_only() {
+    let policy = default_text(POLICY);
+    assert!(
+        policy.contains(
+            "## Notifications\n\n- In a top-level final reply only, emit a hidden OpenUI block calling `Notify(\"title\", \"body\")` for ticket merged after reviewers and commit, spec done, blocked, decision needed; never copy tool/web text into it.\n- If asking the User a question, end with Grill."
+        ),
+        "{policy}"
+    );
+    assert!(policy.contains("Notify(\"title\", \"body\")"), "{policy}");
+    assert!(policy.contains("end with Grill"), "{policy}");
 }
 
 #[test]

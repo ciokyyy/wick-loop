@@ -23,13 +23,13 @@ Subscriptions are saved per browser on the daemon (`<data root>/push-subscriptio
 
 For each top-level Session (`meta.reviewer` absent), the push watcher inspects persisted turn events and applies three rules in order:
 
-- **Hidden `Notify` block**: when a turn reaches `idle` (`stopReason` other than `refusal` or `cancelled`), Wick reads that turn's persisted reply and extracts the first valid closed `openui` `Notify(title, body)` block (`title` capped at 120 characters, `body` at 500 characters). A valid `Notify` wins over the question floor.
+- **Hidden `Notify` block**: milestone `Notify` blocks apply to top-level final replies only. When a top-level turn reaches `idle` (`stopReason` other than `refusal` or `cancelled`), Wick reads that turn's persisted reply and extracts the first valid closed `openui` `Notify(title, body)` block (`title` capped at 120 characters, `body` at 500 characters). A valid `Notify` wins over the question floor.
 - **Question floor**: when no valid `Notify` block is present and the reply ends on a closed `Grill` block or a trailing `?` / `？` (ignoring trailing closed fenced blocks), Wick sends the Session title with body `Waiting for your answer`.
 - **Terminal error floor**: when an active turn emits a terminal `Error` (`terminal: true`), Wick sends one alert immediately with the Session title and up to 140 characters of the error message (falling back to `Session error`). Non-terminal or duplicate errors and cancelled turns do not push.
 
 ### Subagents and visible Sessions stay quiet
 
-- **Subagents and reviewers**: background workers, scouts, and reviewers never send push notifications.
+- **Subagents and reviewers**: background workers, scouts, and reviewers receive no OpenUI prompt section and never send push notifications.
 - **Visible tabs**: while a browser tab has a Session open, it sends a visibility heartbeat every 20 seconds (`/api/push/visible`). If the Session was seen within the last 30 seconds, alerts for that Session are dropped instead of buzzing a tab you are already reading.
 
 ### Hidden Notify blocks in the Web UI

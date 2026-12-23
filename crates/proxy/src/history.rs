@@ -26,8 +26,8 @@ use crate::tokens::turns_tokens;
 use crate::turnkeys;
 use crate::wire::{
     extract_core_contents, google_insert_summary_spacers, google_needs_summary_spacers,
-    inject_prompts_for_model, inject_tools_for_wire, request_body, request_body_mut,
-    write_core_contents, WireKind,
+    inject_text_for_wire, inject_tools_for_wire, prompt_text_for_model, request_body,
+    request_body_mut, write_core_contents, WireKind,
 };
 use crate::ProxyError;
 /// One Session's history, guarded as a whole so a request, a fold and a steer cannot interleave.
@@ -215,14 +215,10 @@ impl History {
             if settings.proxy_compression && settings.inject_tool {
                 inject_tools_for_wire(wire, request, pins);
             }
-            inject_prompts_for_model(
+            inject_text_for_wire(
                 wire,
                 request,
-                pins,
-                &effective_model,
-                catalog,
-                global_rules,
-                rules,
+                &prompt_text_for_model(pins, &effective_model, catalog, global_rules, rules, role),
             );
         }
         let Some(mut contents) = extract_core_contents(wire, request) else {

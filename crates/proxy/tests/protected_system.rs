@@ -11,7 +11,10 @@ use proptest::prelude::*;
 use proxy::compressor::{
     CompressCall, CompressPolicy, Compressor, DecompressCall, NativeCompressor,
 };
-use proxy::wire::{extract_core_contents, inject_prompts_for_wire, write_core_contents, WireKind};
+use proxy::wire::{
+    extract_core_contents, inject_text_for_wire, prompt_text_for_model, write_core_contents,
+    WireKind,
+};
 use serde_json::{json, Value};
 
 const REMINDER: &str = "<system-reminder>\nCLAUDE.md: always use tabs.\n</system-reminder>";
@@ -254,7 +257,11 @@ fn the_proxy_policy_text_never_becomes_a_foldable_turn() {
         let body = request(wire);
         let before = extract_core_contents(wire, &body).unwrap();
         let mut injected = body.clone();
-        inject_prompts_for_wire(wire, &mut injected, &pins, "", "", "");
+        inject_text_for_wire(
+            wire,
+            &mut injected,
+            &prompt_text_for_model(&pins, "", "", "", "", None),
+        );
         assert_eq!(
             extract_core_contents(wire, &injected).unwrap(),
             before,

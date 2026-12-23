@@ -3,8 +3,8 @@
 //! system array and tools, and a splice rewrites only the messages it spliced.
 use prompts::{PinnedPrompts, PromptStore, PromptVars};
 use proxy::wire::{
-    extract_core_contents, inject_prompts_for_wire, inject_tools_for_wire, write_core_contents,
-    WireKind,
+    extract_core_contents, inject_text_for_wire, inject_tools_for_wire, prompt_text_for_model,
+    write_core_contents, WireKind,
 };
 use serde_json::{json, Value};
 
@@ -78,7 +78,11 @@ fn shapes() -> Vec<Value> {
 fn round_trip(request: &mut Value) {
     let pins = pins();
     inject_tools_for_wire(WireKind::Anthropic, request, &pins);
-    inject_prompts_for_wire(WireKind::Anthropic, request, &pins, "", "", "");
+    inject_text_for_wire(
+        WireKind::Anthropic,
+        request,
+        &prompt_text_for_model(&pins, "", "", "", "", None),
+    );
     let contents = extract_core_contents(WireKind::Anthropic, request).unwrap();
     write_core_contents(WireKind::Anthropic, request, &contents);
 }

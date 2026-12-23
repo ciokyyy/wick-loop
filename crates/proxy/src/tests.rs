@@ -532,6 +532,8 @@ async fn injects_tools_prompts_and_meters_usage() {
     assert!(system.contains("# Voice"));
     assert!(system.contains("wick://skills/ember-flow/SKILL.md"));
     assert!(system.contains("demo"));
+    assert!(system.contains("# OpenUI blocks"));
+    assert!(system.contains("Notify(\"title\", \"body\")"));
 
     let comp_event = events.try_recv().expect("compression event");
     assert_eq!(comp_event.kind, EventKind::Compression);
@@ -579,6 +581,8 @@ async fn reviewer_prompts_are_pinned_and_edit_is_removed_on_the_model_wire() {
     let system = upstream["systemInstruction"].to_string();
     assert!(system.contains("# Spec reviewer"));
     assert!(system.contains("do not edit code"));
+    assert!(!system.contains("# OpenUI blocks"));
+    assert!(!system.contains("Hidden control block:"));
     let names = upstream["tools"].to_string();
     assert!(!names.contains("mcp__wick__edit"));
     assert!(names.contains("bash"));
@@ -612,6 +616,8 @@ async fn worker_subagents_keep_edit_and_do_not_receive_reviewer_prompts() {
     let system = upstream["systemInstruction"].to_string();
     assert!(!system.contains("# Spec reviewer"));
     assert!(!system.contains("# Standards reviewer"));
+    assert!(!system.contains("# OpenUI blocks"));
+    assert!(!system.contains("Hidden control block:"));
     let names = upstream["tools"].to_string();
     assert!(names.contains("mcp__wick__edit"));
     assert!(names.contains("bash"));
@@ -645,6 +651,8 @@ async fn scout_subagents_drop_edit_and_write_and_do_not_receive_reviewer_prompts
     let system = upstream["systemInstruction"].to_string();
     assert!(!system.contains("# Spec reviewer"));
     assert!(!system.contains("# Standards reviewer"));
+    assert!(!system.contains("# OpenUI blocks"));
+    assert!(!system.contains("Hidden control block:"));
     let names = upstream["tools"].to_string();
     assert!(!names.contains("mcp__wick__edit"));
     assert!(!names.contains("mcp__wick__write"));

@@ -44,7 +44,7 @@ pub fn prompt_text(
     global_rules: &str,
     project_rules: &str,
 ) -> String {
-    prompt_text_for_model(pins, "", catalog, global_rules, project_rules)
+    prompt_text_for_model(pins, "", catalog, global_rules, project_rules, None)
 }
 
 pub fn prompt_text_for_model(
@@ -53,14 +53,17 @@ pub fn prompt_text_for_model(
     catalog: &str,
     global_rules: &str,
     project_rules: &str,
+    role: Option<&str>,
 ) -> String {
-    let ids = [
+    let mut ids: Vec<&str> = vec![
         prompts::POLICY,
         prompts::PONYTAIL,
         prompts::VOICE,
         prompts::SUPERPOWERS,
-        prompts::OPENUI,
     ];
+    if role.is_none() {
+        ids.push(prompts::OPENUI);
+    }
     let mut text = String::new();
     for id in ids {
         let Some(part) = pins.text(id).filter(|t| !t.trim().is_empty()) else {
@@ -88,41 +91,6 @@ fn append_prompt(text: &mut String, part: &str) {
         text.push_str("\n\n");
     }
     text.push_str(part);
-}
-
-pub fn inject_prompts_for_wire(
-    wire: WireKind,
-    request: &mut Value,
-    pins: &PinnedPrompts,
-    catalog: &str,
-    global_rules: &str,
-    project_rules: &str,
-) {
-    inject_prompts_for_model(
-        wire,
-        request,
-        pins,
-        "",
-        catalog,
-        global_rules,
-        project_rules,
-    );
-}
-
-pub fn inject_prompts_for_model(
-    wire: WireKind,
-    request: &mut Value,
-    pins: &PinnedPrompts,
-    model: &str,
-    catalog: &str,
-    global_rules: &str,
-    project_rules: &str,
-) {
-    inject_text_for_wire(
-        wire,
-        request,
-        &prompt_text_for_model(pins, model, catalog, global_rules, project_rules),
-    );
 }
 
 pub fn inject_text_for_wire(wire: WireKind, request: &mut Value, text: &str) {
@@ -1598,6 +1566,7 @@ mod tests {
             "- a: b",
             "GLOBAL RULES",
             "PROJECT RULES",
+            None,
         );
         let overlay_pos = deepseek.find("Model notes (DeepSeek)").unwrap();
         let catalog_pos = deepseek.find("- a: b").unwrap();
@@ -1610,8 +1579,32 @@ mod tests {
             "- a: b",
             "GLOBAL RULES",
             "PROJECT RULES",
+            None,
         );
         assert!(!sonnet.contains("Model notes (DeepSeek)"));
+    }
+
+    #[test]
+    fn subagent_role_omits_openui_section() {
+        let dir = tempfile::tempdir().unwrap();
+        let pins =
+            PinnedPrompts::pin(&PromptStore::new(dir.path()), &PromptVars::default()).unwrap();
+        let top = prompt_text_for_model(&pins, "", "", "", "", None);
+        assert!(top.contains("# OpenUI blocks"));
+        assert!(top.contains("Hidden control block:"));
+        assert!(top.contains("root = Notify(\"title\", \"body\")"));
+        for role in ["worker", "scout", "spec", "standards", "design"] {
+            let sub = prompt_text_for_model(&pins, "", "", "", "", Some(role));
+            assert!(!sub.contains("# OpenUI blocks"), "{role} received OpenUI");
+            assert!(
+                !sub.contains("Hidden control block:"),
+                "{role} received Hidden control block"
+            );
+            assert!(
+                !sub.contains("root = Notify("),
+                "{role} received root = Notify"
+            );
+        }
     }
 
     #[test]
