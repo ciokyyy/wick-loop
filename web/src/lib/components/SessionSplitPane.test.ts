@@ -825,12 +825,11 @@ describe('SessionSplitPane', () => {
     expect(screen.queryByRole('button', { name: 'Reload panel' })).toBeNull();
   });
 
-  it('includes Docs in the mobile tab bar', () => {
+  it('keeps Docs out of the phone tab bar', () => {
     const docs = resolveSlot('session.rightPanel').find((item) => item.id === 'docs');
     expect(docs).toBeTruthy();
-    expect(docs?.mobile).toBe('tab');
     setup({ open: false, panels: [docs!], activeId: docs!.id, sessionId: 's1', projectId: 'p1' }, 390);
-    expect(screen.getByRole('tablist', { name: 'Session and panels' })).toBeTruthy();
+    expect(screen.queryByRole('tablist', { name: 'Session and panels' })).toBeNull();
   });
   it('registers its back handler with registerback', async () => {
     let handler: (() => void) | null = null;
@@ -840,13 +839,13 @@ describe('SessionSplitPane', () => {
     await waitFor(() => expect(screen.getByRole('navigation', { name: 'Menu' })).toBeTruthy());
   });
 
-  it('keys the Docs panel without a panel header on compact screens', () => {
+  it('keeps the Docs header with Back on compact screens', () => {
     const docs = resolveSlot('session.rightPanel').find((item) => item.id === 'docs')!;
     const stub: RightPanelItem = { ...docs, component: RetryRow };
     setup({ open: true, panels: [stub], activeId: stub.id, sessionId: 's1', projectId: 'p1' }, 390);
-    const panelEl = screen.getByTestId('right-panel');
-    expect(panelEl.querySelector('header')).toBeNull();
-    expect(within(panelEl).queryByRole('button', { name: 'Back' })).toBeNull();
+    const header = screen.getByTestId('right-panel').querySelector('header');
+    expect(header).toBeTruthy();
+    expect(within(header!).getByRole('button', { name: 'Back' })).toBeTruthy();
   });
 
   it('keeps the Docs header with Back on desktop', () => {

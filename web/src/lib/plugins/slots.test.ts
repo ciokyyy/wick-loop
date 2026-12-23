@@ -63,9 +63,10 @@ describe('slot registry', () => {
     expect(ids('session.rightPanel', 'plugin.alpha')).toEqual(['alpha.tie']);
   });
 
-  it('registers the built-in Docs panel as a mobile tab', () => {
+  it('registers the built-in Docs panel without a phone tab', () => {
     const panel = resolveSlot('session.rightPanel').find((item) => item.id === 'docs');
-    expect(panel).toMatchObject({ pluginId: 'core', title: 'Docs', icon: 'file-text', order: 200, mobile: 'tab' });
+    expect(panel).toMatchObject({ pluginId: 'core', title: 'Docs', icon: 'file-text', order: 200 });
+    expect(panel?.mobile).toBeUndefined();
     expect(panel?.component).toBeTruthy();
   });
 

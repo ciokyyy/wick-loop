@@ -33,8 +33,7 @@ registerSlotItem('session.rightPanel', {
   order: 200,
   title: 'Docs',
   icon: 'file-text',
-  component: DocsPanel,
-  mobile: 'tab'
+  component: DocsPanel
 });
 
 type UiSlotDeclaration = {
