@@ -2,7 +2,7 @@
   import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/svelte/dialog';
   import Check from '@lucide/svelte/icons/check';
   import X from '@lucide/svelte/icons/x';
-  import { slideDown } from '$lib/motion';
+  import { fadeAt, slideDown } from '$lib/motion';
   import { modelIconId } from '$lib/brands';
   import { modelGroups, windowLabel } from '$lib/models';
   import type { ContextBreakdown, Model } from '$lib/api/types';
@@ -40,6 +40,14 @@
     event.preventDefault();
     tab = event.key === 'Home' ? 'context' : event.key === 'End' ? 'model' : tab === 'model' ? 'context' : 'model';
     (event.currentTarget as HTMLElement).parentElement?.querySelector<HTMLButtonElement>(`#session-${tab}-tab`)?.focus();
+  }
+
+  function blockOutgoingPointer(event: Event) {
+    (event.currentTarget as HTMLElement).style.pointerEvents = 'none';
+  }
+
+  function restorePointerEvents(event: Event) {
+    (event.currentTarget as HTMLElement).style.pointerEvents = '';
   }
 
   async function apply() {
@@ -110,14 +118,14 @@
 {/snippet}
 
 {#snippet modelPanel()}
-  <div id="session-model-panel" role="tabpanel" aria-labelledby="session-model-tab" in:slideDown class="flex min-h-0 flex-1 flex-col">
+  <div id="session-model-panel" role="tabpanel" aria-labelledby="session-model-tab" in:slideDown|global={{ step: 'fast' }} out:fadeAt|global={{ step: 'instant' }} onoutrostart={blockOutgoingPointer} onintrostart={restorePointerEvents} class="flex min-h-0 flex-1 flex-col">
     {@render modelResults()}
     {@render modelFooter()}
   </div>
 {/snippet}
 
 {#snippet contextPanel()}
-  <div id="session-context-panel" role="tabpanel" aria-labelledby="session-context-tab" in:slideDown class="scroll-thin min-h-0 flex-1 overflow-y-auto px-3 py-3">
+  <div id="session-context-panel" role="tabpanel" aria-labelledby="session-context-tab" in:slideDown|global={{ step: 'fast' }} out:fadeAt|global={{ step: 'instant' }} onoutrostart={blockOutgoingPointer} onintrostart={restorePointerEvents} class="scroll-thin min-h-0 flex-1 overflow-y-auto px-3 py-3">
     <ContextDetails {used} {size} {breakdown} {oncache} {sessionId} />
   </div>
 {/snippet}
@@ -139,7 +147,10 @@
         <button class="-mb-px border-b-2 border-transparent pt-1 pb-2 max-sm:min-h-11 text-[13px] text-fg-3 aria-selected:border-fg-1 aria-selected:font-semibold aria-selected:text-fg-1" role="tab" tabindex={tab === 'model' ? 0 : -1} onkeydown={navigateTab} aria-selected={tab === 'model'} aria-controls="session-model-panel" id="session-model-tab" onclick={() => (tab = 'model')}>Model</button>
       </div>
     </div>
-    {#if tab === 'model'}{@render modelPanel()}{:else}{@render contextPanel()}{/if}
+    <div class="ui-mobile-stage min-h-0 flex-1 grid-cols-1 grid-rows-1 [&>*]:col-start-1 [&>*]:row-start-1">
+      {#if tab === 'model'}{@render modelPanel()}{/if}
+      {#if tab === 'context'}{@render contextPanel()}{/if}
+    </div>
   </DialogContent>
 </Dialog>
 

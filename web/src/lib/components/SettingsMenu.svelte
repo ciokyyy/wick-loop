@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Component } from 'svelte';
-  import { sheetSlide } from '$lib/motion';
+  import { fadeAt, sheetSlide } from '$lib/motion';
   import { cn } from '$lib/utils';
   import Activity from '@lucide/svelte/icons/activity';
   import ChartColumn from '@lucide/svelte/icons/chart-column';
@@ -118,12 +118,21 @@
   <PanelRight class="size-4" />
 </button>
 {#if open}
+  <button
+    type="button"
+    aria-label="Close settings menu"
+    class="fixed inset-0 z-[39] border-0 bg-black/55 p-0 backdrop-blur-[2px]"
+    use:toBody
+    transition:fadeAt|global={{ step: 'instant' }}
+    onclick={() => (open = false)}
+  ></button>
   <aside
     class="fixed right-0 bottom-0 z-40 flex w-full flex-col border-l border-white/[0.08] bg-sidebar shadow-2xl backdrop-blur-xl sm:w-[420px] safe-pb safe-pr"
     style="top: var(--app-header-height, 54px)"
     aria-label="Settings menu"
     use:toBody
-    in:sheetSlide|global={{ side: 'right' }}
+    in:sheetSlide|global={{ side: 'right', step: 'standard' }}
+    out:sheetSlide|global={{ side: 'right', step: 'exit' }}
   >
     <nav aria-label="Menu" class="flex h-full min-h-0 flex-1 flex-col bg-sidebar">
       <div class="min-h-0 flex-1 overflow-y-auto px-3 pt-2.5 pb-2">

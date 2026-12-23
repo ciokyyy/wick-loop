@@ -56,3 +56,50 @@ it('docks as a bottom sheet with a grab handle on phones', () => {
   expect(sheet.className).toContain('max-sm:rounded-t-2xl');
   expect(sheet.className).toContain('max-sm:safe-pb');
 });
+it('keeps the active panel interactive after a quick tab reversal', async () => {
+  const realComputed = window.getComputedStyle.bind(window);
+  vi.spyOn(window, 'getComputedStyle').mockImplementation(((el: Element, pseudo?: string | null) => {
+    const style = realComputed(el, pseudo ?? undefined);
+    if (el !== document.documentElement) return style;
+    return new Proxy(style, {
+      get(target, prop) {
+        if (prop === 'getPropertyValue') {
+          return (name: string) => name === '--dur-fast' ? '180ms' : name === '--dur-micro' ? '120ms' : target.getPropertyValue(name);
+        }
+        const value = Reflect.get(target, prop, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      }
+    });
+  }) as typeof window.getComputedStyle);
+  const held: Array<{ finish: () => void }> = [];
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(function (_keyframes: unknown, options?: number | KeyframeAnimationOptions) {
+    const duration = typeof options === 'number' ? options : Number(options?.duration ?? 0) || 0;
+    let cancelled = false;
+    let completed = false;
+    const animation: Record<string, unknown> & { onfinish: null | (() => void); oncancel: null | (() => void) } = {
+      playState: 'running', currentTime: 0, onfinish: null, oncancel: null,
+      cancel() { cancelled = true; animation.playState = 'idle'; if (!completed) animation.oncancel?.(); }
+    };
+    const finish = () => {
+      if (cancelled || completed) return;
+      completed = true; animation.currentTime = duration; animation.playState = 'finished'; animation.onfinish?.();
+    };
+    if (!duration) queueMicrotask(finish);
+    else held.push({ finish });
+    return animation as unknown as Animation;
+  } as typeof Element.prototype.animate);
+  render(SessionDialog, props);
+  const contextTab = await screen.findByRole('tab', { name: 'Context' });
+  const modelTab = screen.getByRole('tab', { name: 'Model' });
+  contextTab.click();
+  await waitFor(() => expect(held.length).toBeGreaterThanOrEqual(2));
+  modelTab.click();
+  await waitFor(() => expect(held.length).toBeGreaterThan(2));
+  held.forEach((animation) => animation.finish());
+  await waitFor(() => expect(screen.getAllByRole('tabpanel')).toHaveLength(1));
+  const panel = screen.getByRole('tabpanel');
+  expect(panel.id).toBe('session-model-panel');
+  expect(panel.getAttribute('aria-hidden')).toBeNull();
+  expect(panel.style.pointerEvents).not.toBe('none');
+  expect(panel.inert).not.toBe(true);
+});

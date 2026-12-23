@@ -12,6 +12,7 @@
   import SpecView from './SpecView.svelte';
   import CacheView from './CacheView.svelte';
   import SessionHub from './SessionHub.svelte';
+  import { Drawer, DrawerBackdrop, DrawerContent } from '@ui-sdk/svelte/drawer';
   import { animateDrawerPush, cssTiming, isReducedMotion, readTranslateX, viewSwap } from '$lib/motion';
 
   let {
@@ -89,6 +90,10 @@
   let cancelPush: (() => void) | null = null;
   let pendingPush: { gen: number; targetOpen: boolean; fromPanelX: number; fromMainX: number; targetWidth: number } | null = null;
   let mobileMounted = $state<Record<string, boolean>>({});
+  let mobileStageEl = $state<HTMLElement | null>(null);
+  let mobilePaneKey = '';
+  let mobileSlideGen = 0;
+  let mobileSlideAnims: Animation[] = [];
   let panelBack = $state<(() => boolean) | null>(null);
   let pendingEditor: { projectId: string; page: string; board: string } | null = null;
   let readyEditorKey = '';
@@ -160,6 +165,91 @@
   const visibleMobilePanel = $derived(
     mobileTabMode && open && activeId ? mobilePanels.find((panel) => panel.id === activeId) ?? null : null
   );
+  const compactSheetOpen = $derived(
+    Boolean(open && activeTab && compact && (!mobileTabMode || activeTab.panel?.mobile !== 'tab'))
+  );
+  const mobileTargetKey = $derived(mobileTabMode ? (visibleMobilePanel?.id ?? 'session') : '');
+
+  function findMobilePane(stage: HTMLElement, key: string) {
+    for (const el of stage.querySelectorAll<HTMLElement>('[data-mobile-pane]')) {
+      if (el.dataset.mobilePane === key) return el;
+    }
+    return null;
+  }
+
+  function mobilePaneIndex(key: string) {
+    if (key === 'session') return 0;
+    const index = mobilePanels.findIndex((panel) => panel.id === key);
+    return index >= 0 ? index + 1 : 0;
+  }
+
+  function stopMobileSlide() {
+    mobileSlideGen += 1;
+    for (const anim of mobileSlideAnims) {
+      anim.onfinish = null;
+      anim.cancel();
+    }
+    mobileSlideAnims = [];
+  }
+
+  function settleMobileStage(stage: HTMLElement, targetKey: string) {
+    for (const el of stage.querySelectorAll<HTMLElement>('[data-mobile-pane]')) {
+      el.style.visibility = el.dataset.mobilePane === targetKey ? 'visible' : 'hidden';
+      el.style.removeProperty('will-change');
+    }
+  }
+
+  $effect(() => {
+    const stage = mobileStageEl;
+    const targetKey = mobileTargetKey;
+    if (!stage || !targetKey) {
+      stopMobileSlide();
+      mobilePaneKey = '';
+      return;
+    }
+    const prevKey = mobilePaneKey;
+    if (prevKey === targetKey) return;
+    mobilePaneKey = targetKey;
+    stopMobileSlide();
+    const prevEl = prevKey ? findMobilePane(stage, prevKey) : null;
+    const nextEl = findMobilePane(stage, targetKey);
+    if (!prevKey || !prevEl || !nextEl || !nextEl.animate || isReducedMotion()) {
+      settleMobileStage(stage, targetKey);
+      return;
+    }
+    const gen = mobileSlideGen;
+    for (const el of stage.querySelectorAll<HTMLElement>('[data-mobile-pane]')) {
+      const visible = el === nextEl || el === prevEl;
+      el.style.visibility = visible ? 'visible' : 'hidden';
+      if (visible) el.style.willChange = 'transform, opacity';
+      else el.style.removeProperty('will-change');
+    }
+    const direction = mobilePaneIndex(targetKey) >= mobilePaneIndex(prevKey) ? 1 : -1;
+    const enter = cssTiming('standard', 240, '--ease-out-expo', 'cubic-bezier(0.22, 1, 0.36, 1)');
+    const exit = cssTiming('exit', 170, '--ease-exit', 'cubic-bezier(0.4, 0, 1, 1)');
+    const incoming = nextEl.animate(
+      [
+        { transform: `translateX(${direction * 24}px)`, opacity: 0 },
+        { transform: 'translateX(0px)', opacity: 1 }
+      ],
+      { duration: enter.durationMs, easing: enter.easing, fill: 'both' }
+    );
+    const outgoing = prevEl.animate(
+      [
+        { transform: 'translateX(0px)', opacity: 1 },
+        { transform: `translateX(${-direction * 24}px)`, opacity: 0 }
+      ],
+      { duration: exit.durationMs, easing: exit.easing, fill: 'both' }
+    );
+    mobileSlideAnims = [incoming, outgoing];
+    incoming.onfinish = () => {
+      if (gen !== mobileSlideGen) return;
+      stopMobileSlide();
+      settleMobileStage(stage, targetKey);
+    };
+  });
+
+  $effect(() => () => stopMobileSlide());
 
   function clampPercent(pct: number, total: number) {
     const minPct = (MIN_WIDTH / total) * 100;
@@ -334,7 +424,7 @@
   }
 
   function onWindowKey(event: KeyboardEvent) {
-    if (event.key === 'Escape' && open) {
+    if (event.key === 'Escape' && open && !compactSheetOpen) {
       event.preventDefault();
       closePanel();
     }
@@ -612,12 +702,17 @@
         {/each}
       </div>
     </div>
-    <div class="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+    <div
+      bind:this={mobileStageEl}
+      class="ui-mobile-stage relative grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-1 overflow-hidden"
+    >
       <div
         data-testid="mobile-session-side"
-        class="absolute inset-0 flex min-h-0 min-w-0 flex-col"
-        style:visibility={visibleMobilePanel ? 'hidden' : 'visible'}
+        data-mobile-pane="session"
+        class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col"
+        style="visibility: hidden"
         inert={Boolean(visibleMobilePanel)}
+        aria-hidden={visibleMobilePanel ? 'true' : undefined}
       >
         {@render children()}
       </div>
@@ -626,9 +721,11 @@
           <div
             data-testid="right-panel"
             data-mobile-panel={panel.id}
-            class="absolute inset-0 flex min-h-0 min-w-0 flex-col border-l border-white/[0.08] bg-sidebar"
-            style:visibility={visibleMobilePanel?.id === panel.id ? 'visible' : 'hidden'}
+            data-mobile-pane={panel.id}
+            class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col border-l border-white/[0.08] bg-sidebar"
+            style="visibility: hidden"
             inert={visibleMobilePanel?.id !== panel.id}
+            aria-hidden={visibleMobilePanel?.id !== panel.id ? 'true' : undefined}
           >
             {@render mobilePanelContent(panel)}
           </div>
@@ -695,21 +792,22 @@
       {/if}
     </Resizable>
   {/if}
-  {#if open && activeTab && compact && (!mobileTabMode || activeTab.panel?.mobile !== 'tab')}
-    <button
-      type="button"
-      aria-label="Close panel backdrop"
-      class="absolute inset-0 z-30 bg-black/50"
-      onclick={closePanel}
-    ></button>
-    <aside
+  <Drawer
+    side="right"
+    open={compactSheetOpen}
+    onOpenChange={(next) => {
+      if (!next) closePanel();
+    }}
+  >
+    <DrawerBackdrop class="ui-backdrop fixed inset-0 z-30 bg-black/50" />
+    <DrawerContent
       data-testid="right-panel"
-      class="absolute inset-y-0 right-0 z-40 flex w-full flex-col border-l border-white/[0.08] bg-sidebar shadow-2xl backdrop-blur-xl safe-pb safe-pr"
-      style="width:{viewportWidth <= 640 ? '100%' : Math.min(width, viewportWidth) + 'px'}"
       aria-label={activeTitle}
+      class="ui-drawer-right after:hidden flex h-full max-h-none w-full max-w-none flex-col gap-0 border-0 border-l border-white/[0.08] bg-sidebar p-0 shadow-2xl backdrop-blur-xl safe-pb safe-pr"
+      style="width:{viewportWidth <= 640 ? '100%' : Math.min(width, viewportWidth) + 'px'}"
     >
       {@render panelContent()}
-    </aside>
-  {/if}
+    </DrawerContent>
+  </Drawer>
 </div>
 

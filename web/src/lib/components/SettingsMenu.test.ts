@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { PluginStatusDto } from '$lib/api/types';
 import { pluginStore } from '$lib/plugins/store.svelte';
@@ -159,4 +159,13 @@ it('toggles the sheet closed from the gear button and Escape', async () => {
   await fireEvent.click(gear);
   await fireEvent.keyDown(window, { key: 'Escape' });
   expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull();
+});
+
+it('closes the sheet from its backdrop', async () => {
+  render(SettingsMenu, props);
+  await openMenu();
+  const backdrop = screen.getByRole('button', { name: 'Close settings menu' });
+  expect(backdrop.className).toContain('fixed inset-0');
+  await fireEvent.click(backdrop);
+  await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull());
 });

@@ -193,17 +193,42 @@ describe('SessionSplitPane', () => {
     await waitFor(() => expect(screen.queryByTestId('right-panel')).toBeNull());
   });
 
-  it('opens as a compact slide-over drawer and closes from the backdrop', async () => {
+  it('opens as a compact slide-over drawer with width bounded above 640px', async () => {
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 800 });
     const onclose = vi.fn();
     render(SessionSplitPane, { open: true, panels: [panel], activeId: panel.id, onclose, children });
-    expect(screen.getByTestId('right-panel')).toBeTruthy();
+    const right = screen.getByTestId('right-panel');
+    expect(right.className).toContain('ui-drawer-right');
+    expect(right.style.width).toBe('420px');
+    expect(right.getAttribute('aria-label')).toBe('Demo Inspector');
     expect(screen.queryByRole('separator')).toBeNull();
-    const btn = screen.getByLabelText('Close panel backdrop');
-    await fireEvent.pointerDown(btn, { button: 0, pointerId: 1, pointerType: 'mouse' });
-    await fireEvent.click(btn);
-    expect(onclose).toHaveBeenCalledWith('core');
-    expect(screen.queryByLabelText('Close panel backdrop')).toBeNull();
+    const backdrop = document.querySelector('.ui-backdrop') as HTMLElement;
+    expect(backdrop).toBeTruthy();
+    await fireEvent.pointerDown(backdrop, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    await fireEvent.pointerUp(backdrop, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    await fireEvent.click(backdrop);
+    await waitFor(() => expect(onclose).toHaveBeenCalledWith('core'));
+    await waitFor(() => expect(screen.queryByTestId('right-panel')).toBeNull());
+    expect(document.querySelector('.ui-backdrop')).toBeNull();
+  });
+
+  it('renders the compact drawer at 100% width at and below 640px', () => {
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 390 });
+    render(SessionSplitPane, { open: true, panels: [panel], activeId: panel.id, children });
+    const right = screen.getByTestId('right-panel');
+    expect(right.style.width).toBe('100%');
+    expect(right.className).toContain('ui-drawer-right');
+    expect(document.querySelector('.ui-backdrop')).toBeTruthy();
+  });
+
+  it('closes the compact drawer on Escape through onOpenChange once', async () => {
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 800 });
+    const onclose = vi.fn();
+    render(SessionSplitPane, { open: true, panels: [panel], activeId: panel.id, onclose, children });
+    const right = screen.getByTestId('right-panel');
+    await fireEvent.keyDown(right, { key: 'Escape' });
+    await waitFor(() => expect(onclose).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByTestId('right-panel')).toBeNull());
   });
 
   it('applies the panel default width and invokes reload', async () => {
@@ -306,34 +331,39 @@ describe('SessionSplitPane', () => {
     expect(screen.queryByRole('tablist', { name: 'Session and panels' })).toBeNull();
   });
 
-  it('switches sides while keeping the flagged panel mounted', async () => {
+  it('switches sides with a stacked stage while keeping the flagged panel mounted', async () => {
     const mount = mockPluginMount();
     setup({ open: false, panels: [mobilePlugin], activeId: mobilePlugin.id, projectId: 'p1' }, 390);
     const sessionSide = screen.getByTestId('mobile-session-side');
+    const stage = sessionSide.parentElement!;
+    expect(stage.classList.contains('ui-mobile-stage')).toBe(true);
+    expect(sessionSide.classList.contains('absolute')).toBe(false);
     const sessionTab = screen.getByRole('tab', { name: 'Session' });
     const editorTab = screen.getByRole('tab', { name: 'Editor' });
-    expect(sessionSide.style.visibility).toBe('visible');
+    await waitFor(() => expect(sessionSide.style.visibility).toBe('visible'));
     expect(sessionSide.inert).toBe(false);
     await fireEvent.click(editorTab);
     await waitFor(() => expect(mount.count()).toBe(1));
     const panelSide = screen.getByTestId('right-panel');
     expect(editorTab.getAttribute('aria-selected')).toBe('true');
-    expect(panelSide.style.visibility).toBe('visible');
-    expect(panelSide.classList.contains('absolute')).toBe(true);
-    expect(sessionSide.style.visibility).toBe('hidden');
+    await waitFor(() => expect(panelSide.style.visibility).toBe('visible'));
+    expect(panelSide.classList.contains('absolute')).toBe(false);
+    await waitFor(() => expect(sessionSide.style.visibility).toBe('hidden'));
     expect(sessionSide.inert).toBe(true);
-    expect(sessionSide.classList.contains('absolute')).toBe(true);
+    expect(sessionSide.getAttribute('aria-hidden')).toBe('true');
+    expect(panelSide.inert).toBe(false);
+    expect(panelSide.getAttribute('aria-hidden')).toBeNull();
     await fireEvent.click(sessionTab);
     expect(sessionTab.getAttribute('aria-selected')).toBe('true');
-    expect(panelSide.style.visibility).toBe('hidden');
+    await waitFor(() => expect(panelSide.style.visibility).toBe('hidden'));
     expect(panelSide.inert).toBe(true);
-    expect(sessionSide.style.visibility).toBe('visible');
+    expect(panelSide.getAttribute('aria-hidden')).toBe('true');
+    await waitFor(() => expect(sessionSide.style.visibility).toBe('visible'));
     expect(sessionSide.inert).toBe(false);
     expect(screen.getByTestId('right-panel')).toBe(panelSide);
     expect(mount.count()).toBe(1);
     await fireEvent.click(editorTab);
-    expect(screen.getByTestId('right-panel')).toBe(panelSide);
-    expect(panelSide.style.visibility).toBe('visible');
+    await waitFor(() => expect(panelSide.style.visibility).toBe('visible'));
     expect(sessionSide.style.visibility).toBe('hidden');
     expect(mount.count()).toBe(1);
   });
@@ -351,7 +381,7 @@ describe('SessionSplitPane', () => {
     expect(scroller.scrollTop).toBe(137);
     expect(screen.getByTestId('feed-scroller')).toBe(scroller);
     await fireEvent.click(screen.getByRole('tab', { name: 'Session' }));
-    expect(screen.getByTestId('right-panel').style.visibility).toBe('hidden');
+    await waitFor(() => expect(screen.getByTestId('right-panel').style.visibility).toBe('hidden'));
     expect(screen.getByTestId('feed-scroller')).toBe(scroller);
     expect(scroller.scrollTop).toBe(137);
   });
@@ -365,19 +395,21 @@ describe('SessionSplitPane', () => {
     const editorTab = screen.getByRole('tab', { name: 'Editor' });
     await fireEvent.click(screen.getByTitle('Close panel'));
     expect(sessionTab.getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByTestId('right-panel').style.visibility).toBe('hidden');
+    await waitFor(() => expect(screen.getByTestId('right-panel').style.visibility).toBe('hidden'));
     expect(onclose).toHaveBeenCalledWith('demo-panel');
     await fireEvent.click(editorTab);
+    await waitFor(() => expect(screen.getByTestId('right-panel').style.visibility).toBe('visible'));
     await fireEvent.keyDown(window, { key: 'Escape' });
-    expect(sessionTab.getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByTestId('right-panel').style.visibility).toBe('hidden');
+    await waitFor(() => expect(sessionTab.getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(screen.getByTestId('right-panel').style.visibility).toBe('hidden'));
     expect(onclose).toHaveBeenCalledTimes(2);
     await fireEvent.click(editorTab);
+    await waitFor(() => expect(screen.getByTestId('right-panel').style.visibility).toBe('visible'));
     const close = mount.close();
     expect(close).toBeTypeOf('function');
     close?.();
     await waitFor(() => expect(sessionTab.getAttribute('aria-selected')).toBe('true'));
-    expect(screen.getByTestId('right-panel').style.visibility).toBe('hidden');
+    await waitFor(() => expect(screen.getByTestId('right-panel').style.visibility).toBe('hidden'));
     expect(onclose).toHaveBeenCalledTimes(3);
   });
 

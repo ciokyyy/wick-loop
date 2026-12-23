@@ -22,7 +22,7 @@
 
 <ToastRegion side={mobile ? 'top' : 'bottom'} align={mobile ? 'center' : 'end'} class="ui-toast-region">
   <Toast class="ui-toast">
-    <div class="ui-toast-body" transition:popPanel>
+    <div class="ui-toast-body" transition:popPanel|global>
       <ToastTitle class="ui-toast-title" />
       <ToastDescription class="ui-toast-description" />
     </div>

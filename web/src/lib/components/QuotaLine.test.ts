@@ -38,6 +38,7 @@ it('shows one compact window and opens every window in a popover', async () => {
   await fireEvent.click(view.getByRole('button', { name: 'Quota windows' }));
 
   expect(view.getAllByText('5-hour').length).toBe(2);
+  expect(view.getByText('Live Quota Windows').closest('.ui-popup')).toBeTruthy();
   expect(view.getByText('91% used')).toBeTruthy();
   expect(view.getByRole('meter', { name: 'Weekly' }).getAttribute('aria-valuenow')).toBe('91');
   expect(

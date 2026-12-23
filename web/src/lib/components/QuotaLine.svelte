@@ -119,7 +119,7 @@
         align="end"
         alignOffset={12}
         sideOffset={6}
-        class="w-[310px] gap-0 overflow-hidden rounded-2xl border border-white/[0.14] bg-surface-popover/98 p-0 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.85)] backdrop-blur-xl"
+        class="ui-popup w-[310px] gap-0 overflow-hidden rounded-2xl border border-white/[0.14] bg-surface-popover/98 p-0 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.85)] backdrop-blur-xl"
       >
         <div class="flex items-center justify-between border-b border-white/[0.07] px-4 py-3">
           <p class="text-[12px] font-semibold text-fg-1">Live Quota Windows</p>
