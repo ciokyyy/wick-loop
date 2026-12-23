@@ -1,3 +1,5 @@
+import { splitOpenUIBlocks } from './parser';
+
 type GrillSurface = 'session' | 'issue';
 export type GrillQuestion = {
   question: string;
@@ -248,4 +250,80 @@ export function parseGrillAnswers(text: string): GrillParsedAnswers | null {
   }
   if (answers.size === 0) return null;
   return { title, count: answers.size, answers, also };
+}
+
+type GrillPairItem = { id: string; kind: string; text?: string };
+type AssistantEntry = { id: string; text: string; keys: (string | null)[] | null };
+type ReplyCacheEntry = { text: string; parsed: GrillParsedAnswers | null };
+export type GrillPairing = {
+  replyForBlock: Map<string, string>;
+  pairedReplies: Set<string>;
+  keysByAssistant: Map<string, (string | null)[]>;
+};
+
+export function createGrillPairing(
+  readKey: (source: string, closed: boolean) => string | null,
+  parseReply: (text: string) => GrillParsedAnswers | null = parseGrillAnswers
+) {
+  const assistantCache = new Map<string, { text: string; keys: (string | null)[] }>();
+  const replyCache = new Map<string, ReplyCacheEntry>();
+  let lastSignature: string | null = null;
+  let lastPairing: GrillPairing | null = null;
+
+  function keysFor(entry: AssistantEntry): (string | null)[] {
+    if (entry.keys) return entry.keys;
+    const cached = assistantCache.get(entry.id);
+    if (cached && cached.text === entry.text) {
+      entry.keys = cached.keys;
+      return cached.keys;
+    }
+    const keys = splitOpenUIBlocks(entry.text).map((part) =>
+      part.kind === 'openui' ? readKey(part.source, part.closed) : null
+    );
+    assistantCache.set(entry.id, { text: entry.text, keys });
+    entry.keys = keys;
+    return keys;
+  }
+
+  function parseFor(item: GrillPairItem): GrillParsedAnswers | null {
+    const text = item.text ?? '';
+    const cached = replyCache.get(item.id);
+    if (cached && cached.text === text) return cached.parsed;
+    const parsed = parseReply(text);
+    replyCache.set(item.id, { text, parsed });
+    return parsed;
+  }
+
+  function pair(items: GrillPairItem[], signature: string): GrillPairing {
+    if (lastPairing && signature === lastSignature) return lastPairing;
+    const replyForBlock = new Map<string, string>();
+    const pairedReplies = new Set<string>();
+    const keysByAssistant = new Map<string, (string | null)[]>();
+    const assistants: AssistantEntry[] = [];
+    for (const item of items) {
+      if (item.kind === 'assistant') {
+        assistants.push({ id: item.id, text: item.text ?? '', keys: null });
+        continue;
+      }
+      if (item.kind !== 'user' && item.kind !== 'steer') continue;
+      const parsed = parseFor(item);
+      if (!parsed) continue;
+      const key = grillKey(parsed.title, parsed.count);
+      for (let index = assistants.length - 1; index >= 0; index -= 1) {
+        const entry = assistants[index]!;
+        const keys = keysFor(entry);
+        if (!keys.includes(key)) continue;
+        keysByAssistant.set(entry.id, keys);
+        replyForBlock.set(entry.id + key, item.text ?? '');
+        pairedReplies.add(item.id);
+        break;
+      }
+    }
+    const pairing = { replyForBlock, pairedReplies, keysByAssistant };
+    lastSignature = signature;
+    lastPairing = pairing;
+    return pairing;
+  }
+
+  return { pair };
 }

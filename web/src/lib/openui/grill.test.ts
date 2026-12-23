@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createGrillPairing,
   formatGrillAnswerLine,
   formatGrillAnswers,
   grillKey,
@@ -254,5 +255,136 @@ describe('parseGrillAnswers', () => {
       'Grill answers: Round\n1. Full form?: A · Inline feed'
     ];
     for (const reply of malformed) expect(parseGrillAnswers(reply), reply).toBeNull();
+  });
+});
+
+describe('grill feed pairing', () => {
+  const block = (key: string) => '```openui\n' + key + '\n```';
+  const assistant = (id: string, text: string) => ({ id, kind: 'assistant', text });
+  const reply = (id: string, text: string) => ({ id, kind: 'user', text });
+  const readKey = (source: string, closed: boolean) => (closed ? source : null);
+
+  it('pairs a reply to an earlier matching Grill block when later assistant and tool items follow', () => {
+    const first = grillKey('Round 1', 2);
+    const second = grillKey('Round 2', 1);
+    const text = 'Grill answers: Round 1\n1a\n2 skipped';
+    const items = [
+      assistant('a1', block(first)),
+      assistant('a2', block(second)),
+      { id: 't1', kind: 'tool' },
+      reply('u1', text),
+      assistant('a3', block(grillKey('Round 3', 1))),
+      { id: 't2', kind: 'tool' }
+    ];
+    const pairing = createGrillPairing(readKey);
+    const result = pairing.pair(items, 'sig-1');
+    expect(result.pairedReplies.has('u1')).toBe(true);
+    expect(result.replyForBlock.get('a1' + first)).toBe(text);
+    expect(result.replyForBlock.has('a2' + second)).toBe(false);
+    expect(result.keysByAssistant.get('a1')).toEqual([first]);
+  });
+
+  it('pairs different Grill keys inside one assistant item and aligns keys to parts', () => {
+    const first = grillKey('First round', 1);
+    const second = grillKey('Second round', 2);
+    const items = [
+      assistant('a1', `Intro\n\n${block(first)}\n\nMiddle\n\n${block(second)}`),
+      reply('u1', 'Grill answers: First round\n1a'),
+      reply('u2', 'Grill answers: Second round\n1 skipped\n2: custom')
+    ];
+    const result = createGrillPairing(readKey).pair(items, 'sig-2');
+    expect(result.pairedReplies.has('u1')).toBe(true);
+    expect(result.pairedReplies.has('u2')).toBe(true);
+    expect(result.replyForBlock.get('a1' + first)).toBe('Grill answers: First round\n1a');
+    expect(result.replyForBlock.get('a1' + second)).toBe('Grill answers: Second round\n1 skipped\n2: custom');
+    expect(result.keysByAssistant.get('a1')).toEqual([null, first, null, second]);
+  });
+
+  it('leaves mismatched, legacy, unparseable and unpaired replies raw', () => {
+    const key = grillKey('Round 1', 2);
+    const items = [
+      assistant('a1', block(key)),
+      reply('u-title', 'Grill answers: Other round\n1a\n2 skipped'),
+      reply('u-count', 'Grill answers: Round 1\n1a'),
+      reply('u-legacy', 'Grill answers: Round 1\n1. Where?: A · Inline feed\n2. After?: skipped'),
+      reply('u-plain', 'Plain words'),
+      assistant('a2', 'No Grill here'),
+      reply('u-none', 'Grill answers: Later\n1a')
+    ];
+    const result = createGrillPairing(readKey).pair(items, 'sig-3');
+    expect(result.pairedReplies.size).toBe(0);
+    expect(result.replyForBlock.size).toBe(0);
+  });
+
+  it('does not key streaming or invalid blocks', () => {
+    const key = grillKey('Round 1', 1);
+    const items = [
+      assistant('a1', '```openui\n' + key),
+      reply('u1', 'Grill answers: Round 1\n1a')
+    ];
+    const result = createGrillPairing((source, closed) => (closed ? source : null)).pair(items, 'sig-4');
+    expect(result.pairedReplies.size).toBe(0);
+  });
+
+  it('resolves duplicate replies to the latest reply for that pair', () => {
+    const key = grillKey('Round 1', 1);
+    const items = [
+      assistant('a1', block(key)),
+      reply('u1', 'Grill answers: Round 1\n1a'),
+      reply('u2', 'Grill answers: Round 1\n1b')
+    ];
+    const result = createGrillPairing(readKey).pair(items, 'sig-5');
+    expect(result.pairedReplies.has('u1')).toBe(true);
+    expect(result.pairedReplies.has('u2')).toBe(true);
+    expect(result.replyForBlock.get('a1' + key)).toBe('Grill answers: Round 1\n1b');
+  });
+
+  it('memoizes parsed replies and assistant keys across unchanged streaming chunks', () => {
+    const key = grillKey('Round 1', 1);
+    let keyReads = 0;
+    let parses = 0;
+    const pairing = createGrillPairing(
+      (source, closed) => {
+        keyReads += 1;
+        return closed ? source : null;
+      },
+      (text) => {
+        parses += 1;
+        return parseGrillAnswers(text);
+      }
+    );
+    const a = assistant('a1', block(key));
+    const u1 = reply('u1', 'Grill answers: Round 1\n1a');
+    const sig1 = JSON.stringify([[u1.id, u1.text]]);
+    const first = pairing.pair([a, u1], sig1);
+    expect(keyReads).toBe(1);
+    expect(parses).toBe(1);
+
+    const streamed = { ...a, text: a.text + '\nMore prose' };
+    const cached = pairing.pair([streamed, u1], sig1);
+    expect(cached).toBe(first);
+    expect(keyReads).toBe(1);
+    expect(parses).toBe(1);
+
+    const u2 = reply('u2', 'Grill answers: Round 1\n1b');
+    const sig2 = JSON.stringify([
+      [u1.id, u1.text],
+      [u2.id, u2.text]
+    ]);
+    const second = pairing.pair([streamed, u1, u2], sig2);
+    expect(second).not.toBe(first);
+    expect(second.pairedReplies.has('u2')).toBe(true);
+    expect(keyReads).toBe(2);
+    expect(parses).toBe(2);
+
+    const u3 = reply('u3', 'Grill answers: Round 1\n1c');
+    const sig3 = JSON.stringify([
+      [u1.id, u1.text],
+      [u2.id, u2.text],
+      [u3.id, u3.text]
+    ]);
+    pairing.pair([streamed, u1, u2, u3], sig3);
+    expect(keyReads).toBe(2);
+    expect(parses).toBe(3);
   });
 });

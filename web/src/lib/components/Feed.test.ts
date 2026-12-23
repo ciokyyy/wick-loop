@@ -528,3 +528,111 @@ describe('feed split', () => {
   });
 });
 
+
+describe('Grill answers in Feed', () => {
+  const grillBlock = (title: string, question = 'Where should cards live?') =>
+    '```openui\nroot = Grill(' +
+    JSON.stringify(title) +
+    ', [{question: ' +
+    JSON.stringify(question) +
+    ', options: [{label: "Inline feed", detail: "In the feed"}, {label: "Composer", detail: "Bottom"}]}])\n```';
+  const toolItem = (id: string): FeedItem =>
+    ({
+      id,
+      kind: 'tool',
+      tool: 'execute',
+      input: '{}',
+      output: 'ok',
+      finished: true,
+      status: 'completed',
+      display: { children: [{ name: 'read', target: 'a.ts', ms: 5, status: 'completed', files: [] }] }
+    }) as FeedItem;
+
+  it('collapses a paired user reply, expands raw text, copies it and restores the Grill card', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const replyText = 'Grill answers: Round 1\n1a';
+    const items: FeedItem[] = [
+      { id: 'a1', kind: 'assistant', text: grillBlock('Round 1') } as FeedItem,
+      { id: 'a2', kind: 'assistant', text: 'Later assistant note' } as FeedItem,
+      toolItem('t1'),
+      { id: 'u1', kind: 'user', text: replyText } as FeedItem
+    ];
+    const view = render(Feed, { feed: state(items) });
+    const pill = view.getByTestId('grill-answers-sent');
+    expect(pill.textContent).toContain('Answers sent');
+    expect(pill.getAttribute('aria-expanded')).toBe('false');
+    expect(view.container.querySelector('#grill-answers-u1')).toBeNull();
+    expect(view.getByText('Answers sent to the agent')).toBeTruthy();
+    expect(view.getByText('1. Where should cards live?: A · Inline feed — In the feed')).toBeTruthy();
+
+    await fireEvent.click(pill);
+    expect(pill.getAttribute('aria-expanded')).toBe('true');
+    const panel = view.container.querySelector('#grill-answers-u1');
+    expect(panel?.textContent).toContain(replyText);
+    const copy = panel?.querySelector<HTMLButtonElement>('button[aria-label="Copy message"]');
+    expect(copy).toBeTruthy();
+    await fireEvent.click(copy!);
+    expect(writeText).toHaveBeenCalledWith(replyText);
+  });
+
+  it('keeps mismatched, legacy and unpaired replies as normal bubbles', () => {
+    const items: FeedItem[] = [
+      { id: 'a1', kind: 'assistant', text: grillBlock('Round 1') } as FeedItem,
+      { id: 'u-title', kind: 'user', text: 'Grill answers: Other round\n1a' } as FeedItem,
+      { id: 'u-count', kind: 'user', text: 'Grill answers: Round 1\n1a\n2b' } as FeedItem,
+      { id: 'u-legacy', kind: 'user', text: 'Grill answers: Round 1\n1. Where?: A · Inline feed' } as FeedItem,
+      { id: 'a2', kind: 'assistant', text: 'No Grill in this message' } as FeedItem,
+      { id: 'u-none', kind: 'user', text: 'Grill answers: Later\n1a' } as FeedItem
+    ];
+    const view = render(Feed, { feed: state(items) });
+    expect(view.queryByTestId('grill-answers-sent')).toBeNull();
+    expect(view.queryByText('Answers sent to the agent')).toBeNull();
+    expect(view.container.textContent).toContain('Grill answers: Other round');
+    expect(view.container.textContent).toContain('Grill answers: Round 1');
+    expect(view.container.textContent).toContain('Grill answers: Later');
+  });
+
+  it('passes separate replies to different Grill cards in one assistant item', () => {
+    const text = `Intro\n\n${grillBlock('Round 1', 'First question')}\n\nMiddle\n\n${grillBlock('Round 2', 'Second question')}`;
+    const items: FeedItem[] = [
+      { id: 'a1', kind: 'assistant', text } as FeedItem,
+      { id: 'u1', kind: 'user', text: 'Grill answers: Round 1\n1b' } as FeedItem,
+      { id: 'u2', kind: 'user', text: 'Grill answers: Round 2\n1a' } as FeedItem
+    ];
+    const view = render(Feed, { feed: state(items) });
+    expect(view.getAllByTestId('grill-answers-sent')).toHaveLength(2);
+    expect(view.getAllByText('Answers sent to the agent')).toHaveLength(2);
+    expect(view.getByText('1. First question: B · Composer — Bottom')).toBeTruthy();
+    expect(view.getByText('1. Second question: A · Inline feed — In the feed')).toBeTruthy();
+  });
+
+  it('resolves duplicate replies to the latest reply for the card', () => {
+    const items: FeedItem[] = [
+      { id: 'a1', kind: 'assistant', text: grillBlock('Round 1') } as FeedItem,
+      { id: 'u1', kind: 'user', text: 'Grill answers: Round 1\n1a' } as FeedItem,
+      { id: 'u2', kind: 'user', text: 'Grill answers: Round 1\n1b' } as FeedItem
+    ];
+    const view = render(Feed, { feed: state(items) });
+    expect(view.getAllByTestId('grill-answers-sent')).toHaveLength(2);
+    expect(view.getByText('1. Where should cards live?: B · Composer — Bottom')).toBeTruthy();
+    expect(view.queryByText('1. Where should cards live?: A · Inline feed — In the feed')).toBeNull();
+  });
+
+  it('moves the Steer label and route chip inside a paired steer pill', async () => {
+    const text = 'Grill answers: Round 1\n1b';
+    const items: FeedItem[] = [
+      { id: 'a1', kind: 'assistant', text: grillBlock('Round 1') } as FeedItem,
+      { id: 's1', kind: 'steer', text, route: 'injected' } as FeedItem
+    ];
+    const view = render(Feed, { feed: state(items) });
+    const pill = view.getByTestId('grill-answers-sent');
+    expect(pill.textContent).toContain('Answers sent');
+    expect(pill.textContent).toContain('Steer');
+    expect(pill.querySelector('.chip')?.textContent?.trim()).toBe('injected');
+    expect(view.getAllByText('Steer')).toHaveLength(1);
+    await fireEvent.click(pill);
+    expect(view.container.querySelector('#grill-answers-s1')?.textContent).toContain(text);
+    expect(view.getByText('1. Where should cards live?: B · Composer — Bottom')).toBeTruthy();
+  });
+});

@@ -65,8 +65,10 @@
   import SubagentReport from './SubagentReport.svelte';
   import RetryRow from './RetryRow.svelte';
   import Copy from '@lucide/svelte/icons/copy';
+  import Check from '@lucide/svelte/icons/check';
   import OpenUIBlock from '$lib/openui/OpenUIBlock.svelte';
   import type { OpenUIAction, OpenUIActionResult } from '$lib/openui/ActionBar.svelte';
+  import type { GrillPairing } from '$lib/openui/grill';
   import { splitOpenUIBlocks } from '$lib/openui/parser';
 
   let {
@@ -80,7 +82,8 @@
     arrived,
     opened,
     ontoggle,
-    onaction = null
+    onaction = null,
+    pairing
   }: {
     seg: FeedSegment;
     feed: FeedState;
@@ -93,6 +96,7 @@
     opened: Set<string>;
     ontoggle: (id: string) => void;
     onaction?: OpenUIAction | null;
+    pairing: GrillPairing;
   } = $props();
 
   async function handleAction(prompt: string): Promise<OpenUIActionResult | void> {
@@ -136,6 +140,13 @@
         : route === 'cap'
           ? 'reminder cap'
           : 'queued';
+  let grillOpen = $state(new Set<string>());
+  const toggleGrillRow = (id: string) =>
+    (grillOpen = new Set(grillOpen.has(id) ? [...grillOpen].filter((key) => key !== id) : [...grillOpen, id]));
+  const grillReply = (itemId: string, partIndex: number) => {
+    const key = pairing.keysByAssistant.get(itemId)?.[partIndex] ?? null;
+    return key ? (pairing.replyForBlock.get(itemId + key) ?? null) : null;
+  };
   const isReminder = (item: FeedItem) =>
     item.route === 'cap' || (item.text ?? '').startsWith('Reminder ');
   const isBackgroundNotice = (item: FeedItem) => item.kind === 'notice' && (item.text ?? '').startsWith('background ');
@@ -171,7 +182,7 @@
     <div class="group/msg my-1.5 min-w-0 w-full" in:arrive|global={{ skip: !arrived.has(item.id), delay: staggerDelay([...arrived].indexOf(item.id)) }}>
       {#each parts as part, partIndex (partIndex)}
         {#if part.kind === 'openui'}
-          <OpenUIBlock source={part.source} closed={part.closed || !item.live} onaction={handleAction} />
+          <OpenUIBlock source={part.source} closed={part.closed || !item.live} onaction={handleAction} reply={grillReply(item.id, partIndex)} />
         {:else}
           {@const html = renderMarkdown(part.text, markdownBase)}
           <div class="md min-w-0 w-full text-[13.5px]" use:fileEmbeds={html}>
@@ -216,10 +227,53 @@
   {/if}
 {/snippet}
 
+{#snippet grillAnswerRow(item: FeedItem)}
+  <div class="flex w-full justify-end">
+    <div class="group/grill my-1.5 flex max-w-[85%] flex-col items-end text-right">
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 rounded-full border border-white/[0.11] bg-surface-raised px-3 py-1 text-[12px] leading-5 text-fg-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] transition-colors hover:bg-surface-2 focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none"
+        aria-expanded={grillOpen.has(item.id)}
+        aria-controls={`grill-answers-${item.id}`}
+        data-testid="grill-answers-sent"
+        onclick={() => toggleGrillRow(item.id)}
+      >
+        <Check class="size-3.5 shrink-0 text-status-done" aria-hidden="true" />
+        <span>Answers sent</span>
+        {#if item.kind === 'steer'}
+          <span class="text-fg-3">Steer</span>
+          <span class={item.route === 'pending' ? 'chip shrink-0 text-status-needs' : 'chip shrink-0 text-status-done'}>
+            {routeLabel(item.route)}
+          </span>
+        {/if}
+      </button>
+      {#if grillOpen.has(item.id)}
+        <div
+          id={`grill-answers-${item.id}`}
+          class="mt-1 w-fit max-w-[85vw] rounded-2xl rounded-br-sm border border-white/[0.11] bg-surface-raised px-4 py-3 text-left text-[13.5px] leading-relaxed text-fg-1 [overflow-wrap:anywhere] sm:max-w-full"
+        >
+          <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{item.text}</p>
+          <div class="mt-1 flex items-center justify-end gap-1 text-[11px] text-fg-4">
+            <button
+              type="button"
+              class="copy-btn inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-fg-4 transition-colors hover:bg-surface-2 hover:text-fg-1"
+              aria-label="Copy message"
+              onclick={(event) => void copyMessage(item.text ?? '', event.currentTarget)}
+            >
+              <Copy class="size-3.5" />
+              <span class="copy-label">Copy</span>
+            </button>
+          </div>
+        </div>
+      {/if}
+    </div>
+  </div>
+{/snippet}
+
 {#snippet userBubble(item: FeedItem)}
   <div class="group/msg my-1.5 flex w-full justify-end flex-col items-end" in:launch|global={{ skip: !arrived.has(item.id), delay: staggerDelay([...arrived].indexOf(item.id)) }}>
-    <div class="max-w-[85%] wrap-break-word rounded-2xl rounded-br-sm border border-white/[0.11] bg-surface-raised px-4 py-3 text-[13.5px] leading-relaxed text-fg-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.07)]">
-      <p class="whitespace-pre-wrap">{item.text}</p>
+    {#if pairing.pairedReplies.has(item.id)}
+      {@render grillAnswerRow(item)}
       {#if item.imagesCount}
         <div class="mt-2 flex gap-2">
           <div
@@ -227,20 +281,31 @@
           >{item.imagesCount} image{item.imagesCount === 1 ? '' : 's'}</div>
         </div>
       {/if}
-    </div>
-    <div
-      class="mt-1 flex items-center justify-end gap-1 text-[11px] text-fg-4 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100 max-sm:opacity-100"
-    >
-      <button
-        type="button"
-        class="copy-btn inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-fg-4 transition-colors hover:bg-surface-2 hover:text-fg-1"
-        aria-label="Copy message"
-        onclick={(event) => void copyMessage(item.text ?? '', event.currentTarget)}
+    {:else}
+      <div class="max-w-[85%] wrap-break-word rounded-2xl rounded-br-sm border border-white/[0.11] bg-surface-raised px-4 py-3 text-[13.5px] leading-relaxed text-fg-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.07)]">
+        <p class="whitespace-pre-wrap">{item.text}</p>
+        {#if item.imagesCount}
+          <div class="mt-2 flex gap-2">
+            <div
+              class="grid h-16 w-16 place-items-center rounded-lg border border-border bg-surface-1 px-1 text-center text-[11px] text-fg-3"
+            >{item.imagesCount} image{item.imagesCount === 1 ? '' : 's'}</div>
+          </div>
+        {/if}
+      </div>
+      <div
+        class="mt-1 flex items-center justify-end gap-1 text-[11px] text-fg-4 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100 max-sm:opacity-100"
       >
-        <Copy class="size-3.5" />
-        <span class="copy-label">Copy</span>
-      </button>
-    </div>
+        <button
+          type="button"
+          class="copy-btn inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-fg-4 transition-colors hover:bg-surface-2 hover:text-fg-1"
+          aria-label="Copy message"
+          onclick={(event) => void copyMessage(item.text ?? '', event.currentTarget)}
+        >
+          <Copy class="size-3.5" />
+          <span class="copy-label">Copy</span>
+        </button>
+      </div>
+    {/if}
   </div>
 {/snippet}
 
@@ -278,6 +343,15 @@
 {#snippet steerBubble(item: FeedItem, isGrouped = false)}
   {#if item.report}
     <SubagentReport report={item.report} route={item.route} {projectId} grouped={isGrouped} />
+  {:else if pairing.pairedReplies.has(item.id)}
+    <div class="group/steer my-1.5 flex w-full flex-col items-end" in:slideUp|global={{ skip: !arrived.has(item.id) }}>
+      {@render grillAnswerRow(item)}
+      {#if item.imagesCount}
+        <div class="mt-1 text-[11px] text-fg-3">
+          {item.imagesCount} image{item.imagesCount === 1 ? '' : 's'}
+        </div>
+      {/if}
+    </div>
   {:else}
   <div class="flex w-full justify-end">
     <div class="group/steer my-1.5 max-w-[85%] text-right" in:slideUp|global={{ skip: !arrived.has(item.id) }}>

@@ -5,6 +5,8 @@
   import { createVirtualizer } from '@tanstack/svelte-virtual';
   import type { FeedState } from '$lib/feed';
   import { createSpring, isReducedMotion, springConfig, viewSwap } from '$lib/motion';
+  import { createGrillPairing, grillKey } from '$lib/openui/grill';
+  import { parseOpenUI } from '$lib/openui/library';
   import FeedRows, {
     copyMessage,
     feedSegments,
@@ -173,6 +175,32 @@
       });
     }
   });
+  const readGrillKey = (source: string, closed: boolean): string | null => {
+    if (!closed) return null;
+    try {
+      const parsed = parseOpenUI(source);
+      const root = parsed.root;
+      if (!root || root.type !== 'element' || root.typeName !== 'Grill') return null;
+      if (parsed.meta.incomplete) return null;
+      if (parsed.meta.errors.some((error) => error.severity !== 'warning')) return null;
+      const questions = root.props.questions;
+      if (!Array.isArray(questions)) return null;
+      const title =
+        typeof root.props.title === 'string' && root.props.title.trim() ? root.props.title : 'Grill';
+      return grillKey(title, questions.length);
+    } catch {
+      return null;
+    }
+  };
+  const grillPairing = createGrillPairing(readGrillKey);
+  const replySignature = $derived(
+    JSON.stringify(
+      feed.items
+        .filter((item) => item.kind === 'user' || item.kind === 'steer')
+        .map((item) => [item.id, item.text ?? ''])
+    )
+  );
+  const pairing = $derived(grillPairing.pair(feed.items, replySignature));
 </script>
 
 <div class="relative flex min-h-0 flex-1 flex-col">
@@ -222,6 +250,7 @@
               {opened}
               ontoggle={toggle}
               {onaction}
+              {pairing}
             />
           </div>
         {/if}
