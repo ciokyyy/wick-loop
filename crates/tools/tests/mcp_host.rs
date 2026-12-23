@@ -124,13 +124,28 @@ async fn call(State(daemon): State<Daemon>, Json(request): Json<CallRequest>) ->
     }
 }
 
-async fn closed_url() -> String {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
+async fn closed_url() -> (String, tokio::net::TcpSocket) {
+    let socket = tokio::net::TcpSocket::new_v4().expect("socket");
+    socket
+        .bind("127.0.0.1:0".parse().expect("addr"))
         .expect("bind");
-    let addr = listener.local_addr().expect("addr");
-    drop(listener);
-    format!("http://{addr}/mcp")
+    let addr = socket.local_addr().expect("addr");
+    (format!("http://{addr}/mcp"), socket)
+}
+
+#[tokio::test]
+async fn closed_url_reserves_its_port_without_listening() {
+    let (url, _reservation) = closed_url().await;
+    let addr: std::net::SocketAddr = url
+        .strip_prefix("http://")
+        .and_then(|rest| rest.strip_suffix("/mcp"))
+        .expect("url")
+        .parse()
+        .expect("addr");
+    assert!(
+        tokio::net::TcpListener::bind(addr).await.is_err(),
+        "closed URL port was reused"
+    );
 }
 
 fn host(dir: &Path, config: &Path) -> Arc<McpHost> {
@@ -286,8 +301,8 @@ async fn an_unreachable_host_fails_the_call_with_its_reason() {
     let log = dir.path().join("starts.log");
     let config = config(dir.path(), json!({"fake": fake(&log, json!({}))}));
     let root = root(dir.path(), "project");
-    let session =
-        McpRegistry::load(&root, Some(&config), None).with_host(HostLink::new(closed_url().await));
+    let (url, _reservation) = closed_url().await;
+    let session = McpRegistry::load(&root, Some(&config), None).with_host(HostLink::new(url));
 
     let error = session
         .call_within(
@@ -414,8 +429,8 @@ async fn a_session_scope_server_never_touches_the_link() {
         }),
     );
     let root = root(dir.path(), "project");
-    let session =
-        McpRegistry::load(&root, Some(&config), None).with_host(HostLink::new(closed_url().await));
+    let (url, _reservation) = closed_url().await;
+    let session = McpRegistry::load(&root, Some(&config), None).with_host(HostLink::new(url));
 
     assert_eq!(
         session.call("local.echo", &json!({})).await.expect("local"),
