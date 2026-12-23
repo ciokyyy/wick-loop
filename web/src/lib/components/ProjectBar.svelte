@@ -18,7 +18,7 @@
     onproject,
     onsettings,
     oneditor = () => {},
-    onissues = () => {},
+    ondocs = () => {},
     onprompts = () => {},
     onskills = () => {},
     onplugins = () => {},
@@ -28,7 +28,7 @@
     onpalette,
     active = '',
     editorDisabledReason = '',
-    issuesDisabledReason = ''
+    docsDisabledReason = ''
   }: {
     projects: Project[];
     projectId?: string | null;
@@ -42,7 +42,7 @@
     onproject?: () => void;
     onsettings: () => void;
     oneditor?: () => void;
-    onissues?: () => void;
+    ondocs?: () => void;
     onprompts?: () => void;
     onskills?: () => void;
     onplugins?: () => void;
@@ -52,7 +52,7 @@
     onpalette?: () => void;
     active?: string;
     editorDisabledReason?: string;
-    issuesDisabledReason?: string;
+    docsDisabledReason?: string;
   } = $props();
 
   const projectOf = (id: string | null) => projects.find((project) => project.id === id);
@@ -79,7 +79,7 @@
       {onsettings}
       {onproject}
       {oneditor}
-      {onissues}
+      {ondocs}
       {onprompts}
       {onskills}
       {onplugins}
@@ -90,7 +90,7 @@
       {onpalette}
       {active}
       {editorDisabledReason}
-      {issuesDisabledReason}
+      {docsDisabledReason}
     />
   </div>
 </div>

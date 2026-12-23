@@ -3,7 +3,7 @@ import Image from '@tiptap/extension-image';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from 'tiptap-markdown';
 import { afterAll, describe, expect, it } from 'vitest';
-import { joinFront, splitFront } from '$lib/issues';
+import { joinFront, splitFront } from '$lib/docs';
 import {
   PRESERVE_RAW_META,
   RawBlock,

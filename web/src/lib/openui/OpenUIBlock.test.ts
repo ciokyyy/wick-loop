@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { hasGrillAnswers } from '../issues';
+import { hasGrillAnswers } from '../docs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import OpenUIBlock from './OpenUIBlock.svelte';
 import corpus from './notify-corpus.json';

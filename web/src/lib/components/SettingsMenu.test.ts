@@ -8,7 +8,7 @@ const props = {
   onsettings: vi.fn(),
   onproject: vi.fn(),
   oneditor: vi.fn(),
-  onissues: vi.fn(),
+  ondocs: vi.fn(),
   onprompts: vi.fn(),
   onskills: vi.fn(),
   onplugins: vi.fn(),
@@ -70,7 +70,7 @@ it('renders the shared workspace shell, sections, and no session-only rows', asy
   for (const heading of ['Project', 'Pages', 'Settings & options', 'Commands']) {
     expect(within(nav).getByRole('heading', { name: heading })).toBeTruthy();
   }
-  for (const title of ['Project settings', 'Editor', 'Issues', 'Prompts', 'Skills', 'Plugins', 'Settings', 'Providers', 'Usage', 'Status', 'Commands']) {
+  for (const title of ['Project settings', 'Editor', 'Docs', 'Prompts', 'Skills', 'Plugins', 'Settings', 'Providers', 'Usage', 'Status', 'Commands']) {
     expect(within(nav).getByRole('button', { name: new RegExp(`^${title}`) })).toBeTruthy();
   }
   for (const title of ['Session', 'Context', 'Files', 'Spec', 'Cache', 'New session']) {
@@ -99,7 +99,7 @@ it('routes every project-scoped row to its callback and closes the sheet', async
   for (const [name, call] of [
     ['Project settings', props.onproject],
     ['Editor', props.oneditor],
-    ['Issues', props.onissues],
+    ['Docs', props.ondocs],
     ['Prompts', props.onprompts],
     ['Skills', props.onskills],
     ['Plugins', props.onplugins],
@@ -133,18 +133,18 @@ it('uses the shared orange active geometry on the active row', async () => {
   expect(settings.className).not.toContain('border-brand/35');
 });
 
-it('disables Editor and Issues with a short reason when unavailable', async () => {
-  render(SettingsMenu, { ...props, editorDisabledReason: 'No session yet', issuesDisabledReason: 'No session yet' });
+it('disables Editor and Docs with a short reason when unavailable', async () => {
+  render(SettingsMenu, { ...props, editorDisabledReason: 'No session yet', docsDisabledReason: 'No session yet' });
   const nav = await openMenu();
   const editor = within(nav).getByRole('button', { name: /^Editor/ }) as HTMLButtonElement;
-  const issues = within(nav).getByRole('button', { name: /^Issues/ }) as HTMLButtonElement;
+  const docs = within(nav).getByRole('button', { name: /^Docs/ }) as HTMLButtonElement;
   expect(editor.disabled).toBe(true);
-  expect(issues.disabled).toBe(true);
+  expect(docs.disabled).toBe(true);
   expect(within(nav).getAllByText('No session yet')).toHaveLength(2);
   await fireEvent.click(editor);
-  await fireEvent.click(issues);
+  await fireEvent.click(docs);
   expect(props.oneditor).not.toHaveBeenCalled();
-  expect(props.onissues).not.toHaveBeenCalled();
+  expect(props.ondocs).not.toHaveBeenCalled();
 });
 
 it('toggles the sheet closed from the gear button and Escape', async () => {

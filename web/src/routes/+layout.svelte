@@ -302,9 +302,9 @@
       .sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? null;
   });
   const editorPanelId = $derived(rightPanels.find((panel) => panel.externalPluginId === 'wickslate')?.id ?? null);
-  const issuesPanelId = $derived(rightPanels.find((panel) => panel.id === 'issues')?.id ?? null);
+  const docsPanelId = $derived(rightPanels.find((panel) => panel.id === 'docs')?.id ?? null);
   const editorDisabledReason = $derived(!settingsSession ? 'No session yet' : !editorPanelId ? 'Editor is unavailable' : '');
-  const issuesDisabledReason = $derived(!settingsSession ? 'No session yet' : !issuesPanelId ? 'Issues is unavailable' : '');
+  const docsDisabledReason = $derived(!settingsSession ? 'No session yet' : !docsPanelId ? 'Docs is unavailable' : '');
   const draftOf = $derived(sessionRuntime.models.find((model) => model.id === draftModel) ?? null);
   const working = $derived(sessionRuntime.feed.status === 'working');
   const currentModel = $derived(sessionRuntime.models.find((model) => model.id === sessionCurrent?.model) ?? null);
@@ -780,7 +780,7 @@
           onproject={() => activeProject && void goto(projectPath(activeProject.id, 'general'))}
           onsettings={() => openView('settings')}
           oneditor={() => openProjectPanel(editorPanelId)}
-          onissues={() => openProjectPanel(issuesPanelId)}
+          ondocs={() => openProjectPanel(docsPanelId)}
           onprompts={() => openView('prompts')}
           onskills={() => openView('skills')}
           onplugins={() => openView('plugins')}
@@ -788,7 +788,7 @@
           onproviders={() => openView('providers')}
           onusage={() => openView('usage')}
           {editorDisabledReason}
-          {issuesDisabledReason}
+          {docsDisabledReason}
           active={projectTab === 'sessions' ? '' : 'project'}
         />
       {:else}
@@ -918,7 +918,7 @@
               onproject={() => void goto(projectPath(activeProject.id, 'general'))}
               onsettings={() => openView('settings')}
               oneditor={() => openProjectPanel(editorPanelId)}
-              onissues={() => openProjectPanel(issuesPanelId)}
+              ondocs={() => openProjectPanel(docsPanelId)}
               onprompts={() => openView('prompts')}
               onskills={() => openView('skills')}
               onplugins={() => openView('plugins')}
@@ -927,7 +927,7 @@
               onusage={() => openView('usage')}
               onpalette={() => (paletteOpen = true)}
               {editorDisabledReason}
-              {issuesDisabledReason}
+              {docsDisabledReason}
             />
           </div>
         {/if}

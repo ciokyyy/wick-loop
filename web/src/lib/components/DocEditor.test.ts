@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_IMAGE_BYTES } from '$lib/images';
-import { splitFront } from '$lib/issues';
+import { splitFront } from '$lib/docs';
 import { ISSUE_CONTEXT } from '$lib/openui/issueContext';
 import f001 from '$lib/issueEditor/fixtures/001.md?raw';
 import f002 from '$lib/issueEditor/fixtures/002.md?raw';
@@ -13,14 +13,14 @@ import f007 from '$lib/issueEditor/fixtures/007.md?raw';
 import f008 from '$lib/issueEditor/fixtures/008.md?raw';
 import f009 from '$lib/issueEditor/fixtures/009.md?raw';
 import f010 from '$lib/issueEditor/fixtures/010.md?raw';
-import IssueEditor from './IssueEditor.svelte';
+import DocEditor from './DocEditor.svelte';
 
 const fixtures = [f001, f002, f003, f004, f005, f006, f007, f008, f009, f010];
 
 type EditorApi = { insertText(text: string): void };
 
 async function mountEditor(props: Record<string, unknown>) {
-  const view = render(IssueEditor, { props } as never);
+  const view = render(DocEditor, { props } as never);
   await waitFor(() => expect(view.container.querySelector('.ProseMirror')).toBeTruthy());
   return { view, dom: view.container.querySelector('.ProseMirror') as HTMLElement };
 }
@@ -62,12 +62,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('IssueEditor fixtures and sync', () => {
+describe('DocEditor fixtures and sync', () => {
   it('mounts every fixture without emitting onchange', async () => {
     for (const text of fixtures) {
       const onchange = vi.fn();
       const value = splitFront(text).body;
-      const view = render(IssueEditor, { value, onchange });
+      const view = render(DocEditor, { value, onchange });
       await waitFor(() => expect(view.container.querySelector('.ProseMirror')).toBeTruthy());
       expect(onchange).not.toHaveBeenCalled();
       view.unmount();
@@ -103,7 +103,7 @@ describe('IssueEditor fixtures and sync', () => {
   });
 });
 
-describe('IssueEditor raw blocks and OpenUI', () => {
+describe('DocEditor raw blocks and OpenUI', () => {
   it('edits a raw HTML block through its source textarea only', async () => {
     const onchange = vi.fn();
     const value = 'Before\n\n<div id="raw">raw</div>\n\nAfter';
@@ -171,7 +171,7 @@ describe('IssueEditor raw blocks and OpenUI', () => {
   });
 });
 
-describe('IssueEditor images', () => {
+describe('DocEditor images', () => {
   it('renders fixture images with resolveSrc while storing relative paths', async () => {
     const resolveSrc = vi.fn((path: string) => `file:///base/${path}`);
     const { dom } = await mountEditor({ value: splitFront(f006).body, resolveSrc });

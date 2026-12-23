@@ -1,5 +1,5 @@
 import type { PluginStatusDto, Project } from '$lib/api/types';
-import IssuesPanel from '$lib/components/IssuesPanel.svelte';
+import DocsPanel from '$lib/components/DocsPanel.svelte';
 import { pluginPath } from '$lib/route';
 import { builtinNav, projectCommand } from '$lib/nav';
 import { clearPluginSlots, registerSlotItem } from './slots.svelte';
@@ -28,12 +28,13 @@ export function syncProjectCommands(projects: Project[], activeProjectId: string
   };
 }
 registerSlotItem('session.rightPanel', {
-  id: 'issues',
+  id: 'docs',
   pluginId: 'core',
   order: 200,
-  title: 'Issues',
+  title: 'Docs',
   icon: 'file-text',
-  component: IssuesPanel
+  component: DocsPanel,
+  mobile: 'tab'
 });
 
 type UiSlotDeclaration = {

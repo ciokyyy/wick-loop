@@ -92,3 +92,15 @@ Only Docs under `.wick/docs/**` support `local: true` tracking:
 1. **Tracked -> Local only**: sets `local: true` in frontmatter, writes the path (and `<ticket-dir>/` for `issue.md`) into the `# >>> wick-docs-local` block in `$(git rev-parse --git-path info/exclude)` under `<git-common-dir>/wick-docs-exclude.lock`, installs the `.git/hooks/pre-commit` guard (from `.githooks/pre-commit`, chaining any prior user hook via `pre-commit.wick-user`), and runs `git rm --cached -- <path>`. If `HEAD:<path>` exists in git history, the response carries a warning that the next commit deletes the Doc for other clones while git history retains earlier versions.
 2. **Local only -> Tracked**: removes `local`, removes the path from `.git/info/exclude` while preserving entries from other worktrees, runs `git check-ignore -v --no-index -z`, and stages the file with `git add` when not ignored.
 3. **Startup sync**: `Daemon::open`, `POST /api/projects`, and `POST /api/projects/clone` run `startup_sync` so `.git/info/exclude` and the pre-commit hook stay in sync whenever `.wick/docs/` or a managed exclude block exists.
+
+## Docs tab in the Web UI
+
+The built-in `Docs` session panel (`docs` `session.rightPanel` item, `mobile: "tab"`) lists every Doc the project owns, grouped into:
+
+- **Specs**: each spec's `decisions.md`, `design.md`, `build-log.md`, and `issues/` tree.
+- **Issues**: loose Issues under `.wick/docs/issues/`.
+- **ADRs**: architecture decision records.
+- **Guides**: guide docs such as this page.
+- **Repo Docs**: discovered repository Markdown (`README.md`, `GLOSSARY.md`, `CLAUDE.md`, `AGENTS.md`, `docs/**`).
+
+`New` creates a Doc from one of the five templates (`decisions`, `design`, `issue`, `adr`, `guide`); the title is required, Spec-scoped templates show a Spec slug field, and the body is optional. Rows and the detail header show a `DocStatusBadge` with the canonical status (`open`, `in-progress`, `blocked`, `done`) plus an optional resolution badge (`fixed`, `accepted`, `parked`), normalizing legacy aliases through `lib/docs.ts`. `Accept` is offered for `in-progress` docs and saves `status: done` with `resolution: accepted`. The Source toggle edits the whole Markdown file, and the default editor is the rich body editor. On compact screens the panel skips the generic panel header and keeps touch targets at least 44px high.

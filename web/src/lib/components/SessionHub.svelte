@@ -106,8 +106,8 @@
         icon = tab.panel.icon ?? Plug;
         if (tab.panel.externalPluginId === 'wickslate') {
           desc = 'Wickslate';
-        } else if (tab.id === 'issues') {
-          desc = 'Bugs & screenshots';
+        } else if (tab.id === 'docs') {
+          desc = 'Specs & Issues';
         } else {
           desc = 'Plugin panel';
         }

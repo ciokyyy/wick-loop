@@ -44,12 +44,12 @@ export type FoldResponse = S['FoldResponseDto'];
 /** `BuildDetail.state` is a Rust `String`; the union keeps `SpecView.svelte`'s banner record exhaustive. */
 type BuildState = 'live' | 'ended' | 'superseded' | 'unreadable' | 'complete' | 'quiet';
 export type BuildDetail = Omit<S['BuildDetail'], 'state'> & { state: BuildState };
-export interface IssueSummaryDto { id: string; title: string; status: string; }
-export interface IssueDto { id: string; title: string; status: string; text: string; version: string; path: string; }
-export interface CreateIssueRequest { title: string; body: string; }
-export interface UpdateIssueRequest { text: string; baseVersion: string; force?: boolean; }
-export interface AttachRequest { name: string; imageBase64: string; originalName?: string; originalBase64?: string; }
-export interface AttachedDto { path: string; }
+export type DocSummaryDto = S['DocSummaryDto'];
+export type DocDto = S['DocDto'];
+export type CreateDocRequest = S['CreateDocRequest'];
+export type UpdateDocRequest = S['UpdateDocRequest'];
+export type AttachDocRequest = S['AttachDocRequest'];
+export type AttachedDocDto = S['AttachedDocDto'];
 
 export interface SubagentReport {
   sessionId: string;

@@ -612,7 +612,7 @@
 {/snippet}
 
 {#snippet mobilePanelContent(panel: RightPanelItem)}
-  {#if !panel.frameless}
+  {#if !panel.frameless && panel.id !== 'docs'}
     <header class="flex h-12 shrink-0 items-center gap-1.5 border-b border-white/[0.07] bg-sidebar px-2.5">
       <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-fg-1">{panel.title}</span>
       {#if !panel.component}
@@ -640,7 +640,7 @@
 
 {#snippet panelContent()}
   {#if activeTab}
-    {#if activeTab.id !== HUB && !activeTab.panel?.frameless && !(compact && activeTab.panel?.id === 'issues')}
+    {#if activeTab.id !== HUB && !activeTab.panel?.frameless && !(compact && activeTab.panel?.id === 'docs')}
     <header class="flex h-12 shrink-0 items-center gap-2 border-b border-white/[0.07] bg-sidebar px-2.5">
       {#if coreMode}
         <button

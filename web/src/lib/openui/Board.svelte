@@ -12,7 +12,7 @@
 <script lang="ts">
   import type { ComponentRenderProps } from '@openuidev/svelte-lang';
   import { getContext } from 'svelte';
-  import { wickslateEmbedUrl } from '$lib/issues';
+  import { wickslateEmbedUrl } from '$lib/docs';
   import { ISSUE_CONTEXT, issueContextDefaults, type IssueOpenContext } from './issueContext';
 
   let { props }: ComponentRenderProps<typeof schema> = $props();

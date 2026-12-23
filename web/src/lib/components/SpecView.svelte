@@ -1,10 +1,16 @@
 <script lang="ts">
   import { api } from '$lib/api';
+  import { normalizeStatus } from '$lib/docs';
   import type { BuildDetail } from '$lib/api/types';
   import ScrollList from './ui/scroll-list.svelte';
   import * as Table from './ui/table';
 
   let { sessionId }: { sessionId: string } = $props();
+
+  function statusLabel(status: string, resolution?: string | null): string {
+    const normalized = normalizeStatus(status, resolution);
+    return normalized.resolution ? `${normalized.status} (${normalized.resolution})` : normalized.status;
+  }
 
   let detail = $state<BuildDetail | null>(null);
   let failure = $state('');
@@ -89,7 +95,7 @@
             {#each detail.tickets as ticket (ticket.number)}
               <Table.Row class="border-border/60 hover:bg-surface-2/50">
                 <Table.Cell class="font-mono tabular-nums text-fg-2">{ticket.number}</Table.Cell>
-                <Table.Cell class="text-fg-2">{ticket.status}</Table.Cell>
+                <Table.Cell class="text-fg-2">{statusLabel(ticket.status, ticket.resolution)}</Table.Cell>
                 <Table.Cell class="font-mono tabular-nums text-fg-2">{ticket.blockedBy.join(', ') || '–'}</Table.Cell>
                 <Table.Cell class="whitespace-normal text-fg-1">{ticket.title}</Table.Cell>
               </Table.Row>

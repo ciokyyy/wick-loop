@@ -573,7 +573,7 @@ it('opens the latest project session on the Editor panel from a project route', 
   await waitFor(() => expect(goto).toHaveBeenCalledWith('/p/p1/s/s2'));
 });
 
-it('opens the Issues panel for the current session and disables Editor when its plugin is absent', async () => {
+it('opens the Docs panel for the current session and disables Editor when its plugin is absent', async () => {
   setPage('/p/[project]/s/[session]', '/p/p1/s/s1', { project: 'p1', session: 's1' });
   stubBoot([], [session]);
   render(Layout, { children: child });
@@ -581,13 +581,13 @@ it('opens the Issues panel for the current session and disables Editor when its 
   const nav = screen.getByLabelText('Settings menu');
   await waitFor(() => expect(within(nav).getByText('Editor is unavailable')).toBeTruthy());
   expect(within(nav).getByRole('button', { name: /^Editor/ }).hasAttribute('disabled')).toBe(true);
-  expect(within(nav).getByRole('button', { name: /^Issues/ }).hasAttribute('disabled')).toBe(false);
-  await fireEvent.click(within(nav).getByRole('button', { name: /^Issues/ }));
+  expect(within(nav).getByRole('button', { name: /^Docs/ }).hasAttribute('disabled')).toBe(false);
+  await fireEvent.click(within(nav).getByRole('button', { name: /^Docs/ }));
   await waitFor(() => expect(screen.queryByLabelText('Settings menu')).toBeNull());
-  await waitFor(() => expect(screen.getByTestId('right-panel').textContent).toContain('Issues'));
+  await waitFor(() => expect(screen.getByTestId('right-panel').textContent).toContain('Docs'));
 });
 
-it('disables Editor and Issues with a reason when the project has no session', async () => {
+it('disables Editor and Docs with a reason when the project has no session', async () => {
   setPage('/p/[project]/project/[tab]', '/p/p1/project/sessions', { project: 'p1', tab: 'sessions' });
   stubBoot([], [], [project]);
   render(Layout, { children: child });
@@ -595,10 +595,10 @@ it('disables Editor and Issues with a reason when the project has no session', a
   const nav = screen.getByLabelText('Settings menu');
   await waitFor(() => expect(within(nav).getAllByText('No session yet')).toHaveLength(2));
   expect(within(nav).getByRole('button', { name: /^Editor/ }).hasAttribute('disabled')).toBe(true);
-  expect(within(nav).getByRole('button', { name: /^Issues/ }).hasAttribute('disabled')).toBe(true);
+  expect(within(nav).getByRole('button', { name: /^Docs/ }).hasAttribute('disabled')).toBe(true);
 });
 
-it('shows the project sidebar gear on desktop for the new-session route and opens Issues', async () => {
+it('shows the project sidebar gear on desktop for the new-session route and opens Docs', async () => {
   const newer = { ...session, id: 's2', title: 'Session two', updatedAt: 2 };
   setPage('/p/[project]/new', '/p/p1/new', { project: 'p1' });
   stubBoot([], [session, newer]);
@@ -612,10 +612,9 @@ it('shows the project sidebar gear on desktop for the new-session route and open
   await fireEvent.click(gear!);
   const nav = await screen.findByLabelText('Settings menu');
   vi.mocked(goto).mockClear();
-  await fireEvent.click(within(nav).getByRole('button', { name: /^Issues/ }));
+  await fireEvent.click(within(nav).getByRole('button', { name: /^Docs/ }));
   await waitFor(() => expect(goto).toHaveBeenCalledWith('/p/p1/s/s2'));
 });
-
 it('flushes buffered SSE events when the tab becomes visible or focused', async () => {
   setPage('/p/[project]/s/[session]', '/p/p1/s/s1', { project: 'p1', session: 's1' });
   stubBoot([], [session]);

@@ -32,7 +32,7 @@
     onsettings,
     onproject,
     oneditor = () => {},
-    onissues = () => {},
+    ondocs = () => {},
     onprompts = () => {},
     onskills = () => {},
     onplugins = () => {},
@@ -44,12 +44,12 @@
     active = '',
     open = $bindable(false),
     editorDisabledReason = '',
-    issuesDisabledReason = ''
+    docsDisabledReason = ''
   }: {
     onsettings: () => void;
     onproject?: () => void;
     oneditor?: () => void;
-    onissues?: () => void;
+    ondocs?: () => void;
     onprompts?: () => void;
     onskills?: () => void;
     onplugins?: () => void;
@@ -61,7 +61,7 @@
     active?: string;
     open?: boolean;
     editorDisabledReason?: string;
-    issuesDisabledReason?: string;
+    docsDisabledReason?: string;
   } = $props();
 
   function go(run: () => void) {
@@ -77,7 +77,7 @@
   const projectRows = $derived<NavRow[]>([
     { id: 'project', title: 'Project settings', icon: Wrench, active: active === 'project', onselect: () => onproject?.() },
     { id: 'editor', title: 'Editor', icon: Layout, active: active === 'editor', disabled: Boolean(editorDisabledReason), desc: editorDisabledReason || undefined, onselect: oneditor },
-    { id: 'issues', title: 'Issues', icon: FileText, active: active === 'issues', disabled: Boolean(issuesDisabledReason), desc: issuesDisabledReason || undefined, onselect: onissues }
+    { id: 'docs', title: 'Docs', icon: FileText, active: active === 'docs', disabled: Boolean(docsDisabledReason), desc: docsDisabledReason || undefined, onselect: ondocs }
   ]);
 
   const pageRows = $derived<NavRow[]>([

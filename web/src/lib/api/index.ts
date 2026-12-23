@@ -13,12 +13,12 @@ import type {
   SessionEvent,
   SessionFiles,
   Settings,
-  IssueSummaryDto,
-  IssueDto,
-  CreateIssueRequest,
-  UpdateIssueRequest,
-  AttachRequest,
-  AttachedDto
+  DocSummaryDto,
+  DocDto,
+  CreateDocRequest,
+  UpdateDocRequest,
+  AttachDocRequest,
+  AttachedDocDto
 } from './types';
 export { sessionFileBase };
 
@@ -54,16 +54,16 @@ export const api = {
     call('get', '/api/projects/{id}/env', { path: { id: projectId } }),
   putProjectEnv: (projectId: string, set: Record<string, string>, remove: string[] = []) =>
     call('put', '/api/projects/{id}/env', { path: { id: projectId }, json: { set, remove } }),
-  issues: (projectId: string) =>
-    requestJson<IssueSummaryDto[]>(`/api/projects/${encodeURIComponent(projectId)}/issues`),
-  issue: (projectId: string, issue: string) =>
-    requestJson<IssueDto>(`/api/projects/${encodeURIComponent(projectId)}/issues/${encodeURIComponent(issue)}`),
-  createIssue: (projectId: string, body: CreateIssueRequest) =>
-    requestJson<IssueDto>(`/api/projects/${encodeURIComponent(projectId)}/issues`, { method: 'POST', body: JSON.stringify(body) }),
-  saveIssue: (projectId: string, issue: string, body: UpdateIssueRequest) =>
-    requestJson<IssueDto>(`/api/projects/${encodeURIComponent(projectId)}/issues/${encodeURIComponent(issue)}`, { method: 'PUT', body: JSON.stringify(body) }),
-  attachIssueImage: (projectId: string, issue: string, body: AttachRequest) =>
-    requestJson<AttachedDto>(`/api/projects/${encodeURIComponent(projectId)}/issues/${encodeURIComponent(issue)}/attachments`, { method: 'POST', body: JSON.stringify(body) }),
+  docs: (projectId: string) =>
+    requestJson<DocSummaryDto[]>(`/api/projects/${encodeURIComponent(projectId)}/docs`),
+  doc: (projectId: string, path: string) =>
+    requestJson<DocDto>(`/api/projects/${encodeURIComponent(projectId)}/docs/item?path=${encodeURIComponent(path)}`),
+  createDoc: (projectId: string, body: CreateDocRequest) =>
+    requestJson<DocDto>(`/api/projects/${encodeURIComponent(projectId)}/docs`, { method: 'POST', body: JSON.stringify(body) }),
+  saveDoc: (projectId: string, body: UpdateDocRequest) =>
+    requestJson<DocDto>(`/api/projects/${encodeURIComponent(projectId)}/docs/item`, { method: 'PUT', body: JSON.stringify(body) }),
+  attachDocImage: (projectId: string, body: AttachDocRequest) =>
+    requestJson<AttachedDocDto>(`/api/projects/${encodeURIComponent(projectId)}/docs/attachments`, { method: 'POST', body: JSON.stringify(body) }),
   listFolders: (path?: string, hidden?: boolean) =>
     call('get', '/api/fs', { query: { path, hidden: hidden ? 1 : undefined } }),
   makeFolder: (parent: string, name: string) =>

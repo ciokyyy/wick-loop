@@ -202,7 +202,7 @@
         Markdown
       ],
       editorProps: {
-        attributes: { class: 'issue-editor-content', 'aria-label': 'Issue body' },
+        attributes: { class: 'doc-editor-content', 'aria-label': 'Doc body' },
         handlePaste: (_view, event) => handleFiles(event.clipboardData, event),
         handleDrop: (_view, event) => handleFiles(event.dataTransfer, event)
       },
@@ -244,4 +244,4 @@
   });
 </script>
 
-<div class="issue-editor" data-testid="issue-editor" bind:this={host}></div>
+<div class="doc-editor issue-editor" data-testid="doc-editor" bind:this={host}></div>

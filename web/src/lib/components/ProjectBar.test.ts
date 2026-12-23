@@ -32,7 +32,7 @@ it('opens the Settings sheet with the shared project sections and rows', async (
   const onusage = vi.fn();
   const onstatus = vi.fn();
   const oneditor = vi.fn();
-  const onissues = vi.fn();
+  const ondocs = vi.fn();
   const onprompts = vi.fn();
   const onskills = vi.fn();
   const onplugins = vi.fn();
@@ -45,7 +45,7 @@ it('opens the Settings sheet with the shared project sections and rows', async (
     onusage,
     onstatus,
     oneditor,
-    onissues,
+    ondocs,
     onprompts,
     onskills,
     onplugins,
@@ -62,7 +62,7 @@ it('opens the Settings sheet with the shared project sections and rows', async (
   expect(within(nav).getByRole('button', { name: 'Jump to a page or setting' })).toBeTruthy();
   expect(within(nav).queryByText('Project · P')).toBeNull();
   expect(within(nav).queryByText('Global')).toBeNull();
-  for (const name of ['Project settings', 'Editor', 'Issues', 'Prompts', 'Skills', 'Plugins', 'Settings', 'Providers', 'Usage', 'Status', 'Commands']) {
+  for (const name of ['Project settings', 'Editor', 'Docs', 'Prompts', 'Skills', 'Plugins', 'Settings', 'Providers', 'Usage', 'Status', 'Commands']) {
     expect(within(nav).getByRole('button', { name: new RegExp(`^${name}`) })).toBeTruthy();
   }
   await fireEvent.keyDown(window, { key: 'Escape' });
@@ -70,7 +70,7 @@ it('opens the Settings sheet with the shared project sections and rows', async (
   for (const [name, call] of [
     ['Project settings', onproject],
     ['Editor', oneditor],
-    ['Issues', onissues],
+    ['Docs', ondocs],
     ['Prompts', onprompts],
     ['Skills', onskills],
     ['Plugins', onplugins],
@@ -167,11 +167,11 @@ it('offers the command palette from its menu when the header has no magnifier', 
 });
 
 
-it('forwards disabled reasons to the Editor and Issues rows', async () => {
+it('forwards disabled reasons to the Editor and Docs rows', async () => {
   render(ProjectBar, {
     ...base,
     editorDisabledReason: 'No session yet',
-    issuesDisabledReason: 'No session yet',
+    docsDisabledReason: 'No session yet',
     projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
     projectId: 'p'
   });

@@ -63,19 +63,18 @@ describe('slot registry', () => {
     expect(ids('session.rightPanel', 'plugin.alpha')).toEqual(['alpha.tie']);
   });
 
-  it('registers the built-in Issues panel without a mobile tab', () => {
-    const panel = resolveSlot('session.rightPanel').find((item) => item.id === 'issues');
-    expect(panel).toMatchObject({ pluginId: 'core', title: 'Issues', icon: 'file-text', order: 200 });
-    expect(panel?.mobile).toBeUndefined();
+  it('registers the built-in Docs panel as a mobile tab', () => {
+    const panel = resolveSlot('session.rightPanel').find((item) => item.id === 'docs');
+    expect(panel).toMatchObject({ pluginId: 'core', title: 'Docs', icon: 'file-text', order: 200, mobile: 'tab' });
     expect(panel?.component).toBeTruthy();
   });
 
   it('hides and replaces by target id and returns disposers', () => {
     registerSlotItem('session.rightPanel', { id: 'alpha.panel', pluginId: 'plugin.alpha', order: 10, title: 'Panel', icon: 'plug' });
     const unhide = hideSlotItem('session.rightPanel', 'plugin.ext', 'alpha.panel');
-    expect(ids('session.rightPanel')).toEqual(['issues']);
+    expect(ids('session.rightPanel')).toEqual(['docs']);
     unhide();
-    expect(ids('session.rightPanel')).toEqual(['alpha.panel', 'issues']);
+    expect(ids('session.rightPanel')).toEqual(['alpha.panel', 'docs']);
     const unreplace = replaceSlotItem('session.rightPanel', 'plugin.craft', 'alpha.panel', {
       id: 'alpha.panel', pluginId: 'plugin.craft', order: 10, title: 'Replaced', icon: 'sparkles'
     });
@@ -85,7 +84,7 @@ describe('slot registry', () => {
     const hiddenReplace = replaceSlotItem('session.rightPanel', 'plugin.craft', 'alpha.panel', {
       id: 'alpha.panel', pluginId: 'plugin.craft', order: 10, when: () => false, title: 'Hidden replace', icon: 'sparkles'
     });
-    expect(ids('session.rightPanel')).toEqual(['issues']);
+    expect(ids('session.rightPanel')).toEqual(['docs']);
     hiddenReplace();
   });
 
@@ -113,10 +112,10 @@ describe('slot registry', () => {
     replaceSlotItem('sidebar.nav', 'plugin.alpha', 'core.sidebar.status', {
       id: 'core.sidebar.status', pluginId: 'plugin.alpha', order: 30, label: 'Status Plus', icon: 'activity'
     });
-    expect(ids('session.rightPanel')).toEqual(['alpha.panel', 'issues']);
+    expect(ids('session.rightPanel')).toEqual(['alpha.panel', 'docs']);
     expect(resolveSlot('sidebar.nav').some((item) => item.label === 'Status Plus')).toBe(true);
     pluginStore.plugins = pluginStore.plugins.map((plugin) => plugin.id === 'plugin.alpha' ? { ...plugin, enabled: false } : plugin);
-    expect(ids('session.rightPanel')).toEqual(['ext.panel', 'issues']);
+    expect(ids('session.rightPanel')).toEqual(['ext.panel', 'docs']);
     expect(resolveSlot('session.rightPanel')[0].title).toBe('Ext');
     const status = resolveSlot('sidebar.nav').find((item) => item.id === 'core.sidebar.status');
     expect(status?.label).toBe('Status');
@@ -130,7 +129,7 @@ describe('slot registry', () => {
       id: 'core.sidebar.usage', pluginId: 'plugin.alpha', order: 1, label: 'Usage Plus', icon: 'chart-column'
     });
     clearPluginSlots('plugin.alpha');
-    expect(ids('session.rightPanel')).toEqual(['ext.one', 'issues']);
+    expect(ids('session.rightPanel')).toEqual(['ext.one', 'docs']);
     expect(resolveSlot('sidebar.nav').find((item) => item.id === 'core.sidebar.usage')?.label).toBe('Usage');
   });
 
