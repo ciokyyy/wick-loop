@@ -1,3 +1,5 @@
+import { parseFullGrillAnswers } from './openui/grill';
+
 export function statusTone(status: string): 'open' | 'waiting-approval' | 'accepted' | 'fixed' {
   if (status === 'waiting-approval' || status === 'accepted' || status === 'fixed') return status;
   return 'open';
@@ -20,24 +22,16 @@ export function acceptIssueText(text: string): string {
 }
 
 export function appendGrillAnswers(text: string, prompt: string): string {
-  const lines = prompt.trim().split('\n');
-  const heading = lines.shift() ?? '';
-  const title = heading.match(/^Grill answers:\s*(.*)$/)?.[1]?.trim() ?? '';
+  const parsed = parseFullGrillAnswers(prompt);
   const formatted: string[] = [];
-  if (title) formatted.push(`Grill: ${title}`);
-  for (const line of lines) {
-    const answer = line.match(/^(\d+\.\s+.*?):\s(.*)$/);
-    if (answer) {
-      formatted.push(`${answer[1]}:`, `  ${answer[2]}`);
-      continue;
+  if (parsed) {
+    formatted.push(`Grill: ${parsed.title}`);
+    for (const line of parsed.lines) {
+      formatted.push(`${line.number}. ${line.question}:`, `  ${line.answer}`);
     }
-    if (line.startsWith('Broader clarification:')) {
-      formatted.push('Broader clarification:', `  ${line.slice('Broader clarification:'.length).trim()}`);
-      continue;
-    }
-    if (line.trim()) formatted.push(line);
+    if (parsed.also) formatted.push('Broader clarification:', `  ${parsed.also}`);
   }
-  const block = (formatted.length > 0 ? formatted : [prompt.trim()]).join('\n');
+  const block = (parsed ? formatted : [prompt.trim()]).join('\n');
   const body = text.trimEnd();
   if (!body) return `## Answers\n\n${block}\n`;
   if (/^## Answers\s*$/m.test(body)) return `${body}\n\n${block}\n`;

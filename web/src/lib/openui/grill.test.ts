@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest';
+import {
+  formatGrillAnswerLine,
+  formatGrillAnswers,
+  grillKey,
+  normalizeGrillTitle,
+  parseFullGrillAnswers,
+  type GrillAnswer,
+  type GrillQuestion
+} from './grill';
+
+const questions: GrillQuestion[] = [
+  {
+    question: 'Where: should it open?',
+    options: [
+      { label: 'Inline board', detail: 'In (note: preview): top — quick' },
+      { label: 'Composer' }
+    ]
+  },
+  {
+    question: 'After sending?',
+    options: [{ label: 'Collapse' }, { label: 'Keep open', detail: 'Leave it visible' }]
+  },
+  {
+    question: 'Anything custom?',
+    options: [{ label: 'No' }]
+  },
+  {
+    question: 'Skip this?',
+    options: [{ label: 'Yes' }]
+  }
+];
+
+const answers: Record<number, GrillAnswer> = {
+  0: { kind: 'choice', choice: 0, note: 'keep : this — (note: inner)' },
+  1: { kind: 'choice', choice: 0, note: '' },
+  2: { kind: 'custom', text: 'use — this: text' },
+  3: { kind: 'skipped' }
+};
+
+describe('normalizeGrillTitle and grillKey', () => {
+  it('trims and folds title whitespace and keys by normalized title and count', () => {
+    expect(normalizeGrillTitle('  Board:\n preview   placement ')).toBe('Board: preview placement');
+    expect(normalizeGrillTitle('   ')).toBe('Grill');
+    expect(grillKey(' Board ', 2)).toBe(grillKey('Board', 2));
+    expect(grillKey('Board', 2)).not.toBe(grillKey('Board', 3));
+  });
+});
+
+describe('full Grill answer formatting', () => {
+  it('formats choices with details and notes, custom text, skipped answers and clarification', () => {
+    const prompt = formatGrillAnswers(
+      ' Board:\n preview  placement ',
+      questions,
+      answers,
+      '  keep it small:\n yes  ',
+      'issue'
+    );
+    expect(prompt).toBe(
+      [
+        'Grill answers: Board: preview placement',
+        '1. Where: should it open?: A · Inline board — In (note: preview): top — quick (note: keep : this — (note: inner))',
+        '2. After sending?: A · Collapse',
+        '3. Anything custom?: custom answer — use — this: text',
+        '4. Skip this?: skipped',
+        'Broader clarification: keep it small: yes'
+      ].join('\n')
+    );
+  });
+
+  it('omits detail and note suffixes when empty and renders invalid choices as skipped', () => {
+    const line = formatGrillAnswerLine(
+      questions[1],
+      { kind: 'choice', choice: 0, note: '   ' },
+      2
+    );
+    expect(line).toBe('2. After sending?: A · Collapse');
+    expect(formatGrillAnswerLine(questions[1], { kind: 'choice', choice: 9, note: 'x' }, 2)).toBe(
+      '2. After sending?: skipped'
+    );
+    expect(formatGrillAnswers('Round', questions.slice(0, 1), { 0: { kind: 'choice', choice: 1, note: '' } }, '', 'issue')).toBe(
+      'Grill answers: Round\n1. Where: should it open?: B · Composer'
+    );
+  });
+
+  it('includes detail when non-empty and formats custom and skipped display lines', () => {
+    expect(formatGrillAnswerLine(questions[1], { kind: 'choice', choice: 1, note: '' }, 2)).toBe(
+      '2. After sending?: B · Keep open — Leave it visible'
+    );
+    expect(formatGrillAnswerLine(questions[2], { kind: 'custom', text: 'a — b: c' }, 3)).toBe(
+      '3. Anything custom?: custom answer — a — b: c'
+    );
+    expect(formatGrillAnswerLine(questions[3], { kind: 'skipped' }, 4)).toBe('4. Skip this?: skipped');
+  });
+});
+
+describe('parseFullGrillAnswers', () => {
+  it('round-trips the full format with colons, em dashes and note-like text', () => {
+    const prompt = formatGrillAnswers(' Board:\n preview  placement ', questions, answers, 'keep it small:\n yes', 'issue');
+    const parsed = parseFullGrillAnswers(prompt);
+    expect(parsed).not.toBeNull();
+    expect(parsed?.title).toBe('Board: preview placement');
+    expect(parsed?.count).toBe(4);
+    expect(parsed?.also).toBe('keep it small: yes');
+    expect(parsed?.answers.get(1)).toEqual({ kind: 'choice', choice: 0, note: 'keep : this — (note: inner)' });
+    expect(parsed?.answers.get(2)).toEqual({ kind: 'choice', choice: 0, note: '' });
+    expect(parsed?.answers.get(3)).toEqual({ kind: 'custom', text: 'use — this: text' });
+    expect(parsed?.answers.get(4)).toEqual({ kind: 'skipped' });
+    expect(parsed?.lines.map((line) => (`${line.number}. ${line.question}: ${line.answer}`))).toEqual(prompt.split('\n').slice(1, 5));
+    const mapped = Object.fromEntries([...parsed!.answers].map(([number, answer]) => [number - 1, answer]));
+    expect(formatGrillAnswers(parsed!.title, questions, mapped, parsed!.also, 'issue')).toBe(prompt);
+  });
+
+  it('round-trips detail-less choices, custom colons and skipped answers without clarification', () => {
+    const prompt = [
+      'Grill answers: Round',
+      '1. Why: now?: B · Keep open',
+      '2. Free text?: custom answer — with — dash: and colon',
+      '3. Done?: skipped'
+    ].join('\n');
+    const parsed = parseFullGrillAnswers(prompt);
+    expect(parsed?.title).toBe('Round');
+    expect(parsed?.count).toBe(3);
+    expect(parsed?.also).toBe('');
+    expect(parsed?.answers.get(1)).toEqual({ kind: 'choice', choice: 1, note: '' });
+    expect(parsed?.answers.get(2)).toEqual({ kind: 'custom', text: 'with — dash: and colon' });
+    expect(parsed?.answers.get(3)).toEqual({ kind: 'skipped' });
+    expect(parsed?.lines[0]).toEqual({ number: 1, question: 'Why: now?', answer: 'B · Keep open' });
+  });
+
+  it('returns null for malformed prompts', () => {
+    const malformed = [
+      '',
+      '1. Question?: skipped',
+      'Grill answers:   \n1. Question?: skipped',
+      'Grill answers: Round\n\n1. Question?: skipped',
+      'Grill answers: Round\n1. Question: maybe',
+      'Grill answers: Round\n1. Question?: skipped\n1. Again?: skipped',
+      'Grill answers: Round\n0. Question?: skipped',
+      'Grill answers: Round\nBroader clarification: first\n1. Question?: skipped',
+      'Grill answers: Round\n1. Question?: skipped\nBroader clarification:   ',
+      'Grill answers: Round\nnot a numbered line',
+      'Grill answers: Round\n1. Question?: skipped extra'
+    ];
+    for (const prompt of malformed) {
+      expect(parseFullGrillAnswers(prompt), prompt).toBeNull();
+    }
+  });
+});

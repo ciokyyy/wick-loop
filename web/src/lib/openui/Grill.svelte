@@ -23,10 +23,11 @@
   import { getContext } from 'svelte';
   import type { ComponentRenderProps } from '@openuidev/svelte-lang';
   import { OPENUI_ACTION } from './ActionBar.svelte';
+  import { formatGrillAnswers, formatGrillAnswerLine, type GrillAnswer, type GrillQuestion } from './grill';
 
   let { props }: ComponentRenderProps<typeof schema> = $props();
   const trigger = getContext<((prompt: string) => void | Promise<void>) | undefined>(OPENUI_ACTION);
-  const questions = $derived(Array.isArray(props.questions) ? props.questions : []);
+  const questions = $derived(Array.isArray(props.questions) ? (props.questions as GrillQuestion[]) : []);
   const title = $derived(props.title || 'Grill');
 
   type AnswerState = { choice: number | null; text: string; skipped: boolean };
@@ -74,24 +75,26 @@
     if (step > 0) step -= 1;
   }
 
+  function mappedAnswer(index: number): GrillAnswer {
+    const answer = answers[index];
+    if (!answer || answer.skipped) return { kind: 'skipped' };
+    if (answer.text.trim()) return { kind: 'custom', text: answer.text };
+    if (answer.choice !== null) return { kind: 'choice', choice: answer.choice, note: '' };
+    return { kind: 'skipped' };
+  }
+
   function answerLine(index: number) {
     const question = questions[index];
-    const answer = answers[index];
     if (!question) return '';
-    if (!answer || answer.skipped) return `${index + 1}. ${question.question}: skipped`;
-    if (answer.text.trim()) return `${index + 1}. ${question.question}: custom answer — ${answer.text.trim()}`;
-    const option = question.options?.[answer.choice ?? -1];
-    if (!option) return `${index + 1}. ${question.question}: skipped`;
-    const letter = optionLetter(answer.choice ?? 0);
-    return `${index + 1}. ${question.question}: ${letter} · ${option.label}${option.detail ? ` — ${option.detail}` : ''}`;
+    return formatGrillAnswerLine(question, mappedAnswer(index), index + 1);
   }
 
   function submit() {
-    const lines = [`Grill answers: ${title}`];
-    for (let index = 0; index < questions.length; index += 1) lines.push(answerLine(index));
-    if (finalText.trim()) lines.push(`Broader clarification: ${finalText.trim()}`);
+    const mapped: Record<number, GrillAnswer> = {};
+    for (let index = 0; index < questions.length; index += 1) mapped[index] = mappedAnswer(index);
+    const prompt = formatGrillAnswers(title, questions, mapped, finalText, 'issue');
     submitted = true;
-    void trigger?.(lines.join('\n'));
+    void trigger?.(prompt);
   }
 </script>
 
