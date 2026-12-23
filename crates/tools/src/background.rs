@@ -1140,7 +1140,19 @@ fn process_alive(pid: u32) -> bool {
 fn process_alive(_pid: u32) -> bool {
     false
 }
-
+#[cfg(test)]
+fn wait_until(timeout: Duration, mut ready: impl FnMut() -> bool) -> bool {
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        if ready() {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::yield_now();
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1192,15 +1204,20 @@ mod tests {
 
     fn wait_for_sidecar(dir: &Path, id: &str) {
         let path = dir.join("spill").join(format!("{id}.exit"));
-        for _ in 0..10_000 {
-            if path.exists() {
-                return;
-            }
-            std::thread::yield_now();
+        if !wait_until(Duration::from_secs(10), || path.exists()) {
+            panic!("{id} never wrote an exit sidecar");
         }
-        panic!("{id} never wrote an exit sidecar");
     }
-
+    #[test]
+    fn wait_until_retries_until_ready_and_stops_at_its_deadline() {
+        let mut polls = 0;
+        assert!(wait_until(Duration::from_secs(1), || {
+            polls += 1;
+            polls == 3
+        }));
+        assert_eq!(polls, 3);
+        assert!(!wait_until(Duration::ZERO, || false));
+    }
     #[test]
     fn an_adopted_job_lists_its_recorded_exit_code() {
         let dir = tempfile::tempdir().unwrap();
@@ -1255,13 +1272,9 @@ mod tests {
     }
 
     fn wait_for_exit(pid: u32) {
-        for _ in 0..10_000 {
-            if !process_alive(pid) {
-                return;
-            }
-            std::thread::yield_now();
+        if !wait_until(Duration::from_secs(10), || !process_alive(pid)) {
+            panic!("{pid} never exited");
         }
-        panic!("{pid} never exited");
     }
 
     #[test]
@@ -1477,12 +1490,10 @@ fn collect_notices_catches_zombie_while_parent_holds_child() {
     let mut child = std::process::Command::new("true").spawn().unwrap();
     let pid = child.id();
     let start_time = proc_start_time(pid).unwrap();
-    for _ in 0..10_000 {
-        if !process_alive(pid) {
-            break;
-        }
-        std::thread::yield_now();
-    }
+    assert!(
+        wait_until(Duration::from_secs(10), || !process_alive(pid)),
+        "child did not exit"
+    );
     let meta = Meta {
         pid,
         start_time,
