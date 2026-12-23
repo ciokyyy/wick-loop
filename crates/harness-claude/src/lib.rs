@@ -662,6 +662,7 @@ mod tests {
             thought_level: Some("high".into()),
             resume_token: None,
             workdir: None,
+            startup_cancel: None,
         }
     }
 

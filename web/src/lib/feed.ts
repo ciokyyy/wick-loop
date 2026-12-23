@@ -232,7 +232,8 @@ function deliver(items: FeedItem[], event: SessionEvent, kind: 'steer' | 'notice
   const deliveredText = text(event.data.text);
   const idIndex = id ? items.findLastIndex((item) => item.kind === kind && item.id === id) : -1;
   const index = idIndex !== -1 ? idIndex : items.findLastIndex(
-    (item) => item.kind === kind && item.route === 'pending' && samePromptText(deliveredText, item.text)
+    (item) => ((item.kind === kind && item.route === 'pending') || (kind === 'steer' && item.kind === 'user' && item.optimistic))
+      && samePromptText(deliveredText, item.text)
   );
   const routeValue = route(event.data.route) ?? 'injected';
   const report = kind === 'steer' ? subagentReport(event.data.report) ?? reportFromText(deliveredText) : undefined;
@@ -252,6 +253,7 @@ function deliver(items: FeedItem[], event: SessionEvent, kind: 'steer' | 'notice
   const row = next[index];
   next[index] = {
     ...row,
+    kind,
     ...(id ? { id } : {}),
     ...(deliveredText ? { text: deliveredText } : {}),
     ...((report ?? row.report) ? { report: report ?? row.report } : {}),
@@ -367,7 +369,9 @@ function applySteerQueued(state: FeedState, data: Record<string, unknown>): Feed
   const idIndex = queuedId ? state.items.findIndex((item) => item.kind === 'steer' && item.id === queuedId) : -1;
   const index = idIndex !== -1
     ? idIndex
-    : state.items.findIndex((item) => item.kind === 'steer' && item.optimistic && samePromptText(steerText, item.text));
+    : state.items.findIndex(
+        (item) => (item.kind === 'steer' || item.kind === 'user') && item.optimistic && samePromptText(steerText, item.text)
+      );
   if (index !== -1) {
     const existing = state.items[index];
     const next = [...state.items];
@@ -375,6 +379,7 @@ function applySteerQueued(state: FeedState, data: Record<string, unknown>): Feed
     const delivered = !!existing.route && existing.route !== 'pending' && !existing.optimistic;
     next[index] = {
       ...existing,
+      kind: 'steer',
       id: queuedId || existing.id,
       text: steerText || existing.text,
       imagesCount: imagesCount ?? existing.imagesCount,

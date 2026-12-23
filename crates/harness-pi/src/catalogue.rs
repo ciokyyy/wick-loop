@@ -137,6 +137,7 @@ impl PiHarness {
             workdir: None,
             model: None,
             thought_level: None,
+            startup_cancel: None,
         };
         write_session_files(
             &home,

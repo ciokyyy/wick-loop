@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use crate::idle::{self, Activity, Clock, SystemClock, DEFAULT_IDLE_TIMEOUT};
@@ -7,13 +7,14 @@ use crate::tooldisplay::ToolTracker;
 use api::driver::SessionDriver;
 use api::routes::PromptImageDto;
 use futures::StreamExt;
-use harness::{Harness, HarnessEvent, HarnessRouter, HarnessSession, PromptImage};
+use harness::{Harness, HarnessError, HarnessEvent, HarnessRouter, HarnessSession, PromptImage};
 use prompts::PromptStore;
 use proxy::ProxyState;
 use std::sync::Mutex as StdMutex;
 use std::time::{Duration, Instant};
 use store::{DataRoot, EventLog, ProjectsStore, SessionMeta, SessionsStore};
 use tokio::sync::{Mutex, RwLock};
+use tokio_util::sync::CancellationToken;
 use wick_core::events::{EventBus, EventKind, SessionEvent};
 use wick_core::steer::{
     deliver_idle, SteerEntry, SteerImage, SteerKind, SteerQueue, SteerQueues, SteerWaker,
@@ -36,6 +37,8 @@ pub struct SessionRunner {
     proxy_base: String,
     logs: Arc<RwLock<HashMap<String, EventLog>>>,
     handles: Arc<Mutex<HashMap<String, Arc<Handle>>>>,
+    starting_turns: Mutex<HashMap<String, (u64, CancellationToken)>>,
+    next_start_seq: AtomicU64,
     watched_bg: Arc<Mutex<HashMap<String, HashSet<String>>>>,
     titles: Option<crate::titles::Titles>,
     titles_enabled: Arc<AtomicBool>,
@@ -125,6 +128,8 @@ impl SessionRunner {
             proxy_base,
             logs,
             handles: Arc::new(Mutex::new(HashMap::new())),
+            starting_turns: Mutex::new(HashMap::new()),
+            next_start_seq: AtomicU64::new(0),
             watched_bg: Arc::new(Mutex::new(HashMap::new())),
             titles: None,
             titles_enabled: Arc::new(AtomicBool::new(true)),
@@ -441,21 +446,41 @@ impl SessionRunner {
     }
 
     async fn ensure(&self, session_id: &str) -> Result<Arc<Handle>, String> {
+        self.ensure_inner(session_id, None)
+            .await
+            .map(|(handle, _)| handle)
+            .map_err(|error| match error {
+                EnsureError::Cancelled => "startup cancelled".to_string(),
+                EnsureError::Failed(message) => message,
+            })
+    }
+
+    async fn ensure_inner(
+        &self,
+        session_id: &str,
+        startup_cancel: Option<CancellationToken>,
+    ) -> Result<(Arc<Handle>, bool), EnsureError> {
         let existing = self.handles.lock().await.get(session_id).cloned();
         if let Some(handle) = existing {
             handle.touch();
-            return Ok(handle);
+            return Ok((handle, true));
+        }
+        if startup_cancel
+            .as_ref()
+            .is_some_and(CancellationToken::is_cancelled)
+        {
+            return Err(EnsureError::Cancelled);
         }
         let meta = self
             .sessions
             .get(session_id)
             .await
-            .ok_or_else(|| "Session not found".to_string())?;
+            .ok_or_else(|| EnsureError::Failed("Session not found".to_string()))?;
         let project = self
             .projects
             .get(&meta.project_id)
             .await
-            .ok_or_else(|| "Project not found".to_string())?;
+            .ok_or_else(|| EnsureError::Failed("Project not found".to_string()))?;
         let image_input = match &self.models {
             Some(models) => models.image_input(&meta.model).await.unwrap_or(true),
             None => true,
@@ -472,16 +497,27 @@ impl SessionRunner {
             supervision: Arc::clone(&self.supervision),
         });
         let launch = launch.with_plugin_skills(self.plugin_skills());
-        let wiring = launch.wiring();
+        let mut wiring = launch.wiring();
+        wiring.startup_cancel = startup_cancel.clone();
         self.freeze_catalog(session_id, &project.root, &project.policy());
         let session = Arc::<dyn HarnessSession>::from(
             self.harness_router
                 .spawn(session_id, wiring)
                 .await
-                .map_err(|error| error.to_string())?,
+                .map_err(|error| match error {
+                    HarnessError::Cancelled => EnsureError::Cancelled,
+                    other => EnsureError::Failed(other.to_string()),
+                })?,
         );
         self.settle_conversation(session_id, &meta, session.as_ref())
             .await;
+        if startup_cancel
+            .as_ref()
+            .is_some_and(CancellationToken::is_cancelled)
+        {
+            let _ = session.close().await;
+            return Err(EnsureError::Cancelled);
+        }
         let handle = Arc::new(Handle::new(
             session,
             self.steers.queue(session_id),
@@ -492,7 +528,7 @@ impl SessionRunner {
         if let Some(existing) = handles.get(session_id).cloned() {
             drop(handles);
             retire(&handle).await;
-            return Ok(existing);
+            return Ok((existing, true));
         }
         handles.insert(session_id.to_string(), handle.clone());
         drop(handles);
@@ -508,7 +544,7 @@ impl SessionRunner {
             project.root.clone(),
             Arc::clone(&self.handles),
         ));
-        Ok(handle)
+        Ok((handle, false))
     }
 
     /// Notices the tool process wrote while the daemon was down, or after a
@@ -595,6 +631,128 @@ impl SessionRunner {
     }
 }
 
+enum EnsureError {
+    Cancelled,
+    Failed(String),
+}
+
+struct PendingPrompt<'a> {
+    session_id: &'a str,
+    text: &'a str,
+    images: Vec<PromptImage>,
+    seq: u64,
+    cancel: &'a CancellationToken,
+}
+
+impl SessionRunner {
+    async fn clear_starting_turn(&self, session_id: &str, seq: u64) {
+        let mut starting = self.starting_turns.lock().await;
+        if starting.get(session_id).is_some_and(|(s, _)| *s == seq) {
+            starting.remove(session_id);
+        }
+    }
+
+    async fn finish_failed_send(
+        &self,
+        session_id: &str,
+        handle: &Arc<Handle>,
+        error: String,
+    ) -> Result<(), String> {
+        let released = self.seal_turn(session_id, &handle.queue).await;
+        self.evict(session_id, handle).await;
+        if !released.is_empty() {
+            self.deliver_pending(session_id).await;
+        }
+        Err(self.fail_turn(session_id, error).await)
+    }
+
+    async fn respawn_and_send(
+        &self,
+        req: &PendingPrompt<'_>,
+        stale: &Arc<Handle>,
+    ) -> Result<Option<Arc<Handle>>, String> {
+        self.evict(req.session_id, stale).await;
+        let fresh = match self
+            .ensure_inner(req.session_id, Some(req.cancel.clone()))
+            .await
+        {
+            Ok((fresh, _)) => fresh,
+            Err(EnsureError::Cancelled) => {
+                let _ = self.seal_turn(req.session_id, &stale.queue).await;
+                self.clear_starting_turn(req.session_id, req.seq).await;
+                return Ok(None);
+            }
+            Err(EnsureError::Failed(error)) => {
+                self.clear_starting_turn(req.session_id, req.seq).await;
+                let released = self.seal_turn(req.session_id, &stale.queue).await;
+                if !released.is_empty() {
+                    self.deliver_pending(req.session_id).await;
+                }
+                return Err(self.fail_turn(req.session_id, error).await);
+            }
+        };
+        if req.cancel.is_cancelled() {
+            let _ = self.seal_turn(req.session_id, &fresh.queue).await;
+            self.clear_starting_turn(req.session_id, req.seq).await;
+            return Ok(None);
+        }
+        fresh.queue.set_turn_active(true).await;
+        if let Err(error) = fresh.session.send(req.text, req.images.clone()).await {
+            self.clear_starting_turn(req.session_id, req.seq).await;
+            return self
+                .finish_failed_send(req.session_id, &fresh, error.to_string())
+                .await
+                .map(|()| None);
+        }
+        Ok(Some(fresh))
+    }
+
+    async fn maybe_start_title(&self, session_id: &str, text: &str) {
+        if self.titles_enabled.load(Ordering::Relaxed) {
+            if let Some(titles) = &self.titles {
+                titles.start(session_id, text).await;
+            }
+        }
+    }
+
+    async fn send_on_handle(
+        &self,
+        req: PendingPrompt<'_>,
+        handle: Arc<Handle>,
+        reused: bool,
+    ) -> Result<(), String> {
+        if req.cancel.is_cancelled() {
+            self.clear_starting_turn(req.session_id, req.seq).await;
+            return Ok(());
+        }
+        self.maybe_start_title(req.session_id, req.text).await;
+        handle.queue.set_turn_active(true).await;
+        let active_handle = match handle.session.send(req.text, req.images.clone()).await {
+            Ok(()) => handle,
+            Err(HarnessError::Process(_)) if reused => {
+                match self.respawn_and_send(&req, &handle).await? {
+                    Some(fresh) => fresh,
+                    None => return Ok(()),
+                }
+            }
+            Err(error) => {
+                self.clear_starting_turn(req.session_id, req.seq).await;
+                return self
+                    .finish_failed_send(req.session_id, &handle, error.to_string())
+                    .await;
+            }
+        };
+        self.clear_starting_turn(req.session_id, req.seq).await;
+        if req.cancel.is_cancelled() {
+            let _ = active_handle.session.cancel().await;
+        }
+        if let Some(meta) = self.sessions.get(req.session_id).await {
+            self.save_token(&meta, active_handle.session.as_ref()).await;
+        }
+        Ok(())
+    }
+}
+
 #[async_trait::async_trait]
 impl SessionDriver for SessionRunner {
     async fn prompt(
@@ -609,9 +767,25 @@ impl SessionDriver for SessionRunner {
             }
         }
         self.drain_notices(session_id).await;
-        let handle = match self.ensure(session_id).await {
-            Ok(handle) => handle,
-            Err(error) => return Err(self.fail_turn(session_id, error.to_string()).await),
+        let start_seq = self.next_start_seq.fetch_add(1, Ordering::Relaxed) + 1;
+        let cancel_token = CancellationToken::new();
+        self.starting_turns
+            .lock()
+            .await
+            .insert(session_id.to_string(), (start_seq, cancel_token.clone()));
+        let (handle, reused) = match self
+            .ensure_inner(session_id, Some(cancel_token.clone()))
+            .await
+        {
+            Ok(found) => found,
+            Err(EnsureError::Cancelled) => {
+                self.clear_starting_turn(session_id, start_seq).await;
+                return Ok(());
+            }
+            Err(EnsureError::Failed(error)) => {
+                self.clear_starting_turn(session_id, start_seq).await;
+                return Err(self.fail_turn(session_id, error).await);
+            }
         };
         let images: Vec<PromptImage> = images
             .into_iter()
@@ -620,27 +794,30 @@ impl SessionDriver for SessionRunner {
                 data_base64: image.data_base64,
             })
             .collect();
-        if self.titles_enabled.load(Ordering::Relaxed) {
-            if let Some(titles) = &self.titles {
-                titles.start(session_id, text).await;
-            }
-        }
-        handle.queue.set_turn_active(true).await;
-        if let Err(error) = handle.session.send(text, images).await {
-            let released = self.seal_turn(session_id, &handle.queue).await;
-            self.evict(session_id, &handle).await;
-            if !released.is_empty() {
-                self.deliver_pending(session_id).await;
-            }
-            return Err(self.fail_turn(session_id, error.to_string()).await);
-        }
-        if let Some(meta) = self.sessions.get(session_id).await {
-            self.save_token(&meta, handle.session.as_ref()).await;
-        }
-        Ok(())
+        self.send_on_handle(
+            PendingPrompt {
+                session_id,
+                text,
+                images,
+                seq: start_seq,
+                cancel: &cancel_token,
+            },
+            handle,
+            reused,
+        )
+        .await
     }
 
     async fn cancel(&self, session_id: &str) -> Result<(), String> {
+        let pending = self
+            .starting_turns
+            .lock()
+            .await
+            .get(session_id)
+            .map(|(_, token)| token.clone());
+        if let Some(token) = pending {
+            token.cancel();
+        }
         let Some(handle) = self.handle(session_id).await else {
             return Ok(());
         };

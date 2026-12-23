@@ -154,19 +154,27 @@ it('sendDraft validates the project and model before any request', async () => {
   expect(create).not.toHaveBeenCalled();
 });
 
-it('cancel idles the feed and status, and reports failures through the runtime', async () => {
+it('cancel idles the feed and status immediately and rolls back on failure', async () => {
   sessionRuntime.feed = { items: [], status: 'working', usage: null };
   sessionRuntime.statuses = { s1: 'working' };
-  const cancelApi = vi.spyOn(api, 'cancel').mockResolvedValue(undefined as never);
-  await cancel();
+  const gate = deferred();
+  const cancelApi = vi.spyOn(api, 'cancel').mockImplementation(async () => {
+    await gate.promise;
+    return undefined as never;
+  });
+  const pending = cancel();
   expect(cancelApi).toHaveBeenCalledWith('s1');
   expect(sessionRuntime.feed.status).toBe('idle');
   expect(sessionRuntime.statuses.s1).toBe('idle');
+  gate.resolve();
+  await pending;
 
   cancelApi.mockRejectedValue(new Error('cannot cancel'));
   sessionRuntime.feed = { items: [], status: 'working', usage: null };
+  sessionRuntime.statuses = { s1: 'working' };
   await cancel();
   expect(sessionRuntime.feed.status).toBe('working');
+  expect(sessionRuntime.statuses.s1).toBe('working');
   expect(sessionRuntime.error).toBe('cannot cancel');
 
   sessionRuntime.selected = null;
@@ -175,17 +183,21 @@ it('cancel idles the feed and status, and reports failures through the runtime',
   expect(cancelApi).not.toHaveBeenCalled();
 });
 
-it('cancel does not idle the feed of a session selected after it was issued', async () => {
+it('cancel does not clobber a newly selected session feed while pending or failing', async () => {
   const gate = deferred();
   vi.spyOn(api, 'cancel').mockImplementation(async () => { await gate.promise; return undefined as never; });
   sessionRuntime.feed = { items: [], status: 'working', usage: null };
-  sessionRuntime.statuses = { s1: 'working' };
+  sessionRuntime.statuses = { s1: 'working', s2: 'working' };
   const pending = cancel();
+  expect(sessionRuntime.statuses.s1).toBe('idle');
   sessionRuntime.selected = 's2';
-  gate.resolve();
+  sessionRuntime.feed = { items: [], status: 'working', usage: null };
+  gate.reject(new Error('late failure'));
   await pending;
   expect(sessionRuntime.feed.status).toBe('working');
-  expect(sessionRuntime.statuses.s1).toBe('idle');
+  expect(sessionRuntime.statuses.s1).toBe('working');
+  expect(sessionRuntime.statuses.s2).toBe('working');
+  expect(sessionRuntime.error).toBe('late failure');
 });
 
 it('a failed idle send keeps the working status while a queued steer is in flight', async () => {

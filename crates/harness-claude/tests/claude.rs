@@ -23,6 +23,7 @@ fn wiring(dir: &Path, mode: &str) -> HarnessWiring {
         thought_level: None,
         resume_token: None,
         workdir: None,
+        startup_cancel: None,
     }
 }
 

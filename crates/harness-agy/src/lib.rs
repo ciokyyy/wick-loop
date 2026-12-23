@@ -44,6 +44,7 @@ impl AgyHarness {
             label: "agy",
             forward_thoughts: true,
             resume: wiring.resume_token.clone(),
+            startup_cancel: wiring.startup_cancel.clone(),
         }
     }
 
@@ -84,6 +85,7 @@ impl AgyHarness {
             label: "agy",
             forward_thoughts: false,
             resume: None,
+            startup_cancel: None,
         };
         let session = start(launch, "_catalogue").await?;
         let choices = model_choices(&session.config_options);
@@ -259,6 +261,7 @@ mod tests {
             thought_level: None,
             resume_token: None,
             workdir: None,
+            startup_cancel: None,
         };
         assert_eq!(harness.model_for(&wiring), "gemini-4-argon");
         wiring.model = None;
@@ -276,6 +279,7 @@ mod tests {
             thought_level: None,
             resume_token: None,
             workdir: None,
+            startup_cancel: None,
         };
         let launch = harness.launch(&wiring, PathBuf::from("/tmp"));
         assert_eq!(launch.client_name, "zed");
@@ -293,6 +297,7 @@ mod tests {
             thought_level: None,
             resume_token: None,
             workdir: None,
+            startup_cancel: None,
         };
         let config = harness.config(&wiring);
         assert_eq!(config.command(), std::path::Path::new("/bin/agy"));

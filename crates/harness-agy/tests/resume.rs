@@ -47,6 +47,7 @@ fn wiring(workdir: &Path, token: Option<&str>) -> HarnessWiring {
         thought_level: None,
         resume_token: token.map(str::to_string),
         workdir: Some(workdir.to_path_buf()),
+        startup_cancel: None,
     }
 }
 

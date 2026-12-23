@@ -89,11 +89,19 @@ export async function sendPrompt(text: string, files: File[], options?: { async?
 export async function cancel() {
   const target = sessionRuntime.selected;
   if (!target) return;
+  const prevStatus = sessionRuntime.statuses[target];
+  const prevFeedStatus = sessionRuntime.feed.status;
+  sessionRuntime.feed = { ...sessionRuntime.feed, status: 'idle' };
+  sessionRuntime.statuses = { ...sessionRuntime.statuses, [target]: 'idle' };
   try {
     await api.cancel(target);
-    if (sessionRuntime.selected === target) sessionRuntime.feed = { ...sessionRuntime.feed, status: 'idle' };
-    sessionRuntime.statuses = { ...sessionRuntime.statuses, [target]: 'idle' };
   } catch (cause) {
+    if (sessionRuntime.selected === target && sessionRuntime.feed.status === 'idle') {
+      sessionRuntime.feed = { ...sessionRuntime.feed, status: prevFeedStatus };
+    }
+    if (sessionRuntime.statuses[target] === 'idle' && prevStatus) {
+      sessionRuntime.statuses = { ...sessionRuntime.statuses, [target]: prevStatus };
+    }
     sessionRuntime.fail(cause);
   }
 }

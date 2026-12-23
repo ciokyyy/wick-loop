@@ -15,9 +15,10 @@ use harness::{EventStream, HarnessError, HarnessEvent, HarnessSession, PromptIma
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use tokio::sync::{broadcast, mpsc, oneshot};
+use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::StreamExt;
+use tokio_util::sync::CancellationToken;
 use tracing::debug;
 
 pub struct AcpLaunch {
@@ -31,6 +32,7 @@ pub struct AcpLaunch {
     pub label: &'static str,
     pub forward_thoughts: bool,
     pub resume: Option<String>,
+    pub startup_cancel: Option<CancellationToken>,
 }
 
 enum Command {
@@ -51,6 +53,8 @@ pub struct AcpSession {
     commands: mpsc::UnboundedSender<Command>,
     events: EventSlot,
     driver: tokio::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
+    in_flight: watch::Receiver<bool>,
+    send_quiesce_wait: std::time::Duration,
 }
 
 const CLOSE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -72,13 +76,44 @@ fn end_event_stream(events: &EventSlot) {
     }
 }
 
+struct AcpTimeouts {
+    ready: std::time::Duration,
+    quiesce: std::time::Duration,
+    send_quiesce_wait: std::time::Duration,
+}
+
 pub async fn start(launch: AcpLaunch, session_id: &str) -> Result<AcpSession, HarnessError> {
+    start_with_timeouts(
+        launch,
+        session_id,
+        AcpTimeouts {
+            ready: SESSION_READY_TIMEOUT,
+            quiesce: std::time::Duration::from_secs(10),
+            send_quiesce_wait: std::time::Duration::from_secs(2),
+        },
+    )
+    .await
+}
+
+async fn start_with_timeouts(
+    launch: AcpLaunch,
+    session_id: &str,
+    timeouts: AcpTimeouts,
+) -> Result<AcpSession, HarnessError> {
+    if launch
+        .startup_cancel
+        .as_ref()
+        .is_some_and(CancellationToken::is_cancelled)
+    {
+        return Err(HarnessError::Cancelled);
+    }
     let label = launch.label;
     let (sender, _) = broadcast::channel(256);
-    let (commands, mut receiver) = mpsc::unbounded_channel();
+    let events = Arc::new(std::sync::Mutex::new(Some(sender.clone())));
+    let (commands, receiver) = mpsc::unbounded_channel();
     let (ready, mut ready_rx) = mpsc::channel(1);
+    let (in_flight_tx, in_flight_rx) = watch::channel(false);
     let event_sink = sender.clone();
-    let events: EventSlot = Arc::new(std::sync::Mutex::new(Some(sender)));
     let driver_events = Arc::clone(&events);
     let connection_sink = event_sink.clone();
     let ready_sender = ready.clone();
@@ -92,7 +127,8 @@ pub async fn start(launch: AcpLaunch, session_id: &str) -> Result<AcpSession, Ha
         client_name,
         resume,
         forward_thoughts,
-        ..
+        startup_cancel,
+        label: _,
     } = launch;
     let replaying = Arc::new(AtomicBool::new(false));
 
@@ -226,82 +262,18 @@ pub async fn start(launch: AcpLaunch, session_id: &str) -> Result<AcpSession, Ha
                     }
                     let _ = ready_sender.try_send(Ok((session_id.clone(), options, resumed)));
 
-                    loop {
-                        let command = tokio::select! {
-                            command = receiver.recv() => command,
-                            () = connection.incoming_closed() => None,
-                        };
-                        let Some(command) = command else { break };
-                        match command {
-                            Command::Close => break,
-                            Command::Prompt(content) => {
-                                let connection = connection.clone();
-                                let session_id = session_id.clone();
-                                let event_sink = connection_sink.clone();
-                                tokio::spawn(async move {
-                                    match connection
-                                        .send_request(PromptRequest::new(session_id, content))
-                                        .block_task()
-                                        .await
-                                    {
-                                        Ok(response) => {
-                                            let _ = event_sink.send(HarnessEvent::TurnFinished {
-                                                stop_reason: stop_reason(response.stop_reason),
-                                                usage: None,
-                                            });
-                                        }
-                                        Err(error) => {
-                                            let _ = event_sink
-                                                .send(HarnessEvent::Error(error.to_string()));
-                                        }
-                                    }
-                                });
-                            }
-                            Command::Cancel => {
-                                connection.send_notification(CancelNotification::new(
-                                    session_id.clone(),
-                                ))?;
-                            }
-                            Command::Configure(model, effort, reply) => {
-                                let result = configure(
-                                    &connection,
-                                    &session_id.to_string(),
-                                    &model,
-                                    effort.as_deref(),
-                                    &level_id,
-                                )
-                                .await;
-                                let _ = reply.send(result);
-                            }
-                            Command::SetThoughtLevel(level) => {
-                                let _ = connection
-                                    .send_request(SetSessionConfigOptionRequest::new(
-                                        session_id.clone(),
-                                        level_id.clone(),
-                                        SessionConfigOptionValue::value_id(level),
-                                    ))
-                                    .block_task()
-                                    .await;
-                            }
-                            Command::ModelOptions(model, reply) => {
-                                let picked = connection
-                                    .send_request(SetSessionConfigOptionRequest::new(
-                                        session_id.clone(),
-                                        "model",
-                                        SessionConfigOptionValue::value_id(model),
-                                    ))
-                                    .block_task()
-                                    .await;
-                                let options = picked
-                                    .map(|response| {
-                                        serde_json::to_value(&response.config_options)
-                                            .unwrap_or_default()
-                                    })
-                                    .map_err(|error| error.to_string());
-                                let _ = reply.send(options);
-                            }
-                        }
-                    }
+                    run_command_loop(
+                        LoopPrompt {
+                            connection: &connection,
+                            session_id: &session_id,
+                            level_id: &level_id,
+                            connection_sink: &connection_sink,
+                            in_flight: &in_flight_tx,
+                            quiesce: timeouts.quiesce,
+                        },
+                        receiver,
+                    )
+                    .await;
                     drop(opened_new);
                     Ok(())
                 },
@@ -315,12 +287,18 @@ pub async fn start(launch: AcpLaunch, session_id: &str) -> Result<AcpSession, Ha
         end_event_stream(&driver_events);
     });
 
+    let ready_res = tokio::select! {
+        res = tokio::time::timeout(timeouts.ready, ready_rx.recv()) => res,
+        () = cancel_requested(startup_cancel.as_ref()) => {
+            driver.abort();
+            return Err(HarnessError::Cancelled);
+        }
+    };
     let (acp_session, config_options, resumed): (
         agent_client_protocol::v1::schema::SessionId,
         serde_json::Value,
         bool,
-    ) = tokio::time::timeout(SESSION_READY_TIMEOUT, ready_rx.recv())
-        .await
+    ) = ready_res
         .map_err(|_| {
             driver.abort();
             HarnessError::Protocol(format!("{label} did not create session {session_id}"))
@@ -336,7 +314,188 @@ pub async fn start(launch: AcpLaunch, session_id: &str) -> Result<AcpSession, Ha
         commands,
         events,
         driver: tokio::sync::Mutex::new(Some(driver)),
+        in_flight: in_flight_rx,
+        send_quiesce_wait: timeouts.send_quiesce_wait,
     })
+}
+
+async fn cancel_requested(token: Option<&CancellationToken>) {
+    match token {
+        Some(token) => token.cancelled().await,
+        None => std::future::pending().await,
+    }
+}
+
+struct LoopPrompt<'a> {
+    connection: &'a ConnectionTo<Agent>,
+    session_id: &'a agent_client_protocol::v1::schema::SessionId,
+    level_id: &'a str,
+    connection_sink: &'a broadcast::Sender<HarnessEvent>,
+    in_flight: &'a watch::Sender<bool>,
+    quiesce: std::time::Duration,
+}
+
+struct PromptState {
+    next_seq: u64,
+    active_seq: Option<u64>,
+    cancelled_seq: Option<u64>,
+    quiesce_deadline: Option<tokio::time::Instant>,
+}
+
+impl PromptState {
+    fn new() -> Self {
+        Self {
+            next_seq: 0,
+            active_seq: None,
+            cancelled_seq: None,
+            quiesce_deadline: None,
+        }
+    }
+
+    fn start_prompt(
+        &mut self,
+        ctx: &LoopPrompt<'_>,
+        content: Vec<ContentBlock>,
+        done_tx: &mpsc::UnboundedSender<(u64, Result<Option<String>, String>)>,
+    ) {
+        self.next_seq += 1;
+        let seq = self.next_seq;
+        self.active_seq = Some(seq);
+        self.cancelled_seq = None;
+        self.quiesce_deadline = None;
+        let _ = ctx.in_flight.send(true);
+        let connection = ctx.connection.clone();
+        let session_id = ctx.session_id.clone();
+        let done_tx = done_tx.clone();
+        tokio::spawn(async move {
+            let outcome = connection
+                .send_request(PromptRequest::new(session_id, content))
+                .block_task()
+                .await
+                .map(|response| stop_reason(response.stop_reason))
+                .map_err(|error| error.to_string());
+            let _ = done_tx.send((seq, outcome));
+        });
+    }
+
+    fn cancel_active(&mut self, ctx: &LoopPrompt<'_>) {
+        let _ = ctx
+            .connection
+            .send_notification(CancelNotification::new(ctx.session_id.clone()));
+        if let Some(seq) = self.active_seq {
+            if self.cancelled_seq != Some(seq) {
+                self.cancelled_seq = Some(seq);
+                self.quiesce_deadline = Some(tokio::time::Instant::now() + ctx.quiesce);
+                let _ = ctx.connection_sink.send(HarnessEvent::TurnFinished {
+                    stop_reason: Some("cancelled".into()),
+                    usage: None,
+                });
+            }
+        }
+    }
+
+    fn handle_completion(
+        &mut self,
+        ctx: &LoopPrompt<'_>,
+        seq: u64,
+        outcome: Result<Option<String>, String>,
+    ) {
+        if self.active_seq != Some(seq) {
+            return;
+        }
+        self.active_seq = None;
+        let _ = ctx.in_flight.send(false);
+        self.quiesce_deadline = None;
+        if self.cancelled_seq == Some(seq) {
+            self.cancelled_seq = None;
+            return;
+        }
+        let event = match outcome {
+            Ok(reason) => HarnessEvent::TurnFinished {
+                stop_reason: reason,
+                usage: None,
+            },
+            Err(error) => HarnessEvent::Error(error),
+        };
+        let _ = ctx.connection_sink.send(event);
+    }
+}
+
+async fn run_command(
+    ctx: &LoopPrompt<'_>,
+    state: &mut PromptState,
+    done_tx: &mpsc::UnboundedSender<(u64, Result<Option<String>, String>)>,
+    command: Command,
+) -> bool {
+    match command {
+        Command::Close => return false,
+        Command::Prompt(content) => state.start_prompt(ctx, content, done_tx),
+        Command::Cancel => state.cancel_active(ctx),
+        Command::Configure(model, effort, reply) => {
+            let result = configure(
+                ctx.connection,
+                &ctx.session_id.to_string(),
+                &model,
+                effort.as_deref(),
+                ctx.level_id,
+            )
+            .await;
+            let _ = reply.send(result);
+        }
+        Command::SetThoughtLevel(level) => {
+            let _ = ctx
+                .connection
+                .send_request(SetSessionConfigOptionRequest::new(
+                    ctx.session_id.clone(),
+                    ctx.level_id.to_string(),
+                    SessionConfigOptionValue::value_id(level),
+                ))
+                .block_task()
+                .await;
+        }
+        Command::ModelOptions(model, reply) => {
+            let picked = ctx
+                .connection
+                .send_request(SetSessionConfigOptionRequest::new(
+                    ctx.session_id.clone(),
+                    "model",
+                    SessionConfigOptionValue::value_id(model),
+                ))
+                .block_task()
+                .await;
+            let options = picked
+                .map(|response| serde_json::to_value(&response.config_options).unwrap_or_default())
+                .map_err(|error| error.to_string());
+            let _ = reply.send(options);
+        }
+    }
+    true
+}
+
+async fn run_command_loop(ctx: LoopPrompt<'_>, mut receiver: mpsc::UnboundedReceiver<Command>) {
+    let (prompt_done_tx, mut prompt_done_rx) =
+        mpsc::unbounded_channel::<(u64, Result<Option<String>, String>)>();
+    let mut state = PromptState::new();
+    loop {
+        let quiesce_fut = async {
+            if let Some(deadline) = state.quiesce_deadline {
+                let _ = tokio::time::timeout_at(deadline, std::future::pending::<()>()).await;
+            }
+        };
+        tokio::select! {
+            command = receiver.recv() => {
+                let Some(command) = command else { break };
+                if !run_command(&ctx, &mut state, &prompt_done_tx, command).await {
+                    break;
+                }
+            }
+            Some((seq, outcome)) = prompt_done_rx.recv() => {
+                state.handle_completion(&ctx, seq, outcome);
+            }
+            () = quiesce_fut, if state.quiesce_deadline.is_some() => break,
+            () = ctx.connection.incoming_closed() => break,
+        }
+    }
 }
 
 async fn try_load(
@@ -550,6 +709,17 @@ impl AcpSession {
 #[async_trait]
 impl HarnessSession for AcpSession {
     async fn send(&self, prompt: &str, images: Vec<PromptImage>) -> Result<(), HarnessError> {
+        if *self.in_flight.borrow() {
+            let mut in_flight = self.in_flight.clone();
+            if tokio::time::timeout(self.send_quiesce_wait, in_flight.wait_for(|busy| !*busy))
+                .await
+                .is_err()
+            {
+                return Err(HarnessError::Process(
+                    "previous ACP turn did not finish cancelling".into(),
+                ));
+            }
+        }
         let mut content = Vec::with_capacity(images.len() + 1);
         for image in images {
             content.push(ContentBlock::Image(ImageContent::new(
@@ -638,6 +808,8 @@ mod tests {
             commands,
             events: Arc::clone(&slot),
             driver: tokio::sync::Mutex::new(None),
+            in_flight: watch::channel(false).1,
+            send_quiesce_wait: std::time::Duration::from_secs(2),
         };
         let mut events = session.events();
         let open = tokio::time::timeout(std::time::Duration::from_millis(50), events.next()).await;
@@ -730,6 +902,147 @@ mod tests {
         assert_eq!(
             tool_output(Some(mcp_raw), Vec::new()),
             serde_json::Value::String("line 1\nline 2".into())
+        );
+    }
+    fn write_fake_acp_script(dir: &Path, body: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let bin = dir.join("fake-acp");
+        std::fs::write(&bin, body).unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        bin
+    }
+
+    fn test_acp_launch(bin: &Path, startup_cancel: Option<CancellationToken>) -> AcpLaunch {
+        AcpLaunch {
+            config: AcpAgentConfig::new(bin),
+            cwd: bin.parent().unwrap().to_path_buf(),
+            mcp_servers: Vec::new(),
+            meta: None,
+            model: None,
+            thought_level: None,
+            client_name: "wick",
+            label: "fake-acp",
+            forward_thoughts: false,
+            resume: None,
+            startup_cancel,
+        }
+    }
+
+    #[tokio::test]
+    async fn startup_cancel_aborts_waiting_acp_startup_without_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let started = dir.path().join("started");
+        let script = format!(
+            "#!/bin/sh\nwhile IFS= read -r line; do\n  id=$(printf '%s' \"$line\" | sed -n 's/^{{\"jsonrpc\":\"2.0\",\"id\":\\(\"[^\"]*\"\\|[0-9][0-9]*\\),.*/\\1/p')\n  case \"$line\" in\n    *'\"initialize\"'*)\n      printf '{{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{{\"protocolVersion\":1}}}}\\n' \"$id\"\n      : > \"{}\"\n      ;;\n    *'\"session/new\"'*)\n      while IFS= read -r _unused; do :; done\n      ;;\n  esac\ndone\n",
+            started.display()
+        );
+        let bin = write_fake_acp_script(dir.path(), &script);
+        let cancel = CancellationToken::new();
+        let cancel_clone = cancel.clone();
+        let task = tokio::spawn(async move {
+            start_with_timeouts(
+                test_acp_launch(&bin, Some(cancel_clone)),
+                "ses_startup_cancel",
+                AcpTimeouts {
+                    ready: std::time::Duration::from_secs(3),
+                    quiesce: std::time::Duration::from_millis(150),
+                    send_quiesce_wait: std::time::Duration::from_millis(150),
+                },
+            )
+            .await
+        });
+        let mut interval = tokio::time::interval(std::time::Duration::from_millis(10));
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
+        while !started.exists() {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "fake ACP did not start"
+            );
+            interval.tick().await;
+        }
+        cancel.cancel();
+        let res = tokio::time::timeout(std::time::Duration::from_millis(500), task)
+            .await
+            .expect("startup_cancel must abort promptly")
+            .unwrap();
+        assert!(matches!(res, Err(HarnessError::Cancelled)));
+    }
+
+    #[tokio::test]
+    async fn cancel_emits_single_turn_finished_and_drops_late_prompt_reply() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = "#!/bin/sh\nprompt_id=''\nwhile IFS= read -r line; do\n  id=$(printf '%s' \"$line\" | sed -n 's/^{\"jsonrpc\":\"2.0\",\"id\":\\(\"[^\"]*\"\\|[0-9][0-9]*\\),.*/\\1/p')\n  case \"$line\" in\n    *'\"initialize\"'*)\n      printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"protocolVersion\":1}}\\n' \"$id\"\n      ;;\n    *'\"session/new\"'*)\n      printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"sessionId\":\"acp-1\"}}\\n' \"$id\"\n      ;;\n    *'\"session/prompt\"'*)\n      prompt_id=\"$id\"\n      ;;\n    *'\"session/cancel\"'*)\n      if [ -n \"$prompt_id\" ]; then\n        sleep 0.2\n        printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"stopReason\":\"end_turn\"}}\\n' \"$prompt_id\"\n        prompt_id=''\n      fi\n      ;;\n  esac\ndone\n";
+        let bin = write_fake_acp_script(dir.path(), script);
+        let session = start_with_timeouts(
+            test_acp_launch(&bin, None),
+            "ses_late_reply",
+            AcpTimeouts {
+                ready: std::time::Duration::from_secs(3),
+                quiesce: std::time::Duration::from_secs(2),
+                send_quiesce_wait: std::time::Duration::from_millis(200),
+            },
+        )
+        .await
+        .unwrap();
+        let mut events = session.events();
+        session.send("hi", Vec::new()).await.unwrap();
+        session.cancel().await.unwrap();
+        session.cancel().await.unwrap();
+        let first = tokio::time::timeout(std::time::Duration::from_millis(120), events.next())
+            .await
+            .expect("cancel must emit TurnFinished promptly")
+            .unwrap();
+        assert_eq!(
+            first,
+            HarnessEvent::TurnFinished {
+                stop_reason: Some("cancelled".into()),
+                usage: None,
+            }
+        );
+        let second =
+            tokio::time::timeout(std::time::Duration::from_millis(350), events.next()).await;
+        assert!(
+            second.is_err(),
+            "late PromptRequest reply must be dropped, got {second:?}"
+        );
+        let _ = session.close().await;
+    }
+
+    #[tokio::test]
+    async fn quiesce_deadline_closes_hung_session_and_send_rejects_while_in_flight() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = "#!/bin/sh\nwhile IFS= read -r line; do\n  id=$(printf '%s' \"$line\" | sed -n 's/^{\"jsonrpc\":\"2.0\",\"id\":\\(\"[^\"]*\"\\|[0-9][0-9]*\\),.*/\\1/p')\n  case \"$line\" in\n    *'\"initialize\"'*)\n      printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"protocolVersion\":1}}\\n' \"$id\"\n      ;;\n    *'\"session/new\"'*)\n      printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"sessionId\":\"acp-hung\"}}\\n' \"$id\"\n      ;;\n    *'\"session/prompt\"'*)\n      while IFS= read -r _unused; do :; done\n      ;;\n  esac\ndone\n";
+        let bin = write_fake_acp_script(dir.path(), script);
+        let session = start_with_timeouts(
+            test_acp_launch(&bin, None),
+            "ses_hung_quiesce",
+            AcpTimeouts {
+                ready: std::time::Duration::from_secs(3),
+                quiesce: std::time::Duration::from_millis(250),
+                send_quiesce_wait: std::time::Duration::from_millis(80),
+            },
+        )
+        .await
+        .unwrap();
+        let mut events = session.events();
+        session.send("hi", Vec::new()).await.unwrap();
+        session.cancel().await.unwrap();
+        let first = tokio::time::timeout(std::time::Duration::from_millis(120), events.next())
+            .await
+            .expect("cancel must emit TurnFinished promptly")
+            .unwrap();
+        assert!(matches!(first, HarnessEvent::TurnFinished { .. }));
+        let err = session
+            .send("follow up", Vec::new())
+            .await
+            .expect_err("hung in-flight prompt must reject new send after send_quiesce_wait");
+        assert!(matches!(err, HarnessError::Process(_)));
+        let ended = tokio::time::timeout(std::time::Duration::from_secs(1), events.next())
+            .await
+            .expect("quiesce deadline must close the hung ACP driver");
+        assert!(
+            ended.is_none(),
+            "expected stream close after quiesce, got {ended:?}"
         );
     }
 }

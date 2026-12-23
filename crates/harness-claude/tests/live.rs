@@ -30,6 +30,7 @@ fn wiring() -> HarnessWiring {
         thought_level: Some("low".into()),
         resume_token: None,
         workdir: Some(work.join("agent-work")),
+        startup_cancel: None,
     }
 }
 

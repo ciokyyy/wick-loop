@@ -4,6 +4,7 @@ use futures::Stream;
 use serde::{Deserialize, Serialize};
 use std::pin::Pin;
 use std::sync::Arc;
+use tokio_util::sync::CancellationToken;
 use wick_core::context::Registry;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -19,6 +20,8 @@ pub struct HarnessWiring {
     pub model: Option<String>,
     #[serde(default)]
     pub thought_level: Option<String>,
+    #[serde(skip)]
+    pub startup_cancel: Option<CancellationToken>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -98,6 +101,8 @@ pub enum HarnessError {
         model: String,
         plugin_id: Option<String>,
     },
+    #[error("startup cancelled")]
+    Cancelled,
 }
 
 #[async_trait]
@@ -246,6 +251,7 @@ mod tests {
             workdir: None,
             model: model.map(str::to_owned),
             thought_level: None,
+            startup_cancel: None,
         }
     }
 

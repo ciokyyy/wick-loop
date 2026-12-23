@@ -514,6 +514,25 @@ it('matches exact ids before text fallback for duplicate queued steers', () => {
   expect(queued.items[1]).toMatchObject({ id: 'srv-2', optimistic: false });
 });
 
+it('reconciles an optimistic user bubble into a steer when steer_queued arrives', () => {
+  const seeded = {
+    ...emptyFeedState(),
+    items: [
+      { id: 'opt-1', kind: 'user' as const, text: 'follow up', imagesCount: 1, optimistic: true }
+    ]
+  };
+  const queued = applyEvent(seeded, ev('steer_queued', { id: 'srv-9', text: 'follow up' }, 1));
+  expect(queued.items).toHaveLength(1);
+  expect(queued.items[0]).toMatchObject({
+    id: 'srv-9',
+    kind: 'steer',
+    text: 'follow up',
+    imagesCount: 1,
+    route: 'pending',
+    optimistic: false
+  });
+});
+
 const eventKinds: Record<EventKind, SessionEvent> = {
   session_title: ev('session_title', { title: 'Named' }),
   status: ev('status', { state: 'working' }),

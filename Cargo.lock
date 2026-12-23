@@ -1538,6 +1538,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tokio-util",
  "wick-core",
 ]
 
@@ -1549,8 +1550,10 @@ dependencies = [
  "async-trait",
  "harness",
  "serde_json",
+ "tempfile",
  "tokio",
  "tokio-stream",
+ "tokio-util",
  "tracing",
 ]
 
@@ -5125,6 +5128,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-tungstenite 0.30.0",
+ "tokio-util",
  "tools",
  "tower",
  "tower-http 0.7.1",

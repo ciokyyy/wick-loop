@@ -24,6 +24,8 @@ use wick_daemon::idle::{ManualClock, DEFAULT_IDLE_TIMEOUT};
 use wick_daemon::runner::SessionRunner;
 use wick_daemon::{LaunchParams, SessionLaunch};
 
+type SpawnGate = Arc<Mutex<Option<(Arc<tokio::sync::Notify>, Arc<tokio::sync::Notify>)>>>;
+
 #[derive(Default)]
 struct FakeHarness {
     wirings: Arc<Mutex<Vec<HarnessWiring>>>,
@@ -36,6 +38,9 @@ struct FakeHarness {
     keep_open: bool,
     closed: Arc<Mutex<usize>>,
     configure_results: Arc<Mutex<std::collections::VecDeque<Result<(), String>>>>,
+    spawn_gate: SpawnGate,
+    ignore_startup_cancel: AtomicBool,
+    send_process_error_once: Arc<AtomicBool>,
 }
 #[async_trait]
 impl Harness for FakeHarness {
@@ -44,7 +49,29 @@ impl Harness for FakeHarness {
         _session_id: &str,
         wiring: HarnessWiring,
     ) -> Result<Box<dyn HarnessSession>, HarnessError> {
+        let gate = self.spawn_gate.lock().unwrap().take();
+        let cancel = wiring.startup_cancel.clone();
         self.wirings.lock().unwrap().push(wiring);
+        if let Some((entered, release)) = gate {
+            entered.notify_one();
+            if self
+                .ignore_startup_cancel
+                .swap(false, std::sync::atomic::Ordering::SeqCst)
+            {
+                release.notified().await;
+            } else {
+                let cancelled = async move {
+                    match cancel {
+                        Some(token) => token.cancelled().await,
+                        None => std::future::pending().await,
+                    }
+                };
+                tokio::select! {
+                    () = release.notified() => {}
+                    () = cancelled => return Err(HarnessError::Cancelled),
+                }
+            }
+        }
         let events = self.events.lock().unwrap().clone();
         Ok(Box::new(FakeSession {
             resumed: self.resumes,
@@ -56,6 +83,7 @@ impl Harness for FakeHarness {
             keep_open: self.keep_open,
             closed: Arc::clone(&self.closed),
             configure_results: Arc::clone(&self.configure_results),
+            send_process_error_once: Arc::clone(&self.send_process_error_once),
         }))
     }
 }
@@ -70,6 +98,7 @@ struct FakeSession {
     keep_open: bool,
     closed: Arc<Mutex<usize>>,
     configure_results: Arc<Mutex<std::collections::VecDeque<Result<(), String>>>>,
+    send_process_error_once: Arc<AtomicBool>,
 }
 impl Drop for FakeSession {
     fn drop(&mut self) {
@@ -82,6 +111,14 @@ const FAILS: &str = "boom";
 #[async_trait]
 impl HarnessSession for FakeSession {
     async fn send(&self, prompt: &str, _images: Vec<PromptImage>) -> Result<(), HarnessError> {
+        if self
+            .send_process_error_once
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(HarnessError::Process(
+                "previous ACP turn did not finish cancelling".into(),
+            ));
+        }
         if prompt == FAILS {
             return Err(HarnessError::Process("claude did not init".into()));
         }
@@ -329,7 +366,9 @@ async fn the_runner_and_a_standalone_launch_agree_on_every_wiring_field() {
         workdir,
         model,
         thought_level,
+        startup_cancel,
     } = standalone;
+    assert!(startup_cancel.is_none());
     assert_eq!(proxy_url, recorded.proxy_url);
     assert_eq!(mcp_command, recorded.mcp_command);
     assert_eq!(env, recorded.env);
@@ -1412,4 +1451,145 @@ async fn an_unsigned_agy_account_fails_the_turn_before_spawning() {
         "no Antigravity account is signed in; open Providers to sign in"
     );
     assert_eq!(events[1].data["state"], "idle");
+}
+#[tokio::test]
+async fn cancel_during_startup_aborts_spawn_and_clears_turn_without_error() {
+    let fixture = runner_with(Vec::new()).await;
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    *fixture.fake.spawn_gate.lock().unwrap() = Some((Arc::clone(&entered), Arc::clone(&release)));
+
+    let runner = Arc::clone(&fixture.runner);
+    let prompt_task = tokio::spawn(async move {
+        runner
+            .prompt("ses_1", "hi", Vec::<PromptImageDto>::new())
+            .await
+    });
+    entered.notified().await;
+    fixture.runner.cancel("ses_1").await.unwrap();
+
+    let result = tokio::time::timeout(std::time::Duration::from_millis(500), prompt_task)
+        .await
+        .expect("startup cancel must abort spawn promptly")
+        .unwrap();
+    assert!(
+        result.is_ok(),
+        "cancelled startup returns Ok, got {result:?}"
+    );
+    assert!(fixture.fake.sent.lock().unwrap().is_empty());
+
+    let dir = fixture.data_root.session_events_dir("ses_1");
+    let events = EventLog::open(&dir)
+        .await
+        .unwrap()
+        .replay(None)
+        .await
+        .unwrap();
+    assert!(
+        !events.iter().any(|e| matches!(e.kind, EventKind::Error)),
+        "startup cancel must not emit Error event: {events:?}"
+    );
+
+    *fixture.fake.spawn_gate.lock().unwrap() = None;
+    prompt_once(&fixture).await;
+    assert_eq!(fixture.fake.sent.lock().unwrap().as_slice(), ["hi"]);
+}
+
+#[tokio::test]
+async fn cancel_between_ensure_and_send_skips_send_without_failing_turn() {
+    let fixture = runner_with(Vec::new()).await;
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    fixture
+        .fake
+        .ignore_startup_cancel
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    *fixture.fake.spawn_gate.lock().unwrap() = Some((Arc::clone(&entered), Arc::clone(&release)));
+    let runner = Arc::clone(&fixture.runner);
+    let prompt_task = tokio::spawn(async move {
+        runner
+            .prompt("ses_1", "hi", Vec::<PromptImageDto>::new())
+            .await
+    });
+    entered.notified().await;
+    fixture.runner.cancel("ses_1").await.unwrap();
+    release.notify_one();
+
+    let result = tokio::time::timeout(std::time::Duration::from_millis(500), prompt_task)
+        .await
+        .expect("prompt must exit after configure completes")
+        .unwrap();
+    assert!(result.is_ok(), "expected Ok(()), got {result:?}");
+    assert!(fixture.fake.sent.lock().unwrap().is_empty());
+    assert_eq!(*fixture.fake.closed.lock().unwrap(), 1);
+
+    let dir = fixture.data_root.session_events_dir("ses_1");
+    let events = EventLog::open(&dir)
+        .await
+        .unwrap()
+        .replay(None)
+        .await
+        .unwrap();
+    assert!(!events.iter().any(|e| matches!(e.kind, EventKind::Error)));
+}
+
+#[tokio::test]
+async fn reused_handle_pre_send_process_error_respawns_once_and_sends() {
+    let fixture = runner_with_stream(
+        vec![HarnessEvent::TurnFinished {
+            stop_reason: Some("end_turn".into()),
+            usage: None,
+        }],
+        false,
+        Vec::new(),
+        true,
+    )
+    .await;
+    prompt_once(&fixture).await;
+    let mut interval = tokio::time::interval(std::time::Duration::from_millis(10));
+    while fixture.steers.queue("ses_1").is_turn_active() {
+        interval.tick().await;
+    }
+
+    fixture
+        .fake
+        .send_process_error_once
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    fixture
+        .runner
+        .prompt("ses_1", "second", Vec::<PromptImageDto>::new())
+        .await
+        .expect("reused handle Process error must respawn once and send");
+
+    assert_eq!(fixture.fake.wirings.lock().unwrap().len(), 2);
+    assert_eq!(
+        fixture.fake.sent.lock().unwrap().as_slice(),
+        ["hi", "second"]
+    );
+}
+
+#[tokio::test]
+async fn wake_ignores_starting_turns_during_startup_cancel() {
+    let fixture = runner_with(Vec::new()).await;
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    *fixture.fake.spawn_gate.lock().unwrap() = Some((Arc::clone(&entered), Arc::clone(&release)));
+
+    let runner = Arc::clone(&fixture.runner);
+    let prompt_task = tokio::spawn(async move {
+        runner
+            .prompt("ses_1", "hi", Vec::<PromptImageDto>::new())
+            .await
+    });
+    entered.notified().await;
+    fixture.runner.cancel("ses_1").await.unwrap();
+    let _ = tokio::time::timeout(std::time::Duration::from_millis(500), prompt_task).await;
+
+    *fixture.fake.spawn_gate.lock().unwrap() = None;
+    fixture
+        .runner
+        .wake("ses_1", "wake-up", Vec::new())
+        .await
+        .expect("wake must ignore starting_turns");
+    assert_eq!(fixture.fake.woken.lock().unwrap().as_slice(), ["wake-up"]);
 }

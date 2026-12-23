@@ -780,3 +780,26 @@ it('loads an entire earlier turn in a single history request when Load earlier i
   expect(history).toHaveBeenCalledWith('s1', 3, { toTurnStart: true });
   expect(sessionRuntime.log.map((event) => event.seq)).toEqual([1, 2, 3]);
 });
+
+it('idles the composer immediately on Stop before api.cancel resolves', async () => {
+  setPage('/p/[project]/s/[session]', '/p/p1/s/s1', { project: 'p1', session: 's1' });
+  stubBoot([], [session]);
+  let resolveCancel!: () => void;
+  const cancelApi = vi.spyOn(api, 'cancel').mockImplementation(
+    () => new Promise<undefined>((resolve) => { resolveCancel = () => resolve(undefined); })
+  );
+  render(Layout, { children: child });
+  let stream: FakeEventSource | undefined;
+  await waitFor(() => {
+    stream = FakeEventSource.instances.filter((source) => source.url.includes('/api/sessions/s1/events')).at(-1);
+    expect(stream).toBeTruthy();
+  });
+  stream!.emit('snapshot', { status: { state: 'working' } });
+  const stop = await screen.findByRole('button', { name: 'Stop' });
+  await fireEvent.click(stop);
+  expect(cancelApi).toHaveBeenCalledWith('s1');
+  expect(sessionRuntime.feed.status).toBe('idle');
+  expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+  resolveCancel();
+  await waitFor(() => expect(sessionRuntime.statuses.s1).toBe('idle'));
+});

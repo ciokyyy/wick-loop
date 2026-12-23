@@ -91,6 +91,7 @@ impl SessionLaunch {
             workdir: Some(self.workdir.clone()),
             model: Some(self.model.clone()),
             thought_level: self.thought_level.clone(),
+            startup_cancel: None,
         }
     }
 

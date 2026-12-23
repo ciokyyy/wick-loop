@@ -134,6 +134,7 @@ async fn a_claude_turn_searches_a_skill_and_writes_one_through_the_daemon() {
         thought_level: Some("low".into()),
         resume_token: None,
         workdir: Some(project.clone()),
+        startup_cancel: None,
     };
     let claude = std::env::var("WICK_LIVE_CLAUDE_BIN").unwrap_or_else(|_| "claude".into());
     let live = ClaudeHarness::new(claude, homes)

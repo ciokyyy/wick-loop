@@ -127,6 +127,7 @@ impl PiHarness {
             label: "pi",
             forward_thoughts: false,
             resume: wiring.resume_token,
+            startup_cancel: wiring.startup_cancel,
         };
         start(launch, session_id).await
     }
