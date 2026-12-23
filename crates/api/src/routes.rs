@@ -390,11 +390,6 @@ pub struct UpdateProjectRequest {
     pub default_reasoning_effort: Option<String>,
 }
 
-fn project_override(value: String) -> Option<String> {
-    let value = value.trim();
-    (!value.is_empty()).then(|| value.to_string())
-}
-
 #[derive(Serialize, Deserialize, ToSchema)]
 pub struct SessionDto {
     pub id: String,
@@ -457,19 +452,7 @@ pub struct ListSessionsQuery {
     )
 )]
 pub async fn list_projects(State(state): State<AppState>) -> Json<Vec<ProjectDto>> {
-    let list = state.projects.list_projects().await;
-    let dtos = list
-        .into_iter()
-        .map(|p| {
-            if p.enabled_tools()
-                .any(|name| name == tools::figcraft::SERVER)
-            {
-                let _ = tools::figcraft::ensure_design_file(&p.root);
-            }
-            ProjectDto::from(p)
-        })
-        .collect();
-    Json(dtos)
+    crate::projects::list(&state).await
 }
 
 #[utoipa::path(
@@ -601,52 +584,7 @@ pub async fn update_project(
     Path(id): Path<String>,
     Json(payload): Json<UpdateProjectRequest>,
 ) -> Result<Json<ProjectDto>, (StatusCode, String)> {
-    let UpdateProjectRequest {
-        name,
-        root,
-        tools,
-        default_model,
-        default_reasoning_effort,
-    } = payload;
-    let tools = tools.map(|tools| tools.into_iter().map(ProjectTool::from).collect());
-    let default_model = default_model.map(project_override);
-    let default_reasoning_effort = default_reasoning_effort.map(project_override);
-    let previous = state.projects.get(&id).await;
-    let root = match root {
-        Some(root) => {
-            let path = crate::project_clone::expand_home(&root);
-            if previous
-                .as_ref()
-                .is_some_and(|project| project.root != path)
-                && !path.is_dir()
-            {
-                return Err((StatusCode::BAD_REQUEST, "Folder not found".into()));
-            }
-            Some(path)
-        }
-        None => None,
-    };
-    let updated = state
-        .projects
-        .update(
-            &id,
-            name,
-            root,
-            tools,
-            default_model,
-            default_reasoning_effort,
-        )
-        .await
-        .map_err(|error| match error {
-            store::projects::ProjectStoreError::Invalid(message) => {
-                (StatusCode::BAD_REQUEST, message)
-            }
-            other => (StatusCode::NOT_FOUND, other.to_string()),
-        })?;
-    if let Some(previous) = previous.filter(|project| project.root != updated.root) {
-        state.designs.remove(&previous.root).await;
-    }
-    Ok(Json(ProjectDto::from(updated)))
+    crate::projects::update(&state, &id, payload).await
 }
 
 #[utoipa::path(
@@ -662,30 +600,7 @@ pub async fn delete_project(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Json<ProjectDto>, (StatusCode, String)> {
-    if state
-        .projects
-        .get(&id)
-        .await
-        .is_some_and(|project| project.kind == store::ProjectKind::App)
-    {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "An App is removed by removing its plugin".into(),
-        ));
-    }
-    if crate::plugins::project_turn_active(&state.sessions, &state.steers, &id).await {
-        return Err((
-            StatusCode::CONFLICT,
-            "Stop its running Sessions first".into(),
-        ));
-    }
-    let deleted = state
-        .projects
-        .delete(&id)
-        .await
-        .map_err(|e| (StatusCode::NOT_FOUND, e.to_string()))?;
-    state.designs.remove(&deleted.root).await;
-    Ok(Json(ProjectDto::from(deleted)))
+    crate::projects::delete(&state, &id).await
 }
 
 #[utoipa::path(

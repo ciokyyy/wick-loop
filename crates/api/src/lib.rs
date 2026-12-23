@@ -16,6 +16,7 @@ pub mod personas;
 pub mod plugin_host;
 pub mod plugins;
 pub mod project_clone;
+mod projects;
 pub use tools::project_docs;
 pub mod providers;
 pub mod push;

@@ -29,6 +29,22 @@ impl Designs {
             ..Self::default()
         }
     }
+    #[cfg(test)]
+    pub(crate) async fn cache_for_test(&self, root: &Path) {
+        if let Ok(root) = std::fs::canonicalize(root) {
+            self.clients.lock().await.insert(
+                root.clone(),
+                Arc::new(McpRegistry::load(&root, self.config.as_deref(), None)),
+            );
+        }
+    }
+    #[cfg(test)]
+    pub(crate) async fn is_cached_for_test(&self, root: &Path) -> bool {
+        match std::fs::canonicalize(root) {
+            Ok(root) => self.clients.lock().await.contains_key(&root),
+            Err(_) => false,
+        }
+    }
     pub async fn remove(&self, root: &Path) {
         if let Ok(root) = std::fs::canonicalize(root) {
             self.clients.lock().await.remove(&root);
