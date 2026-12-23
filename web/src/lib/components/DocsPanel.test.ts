@@ -250,6 +250,19 @@ describe('DocsPanel', () => {
     await waitFor(() => expect(mocks.createDoc).toHaveBeenCalledWith('p1', { template: 'adr', title: 'Choose A' }));
   });
 
+  it('requires a spec slug before creating decision or design docs', async () => {
+    await openNew();
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Doc template' }), { target: { value: 'decisions' } });
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Doc title' }), { target: { value: 'Fresh decision' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Spec is required.')).toBeTruthy();
+    expect(mocks.createDoc).not.toHaveBeenCalled();
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Doc template' }), { target: { value: 'design' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Spec is required.')).toBeTruthy();
+    expect(mocks.createDoc).not.toHaveBeenCalled();
+  });
+
   it('shows canonical detail badge and Accept rewrites waiting-approval to done with accepted resolution', async () => {
     const waiting = {
       ...detail,
@@ -520,6 +533,16 @@ describe('DocsPanel editing and uploads', () => {
     expect(mocks.attachDocImage).not.toHaveBeenCalled();
   });
 
+  it('requires a spec slug before uploading an image into a new decision doc', async () => {
+    const { editor } = await openNew();
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Doc template' }), { target: { value: 'decisions' } });
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Doc title' }), { target: { value: 'Fresh decision' } });
+    dispatchPaste(editor, [png('shot.png')]);
+    expect(await screen.findByText('Add a spec first')).toBeTruthy();
+    expect(mocks.createDoc).not.toHaveBeenCalled();
+    expect(mocks.attachDocImage).not.toHaveBeenCalled();
+  });
+
   it('hands Back to the panel host and asks before discarding unsaved edits', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     let back: (() => boolean) | null = null;
@@ -562,9 +585,43 @@ describe('DocsPanel editing and uploads', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
     expect(await screen.findByRole('button', { name: 'Reload (discard mine)' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Overwrite with mine' })).toBeTruthy();
-    expect(textarea.value).toContain('status: done');
-    expect(textarea.value).toContain('resolution: accepted');
+    expect(textarea.value).toContain('status: waiting-approval');
+    expect(textarea.value).not.toContain('status: done');
+    expect(textarea.value).not.toContain('resolution: accepted');
     expect(textarea.value).toContain('Body');
+  });
+
+  it('restores the pre-accept text when Accept fails without a conflict', async () => {
+    const waiting = {
+      ...detail,
+      status: 'waiting-approval',
+      resolution: null,
+      text: '---\ntitle: Broken thing\nstatus: waiting-approval\n---\n\n## Report\n\nBody\n'
+    };
+    mocks.doc.mockResolvedValue(waiting);
+    const textarea = await openSource();
+    await fireEvent.input(textarea, { target: { value: waiting.text.replace('Body', 'My edit') } });
+    mocks.saveDoc.mockRejectedValueOnce(new Error('500 save failed'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    expect(await screen.findByText('500 save failed')).toBeTruthy();
+    expect(textarea.value).toContain('status: waiting-approval');
+    expect(textarea.value).toContain('My edit');
+    expect(textarea.value).not.toContain('status: done');
+    expect(screen.queryByRole('button', { name: 'Reload (discard mine)' })).toBeNull();
+  });
+
+  it('refuses to accept a doc without frontmatter', async () => {
+    mocks.doc.mockResolvedValue({
+      ...detail,
+      status: 'waiting-approval',
+      resolution: null,
+      text: '# Report\n\nNo frontmatter\n'
+    });
+    const textarea = await openSource();
+    await fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    expect(await screen.findByText('Frontmatter is required before accepting.')).toBeTruthy();
+    expect(mocks.saveDoc).not.toHaveBeenCalled();
+    expect(textarea.value).toBe('# Report\n\nNo frontmatter\n');
   });
 
   it('renders Markdown and OpenUI CodeDiff blocks together in the editor', async () => {

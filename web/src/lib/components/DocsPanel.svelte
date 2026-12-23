@@ -377,11 +377,18 @@
     return payload;
   }
 
+  function missingCreateField(): 'title' | 'spec' | null {
+    if (!title.trim()) return 'title';
+    if ((template === 'decisions' || template === 'design') && !specSlug.trim()) return 'spec';
+    return null;
+  }
+
   async function save() {
     if (saving) return;
     if (isNew || !current) {
-      if (!title.trim()) {
-        errorMessage = 'Title is required.';
+      const missing = missingCreateField();
+      if (missing) {
+        errorMessage = missing === 'title' ? 'Title is required.' : 'Spec is required.';
         return;
       }
       saving = true;
@@ -414,7 +421,13 @@
   async function acceptDoc() {
     if (!current || saving) return;
     if (normalizeStatus(current.status, current.resolution).status !== 'in-progress') return;
+    if (!splitFront(text).front) {
+      errorMessage = 'Frontmatter is required before accepting.';
+      return;
+    }
     const nextText = acceptDocText(text);
+    const previousText = text;
+    const previousDirty = dirty;
     text = nextText;
     saving = true;
     errorMessage = '';
@@ -428,6 +441,8 @@
       });
       applySaved(saved);
     } catch (error) {
+      text = previousText;
+      dirty = previousDirty;
       setFailure(error);
       if (conflict) conflictRetry = { kind: 'save' };
     } finally {
@@ -492,9 +507,10 @@
     }
   }
 
-  async function ensureDoc(): Promise<DocDto | null> {
+  async function ensureDoc(): Promise<DocDto> {
     if (current && !isNew) return current;
-    if (!title.trim()) return null;
+    const missing = missingCreateField();
+    if (missing) throw new Error(missing === 'title' ? 'Add a title first' : 'Add a spec first');
     const created = await api.createDoc(projectId, createPayload());
     applySaved(created);
     return created;
@@ -504,7 +520,6 @@
     await uploadSaveChain;
     errorMessage = '';
     const doc = await ensureDoc();
-    if (!doc) throw new Error('Add a title first');
     const { name, dataBase64 } = await toPromptFile(file);
     const attached = await api.attachDocImage(projectId, { path: doc.path, name, imageBase64: dataBase64 });
     pendingUploadSaves += 1;
