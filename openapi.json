@@ -3657,7 +3657,7 @@
           },
           "spec": {
             "type": "string",
-            "description": "Spec slug under `<Project root>/.scratch/<spec>`."
+            "description": "Spec slug under `<Project root>/.wick/docs/specs/<spec>`."
           }
         }
       },
@@ -6039,7 +6039,7 @@
       },
       "Ticket": {
         "type": "object",
-        "description": "One `issues/NN-*.md` ticket; `parked` holds its `## Parked` section, `\"\"` when none.",
+        "description": "One `issues/<NN>-<slug>/issue.md` ticket; `parked` holds its `## Parked` section, `\"\"` when none.",
         "required": [
           "number",
           "status",
@@ -6059,6 +6059,12 @@
           },
           "parked": {
             "type": "string"
+          },
+          "resolution": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
             "type": "string"

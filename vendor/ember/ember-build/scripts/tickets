@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Print ticket progress from disk and check it.
 
-  tickets [--check] [--final] ISSUES_DIR...   without a dir and without --check: every .scratch/*/issues
+  tickets [--check] [--final] ISSUES_DIR...   without a dir and without --check: every .wick/docs/specs/*/issues
   tickets --selftest
 
 --check fails on a malformed ticket or a `done` ticket without evidence.
 --final (with --check) also fails when a ticket is neither done nor parked.
-The frontmatter is flat `key: value` lines, lists as `[01, 02]`; the daemon parses the same rules.
+The frontmatter is flat `key: value` lines, lists as `[01, 02]`; status aliases normalize (todo -> open,
+in-review/waiting-approval -> in-progress, fixed/accepted -> done, parked -> blocked + resolution parked).
+The daemon parses the same rules.
 """
 import glob
 import os
@@ -15,21 +17,34 @@ import sys
 import tempfile
 
 KEYS = ("status", "blocked_by", "starting_point", "review", "check", "commit", "docs")
-OPTIONAL = ("tier",)
-STATUSES = ("todo", "in-progress", "in-review", "done", "parked")
-NAME = re.compile(r"^(\d\d)-[a-z0-9][a-z0-9-]*\.md$")
+OPTIONAL = ("tier", "resolution")
+STATUSES = ("open", "in-progress", "blocked", "done")
+ALIASES = {"todo": "open", "in-review": "in-progress", "waiting-approval": "in-progress",
+           "fixed": "done", "accepted": "done", "parked": "blocked"}
+RESOLUTIONS = ("fixed", "accepted", "parked")
+RESOLUTION_STATUS = {"fixed": "done", "accepted": "done", "parked": "blocked"}
+NAME = re.compile(r"^(\d\d)-[a-z0-9][a-z0-9-]*$")
 LIST = re.compile(r"\[\s*(\d\d(\s*,\s*\d\d)*)?\s*\]")
+
+
+def normalize(fm):
+    raw = (fm.get("status") or "open").strip().lower()
+    status = ALIASES.get(raw, raw)
+    resolution = (fm.get("resolution") or "").strip().lower()
+    if not resolution and raw in RESOLUTIONS:
+        resolution = raw
+    return status, resolution
 
 
 def load(issues_dir):
     tickets = []
-    for path in sorted(glob.glob(os.path.join(issues_dir, "*.md"))):
-        name = os.path.basename(path)
+    for path in sorted(glob.glob(os.path.join(issues_dir, "*", "issue.md"))):
+        folder = os.path.basename(os.path.dirname(path))
         errs, fm = [], {}
         m = re.match(r"---\n(.*?)\n---\n(.*)", open(path, encoding="utf-8").read(), re.S)
-        nn = name[:2]
-        if not NAME.match(name):
-            errs.append("file name must be NN-slug.md")
+        nn = folder[:2]
+        if not NAME.match(folder):
+            errs.append("ticket folder must be NN-slug")
         if not m:
             errs.append("no frontmatter")
         else:
@@ -39,17 +54,23 @@ def load(issues_dir):
                     errs.append(f"unknown or malformed frontmatter line: {line!r}")
                 else:
                     fm[key.strip()] = value.strip()
-            errs += [f"missing key: {k}" for k in KEYS if k not in fm]
+            errs += [f"missing key: {k}" for k in KEYS if k not in fm and k != "status"]
         body = m.group(2) if m else ""
         title = re.search(rf"^# {nn}: (.+)$", body, re.M)
         if not title:
             errs.append(f"first heading must be '# {nn}: <title>'")
-        if fm.get("status", "todo") not in STATUSES:
-            errs.append(f"status must be one of {', '.join(STATUSES)}")
+        status, resolution = normalize(fm)
+        if status not in STATUSES:
+            errs.append(f"status must be one of {', '.join(STATUSES)} or a known alias")
+        if resolution and resolution not in RESOLUTIONS:
+            errs.append(f"resolution must be one of {', '.join(RESOLUTIONS)}")
+        elif resolution and status in STATUSES and RESOLUTION_STATUS.get(resolution) != status:
+            errs.append(f"resolution {resolution} does not fit status {status}")
         if "blocked_by" in fm and not LIST.fullmatch(fm["blocked_by"]):
             errs.append("blocked_by must look like [] or [01, 02]")
         tickets.append({"nn": nn, "path": path, "fm": fm, "errs": errs, "body": body,
-                        "title": title.group(1) if title else name})
+                        "title": title.group(1) if title else folder, "status": status,
+                        "resolution": resolution})
     return tickets
 
 
@@ -57,20 +78,22 @@ def problems(tickets, final):
     by_nn = {t["nn"]: t for t in tickets}
     out = [(t["path"], e) for t in tickets for e in t["errs"]]
     for t in tickets:
-        fm, status = t["fm"], t["fm"].get("status")
+        fm, status = t["fm"], t["status"]
+        raw = (fm.get("status") or "open").strip().lower()
+        resolution = t["resolution"]
         blockers = re.findall(r"\d\d", fm.get("blocked_by", ""))
         for b in blockers:
             if b not in by_nn:
                 out.append((t["path"], f"blocked_by names missing ticket {b}"))
-            elif status in ("in-progress", "in-review", "done") and by_nn[b]["fm"].get("status") != "done":
+            elif status in ("in-progress", "done") and by_nn[b]["status"] != "done":
                 out.append((t["path"], f"{status} while blocker {b} is not done"))
-        if status in ("in-review", "done") and not fm.get("starting_point"):
+        if (status == "done" or raw in ("in-review", "waiting-approval")) and not fm.get("starting_point"):
             out.append((t["path"], f"{status} needs starting_point"))
         if status == "done":
             out += [(t["path"], f"done needs {k}") for k in ("review", "check", "commit", "docs") if not fm.get(k)]
-        if status == "parked" and not re.search(r"^## Parked$", t["body"], re.M):
+        if status == "blocked" and resolution == "parked" and not re.search(r"^## Parked$", t["body"], re.M):
             out.append((t["path"], "parked needs a '## Parked' section naming the open question"))
-        if final and status not in ("done", "parked"):
+        if final and not (status == "done" or (status == "blocked" and resolution == "parked")):
             out.append((t["path"], f"final check: status is {status}"))
     return out
 
@@ -79,33 +102,52 @@ def show(issues_dir, tickets):
     print(issues_dir)
     for t in tickets:
         blockers = ",".join(re.findall(r"\d\d", t["fm"].get("blocked_by", ""))) or "-"
-        print(f"{t['nn']} {t['fm'].get('status', '?'):<11} {blockers:<8} {t['title']}")
-    counts = {s: sum(t["fm"].get("status") == s for t in tickets) for s in STATUSES}
+        print(f"{t['nn']} {t['status']:<11} {blockers:<8} {t['title']}")
+    counts = {s: sum(t["status"] == s for t in tickets) for s in STATUSES}
     print(f"{len(tickets)} tickets: " + ", ".join(f"{n} {s}" for s, n in counts.items() if n))
 
 
 def selftest():
-    def write(d, name, status, blocked="[]", done_fields=True, parked=False):
-        fields = {"status": status, "blocked_by": blocked, "starting_point": "abc123",
+    def write(d, name, status, blocked="[]", done_fields=True, parked=False, resolution="", starting="abc123"):
+        fields = {"status": status, "blocked_by": blocked, "starting_point": starting,
                   "review": "r.md" if done_fields else "", "check": "ok", "commit": "uncommitted", "docs": "none"}
+        if resolution:
+            fields["resolution"] = resolution
+            fields["resolution"] = resolution
         head = "\n".join(f"{k}: {v}" for k, v in fields.items())
         extra = "\n## Parked\nWhich name?\n" if parked else ""
-        open(os.path.join(d, name), "w").write(f"---\n{head}\n---\n# {name[:2]}: title\n{extra}")
+        folder = os.path.join(d, name)
+        os.makedirs(folder, exist_ok=True)
+        open(os.path.join(folder, "issue.md"), "w").write(f"---\n{head}\n---\n# {name[:2]}: title\n{extra}")
 
     with tempfile.TemporaryDirectory() as tmp:
         d = os.path.join(tmp, "slug", "issues")
         os.makedirs(d)
-        write(d, "01-a.md", "done")
-        write(d, "02-b.md", "done", "[01]", done_fields=False)
-        write(d, "03-c.md", "todo", "[02]")
-        write(d, "04-d.md", "parked", parked=True)
-        got = problems(load(d), final=False)
+        write(d, "01-a", "done")
+        write(d, "02-b", "done", "[01]", done_fields=False)
+        write(d, "03-c", "todo", "[02]")
+        write(d, "04-d", "parked", parked=True)
+        rows = load(d)
+        assert [t["status"] for t in rows] == ["done", "done", "open", "blocked"], rows
+        assert rows[3]["resolution"] == "parked", rows
+        got = problems(rows, final=False)
         assert [m for _, m in got] == ["done needs review"], got
-        got = problems(load(d), final=True)
-        assert [m for _, m in got] == ["done needs review", "final check: status is todo"], got
-        write(d, "05-e.md", "in-progress", "[03]")
+        got = problems(rows, final=True)
+        assert [m for _, m in got] == ["done needs review", "final check: status is open"], got
+        write(d, "05-e", "in-progress", "[03]")
         assert any("blocker 03 is not done" in m for _, m in problems(load(d), final=False))
-    print("selftest ok")
+        write(d, "06-f", "waiting-approval", "[]")
+        write(d, "07-g", "accepted", "[]")
+        rows = load(d)
+        assert rows[5]["status"] == "in-progress", rows
+        assert (rows[6]["status"], rows[6]["resolution"]) == ("done", "accepted"), rows
+        write(d, "08-h", "open", "[]", resolution="parked")
+        write(d, "09-i", "done", "[]", resolution="bogus")
+        write(d, "10-j", "waiting-approval", "[]", starting="")
+        got = [m for _, m in problems(load(d), final=False)]
+        assert any("resolution parked does not fit status open" in m for m in got), got
+        assert any("resolution must be one of" in m for m in got), got
+        assert any("in-progress needs starting_point" in m for m in got), got
 
 
 def main(argv):
@@ -114,9 +156,9 @@ def main(argv):
     flags = {a for a in argv if a.startswith("--")}
     dirs = [a for a in argv if not a.startswith("--")]
     if not dirs and "--check" not in flags:  # tickets written before the frontmatter format would flood --check
-        dirs = sorted(glob.glob(".scratch/*/issues"))
+        dirs = sorted(glob.glob(".wick/docs/specs/*/issues"))
     if not dirs:
-        sys.exit("name the issues directory: tickets --check .scratch/<slug>/issues")
+        sys.exit("name the issues directory: tickets --check .wick/docs/specs/<slug>/issues")
     bad = []
     for d in dirs:
         tickets = load(d)

@@ -60,19 +60,33 @@ async fn call(state: &AppState, id: &str, body: Value) -> (StatusCode, String) {
     (status, String::from_utf8(bytes.to_vec()).unwrap())
 }
 
-fn copy_fixture(root: &Path, spec: &str) {
-    let target = root.join(".scratch").join(spec).join("issues");
-    std::fs::create_dir_all(&target).unwrap();
-    for entry in std::fs::read_dir(FIXTURE).unwrap() {
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
         let entry = entry.unwrap();
-        std::fs::copy(entry.path(), target.join(entry.file_name())).unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
     }
 }
 
-fn write(root: &Path, spec: &str, name: &str, text: &str) {
-    let dir = root.join(".scratch").join(spec).join("issues");
+fn copy_fixture(root: &Path, spec: &str) {
+    let from = Path::new(FIXTURE).join(".wick/docs/specs/demo");
+    let target = root.join(".wick/docs/specs").join(spec);
+    copy_tree(&from, &target);
+}
+
+fn write(root: &Path, spec: &str, folder: &str, text: &str) {
+    let dir = root
+        .join(".wick/docs/specs")
+        .join(spec)
+        .join("issues")
+        .join(folder);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join(name), text).unwrap();
+    std::fs::write(dir.join("issue.md"), text).unwrap();
 }
 
 fn saved(state: &AppState, id: &str) -> Value {
@@ -91,13 +105,13 @@ async fn a_link_answers_the_ticket_table_and_saves_the_spec() {
     let (status, body) = call(&state, "parent", json!({"spec": "demo"})).await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
-    let issues = std::fs::canonicalize(dir.path().join(".scratch/demo/issues")).unwrap();
+    let issues = std::fs::canonicalize(dir.path().join(".wick/docs/specs/demo/issues")).unwrap();
     let table = format!("{}\n", issues.display())
         + "01 in-progress -        First ticket\n\
-           02 todo        01       Second ticket\n\
-           03 parked      -        Third ticket\n\
+           02 open        01       Second ticket\n\
+           03 blocked     -        Third ticket\n\
            04 done        -        Fourth ticket\n\
-           4 tickets: 1 todo, 1 in-progress, 1 done, 1 parked\n";
+           4 tickets: 1 open, 1 in-progress, 1 blocked, 1 done\n";
     assert_eq!(body, table);
     let link = saved(&state, "parent");
     assert_eq!(link["spec"], "demo");
@@ -156,7 +170,7 @@ async fn a_typo_names_the_missing_issues_path() {
         body,
         format!(
             "no ticket with frontmatter in {}",
-            dir.path().join(".scratch/my-spce/issues").display()
+            dir.path().join(".wick/docs/specs/my-spce/issues").display()
         )
     );
     assert!(!state
@@ -170,12 +184,12 @@ async fn a_typo_names_the_missing_issues_path() {
 async fn a_ticket_without_frontmatter_is_rejected_with_its_file() {
     let dir = tempfile::tempdir().unwrap();
     let state = setup(dir.path()).await;
-    write(dir.path(), "legacy", "01-old.md", "# 01: Old style\n");
+    write(dir.path(), "legacy", "01-old", "# 01: Old style\n");
 
     let (status, body) = call(&state, "parent", json!({"spec": "legacy"})).await;
 
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert!(body.contains("01-old.md"), "{body}");
+    assert!(body.contains("01-old/issue.md"), "{body}");
     assert!(body.ends_with(": no frontmatter"), "{body}");
 }
 
@@ -218,14 +232,14 @@ async fn a_symlinked_spec_cannot_leave_the_project() {
     let dir = tempfile::tempdir().unwrap();
     let state = setup(dir.path()).await;
     let outside = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(outside.path().join("issues")).unwrap();
+    std::fs::create_dir_all(outside.path().join("issues/01-a")).unwrap();
     std::fs::write(
-        outside.path().join("issues/01-a.md"),
+        outside.path().join("issues/01-a/issue.md"),
         "---\nstatus: todo\nblocked_by: []\n---\n# 01: A\n",
     )
     .unwrap();
-    std::fs::create_dir_all(dir.path().join(".scratch")).unwrap();
-    std::os::unix::fs::symlink(outside.path(), dir.path().join(".scratch/escape")).unwrap();
+    std::fs::create_dir_all(dir.path().join(".wick/docs/specs")).unwrap();
+    std::os::unix::fs::symlink(outside.path(), dir.path().join(".wick/docs/specs/escape")).unwrap();
 
     let (status, body) = call(&state, "parent", json!({"spec": "escape"})).await;
 
@@ -235,6 +249,28 @@ async fn a_symlinked_spec_cannot_leave_the_project() {
         body.contains(&outside.path().display().to_string()),
         "{body}"
     );
+}
+
+#[tokio::test]
+async fn a_symlinked_ticket_folder_cannot_leave_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = setup(dir.path()).await;
+    copy_fixture(dir.path(), "demo");
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(
+        outside.path().join("issue.md"),
+        "---\nstatus: open\nblocked_by: []\n---\n# 05: Outside\n",
+    )
+    .unwrap();
+    let folder = dir.path().join(".wick/docs/specs/demo/issues/05-outside");
+    std::os::unix::fs::symlink(outside.path(), &folder).unwrap();
+    let real = std::fs::canonicalize(outside.path().join("issue.md")).unwrap();
+
+    let (status, body) = call(&state, "parent", json!({"spec": "demo"})).await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body.contains("05-outside/issue.md"), "{body}");
+    assert!(body.contains(&real.display().to_string()), "{body}");
 }
 
 #[tokio::test]
@@ -321,17 +357,26 @@ async fn status_event(state: &AppState, id: &str, word: &str) {
 
 /// Pushes the ticket files and the link back by `minutes`, which is what `ageMs` reads.
 fn backdate(state: &AppState, id: &str, root: &Path, spec: &str, minutes: u64) {
-    let back = SystemTime::now() - Duration::from_secs(minutes * 60);
-    let dir = root.join(".scratch").join(spec).join("issues");
-    let mut files: Vec<_> = std::fs::read_dir(&dir)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .collect();
-    files.push(state.data_root.session_dir(id).join("build.json"));
-    for file in files {
-        let handle = std::fs::File::options().write(true).open(&file).unwrap();
-        handle.set_modified(back).unwrap();
+    fn touch_tree(path: &Path, back: SystemTime) {
+        for entry in std::fs::read_dir(path).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_type().unwrap().is_dir() {
+                touch_tree(&entry.path(), back);
+            } else {
+                let handle = std::fs::File::options()
+                    .write(true)
+                    .open(entry.path())
+                    .unwrap();
+                handle.set_modified(back).unwrap();
+            }
+        }
     }
+    let back = SystemTime::now() - Duration::from_secs(minutes * 60);
+    let base = root.join(".wick/docs/specs").join(spec);
+    touch_tree(&base, back);
+    let file = state.data_root.session_dir(id).join("build.json");
+    let handle = std::fs::File::options().write(true).open(file).unwrap();
+    handle.set_modified(back).unwrap();
 }
 
 async fn working_child(state: &AppState, parent: &str) {
@@ -423,14 +468,14 @@ async fn a_complete_build_is_dropped_while_the_session_works() {
     write(
         dir.path(),
         "done",
-        "01-a.md",
+        "01-a",
         "---\nstatus: done\n---\n# 01: A\n",
     );
     write(
         dir.path(),
         "done",
-        "02-b.md",
-        "---\nstatus: parked\n---\n# 02: B\n",
+        "02-b",
+        "---\nstatus: blocked\nresolution: parked\n---\n# 02: B\n",
     );
     call(&state, "parent", json!({"spec": "done"})).await;
     status_event(&state, "parent", "working").await;
@@ -469,15 +514,15 @@ async fn a_single_broken_ticket_is_skipped_and_a_broken_spec_is_dropped() {
     let state = setup(dir.path()).await;
     copy_fixture(dir.path(), "demo");
     call(&state, "parent", json!({"spec": "demo"})).await;
-    write(dir.path(), "demo", "01-one.md", "# 01: no frontmatter\n");
+    write(dir.path(), "demo", "01-one", "# 01: no frontmatter\n");
 
     let listed = builds(&state).await;
     assert_eq!(listed.len(), 1, "{listed:?}");
     assert_eq!(listed[0]["total"], 3);
     for (name, body) in [
-        ("02-two.md", "# 02: legacy\n"),
-        ("03-three.md", "# 03: legacy\n"),
-        ("04-four.md", "# 04: legacy\n"),
+        ("02-two", "# 02: legacy\n"),
+        ("03-three", "# 03: legacy\n"),
+        ("04-four", "# 04: legacy\n"),
     ] {
         write(dir.path(), "demo", name, body);
     }
@@ -503,9 +548,10 @@ async fn detail_of(state: &AppState, id: &str) -> (StatusCode, String) {
 }
 
 fn log_lines(root: &Path, spec: &str, count: u64) {
-    let dir = root.join(".scratch").join(spec);
+    let dir = root.join(".wick/docs/specs").join(spec);
     std::fs::create_dir_all(&dir).unwrap();
-    let text: String = (1..=count).map(|n| format!("line {n}\n")).collect();
+    let mut text = String::from("---\ntype: note\n---\n");
+    text.extend((1..=count).map(|n| format!("line {n}\n")));
     std::fs::write(dir.join("build-log.md"), text).unwrap();
 }
 
@@ -538,14 +584,96 @@ async fn detail_after_end_reports_ended_with_tickets_and_log_tail() {
     assert_eq!(tickets[0]["blockedBy"], json!([]));
     assert_eq!(tickets[0]["title"], "First ticket");
     assert_eq!(tickets[0]["parked"], "");
+    assert_eq!(tickets[1]["status"], "open");
     assert_eq!(tickets[1]["blockedBy"], json!(["01"]));
     assert_eq!(tickets[1]["title"], "Second ticket");
+    assert!(tickets[1].get("resolution").is_none(), "{detail}");
+    assert_eq!(tickets[2]["status"], "blocked");
+    assert_eq!(tickets[2]["resolution"], "parked");
     assert_eq!(
         tickets[2]["parked"],
         "Which name does the third option take?"
     );
     let tail: String = (6..=25).map(|n| format!("line {n}\n")).collect();
     assert_eq!(detail["logTail"], tail.trim_end_matches('\n'));
+}
+
+#[tokio::test]
+async fn detail_normalizes_aliases_and_ignores_docs_and_log_note_frontmatter() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = setup(dir.path()).await;
+    let base = dir.path().join(".wick/docs/specs/aliases");
+    write(
+        dir.path(),
+        "aliases",
+        "01-a",
+        "---\nstatus: waiting-approval\nblocked_by: []\n---\n# 01: A\n",
+    );
+    write(
+        dir.path(),
+        "aliases",
+        "02-b",
+        "---\nstatus: fixed\nblocked_by: [01]\n---\n# 02: B\n",
+    );
+    write(
+        dir.path(),
+        "aliases",
+        "03-c",
+        "---\nstatus: blocked\nresolution: parked\nblocked_by: []\n---\n# 03: C\n",
+    );
+    write(
+        dir.path(),
+        "aliases",
+        "04-d",
+        "---\nstatus: done\nresolution: accepted\nblocked_by: []\n---\n# 04: D\n",
+    );
+    write(
+        dir.path(),
+        "aliases",
+        "05-e",
+        "---\nblocked_by: []\n---\n# 05: E\n",
+    );
+    std::fs::write(base.join("decisions.md"), "# Decisions\n").unwrap();
+    std::fs::write(
+        base.join("build-log.md"),
+        "---\ntype: note\n---\nline one\nline two\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(base.join("issues/not-a-ticket")).unwrap();
+    std::fs::write(base.join("issues/not-a-ticket/notes.md"), "not a ticket\n").unwrap();
+
+    let (status, body) = call(&state, "parent", json!({"spec": "aliases"})).await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let issues = std::fs::canonicalize(base.join("issues")).unwrap();
+    let table = format!("{}\n", issues.display())
+        + "01 in-progress -        A\n\
+           02 done        01       B\n\
+           03 blocked     -        C\n\
+           04 done        -        D\n\
+           05 open        -        E\n\
+           5 tickets: 1 open, 1 in-progress, 1 blocked, 2 done\n";
+    assert_eq!(body, table);
+
+    let (status, body) = detail_of(&state, "parent").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let detail: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(detail["done"], 2);
+    assert_eq!(detail["parked"], 1);
+    assert_eq!(detail["building"], true);
+    assert_eq!(detail["logTail"], "line one\nline two");
+    let tickets = detail["tickets"].as_array().unwrap();
+    assert_eq!(tickets.len(), 5);
+    assert_eq!(tickets[0]["status"], "in-progress");
+    assert!(tickets[0].get("resolution").is_none(), "{detail}");
+    assert_eq!(tickets[1]["status"], "done");
+    assert_eq!(tickets[1]["resolution"], "fixed");
+    assert_eq!(tickets[2]["status"], "blocked");
+    assert_eq!(tickets[2]["resolution"], "parked");
+    assert_eq!(tickets[3]["status"], "done");
+    assert_eq!(tickets[3]["resolution"], "accepted");
+    assert_eq!(tickets[4]["status"], "open");
+    assert!(tickets[4].get("resolution").is_none(), "{detail}");
 }
 
 #[tokio::test]
@@ -605,7 +733,7 @@ async fn detail_reports_live_complete_unreadable_quiet_and_superseded() {
     let detail: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(detail["state"], "live");
 
-    for name in ["01-one.md", "02-two.md", "03-three.md", "04-four.md"] {
+    for name in ["01-one", "02-two", "03-three", "04-four"] {
         write(dir.path(), "demo", name, "# no frontmatter\n");
     }
     let (_, body) = detail_of(&state, "other").await;
@@ -616,17 +744,72 @@ async fn detail_reports_live_complete_unreadable_quiet_and_superseded() {
     write(
         dir.path(),
         "done",
-        "01-a.md",
+        "01-a",
         "---\nstatus: done\n---\n# 01: A\n",
     );
     write(
         dir.path(),
         "done",
-        "02-b.md",
-        "---\nstatus: parked\n---\n# 02: B\n",
+        "02-b",
+        "---\nstatus: blocked\nresolution: parked\n---\n# 02: B\n",
     );
     call(&state, "other", json!({"spec": "done"})).await;
     let (_, body) = detail_of(&state, "other").await;
     let detail: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(detail["state"], "complete");
+}
+
+#[tokio::test]
+async fn mismatched_or_unknown_resolution_is_rejected() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = setup(dir.path()).await;
+    for (body, reason) in [
+        (
+            "---\nstatus: open\nresolution: parked\n---\n# 01: A\n",
+            "resolution Some(\"parked\") does not fit status \"open\"",
+        ),
+        (
+            "---\nstatus: blocked\nresolution: fixed\n---\n# 01: A\n",
+            "resolution Some(\"fixed\") does not fit status \"blocked\"",
+        ),
+        (
+            "---\nstatus: done\nresolution: parked\n---\n# 01: A\n",
+            "resolution Some(\"parked\") does not fit status \"done\"",
+        ),
+        (
+            "---\nstatus: done\nresolution: bogus\n---\n# 01: A\n",
+            "unknown resolution \"bogus\"",
+        ),
+    ] {
+        write(dir.path(), "bad", "01-a", body);
+        let (status, body) = call(&state, "parent", json!({"spec": "bad"})).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert!(body.contains(reason), "{body}");
+    }
+}
+
+#[tokio::test]
+async fn a_symlinked_build_log_cannot_leave_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let state = setup(dir.path()).await;
+    write(
+        dir.path(),
+        "demo",
+        "01-a",
+        "---\nstatus: open\n---\n# 01: A\n",
+    );
+    call(&state, "parent", json!({"spec": "demo"})).await;
+    let secret = outside.path().join("secret.md");
+    std::fs::write(&secret, "secret\n").unwrap();
+    std::os::unix::fs::symlink(
+        &secret,
+        dir.path().join(".wick/docs/specs/demo/build-log.md"),
+    )
+    .unwrap();
+
+    let (status, body) = detail_of(&state, "parent").await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body.contains("leaves the Project root"), "{body}");
 }

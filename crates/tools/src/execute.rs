@@ -1859,7 +1859,7 @@ def _bind_namespace(ns):
 _BUILTINS = __BUILTINS__
 _BUILTIN_NAMES = frozenset(_BUILTINS)
 _INTERNAL_SPECS = {
-    "build": {"sig": "build(spec, end)", "desc": "Link this Session to the spec it builds; end ends the link."},
+    "build": {"sig": "build(spec, end)", "desc": "Link this Session to the spec it builds under .wick/docs/specs/<spec>/issues; end ends the link."},
     "execute": {"sig": "execute(code=None, reset=False, timeout=120, background=False)", "desc": "Run Python in the persistent REPL."},
     "save": {"sig": "save(name, code, description, scope=\"project\")", "desc": "Save a reusable Python script under project or global scope."},
     "run": {"sig": "run(name, **args)", "desc": "Run a saved script or any .py file path, passing kwargs as args and returning scope['result']."},

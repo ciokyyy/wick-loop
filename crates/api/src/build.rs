@@ -1,5 +1,5 @@
 //! Build links: a build Session names the spec it works, and the daemon stores and reads it.
-//! Ticket frontmatter is parsed here, hand-rolled like `tools/src/skills.rs`.
+//! Ticket frontmatter and statuses come from the shared `tools::project_docs` parser.
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path as FsPath, PathBuf};
@@ -22,7 +22,7 @@ const MAX_FILE: u64 = 64 * 1024;
 /// Longer parked text is cut: the whole text rides in the API answer.
 const MAX_PARKED: usize = 2 * 1024;
 const MAX_TITLE: usize = 120;
-const STATUSES: [&str; 5] = ["todo", "in-progress", "in-review", "done", "parked"];
+const STATUSES: [&str; 4] = ["open", "in-progress", "blocked", "done"];
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -35,18 +35,20 @@ pub struct Link {
 
 #[derive(ToSchema)]
 pub struct BuildRequest {
-    /// Spec slug under `<Project root>/.scratch/<spec>`.
+    /// Spec slug under `<Project root>/.wick/docs/specs/<spec>`.
     pub spec: String,
     #[schema(default = false, required = false)]
     pub end: bool,
 }
 
-/// One `issues/NN-*.md` ticket; `parked` holds its `## Parked` section, `""` when none.
+/// One `issues/<NN>-<slug>/issue.md` ticket; `parked` holds its `## Parked` section, `""` when none.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Ticket {
     pub number: String,
     pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolution: Option<String>,
     pub blocked_by: Vec<String>,
     pub title: String,
     pub parked: String,
@@ -63,7 +65,7 @@ pub async fn link(
     Json(body): Json<Value>,
 ) -> Result<String, Error> {
     let (spec, end) = request(body)?;
-    if !valid_spec(&spec) {
+    if !crate::project_docs::is_valid_spec_slug(&spec) {
         return Err((
             StatusCode::BAD_REQUEST,
             format!("bad spec {spec:?}: use letters, digits and inner dashes, at most 64"),
@@ -101,7 +103,12 @@ pub async fn link(
         write_link(&path, &link).await?;
         return Ok(format!("ended {spec}"));
     }
-    let issues = project.root.join(".scratch").join(&spec).join("issues");
+    let issues = project
+        .root
+        .join(crate::project_docs::DOCS_ROOT)
+        .join("specs")
+        .join(&spec)
+        .join("issues");
     let missing = || {
         (
             StatusCode::BAD_REQUEST,
@@ -128,7 +135,8 @@ pub async fn link(
         ));
     }
     let list = real.clone();
-    let tickets = tokio::task::spawn_blocking(move || read_spec(&list))
+    let root_for_spec = root.clone();
+    let tickets = tokio::task::spawn_blocking(move || read_spec(&root_for_spec, &list))
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
         .map_err(|reason| (StatusCode::BAD_REQUEST, reason))?;
@@ -295,9 +303,11 @@ pub async fn detail(
         .root
         .clone();
     let spec = record.summary.spec.clone();
-    let log_tail = tokio::task::spawn_blocking(move || read_log_tail(&root, &spec))
+    let log_root = root.clone();
+    let log_tail = tokio::task::spawn_blocking(move || read_log_tail(&log_root, &spec))
         .await
-        .unwrap_or_default();
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
     let summary = record.summary.clone();
     Ok(Json(BuildDetail {
         session_id: summary.session_id,
@@ -337,7 +347,9 @@ async fn read_link(
         .count();
     let parked = tickets
         .iter()
-        .filter(|ticket| ticket.status == "parked")
+        .filter(|ticket| {
+            ticket.status == "blocked" && ticket.resolution.as_deref() == Some("parked")
+        })
         .count();
     Some(Linked {
         summary: BuildSummary {
@@ -347,9 +359,7 @@ async fn read_link(
             total: tickets.len(),
             done,
             parked,
-            building: tickets
-                .iter()
-                .any(|ticket| ticket.status == "in-progress" || ticket.status == "in-review"),
+            building: tickets.iter().any(|ticket| ticket.status == "in-progress"),
             age_ms: now.saturating_sub(newest),
         },
         started_at_ms: link.started_at_ms,
@@ -373,14 +383,33 @@ fn superseder(linked: &[Linked], index: usize) -> Option<String> {
         .map(|other| other.summary.session_id.clone())
 }
 
-fn read_log_tail(root: &FsPath, spec: &str) -> String {
-    let file = root.join(".scratch").join(spec).join("build-log.md");
-    let Ok(text) = std::fs::read_to_string(file) else {
-        return String::new();
+fn read_log_tail(root: &FsPath, spec: &str) -> Result<String, String> {
+    let root_real = std::fs::canonicalize(root)
+        .map_err(|error| format!("cannot resolve Project root {}: {error}", root.display()))?;
+    let file = root
+        .join(crate::project_docs::DOCS_ROOT)
+        .join("specs")
+        .join(spec)
+        .join("build-log.md");
+    let real = match std::fs::canonicalize(&file) {
+        Ok(real) => real,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
+        Err(error) => return Err(format!("{}: {error}", file.display())),
     };
-    let lines: Vec<&str> = text.lines().collect();
+    if !real.starts_with(&root_real) {
+        return Err(format!(
+            "{} leaves the Project root: {}",
+            file.display(),
+            real.display()
+        ));
+    }
+    let Ok(text) = std::fs::read_to_string(real) else {
+        return Ok(String::new());
+    };
+    let (_, body) = crate::project_docs::Frontmatter::parse(&text);
+    let lines: Vec<&str> = body.lines().collect();
     let start = lines.len().saturating_sub(LOG_LINES);
-    lines[start..].join("\n")
+    Ok(lines[start..].join("\n"))
 }
 
 fn classify(linked: &[Linked], index: usize, working: bool) -> LinkState {
@@ -430,18 +459,34 @@ async fn family_working(state: &AppState, metas: &[store::SessionMeta], id: &str
 }
 
 fn spec_snapshot(root: &FsPath, spec: &str, link_file: &FsPath) -> (Vec<Ticket>, u64) {
-    let base = root.join(".scratch").join(spec);
+    let base = root
+        .join(crate::project_docs::DOCS_ROOT)
+        .join("specs")
+        .join(spec);
     let mut newest = mtime_ms(link_file).unwrap_or(0);
-    if let Some(time) = mtime_ms(&base.join("build-log.md")) {
-        newest = newest.max(time);
-    }
     let mut tickets = Vec::new();
-    if let Ok(files) = ticket_files(&base.join("issues")) {
-        for file in files {
-            if let Some(time) = mtime_ms(&file) {
+    let Ok(root_real) = std::fs::canonicalize(root) else {
+        return (tickets, newest);
+    };
+    if let Ok(real) = std::fs::canonicalize(base.join("build-log.md")) {
+        if real.starts_with(&root_real) {
+            if let Some(time) = mtime_ms(&real) {
                 newest = newest.max(time);
             }
-            if let Ok(ticket) = read_ticket(&file) {
+        }
+    }
+    if let Ok(files) = ticket_files(&base.join("issues")) {
+        for file in files {
+            let Ok(real) = std::fs::canonicalize(&file) else {
+                continue;
+            };
+            if !real.starts_with(&root_real) {
+                continue;
+            }
+            if let Some(time) = mtime_ms(&real) {
+                newest = newest.max(time);
+            }
+            if let Ok(ticket) = read_ticket(&real) {
                 tickets.push(ticket);
             }
         }
@@ -493,18 +538,6 @@ fn request(body: Value) -> Result<(String, bool), Error> {
     Ok((spec, end))
 }
 
-/// `^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$` without a regex crate.
-fn valid_spec(spec: &str) -> bool {
-    fn letter(byte: u8) -> bool {
-        byte.is_ascii_lowercase() || byte.is_ascii_digit()
-    }
-    let bytes = spec.as_bytes();
-    matches!(bytes.len(), 1..=64)
-        && letter(bytes[0])
-        && letter(bytes[bytes.len() - 1])
-        && bytes.iter().all(|byte| letter(*byte) || *byte == b'-')
-}
-
 /// One Session's `build.json` read-modify-write. `end` carries no version, so the lock spans it.
 fn lock_for(id: &str) -> Arc<tokio::sync::Mutex<()>> {
     static LOCKS: OnceLock<StdMutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> =
@@ -540,12 +573,23 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// Parses every `NN-*.md` in `issues`; any parse failure fails the whole spec, naming the file.
-fn read_spec(issues: &FsPath) -> Result<Vec<Ticket>, String> {
+/// Parses every `issues/<NN>-<slug>/issue.md`; any failure fails the spec, naming the file.
+fn read_spec(root: &FsPath, issues: &FsPath) -> Result<Vec<Ticket>, String> {
     let files = ticket_files(issues)?;
+    let root = std::fs::canonicalize(root)
+        .map_err(|error| format!("cannot resolve Project root {}: {error}", root.display()))?;
     let mut tickets = Vec::new();
     for file in files {
-        tickets.push(read_ticket(&file)?);
+        let real =
+            std::fs::canonicalize(&file).map_err(|error| format!("{}: {error}", file.display()))?;
+        if !real.starts_with(&root) {
+            return Err(format!(
+                "{} leaves the Project root: {}",
+                file.display(),
+                real.display()
+            ));
+        }
+        tickets.push(read_ticket(&real)?);
     }
     if tickets.is_empty() {
         return Err(format!(
@@ -557,38 +601,52 @@ fn read_spec(issues: &FsPath) -> Result<Vec<Ticket>, String> {
 }
 
 fn ticket_files(issues: &FsPath) -> Result<Vec<PathBuf>, String> {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(issues)
-        .map_err(|_| format!("no ticket with frontmatter in {}", issues.display()))?
-        .filter_map(|entry| entry.ok())
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(is_ticket)
-        })
-        .collect();
+    let mut files = Vec::new();
+    let entries = std::fs::read_dir(issues)
+        .map_err(|_| format!("no ticket with frontmatter in {}", issues.display()))?;
+    for entry in entries.flatten() {
+        let folder = entry.path();
+        let is_ticket = folder
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(is_ticket_folder);
+        if is_ticket {
+            let file = folder.join("issue.md");
+            if file.is_file() {
+                files.push(file);
+            }
+        }
+    }
     files.sort();
     Ok(files)
 }
 
+fn is_ticket_folder(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    if !(bytes.len() > 3
+        && bytes[0].is_ascii_digit()
+        && bytes[1].is_ascii_digit()
+        && bytes[2] == b'-')
+    {
+        return false;
+    }
+    let mut slug = name[3..].chars();
+    let Some(first) = slug.next() else {
+        return false;
+    };
+    (first.is_ascii_lowercase() || first.is_ascii_digit())
+        && slug.all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-')
+}
+
 fn read_ticket(file: &FsPath) -> Result<Ticket, String> {
     let name = file
-        .file_name()
+        .parent()
+        .and_then(|folder| folder.file_name())
         .and_then(|name| name.to_str())
         .unwrap_or_default();
     let text = read_limited(file).map_err(|error| format!("{}: {error}", file.display()))?;
     parse_ticket(name, &text).map_err(|reason| format!("{}: {reason}", file.display()))
 }
-
-fn is_ticket(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    bytes.len() > 5
-        && bytes[0].is_ascii_digit()
-        && bytes[1].is_ascii_digit()
-        && bytes[2] == b'-'
-        && name.ends_with(".md")
-}
-
 /// Reads at most `MAX_FILE`; a frontmatter block that does not close inside it is a parse error.
 fn read_limited(path: &FsPath) -> Result<String, String> {
     let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
@@ -601,49 +659,61 @@ fn read_limited(path: &FsPath) -> Result<String, String> {
 
 fn parse_ticket(name: &str, text: &str) -> Result<Ticket, String> {
     let body = text.strip_prefix("---\n").ok_or("no frontmatter")?;
-    let (front, rest) = match body.split_once("\n---\n") {
-        Some((front, rest)) => (front, rest),
-        None => (
-            body.strip_suffix("\n---").ok_or("unclosed frontmatter")?,
-            "",
-        ),
-    };
-    let mut status = None;
-    let mut blocked_by = Vec::new();
-    for line in front.lines() {
-        let Some((key, value)) = line.split_once(':') else {
-            continue;
-        };
-        match key.trim() {
-            "status" => status = Some(value.trim().to_string()),
-            "blocked_by" => blocked_by = blockers(value),
-            _ => {}
+    if !body.contains("\n---\n") && !body.ends_with("\n---") {
+        return Err("unclosed frontmatter".to_string());
+    }
+    let (front, rest) = crate::project_docs::Frontmatter::parse(text);
+    if let Some(raw) = front.raw_status() {
+        if !is_known_status(raw) {
+            return Err(format!("unknown status {raw:?}"));
         }
     }
-    let status = status.ok_or("missing status")?;
-    if !STATUSES.contains(&status.as_str()) {
-        return Err(format!("unknown status {status:?}"));
+    if let Some(raw) = front.raw_resolution() {
+        if !matches!(
+            raw.trim().to_ascii_lowercase().as_str(),
+            "fixed" | "accepted" | "parked"
+        ) {
+            return Err(format!("unknown resolution {raw:?}"));
+        }
+    }
+    let (status, resolution) = front.normalized_status();
+    let status_text = status.as_str();
+    let resolution_text = resolution.map(|value| value.as_str());
+    let fits = matches!(
+        (status_text, resolution_text),
+        ("open" | "in-progress", None)
+            | ("blocked", None | Some("parked"))
+            | ("done", None | Some("fixed") | Some("accepted"))
+    );
+    if !fits {
+        return Err(format!(
+            "resolution {resolution_text:?} does not fit status {status_text:?}"
+        ));
     }
     Ok(Ticket {
         number: name[..2].to_string(),
-        status,
-        blocked_by,
+        status: status_text.to_string(),
+        resolution: resolution_text.map(str::to_string),
+        blocked_by: front.blocked_by(),
         title: title(rest),
         parked: parked(rest),
     })
 }
 
-fn blockers(value: &str) -> Vec<String> {
-    value
-        .trim()
-        .strip_prefix('[')
-        .and_then(|inner| inner.strip_suffix(']'))
-        .unwrap_or("")
-        .split(',')
-        .map(str::trim)
-        .filter(|token| !token.is_empty())
-        .map(str::to_string)
-        .collect()
+fn is_known_status(raw: &str) -> bool {
+    matches!(
+        raw.trim().to_ascii_lowercase().as_str(),
+        "open"
+            | "todo"
+            | "in-progress"
+            | "in-review"
+            | "waiting-approval"
+            | "blocked"
+            | "parked"
+            | "done"
+            | "fixed"
+            | "accepted"
+    )
 }
 
 /// First `# NN: title` heading, control characters removed, cut to `MAX_TITLE` characters.
@@ -724,10 +794,14 @@ mod tests {
         PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/build"))
     }
 
+    fn fixture_issues() -> PathBuf {
+        fixture().join(".wick/docs/specs/demo/issues")
+    }
+
     #[test]
     fn spec_slugs_are_short_and_lowercase() {
         for spec in ["demo", "a", "0", "my-spec-2", &"a".repeat(64)] {
-            assert!(valid_spec(spec), "{spec}");
+            assert!(crate::project_docs::is_valid_spec_slug(spec), "{spec}");
         }
         for spec in [
             "",
@@ -740,7 +814,7 @@ mod tests {
             "../demo",
             &"a".repeat(65),
         ] {
-            assert!(!valid_spec(spec), "{spec}");
+            assert!(!crate::project_docs::is_valid_spec_slug(spec), "{spec}");
         }
     }
 
@@ -749,55 +823,123 @@ mod tests {
         let long = "x".repeat(300);
         let parked = "y".repeat(3000);
         let text = format!("---\nstatus: todo\n---\n# 01: {long}\n## Parked\n{parked}\n");
-        let ticket = parse_ticket("01-a.md", &text).unwrap();
+        let ticket = parse_ticket("01-a", &text).unwrap();
+        assert_eq!(ticket.status, "open");
         assert_eq!(ticket.title.chars().count(), MAX_TITLE);
         assert_eq!(ticket.parked.len(), MAX_PARKED);
 
         let dir = tempfile::tempdir().unwrap();
-        let huge = dir.path().join("01-big.md");
+        let issues = dir.path().join(".wick/docs/specs/demo/issues");
+        let folder = issues.join("01-big");
+        std::fs::create_dir_all(&folder).unwrap();
         let mut body = String::from("---\nstatus: todo\n");
         body.push_str(&"x".repeat(MAX_FILE as usize));
-        std::fs::write(&huge, body).unwrap();
-        let error = read_spec(dir.path()).unwrap_err();
+        std::fs::write(folder.join("issue.md"), body).unwrap();
+        let error = read_spec(dir.path(), &issues).unwrap_err();
         assert!(error.ends_with(": unclosed frontmatter"), "{error}");
     }
 
     #[test]
     fn malformed_tickets_name_their_reason() {
         assert_eq!(
-            parse_ticket("01-a.md", "# 01: Old\n").unwrap_err(),
+            parse_ticket("01-a", "# 01: Old\n").unwrap_err(),
             "no frontmatter"
         );
         assert_eq!(
-            parse_ticket("01-a.md", "---\nstatus: todo\n").unwrap_err(),
+            parse_ticket("01-a", "---\nstatus: todo\n").unwrap_err(),
             "unclosed frontmatter"
         );
         assert_eq!(
-            parse_ticket("01-a.md", "---\nblocked_by: []\n---\n# 01: A\n").unwrap_err(),
-            "missing status"
-        );
-        assert_eq!(
-            parse_ticket("01-a.md", "---\nstatus: wip\n---\n# 01: A\n").unwrap_err(),
+            parse_ticket("01-a", "---\nstatus: wip\n---\n# 01: A\n").unwrap_err(),
             "unknown status \"wip\""
+        );
+        let ticket = parse_ticket("01-a", "---\nblocked_by: []\n---\n# 01: A\n").unwrap();
+        assert_eq!(ticket.status, "open");
+        assert_eq!(ticket.resolution, None);
+        for (text, reason) in [
+            (
+                "---\nstatus: open\nresolution: parked\n---\n# 01: A\n",
+                "resolution Some(\"parked\") does not fit status \"open\"",
+            ),
+            (
+                "---\nstatus: done\nresolution: parked\n---\n# 01: A\n",
+                "resolution Some(\"parked\") does not fit status \"done\"",
+            ),
+            (
+                "---\nstatus: blocked\nresolution: fixed\n---\n# 01: A\n",
+                "resolution Some(\"fixed\") does not fit status \"blocked\"",
+            ),
+            (
+                "---\nstatus: done\nresolution: bogus\n---\n# 01: A\n",
+                "unknown resolution \"bogus\"",
+            ),
+        ] {
+            assert_eq!(parse_ticket("01-a", text).unwrap_err(), reason);
+        }
+        assert!(is_ticket_folder("01-a"));
+        assert!(!is_ticket_folder("01-A"));
+        assert!(!is_ticket_folder("1-a"));
+    }
+
+    #[test]
+    fn canonical_and_alias_statuses_normalize_with_resolution() {
+        for (raw, status, resolution) in [
+            ("open", "open", None),
+            ("todo", "open", None),
+            ("in-progress", "in-progress", None),
+            ("in-review", "in-progress", None),
+            ("waiting-approval", "in-progress", None),
+            ("blocked", "blocked", None),
+            ("parked", "blocked", Some("parked")),
+            ("done", "done", None),
+            ("fixed", "done", Some("fixed")),
+            ("accepted", "done", Some("accepted")),
+        ] {
+            let text = format!("---\nstatus: {raw}\n---\n# 01: A\n");
+            let ticket = parse_ticket("01-a", &text).unwrap();
+            assert_eq!(
+                (ticket.status.as_str(), ticket.resolution.as_deref()),
+                (status, resolution),
+                "{raw}"
+            );
+        }
+        let blocked: Ticket = parse_ticket(
+            "01-a",
+            "---\nstatus: blocked\nresolution: parked\n---\n# 01: A\n",
+        )
+        .unwrap();
+        assert_eq!(
+            (blocked.status.as_str(), blocked.resolution.as_deref()),
+            ("blocked", Some("parked"))
+        );
+        let done: Ticket = parse_ticket(
+            "01-a",
+            "---\nstatus: done\nresolution: accepted\n---\n# 01: A\n",
+        )
+        .unwrap();
+        assert_eq!(
+            (done.status.as_str(), done.resolution.as_deref()),
+            ("done", Some("accepted"))
         );
     }
 
     #[test]
     fn the_golden_spec_parses_and_tabulates_like_the_script() {
-        let tickets = read_spec(&fixture()).unwrap();
+        let tickets = read_spec(&fixture(), &fixture_issues()).unwrap();
         let statuses: Vec<&str> = tickets.iter().map(|t| t.status.as_str()).collect();
-        assert_eq!(statuses, ["in-progress", "todo", "parked", "done"]);
+        assert_eq!(statuses, ["in-progress", "open", "blocked", "done"]);
         assert_eq!(tickets[1].blocked_by, ["01"]);
+        assert_eq!(tickets[2].resolution.as_deref(), Some("parked"));
         assert_eq!(tickets[2].parked, "Which name does the third option take?");
         let expected = format!(
             "{}\n01 in-progress -        First ticket\n\
-             02 todo        01       Second ticket\n\
-             03 parked      -        Third ticket\n\
+             02 open        01       Second ticket\n\
+             03 blocked     -        Third ticket\n\
              04 done        -        Fourth ticket\n\
-             4 tickets: 1 todo, 1 in-progress, 1 done, 1 parked\n",
-            fixture().display()
+             4 tickets: 1 open, 1 in-progress, 1 blocked, 1 done\n",
+            fixture_issues().display()
         );
-        assert_eq!(table(&fixture(), &tickets), expected);
+        assert_eq!(table(&fixture_issues(), &tickets), expected);
     }
 
     #[test]
@@ -817,7 +959,7 @@ mod tests {
             .arg("-I")
             .arg(script)
             .arg("--check")
-            .arg(fixture())
+            .arg(fixture_issues())
             .output()
             .unwrap();
         assert!(

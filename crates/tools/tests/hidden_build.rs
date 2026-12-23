@@ -88,7 +88,8 @@ async fn build_is_hidden_from_mcp_search_and_prompts_but_described_by_help() {
         "tools.help should describe build: {help}"
     );
     assert!(
-        help.contains("Link this Session to the spec it builds"),
+        help.contains("Link this Session to the spec it builds")
+            && help.contains(".wick/docs/specs/"),
         "tools.help should include the description: {help}"
     );
 }
@@ -96,7 +97,7 @@ async fn build_is_hidden_from_mcp_search_and_prompts_but_described_by_help() {
 #[tokio::test]
 async fn build_posts_the_spec_and_prints_the_table() {
     let dir = tempfile::tempdir().unwrap();
-    let server = stub(200, "1 tickets: 1 todo").await;
+    let server = stub(200, "1 tickets: 1 open").await;
     let toolbox = toolbox_with(
         dir.path(),
         ToolConfig {
@@ -112,7 +113,7 @@ async fn build_posts_the_spec_and_prints_the_table() {
         )
         .await
         .expect("execute");
-    assert!(out.contains("1 tickets: 1 todo"), "{out}");
+    assert!(out.contains("1 tickets: 1 open"), "{out}");
     let seen = server.seen.lock().unwrap();
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].0, "/api/sessions/build-1/build");
@@ -122,7 +123,11 @@ async fn build_posts_the_spec_and_prints_the_table() {
 #[tokio::test]
 async fn build_comes_back_as_status_and_body() {
     let dir = tempfile::tempdir().unwrap();
-    let server = stub(400, "no ticket with frontmatter in /p/.scratch/demo/issues").await;
+    let server = stub(
+        400,
+        "no ticket with frontmatter in /p/.wick/docs/specs/demo/issues",
+    )
+    .await;
     let toolbox = toolbox_with(
         dir.path(),
         ToolConfig {
@@ -139,7 +144,7 @@ async fn build_comes_back_as_status_and_body() {
         .await
         .expect("execute");
     assert!(
-        out.contains("400: no ticket with frontmatter in /p/.scratch/demo/issues"),
+        out.contains("400: no ticket with frontmatter in /p/.wick/docs/specs/demo/issues"),
         "{out}"
     );
 }

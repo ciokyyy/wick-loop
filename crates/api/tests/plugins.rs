@@ -184,13 +184,9 @@ async fn call(
 }
 
 fn write_spec(path: &Path) {
-    let issues = path.join(".scratch/demo/issues");
-    std::fs::create_dir_all(&issues).unwrap();
-    std::fs::write(
-        issues.join("01-demo.md"),
-        "---\nstatus: todo\n---\n# 01: Demo\n",
-    )
-    .unwrap();
+    let issue = path.join(".wick/docs/specs/demo/issues/01-demo/issue.md");
+    std::fs::create_dir_all(issue.parent().unwrap()).unwrap();
+    std::fs::write(issue, "---\nstatus: open\n---\n# 01: Demo\n").unwrap();
 }
 
 #[tokio::test]

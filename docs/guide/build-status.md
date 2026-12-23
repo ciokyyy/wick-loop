@@ -7,7 +7,7 @@ sidebar:
 
 # Build status
 
-A Session can announce the spec it builds. The Session list then shows that spec's ticket progress under the Session row, and a click opens the spec page. The daemon reads the tickets from `<project root>/.scratch/<spec>/issues/`; nothing is stored twice.
+A Session can announce the spec it builds. The Session list then shows that spec's ticket progress under the Session row, and a click opens the spec page. The daemon reads the tickets from `<project root>/.wick/docs/specs/<spec>/issues/<NN>-<slug>/issue.md`; nothing is stored twice.
 
 ## Link and end a build
 
@@ -31,7 +31,7 @@ The row polls `GET /api/builds` every 5 seconds while the page is visible. Under
 
 A link leaves this list when:
 
-- it ended, or every ticket is `done` or `parked`;
+- it ended, or every ticket is `done` or blocked with resolution `parked`;
 - another Session linked the same spec later;
 - its ticket files no longer parse (the page says `Spec files unreadable`);
 - no file changed for 30 minutes and no Session works on it, or for 6 hours whatever the status.
@@ -40,7 +40,7 @@ The spec page (`/p/<project>/s/<session>/spec`) shows the same row's state as on
 
 ## Ticket files
 
-Only files named `NN-something.md` count. Each needs a frontmatter block with `status` and, if it waits on another ticket, `blocked_by`; the title comes from the `# NN: Title` heading and a `## Parked` section holds the open question.
+Only folders named `NN-something` holding `issue.md` count (two digits, a dash, then lowercase letters, digits or dashes). Each needs a frontmatter block; `status` defaults to `open`, `blocked_by` lists blockers, the title comes from the `# NN: Title` heading and a `## Parked` section holds the open question. Other files in the spec directory, such as a `build-log.md` with `type: note`, are ignored.
 
 ```markdown
 ---
@@ -58,18 +58,18 @@ docs: none
 Which name does the option take?
 ```
 
-`status` is one of `todo`, `in-progress`, `in-review`, `done`, `parked`. Other frontmatter keys are ignored; a missing or unknown `status` fails the link with `400:` and leaves the spec page unreadable, so run `scripts/tickets --check .scratch/<spec>/issues` first (the script ships in the `ember-build` skill folder, not in your project).
+`status` is one of `open`, `in-progress`, `blocked`, `done`; an absent status means `open`. Aliases are accepted and normalized: `todo` to `open`; `in-review` and `waiting-approval` to `in-progress`; `fixed` and `accepted` to `done` with resolution `fixed` or `accepted`; `parked` to `blocked` with resolution `parked`. An optional `resolution` key holds `fixed`, `accepted` or `parked`, and must fit the status: `fixed` or `accepted` only with `done`, `parked` only with `blocked`. Other frontmatter keys are ignored; an unknown `status` or `resolution`, or a mismatched pair, fails the link with `400:` and leaves the spec page unreadable, so run `vendor/ember/ember-build/scripts/tickets --check .wick/docs/specs/<spec>/issues` first (the script ships in the `ember-build` skill folder, not in your project).
 
 ## Working example
 
 Create the spec, link it and read the list:
 
 ```sh
-mkdir -p .scratch/demo/issues
-printf -- '---\nstatus: todo\n---\n# 01: First ticket\n' > .scratch/demo/issues/01-first.md
+mkdir -p .wick/docs/specs/demo/issues/01-first
+printf -- '---\nstatus: todo\n---\n# 01: First ticket\n' > .wick/docs/specs/demo/issues/01-first/issue.md
 curl -X POST http://127.0.0.1:3000/api/sessions/<session-id>/build \
   -H 'content-type: application/json' -d '{"spec":"demo"}'
 curl http://127.0.0.1:3000/api/builds
 ```
 
-The second call answers the canonical issues directory on its first line, then `01 todo        -        First ticket` and `1 tickets: 1 todo`; the third lists `{"sessionId":"<session-id>","spec":"demo","total":1,"done":0,"parked":0,"building":false,...}`. Set the ticket to `status: in-progress` and the next poll answers `"building":true`; end the build and the entry is gone within 5 seconds.
+The second call answers the canonical issues directory on its first line, then `01 open        -        First ticket` and `1 tickets: 1 open`; the third lists `{"sessionId":"<session-id>","spec":"demo","total":1,"done":0,"parked":0,"building":false,...}`. Set the ticket to `status: in-progress` and the next poll answers `"building":true`; end the build and the entry is gone within 5 seconds.

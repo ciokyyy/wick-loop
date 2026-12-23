@@ -1270,7 +1270,7 @@ export interface components {
         BuildRequest: {
             /** @default false */
             end: boolean;
-            /** @description Spec slug under `<Project root>/.scratch/<spec>`. */
+            /** @description Spec slug under `<Project root>/.wick/docs/specs/<spec>`. */
             spec: string;
         };
         BuildSummary: {
@@ -1908,11 +1908,12 @@ export interface components {
             sampledAt: number;
             storage: components["schemas"]["StorageBreakdownDto"];
         };
-        /** @description One `issues/NN-*.md` ticket; `parked` holds its `## Parked` section, `""` when none. */
+        /** @description One `issues/<NN>-<slug>/issue.md` ticket; `parked` holds its `## Parked` section, `""` when none. */
         Ticket: {
             blockedBy: string[];
             number: string;
             parked: string;
+            resolution?: string | null;
             status: string;
             title: string;
         };
