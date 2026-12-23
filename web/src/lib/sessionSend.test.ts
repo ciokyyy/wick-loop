@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from '$lib/api';
 import type { Session } from '$lib/api/types';
 import { sessionRuntime } from '$lib/sessionRuntime.svelte';
-import { cancel, sendDraft, sendPrompt } from '$lib/sessionSend.svelte';
+import { cancel, sendDraft, sendPrompt, takePendingDraftPrompt } from '$lib/sessionSend.svelte';
 import { isSteering, withOptimistic, withoutOptimistic } from '$lib/sessionSend';
 
 const makeSession = (id: string): Session => ({
@@ -122,7 +122,7 @@ it('a failed send for a session no longer selected leaves the feed alone', async
   expect(sessionRuntime.feed).toBe(feed);
 });
 
-it('sendDraft creates the session, prompts it, clears the stored draft, then navigates', async () => {
+it('sendDraft creates the session, navigates immediately, and leaves the prompt pending', async () => {
   const created = makeSession('s-new');
   const create = vi.spyOn(api, 'createSession').mockResolvedValue(created as never);
   const prompt = vi.spyOn(api, 'prompt').mockResolvedValue(undefined as never);
@@ -130,10 +130,20 @@ it('sendDraft creates the session, prompts it, clears the stored draft, then nav
   localStorage.setItem('wick-loop:draft:draft:p1', 'stale');
   await sendDraft({ projectId: 'p1', model: 'm1', text: 'hi', files: [], thoughtLevel: 'high', go });
   expect(create).toHaveBeenCalledWith('p1', undefined, 'm1', 'high');
-  expect(prompt).toHaveBeenCalledWith('s-new', 'hi', [], []);
+  expect(prompt).not.toHaveBeenCalled();
   expect(sessionRuntime.sessions[0]).toEqual(created);
+  expect(sessionRuntime.statuses['s-new']).toBe('working');
   expect(localStorage.getItem('wick-loop:draft:draft:p1')).toBeNull();
   expect(go).toHaveBeenCalledWith('/p/p1/s/s-new');
+  expect(takePendingDraftPrompt('other')).toBeNull();
+  expect(takePendingDraftPrompt('s-new')).toEqual({ sessionId: 's-new', text: 'hi', images: [], documents: [] });
+  expect(takePendingDraftPrompt('s-new')).toBeNull();
+});
+
+it('sendPrompt submits a prepared prompt asynchronously without re-encoding', async () => {
+  const prompt = vi.spyOn(api, 'prompt').mockResolvedValue(undefined as never);
+  await sendPrompt('hello', [], { async: true, prepared: { images: [], documents: [] } });
+  expect(prompt).toHaveBeenCalledWith('s1', 'hello', [], [], { async: true });
 });
 
 it('sendDraft validates the project and model before any request', async () => {

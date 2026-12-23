@@ -1,4 +1,5 @@
 import { api } from '$lib/api';
+import type { PromptFile, PromptImage } from '$lib/api/types';
 import { splitAttachments, toPromptFile, toPromptImage } from '$lib/images';
 import { sessionPath } from '$lib/route';
 import { sessionRuntime } from '$lib/sessionRuntime.svelte';
@@ -6,6 +7,22 @@ import { draftStorageKey, isSteering, withOptimistic, withoutOptimistic } from '
 
 let sendChain: Promise<void> = Promise.resolve();
 let optSeq = 0;
+
+export type PendingDraftPrompt = {
+  sessionId: string;
+  text: string;
+  images: PromptImage[];
+  documents: PromptFile[];
+};
+
+const pendingDraftPrompts = new Map<string, PendingDraftPrompt>();
+
+export function takePendingDraftPrompt(sessionId: string) {
+  const pending = pendingDraftPrompts.get(sessionId);
+  if (!pending) return null;
+  pendingDraftPrompts.delete(sessionId);
+  return pending;
+}
 
 const encode = async (files: File[]) => {
   const split = splitAttachments(files);
@@ -29,12 +46,13 @@ export async function sendDraft(input: {
   const { images, documents } = await encode(files);
   const created = await api.createSession(projectId, undefined, model, thoughtLevel || undefined);
   sessionRuntime.sessions = [created, ...sessionRuntime.sessions];
-  await api.prompt(created.id, text, images, documents);
+  sessionRuntime.statuses = { ...sessionRuntime.statuses, [created.id]: 'working' };
+  pendingDraftPrompts.set(created.id, { sessionId: created.id, text, images, documents });
   try { localStorage.removeItem(draftStorageKey(projectId)); } catch {}
   await go(sessionPath(projectId, created.id));
 }
 
-export async function sendPrompt(text: string, files: File[]) {
+export async function sendPrompt(text: string, files: File[], options?: { async?: boolean; prepared?: { images: PromptImage[]; documents: PromptFile[] } }) {
   const target = sessionRuntime.selected;
   if (!target) throw new Error('Select a Session first.');
   const working = sessionRuntime.feed.status === 'working';
@@ -47,8 +65,9 @@ export async function sendPrompt(text: string, files: File[]) {
   const job = sendChain
     .catch(() => {})
     .then(async () => {
-      const { images, documents } = await encode(files);
+      const { images, documents } = options?.prepared ?? await encode(files);
       if (steer) await api.steer(target, text, images, documents);
+      else if (options?.async) await api.prompt(target, text, images, documents, { async: true });
       else await api.prompt(target, text, images, documents);
     });
   sendChain = job;

@@ -475,7 +475,8 @@ function openStream(id: string, startAfter = 0) {
     apply();
     if (settling) releaseHydration(token);
     try {
-      const next = applySnapshot(feed, JSON.parse((message as MessageEvent).data));
+      let next = applySnapshot(feed, JSON.parse((message as MessageEvent).data));
+      if (next.status === 'idle' && next.items.some((item) => item.optimistic)) next = { ...next, status: 'working' };
       feed = next;
       statuses = { ...statuses, [id]: next.status };
     } catch (cause) {

@@ -2,7 +2,7 @@
   import '../app.css';
   import { beforeNavigate, goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { api } from '$lib/api';
   import type {
     Project,
@@ -13,6 +13,7 @@
   import Tooltip from '$lib/components/ui/tooltip.svelte';
   import Toast from '$lib/components/ui/toast.svelte';
   import { registerWorker, reportVisible, unlockSound } from '$lib/notify';
+  import { toast } from '$lib/toast';
   import SessionDialog from '$lib/components/SessionDialog.svelte';
   import CacheView from '$lib/components/CacheView.svelte';
   import SpecView from '$lib/components/SpecView.svelte';
@@ -54,7 +55,7 @@
   import Search from '@lucide/svelte/icons/search';
   import { sessionRuntime } from '$lib/sessionRuntime.svelte';
   import { chosenWindow, contextPct } from '$lib/contextMeter';
-  import { cancel, sendDraft, sendPrompt } from '$lib/sessionSend.svelte';
+  import { cancel, sendDraft, sendPrompt, takePendingDraftPrompt, type PendingDraftPrompt } from '$lib/sessionSend.svelte';
   import { modelIconId } from '$lib/brands';
   import { afterProjectDelete, afterSessionDeletePath, cachePath, chosenDraftModel, designPath, newPath, newSessionProjects, projectPath, projectSwitchPath, projectTabOf, projectTabRedirect, sessionPath, skillPath, specPath, viewOf, viewPath, type Page, type View } from '$lib/route';
   import { setNavRuntime } from '$lib/nav';
@@ -76,6 +77,7 @@
   let newProject = $state(false);
   let draftModel = $state('');
   let draftProject: string | null = null;
+  let draftSeed = $state<string | null>(null);
   let settingsSaving = $state(false);
   let rightPanelOpen = $state(false);
   let settingsOpen = $state(false);
@@ -330,7 +332,17 @@
     const id = selected;
     findOpen = false;
     findJump = null;
-    return sessionRuntime.syncSelectedStream(id);
+    const cleanup = untrack(() => sessionRuntime.syncSelectedStream(id));
+    const pending = id ? untrack(() => takePendingDraftPrompt(id)) : null;
+    if (pending) {
+      untrack(() => {
+        void sendPrompt(pending.text, [], {
+          async: true,
+          prepared: { images: pending.images, documents: pending.documents }
+        }).catch((cause) => restoreFailedDraft(pending, cause));
+      });
+    }
+    return cleanup;
   });
   $effect(() => {
     sessionRuntime.ensureSelectedSession(selected);
@@ -366,6 +378,12 @@
     draftProject = scope;
     draftModel = chosenDraftModel(sessionRuntime.models, sessionRuntime.settings.default_model);
   });
+
+  function restoreFailedDraft(pending: PendingDraftPrompt, cause: unknown) {
+    try { localStorage.setItem(`wick-loop:draft:${pending.sessionId}`, pending.text); } catch {}
+    draftSeed = pending.text;
+    toast.error(cause instanceof Error ? cause.message : String(cause));
+  }
 
   const submitDraft = (text: string, files: File[], thoughtLevel: string) =>
     sendDraft({ projectId: activeProject?.id, model: draftModel, text, files, thoughtLevel, go: goto });
@@ -844,6 +862,7 @@
           {:else}
           <Composer
             sessionId={selected ?? ''}
+            bind:seed={draftSeed}
             working={working}
             contextUsed={sessionRuntime.feed.usage?.used ?? null}
             contextSize={contextSize}

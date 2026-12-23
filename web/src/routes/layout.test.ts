@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { toast } from '$lib/toast';
 import { api } from '$lib/api';
 import type { PluginStatusDto } from '$lib/api/types';
 import { pollBuilds } from '$lib/buildPoll';
@@ -132,7 +133,7 @@ function setPage(id: string, url: string, params: Record<string, string | undefi
   pageState.set(id, url, params);
 }
 
-function stubBoot(plugins: PluginStatusDto[] | Promise<PluginStatusDto[]>, sessions: unknown[] = [], projects = sessions.length ? [project] : []) {
+function stubBoot(plugins: PluginStatusDto[] | Promise<PluginStatusDto[]>, sessions: unknown[] = [], projects = sessions.length ? [project] : [], models: unknown[] = []) {
   const listPlugins = vi.spyOn(api, 'listPlugins').mockReturnValue(
     (Array.isArray(plugins) ? Promise.resolve(plugins) : plugins) as never
   );
@@ -142,7 +143,7 @@ function stubBoot(plugins: PluginStatusDto[] | Promise<PluginStatusDto[]>, sessi
     total: sessions.length,
     hasMore: false
   } as never);
-  vi.spyOn(api, 'listModels').mockResolvedValue([] as never);
+  vi.spyOn(api, 'listModels').mockResolvedValue(models as never);
   vi.spyOn(api, 'getSettings').mockResolvedValue(settings as never);
   return listPlugins;
 }
@@ -710,4 +711,50 @@ it('keeps the header quota pill visible during a working turn', async () => {
   stream!.emit('snapshot', { status: { state: 'working' } });
   await waitFor(() => expect(sessionRuntime.feed.status).toBe('working'));
   expect(screen.getByRole('button', { name: 'Quota windows' }).textContent).toContain('42%');
+});
+it('navigates a new session before prompting and restores the draft on a pre-202 failure', async () => {
+  setPage('/p/[project]/new', '/p/p1/new', { project: 'p1' });
+  const model = {
+    id: 'gemini-3.8-flash', provider: 'agy', label: 'Gemini', kind: 'chat',
+    efforts: [], image_input: true, context_window: 200000,
+    source: 'agy', stale: false, updated_at: 0
+  };
+  stubBoot([], [], [project], [model]);
+  const created = { ...session, id: 's-new', title: '' };
+  vi.spyOn(api, 'createSession').mockResolvedValue(created as never);
+  const calls: string[] = [];
+  vi.mocked(goto).mockImplementation(async (path) => {
+    calls.push(`goto:${String(path)}`);
+    setPage('/p/[project]/s/[session]', String(path), { project: 'p1', session: 's-new' });
+  });
+  let rejectPrompt!: (cause: Error) => void;
+  const prompt = vi.spyOn(api, 'prompt').mockImplementation((...args) => {
+    calls.push('prompt');
+    void args;
+    return new Promise<undefined>((_, reject) => { rejectPrompt = reject; });
+  });
+  const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '' as never);
+  render(Layout, { children: child });
+  const box = await screen.findByLabelText('Message');
+  await fireEvent.input(box, { target: { value: 'hello from new' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(prompt).toHaveBeenCalled());
+  expect(calls).toEqual(['goto:/p/p1/s/s-new', 'prompt']);
+  expect(prompt).toHaveBeenCalledWith('s-new', 'hello from new', [], [], { async: true });
+
+  let stream: FakeEventSource | undefined;
+  await waitFor(() => {
+    stream = FakeEventSource.instances.find((source) => source.url.includes('/api/sessions/s-new/events'));
+    expect(stream).toBeTruthy();
+  });
+  stream!.emit('snapshot', { status: { state: 'idle' } });
+  await waitFor(() => expect(sessionRuntime.statuses['s-new']).toBe('working'));
+  expect(sessionRuntime.feed.status).toBe('working');
+
+  rejectPrompt(new Error('prompt rejected before 202'));
+  await waitFor(() => expect(localStorage.getItem('wick-loop:draft:s-new')).toBe('hello from new'));
+  await waitFor(() => expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('hello from new'));
+  expect(toastError).toHaveBeenCalledWith('prompt rejected before 202');
+  expect(sessionRuntime.statuses['s-new']).toBe('idle');
+  expect(sessionRuntime.feed.items).toEqual([]);
 });
