@@ -28,6 +28,8 @@ View and workspace plugins:
 Service plugins:
 
 - `plugin.transcribe`: gates `POST /api/transcribe` and hides the Composer and Issue dictation buttons while disabled.
+
+  Dictated prompts and steers carry `voice: true`; the event log and copied text stay clean, while the model-bound text gets `\n\n[Note: part of this message is voice-transcribed and may contain recognition errors.]` once. Feed user and steer bubbles show a subtle `Voice` badge; the Composer stores the draft flag in `wick-loop:draft-voice:<sessionId>`.
 - `plugin.push`: gates `/api/push/key`, `/api/push/subscribe`, `/api/push/unsubscribe`, `/api/push/visible`, and `/api/push/test`. While disabled the push watcher drops alerts for hidden `Notify` blocks, question floors, and terminal errors without updating the guard, and Settings hides the notification controls.
 - `plugin.titles`: controls automatic Session title generation. While disabled, new title runs make no model call and persist nothing, in-flight retries stop promptly, and the runner does not start title generation.
 - `plugin.supervision`: gates `/api/sessions/{id}/subagents`, hides the `spawn`, `steer`, `stop`, and `result` tools from the model Toolbox with denied reason `plugin.supervision is disabled`, and launches tool processes with `WICK_SUPERVISION_ENABLED=0`.

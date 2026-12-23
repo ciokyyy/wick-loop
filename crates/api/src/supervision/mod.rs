@@ -372,6 +372,7 @@ async fn prompt_child_raw(state: &AppState, child_id: &str, text: String) -> Res
             text,
             images: Vec::new(),
             files: Vec::new(),
+            voice: false,
         },
     )
     .await?;

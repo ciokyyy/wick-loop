@@ -677,4 +677,19 @@ describe('Grill answers in Feed', () => {
     expect(view.container.querySelector('#grill-answers-s1')?.textContent).toContain(text);
     expect(view.getByText('1. Where should cards live?: B · Composer — Bottom')).toBeTruthy();
   });
+
+  it('shows a Voice badge on dictated user and steer bubbles and copies clean text', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const items: FeedItem[] = [
+      { id: 'u1', kind: 'user', text: 'dictated words', voice: true } as FeedItem,
+      { id: 's1', kind: 'steer', text: 'dictated steer', voice: true, route: 'injected' } as FeedItem
+    ];
+    const view = render(Feed, { feed: state(items) });
+    expect(view.getByText('dictated words')).toBeTruthy();
+    expect(view.queryByText(/\[Note:/)).toBeNull();
+    expect(view.getAllByText('Voice')).toHaveLength(2);
+    await fireEvent.click(view.getByRole('button', { name: 'Copy message' }));
+    expect(writeText).toHaveBeenCalledWith('dictated words');
+  });
 });

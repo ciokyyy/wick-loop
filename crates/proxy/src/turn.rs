@@ -485,12 +485,17 @@ async fn inject_steer(
         .flat_map(|entry| entry.images.iter())
         .map(|image| json!({ "inlineData": { "mimeType": image.mime_type, "data": image.data_base64 } }))
         .collect();
-    let text = entries
+    let joined = entries
         .iter()
         .map(|entry| entry.text.as_str())
         .filter(|text| !text.is_empty())
         .collect::<Vec<_>>()
         .join("\n\n");
+    let text = if entries.iter().any(|entry| entry.voice) {
+        wick_core::steer::with_voice_note(&joined, true)
+    } else {
+        joined
+    };
     if !text.is_empty() {
         parts.insert(0, json!({ "text": text }));
     }

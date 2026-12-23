@@ -37,6 +37,8 @@ pub struct PromptRequest {
     pub images: Vec<PromptImageDto>,
     #[serde(default)]
     pub files: Vec<PromptFileDto>,
+    #[serde(default)]
+    pub voice: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -46,6 +48,8 @@ pub struct SteerRequest {
     pub images: Vec<PromptImageDto>,
     #[serde(default)]
     pub files: Vec<PromptFileDto>,
+    #[serde(default)]
+    pub voice: bool,
 }
 
 /// Writes this prompt's attachments under the Session's Project and answers the Project-relative
@@ -101,12 +105,13 @@ async fn prepare_prompt(
             text: payload.text,
             images: payload.images,
             files: payload.files,
+            voice: payload.voice,
         };
         self::steer(state, id, steer).await?;
         return Ok(PreparedPrompt::Steered);
     }
     let saved = save_attachments(state, &meta, id, &payload.images, &payload.files).await?;
-    let text = crate::attachments::with_saved_files(&payload.text, &saved);
+    let clean = crate::attachments::with_saved_files(&payload.text, &saved);
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -122,15 +127,14 @@ async fn prepare_prompt(
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
-    let event = SessionEvent::new(
-        id,
-        0,
-        EventKind::Prompt,
-        serde_json::json!({
-            "text": text,
-            "imagesCount": payload.images.len()
-        }),
-    );
+    let mut data = serde_json::json!({
+        "text": clean,
+        "imagesCount": payload.images.len()
+    });
+    if payload.voice {
+        data["voice"] = serde_json::json!(true);
+    }
+    let event = SessionEvent::new(id, 0, EventKind::Prompt, data);
     let appended = log
         .append(event)
         .await
@@ -154,7 +158,7 @@ async fn prepare_prompt(
     };
 
     Ok(PreparedPrompt::Ready {
-        text,
+        text: crate::attachments::with_voice_note(&clean, payload.voice),
         images: payload.images,
         log,
         working_seq,
@@ -262,7 +266,7 @@ pub(crate) async fn steer(state: &AppState, id: &str, payload: SteerRequest) -> 
         })
         .collect();
     let entry = queue
-        .enqueue_with_images(SteerKind::Steer, text, images)
+        .enqueue_with_voice(SteerKind::Steer, text, images, payload.voice)
         .await;
     let event = SessionEvent::steer_queued(id, &entry);
     let appended = log

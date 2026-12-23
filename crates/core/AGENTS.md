@@ -23,6 +23,7 @@ in-flight entries as pending. An entry is delivered when the upstream returns a
 `begin_request`/`end_request` hold a per-Session in-flight flag, so `wake_if_idle`
 fires a waker only when no request is in flight and the queue is not empty. One
 wake drains the whole queue as a single `"\n\n"`-joined prompt, with every queued image attached in order.
+A voice steer sets `SteerEntry.voice` (serde default false); when any drained entry has it, the model-bound joined prompt gets `\n\n[Note: part of this message is voice-transcribed and may contain recognition errors.]` once via `with_voice_note`, while the stored entry and queued/delivered event payloads keep clean text and add `voice: true`.
 `set_turn_active` is async and returns the entries a turn end releases: it seals
 every open batch, and a sealed batch with no pending member flips its `Held`
 reports to `Pending` together.

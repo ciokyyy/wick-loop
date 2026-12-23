@@ -13,6 +13,7 @@ export type PendingDraftPrompt = {
   text: string;
   images: PromptImage[];
   documents: PromptFile[];
+  voice?: boolean;
 };
 
 const pendingDraftPrompts = new Map<string, PendingDraftPrompt>();
@@ -39,35 +40,45 @@ export async function sendDraft(input: {
   files: File[];
   thoughtLevel: string;
   go: (path: string) => Promise<unknown>;
+  voice?: boolean;
 }) {
   const { projectId, model, text, files, thoughtLevel, go } = input;
+  const voice = input.voice === true;
   if (!projectId) throw new Error('Choose a Project first.');
   if (!model) throw new Error('Choose a model first.');
   const { images, documents } = await encode(files);
   const created = await api.createSession(projectId, undefined, model, thoughtLevel || undefined);
   sessionRuntime.sessions = [created, ...sessionRuntime.sessions];
   sessionRuntime.statuses = { ...sessionRuntime.statuses, [created.id]: 'working' };
-  pendingDraftPrompts.set(created.id, { sessionId: created.id, text, images, documents });
-  try { localStorage.removeItem(draftStorageKey(projectId)); } catch {}
+  pendingDraftPrompts.set(created.id, { sessionId: created.id, text, images, documents, ...(voice ? { voice: true } : {}) });
+  try {
+    localStorage.removeItem(draftStorageKey(projectId));
+    localStorage.removeItem(`wick-loop:draft-voice:draft:${projectId}`);
+  } catch {}
   await go(sessionPath(projectId, created.id));
 }
 
-export async function sendPrompt(text: string, files: File[], options?: { async?: boolean; prepared?: { images: PromptImage[]; documents: PromptFile[] } }) {
+export async function sendPrompt(text: string, files: File[], options?: { async?: boolean; voice?: boolean; prepared?: { images: PromptImage[]; documents: PromptFile[] } }) {
   const target = sessionRuntime.selected;
   if (!target) throw new Error('Select a Session first.');
+  const voice = options?.voice === true;
   const working = sessionRuntime.feed.status === 'working';
   const steer = isSteering(working, sessionRuntime.inFlightSends);
   const optId = `opt-${++optSeq}`;
   const split = splitAttachments(files);
-  sessionRuntime.feed = withOptimistic(sessionRuntime.feed, optId, text, split.images.length || undefined, steer);
+  sessionRuntime.feed = withOptimistic(sessionRuntime.feed, optId, text, split.images.length || undefined, steer, voice);
   if (!steer) sessionRuntime.statuses = { ...sessionRuntime.statuses, [target]: 'working' };
   sessionRuntime.inFlightSends += 1;
   const job = sendChain
     .catch(() => {})
     .then(async () => {
       const { images, documents } = options?.prepared ?? await encode(files);
-      if (steer) await api.steer(target, text, images, documents);
-      else if (options?.async) await api.prompt(target, text, images, documents, { async: true });
+      if (steer) {
+        if (voice) await api.steer(target, text, images, documents, true);
+        else await api.steer(target, text, images, documents);
+      }
+      else if (options?.async) await api.prompt(target, text, images, documents, voice ? { async: true, voice: true } : { async: true });
+      else if (voice) await api.prompt(target, text, images, documents, { voice: true });
       else await api.prompt(target, text, images, documents);
     });
   sendChain = job;

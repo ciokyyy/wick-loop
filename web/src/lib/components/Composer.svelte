@@ -3,7 +3,7 @@
   import { expandSlash, resolveComposerAction, shouldSend, slashQuery } from '$lib/composer';
   import { MAX_IMAGES, pickImages, splitAttachments, type ImageAttachment, type RejectReason } from '$lib/images';
   import { api } from '$lib/api';
-  import { insertAt } from '$lib/voice';
+  import { insertAt, readDraftVoice, writeDraftVoice } from '$lib/voice';
   import { createVoiceInput } from '$lib/voiceInput.svelte';
   import { takeComposerInsert } from '$lib/composerInsert.svelte';
   import { collapse, fadeAt, flip, flipAnimation, flipReady, MOTION_CLASS, popPanel, rise, slideDown, staggerDelay } from '$lib/motion';
@@ -62,7 +62,7 @@
     onRestoreContextChips?: (chips: ComposerContextChip[]) => void;
     onClearContextChips?: () => void;
     ondetails?: (tab: 'model' | 'context') => void;
-    onsubmit: (text: string, files: File[]) => Promise<void> | void;
+    onsubmit: (text: string, files: File[], voice?: boolean) => Promise<void> | void;
     oncancel: () => Promise<void> | void;
     modelId?: string;
     models?: Model[];
@@ -71,6 +71,7 @@
   } = $props();
 
   let text = $state(readDraft());
+  let hasVoice = $state(readDraftVoice(sessionId));
 
   function readDraft() {
     try { return sessionId ? localStorage.getItem(`wick-loop:draft:${sessionId}`) ?? '' : ''; }
@@ -83,6 +84,7 @@
       const key = `wick-loop:draft:${sessionId}`;
       if (text) localStorage.setItem(key, text);
       else localStorage.removeItem(key);
+      writeDraftVoice(sessionId, text ? hasVoice : false);
     } catch { errors = ['Draft could not be saved in this browser.']; }
   });
   let attachments = $state<ImageAttachment<File>[]>([]);
@@ -98,6 +100,7 @@
       const start = textarea?.selectionStart ?? text.length;
       const end = textarea?.selectionEnd ?? text.length;
       text = insertAt(text, start, end, spoken);
+      hasVoice = true;
     },
     onError: (message) => { errors = [message]; }
   });
@@ -117,10 +120,10 @@
   $effect(() => {
     if (seed === null) return;
     text = seed;
+    hasVoice = readDraftVoice(sessionId);
     seed = null;
     void tick().then(() => textarea?.focus());
   });
-
   $effect(() => {
     if (!sessionId) return;
     const pending = takeComposerInsert(sessionId);
@@ -221,6 +224,7 @@
   function trackCursor(event: Event) {
     const box = event.currentTarget as HTMLTextAreaElement;
     cursor = box.selectionStart ?? box.value.length;
+    if (box.value === '' && hasVoice) hasVoice = false;
   }
 
   async function pick(name: string) {
@@ -295,21 +299,25 @@
       return;
     }
     const draftText = text;
+    const draftVoice = hasVoice;
     const sentChips = contextChips.map((chip) => ({ ...chip }));
     const expanded = expandSlash(text.trim(), known);
     const body = formatPluginContextPrefix(sentChips) + expanded;
     const sent = [...attachments.map((item) => item.file), ...documents];
     text = '';
     clearAttachments();
+    hasVoice = false;
     errors = [];
     onClearContextChips?.();
     try {
-      await onsubmit(body, sent);
+      if (draftVoice) await onsubmit(body, sent, true);
+      else await onsubmit(body, sent);
     } catch (error) {
       errors = [error instanceof Error ? error.message : String(error)];
       if (sentChips.length > 0) onRestoreContextChips?.(sentChips);
       if (!text && attachments.length === 0 && documents.length === 0) {
         text = draftText;
+        hasVoice = draftVoice;
         const split = splitAttachments(sent);
         attachments = split.images.map((file) => ({ file, url: URL.createObjectURL(file) }));
         documents = split.files;
@@ -454,7 +462,7 @@
         <span class="shrink-0 whitespace-nowrap text-[11px] text-fg-4">Start with</span>
         {#each starters as starter, index (starter.label)}
           <button type="button" class="press shrink-0 max-sm:min-h-11 whitespace-nowrap rounded-full border border-border-strong/60 bg-surface-1 px-2.5 py-1 text-[11px] text-fg-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[color,background-color,border-color,transform] hover:-translate-y-px hover:border-border-strong hover:text-fg-1" in:rise={{ delay: staggerDelay(index) }}
-            onclick={() => { text = starter.text; textarea?.focus(); }}>{starter.label}</button>
+            onclick={() => { text = starter.text; hasVoice = false; textarea?.focus(); }}>{starter.label}</button>
         {/each}
       </div>
     {/if}

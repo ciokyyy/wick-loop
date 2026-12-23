@@ -289,6 +289,11 @@
     {:else}
       <div class="max-w-[85%] wrap-break-word rounded-2xl rounded-br-sm border border-white/[0.11] bg-surface-raised px-4 py-3 text-[13.5px] leading-relaxed text-fg-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.07)]">
         <p class="whitespace-pre-wrap">{item.text}</p>
+        {#if item.voice}
+          <div class="mt-1.5 flex">
+            <span class="inline-flex items-center rounded-md border border-white/[0.1] bg-white/[0.04] px-1.5 py-px font-mono text-[9.5px] tracking-wide text-fg-3 uppercase">Voice</span>
+          </div>
+        {/if}
         {#if item.imagesCount}
           <div class="mt-2 flex gap-2">
             <div
@@ -369,6 +374,9 @@
         {/if}
       </div>
       <div class="mt-1 flex items-center justify-end gap-1.5 text-[11px] text-fg-3">
+        {#if item.voice}
+          <span class="inline-flex items-center rounded-md border border-white/[0.1] bg-white/[0.04] px-1.5 py-px font-mono text-[9.5px] tracking-wide text-fg-3 uppercase">Voice</span>
+        {/if}
         <span>Steer</span>
         <span class={item.route === 'pending' ? 'chip shrink-0 text-status-needs' : 'chip shrink-0 text-status-done'}>
           {routeLabel(item.route)}

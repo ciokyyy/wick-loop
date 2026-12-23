@@ -770,6 +770,7 @@ it('navigates a new session before prompting and restores the draft on a pre-202
     void args;
     return new Promise<undefined>((_, reject) => { rejectPrompt = reject; });
   });
+  localStorage.setItem('wick-loop:draft-voice:s-new', '1');
   const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '' as never);
   render(Layout, { children: child });
   const box = await screen.findByLabelText('Message');
@@ -790,10 +791,40 @@ it('navigates a new session before prompting and restores the draft on a pre-202
 
   rejectPrompt(new Error('prompt rejected before 202'));
   await waitFor(() => expect(localStorage.getItem('wick-loop:draft:s-new')).toBe('hello from new'));
+  expect(localStorage.getItem('wick-loop:draft-voice:s-new')).toBeNull();
   await waitFor(() => expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('hello from new'));
   expect(toastError).toHaveBeenCalledWith('prompt rejected before 202');
   expect(sessionRuntime.statuses['s-new']).toBe('idle');
   expect(sessionRuntime.feed.items).toEqual([]);
+});
+it('restores the voice flag when a dictated draft fails before 202', async () => {
+  setPage('/p/[project]/new', '/p/p1/new', { project: 'p1' });
+  const model = {
+    id: 'gemini-3.8-flash', provider: 'agy', label: 'Gemini', kind: 'chat',
+    efforts: [], image_input: true, context_window: 200000,
+    source: 'agy', stale: false, updated_at: 0
+  };
+  stubBoot([], [], [project], [model]);
+  const created = { ...session, id: 's-voice', title: '' };
+  vi.spyOn(api, 'createSession').mockResolvedValue(created as never);
+  vi.mocked(goto).mockImplementation(async (path) => {
+    setPage('/p/[project]/s/[session]', String(path), { project: 'p1', session: 's-voice' });
+  });
+  let rejectPrompt!: (cause: Error) => void;
+  const prompt = vi.spyOn(api, 'prompt').mockImplementation(() => new Promise<undefined>((_, reject) => { rejectPrompt = reject; }));
+  vi.spyOn(toast, 'error').mockImplementation(() => '' as never);
+  localStorage.setItem('wick-loop:draft-voice:draft:p1', '1');
+  render(Layout, { children: child });
+  const box = await screen.findByLabelText('Message');
+  await fireEvent.input(box, { target: { value: 'spoken from new' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(prompt).toHaveBeenCalled());
+  expect(prompt).toHaveBeenCalledWith('s-voice', 'spoken from new', [], [], { async: true, voice: true });
+  expect(localStorage.getItem('wick-loop:draft-voice:draft:p1')).toBeNull();
+  rejectPrompt(new Error('prompt rejected before 202'));
+  await waitFor(() => expect(localStorage.getItem('wick-loop:draft-voice:s-voice')).toBe('1'));
+  await waitFor(() => expect(localStorage.getItem('wick-loop:draft:s-voice')).toBe('spoken from new'));
+  await waitFor(() => expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('spoken from new'));
 });
 it('loads an entire earlier turn in a single history request when Load earlier is clicked', async () => {
   setPage('/p/[project]/s/[session]', '/p/p1/s/s1', { project: 'p1', session: 's1' });

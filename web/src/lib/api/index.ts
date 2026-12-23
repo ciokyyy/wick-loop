@@ -117,14 +117,14 @@ export const api = {
   builds: () => call('get', '/api/builds', {}),
   sessionBuild: (id: string) =>
     call('get', '/api/sessions/{id}/build', { path: { id } }) as Promise<BuildDetail>,
-  prompt: (id: string, text: string, images: PromptImage[], files: PromptFile[] = [], options?: { async?: boolean }) =>
+  prompt: (id: string, text: string, images: PromptImage[], files: PromptFile[] = [], options?: { async?: boolean; voice?: boolean }) =>
     call('post', '/api/sessions/{id}/prompt', {
       path: { id },
       ...(options?.async ? { query: { async: true } } : {}),
-      json: { text, images, files }
+      json: { text, images, files, ...(options?.voice ? { voice: true } : {}) }
     }),
-  steer: (id: string, text: string, images: PromptImage[], files: PromptFile[] = []) =>
-    call('post', '/api/sessions/{id}/steer', { path: { id }, json: { text, images, files } }),
+  steer: (id: string, text: string, images: PromptImage[], files: PromptFile[] = [], voice = false) =>
+    call('post', '/api/sessions/{id}/steer', { path: { id }, json: { text, images, files, ...(voice ? { voice: true } : {}) } }),
   cancel: (id: string) => call('post', '/api/sessions/{id}/cancel', { path: { id } }),
 
   listModels: () => call('get', '/api/models', {}),

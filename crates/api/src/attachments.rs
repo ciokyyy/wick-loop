@@ -58,6 +58,10 @@ pub fn with_saved_files(text: &str, paths: &[String]) -> String {
     text
 }
 
+pub fn with_voice_note(text: &str, voice: bool) -> String {
+    wick_core::steer::with_voice_note(text, voice)
+}
+
 /// The browser's own name reduced to a basename that cannot leave the directory it is joined to.
 fn sanitize(raw: &str) -> String {
     let base = raw

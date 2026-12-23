@@ -28,6 +28,7 @@ export interface FeedItem {
   detail?: string;
   report?: SubagentReport;
   optimistic?: boolean;
+  voice?: boolean;
 }
 
 export interface FeedState {
@@ -237,6 +238,7 @@ function deliver(items: FeedItem[], event: SessionEvent, kind: 'steer' | 'notice
   );
   const routeValue = route(event.data.route) ?? 'injected';
   const report = kind === 'steer' ? subagentReport(event.data.report) ?? reportFromText(deliveredText) : undefined;
+  const voice = event.data.voice === true;
   if (index === -1) {
     return [
       ...items,
@@ -245,6 +247,7 @@ function deliver(items: FeedItem[], event: SessionEvent, kind: 'steer' | 'notice
         kind,
         text: deliveredText,
         report,
+        ...(voice ? { voice: true } : {}),
         route: routeValue
       }
     ];
@@ -257,6 +260,7 @@ function deliver(items: FeedItem[], event: SessionEvent, kind: 'steer' | 'notice
     ...(id ? { id } : {}),
     ...(deliveredText ? { text: deliveredText } : {}),
     ...((report ?? row.report) ? { report: report ?? row.report } : {}),
+    ...(voice ? { voice: true } : {}),
     route: routeValue,
     optimistic: false
   };
@@ -361,6 +365,7 @@ function samePromptText(server: string, local: string | undefined): boolean {
 function applySteerQueued(state: FeedState, data: Record<string, unknown>): FeedState {
   const steerText = text(data.text);
   const imagesCount = number(data.imagesCount) || undefined;
+  const voice = data.voice === true;
   if (data.kind === 'notice') {
     const row: FeedItem = { id: toolId(data) || nextId('notice'), kind: 'notice', text: steerText, route: 'pending' };
     return { ...state, items: [...state.items, row] };
@@ -384,6 +389,7 @@ function applySteerQueued(state: FeedState, data: Record<string, unknown>): Feed
       text: steerText || existing.text,
       imagesCount: imagesCount ?? existing.imagesCount,
       ...((report ?? existing.report) ? { report: report ?? existing.report } : {}),
+      ...(voice ? { voice: true } : {}),
       route: delivered ? existing.route : 'pending',
       optimistic: false
     };
@@ -398,6 +404,7 @@ function applySteerQueued(state: FeedState, data: Record<string, unknown>): Feed
         kind: 'steer',
         text: steerText,
         imagesCount,
+        ...(voice ? { voice: true } : {}),
         report: subagentReport(data.report) ?? reportFromText(steerText),
         route: 'pending'
       }
@@ -418,6 +425,7 @@ export function applyEvent(state: FeedState, event: SessionEvent): FeedState {
     }
 
     case 'prompt': {
+      const voice = data.voice === true;
       const promptText = text(data.text);
       const imagesCount = number(data.imagesCount) || number(data.images);
       const optIndex = state.items.findIndex(
@@ -425,7 +433,7 @@ export function applyEvent(state: FeedState, event: SessionEvent): FeedState {
       );
       if (optIndex !== -1) {
         const next = [...state.items];
-        next[optIndex] = { ...next[optIndex], text: promptText, imagesCount, optimistic: false };
+        next[optIndex] = { ...next[optIndex], text: promptText, imagesCount, ...(voice ? { voice: true } : {}), optimistic: false };
         return { ...state, items: next };
       }
       return {
@@ -436,7 +444,8 @@ export function applyEvent(state: FeedState, event: SessionEvent): FeedState {
             id: nextId('user'),
             kind: 'user',
             text: promptText,
-            imagesCount
+            imagesCount,
+            ...(voice ? { voice: true } : {})
           }
         ]
       };

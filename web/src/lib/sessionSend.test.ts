@@ -94,6 +94,20 @@ it('sendPrompt steers while working or while another send is in flight, in order
   expect(steer).toHaveBeenCalledWith('s1', 'three', [], []);
 });
 
+it('sendPrompt forwards the voice flag for prompts, async prompts and steers', async () => {
+  const prompt = vi.spyOn(api, 'prompt').mockResolvedValue(undefined as never);
+  const steer = vi.spyOn(api, 'steer').mockResolvedValue(undefined as never);
+  await sendPrompt('spoken', [], { voice: true });
+  expect(prompt).toHaveBeenCalledWith('s1', 'spoken', [], [], { voice: true });
+  expect(sessionRuntime.feed.items[0].voice).toBe(true);
+  sessionRuntime.feed = { items: [], status: 'idle', usage: null };
+  await sendPrompt('async spoken', [], { async: true, voice: true });
+  expect(prompt).toHaveBeenLastCalledWith('s1', 'async spoken', [], [], { async: true, voice: true });
+  sessionRuntime.feed = { items: [], status: 'working', usage: null };
+  await sendPrompt('spoken steer', [], { voice: true });
+  expect(steer).toHaveBeenCalledWith('s1', 'spoken steer', [], [], true);
+  expect(sessionRuntime.feed.items[0].voice).toBe(true);
+});
 it('a failed idle prompt rolls the optimistic item and status back, then rethrows', async () => {
   vi.spyOn(api, 'prompt').mockRejectedValue(new Error('boom'));
   await expect(sendPrompt('hello', [])).rejects.toThrow('boom');
@@ -213,4 +227,14 @@ it('a failed idle send keeps the working status while a queued steer is in fligh
   expect(sessionRuntime.feed.status).toBe('working');
   expect(sessionRuntime.statuses.s1).toBe('working');
   expect(sessionRuntime.feed.items.map((item) => item.kind)).toEqual(['steer']);
+});
+
+it('sendDraft carries the voice flag and clears the draft voice key', async () => {
+  const created = makeSession('s-voice');
+  vi.spyOn(api, 'createSession').mockResolvedValue(created as never);
+  const go = vi.fn(async () => {});
+  localStorage.setItem('wick-loop:draft-voice:draft:p1', '1');
+  await sendDraft({ projectId: 'p1', model: 'm1', text: 'spoken', files: [], thoughtLevel: '', voice: true, go });
+  expect(localStorage.getItem('wick-loop:draft-voice:draft:p1')).toBeNull();
+  expect(takePendingDraftPrompt('s-voice')).toEqual({ sessionId: 's-voice', text: 'spoken', images: [], documents: [], voice: true });
 });

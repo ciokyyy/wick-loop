@@ -82,3 +82,14 @@ it('waits for plugins before fetching skill starters', async () => {
   await vi.waitFor(() => expect(api.listSkills).toHaveBeenCalledWith('p'));
   expect(await screen.findByRole('button', { name: 'ui-polish' })).toBeTruthy();
 });
+
+it('forwards the voice flag from the composer', async () => {
+  localStorage.setItem('wick-loop:draft-voice:draft:test', '1');
+  const onsubmit = vi.fn();
+  render(DraftSession, { sessionId: 'draft:test', model: 'claude/opus', models: [
+    { id: 'claude/opus', label: 'Opus', provider: 'claude', source: 'claude', kind: 'chat', efforts: [], image_input: true, context_window: 1000000, stale: false, updated_at: 0 }
+  ], onsubmit });
+  await fireEvent.input(screen.getByRole('textbox'), { target: { value: 'spoken' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  expect(onsubmit).toHaveBeenCalledWith('spoken', [], '', true);
+});

@@ -16,6 +16,7 @@ struct Driver {
     configured: Mutex<Vec<String>>,
     images: Mutex<Vec<usize>>,
     texts: Mutex<Vec<String>>,
+    wakes: Mutex<Vec<String>>,
     fail: bool,
 }
 #[async_trait]
@@ -28,7 +29,8 @@ impl SessionDriver for Driver {
     async fn cancel(&self, _: &str) -> Result<(), String> {
         Ok(())
     }
-    async fn wake(&self, _: &str, _: &str, _: Vec<PromptImageDto>) -> Result<(), String> {
+    async fn wake(&self, _: &str, text: &str, _: Vec<PromptImageDto>) -> Result<(), String> {
+        self.wakes.lock().unwrap().push(text.to_string());
         Ok(())
     }
     async fn connect(&self, _: &str) -> Result<(), String> {
@@ -776,4 +778,83 @@ async fn async_prompt_rejects_an_unknown_session_before_accepting() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_voice_prompt_logs_clean_text_and_notes_the_driver_after_attachments() {
+    let dir = tempfile::tempdir().unwrap();
+    let driver = Arc::new(Driver::default());
+    let (state, _) = project_state(dir.path(), driver.clone()).await;
+    let app = build_router(state.clone());
+    let response = app
+        .oneshot(req(
+            "POST",
+            "/api/sessions/s1/prompt",
+            serde_json::json!({
+                "text": "dictated",
+                "voice": true,
+                "files": [{"name":"notes.pdf","dataBase64":encoded(b"notes")}]
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let clean = "dictated\nAttached file saved at .wick/files/s1/notes.pdf";
+    let model = format!(
+        "{clean}\n\n[Note: part of this message is voice-transcribed and may contain recognition errors.]"
+    );
+    assert_eq!(driver.texts.lock().unwrap().as_slice(), [model]);
+    assert_eq!(last_prompt_text(&state).await, clean);
+    let log = state.get_event_log("s1").await.unwrap();
+    let events = log.replay(None).await.unwrap();
+    let prompt = events
+        .iter()
+        .find(|event| event.kind == wick_core::events::EventKind::Prompt)
+        .unwrap();
+    assert_eq!(prompt.data["voice"], true);
+    assert_eq!(prompt.data["text"], clean);
+}
+
+#[tokio::test]
+async fn a_voice_steer_keeps_clean_events_and_notes_the_model_after_attachments() {
+    let dir = tempfile::tempdir().unwrap();
+    let driver = Arc::new(Driver::default());
+    let (state, _) = project_state(dir.path(), driver.clone()).await;
+    let mut published = state.event_bus.subscribe();
+    let app = build_router(state.clone());
+    let response = app
+        .oneshot(req(
+            "POST",
+            "/api/sessions/s1/steer",
+            serde_json::json!({
+                "text": "voice steer",
+                "voice": true,
+                "files": [{"name":"log.txt","dataBase64":encoded(b"line")}]
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let clean = "voice steer\nAttached file saved at .wick/files/s1/log.txt";
+    let model = format!(
+        "{clean}\n\n[Note: part of this message is voice-transcribed and may contain recognition errors.]"
+    );
+    assert_eq!(driver.wakes.lock().unwrap().as_slice(), [model]);
+    let log = state.get_event_log("s1").await.unwrap();
+    let events = log.replay(None).await.unwrap();
+    let queued = events
+        .iter()
+        .find(|event| event.kind == wick_core::events::EventKind::SteerQueued)
+        .unwrap();
+    assert_eq!(queued.data["text"], clean);
+    assert_eq!(queued.data["voice"], true);
+    let mut delivered = None;
+    while let Ok(event) = published.try_recv() {
+        if event.kind == wick_core::events::EventKind::SteerDelivered {
+            delivered = Some(event);
+        }
+    }
+    let delivered = delivered.expect("steer_delivered event published");
+    assert_eq!(delivered.data["text"], clean);
+    assert_eq!(delivered.data["voice"], true);
 }

@@ -73,6 +73,9 @@ impl SessionEvent {
             "kind": kind,
             "imagesCount": entry.images.len()
         });
+        if entry.voice {
+            data["voice"] = serde_json::json!(true);
+        }
         if let Some(report) = &entry.report {
             data["report"] = serde_json::json!(report);
         }

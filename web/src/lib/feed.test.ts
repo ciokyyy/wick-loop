@@ -562,3 +562,18 @@ describe('EventKind exhaustiveness', () => {
     expect(() => applyEvent(emptyFeedState(), ev('unknown' as EventKind, {}))).toThrow('Unhandled EventKind: unknown');
   });
 });
+
+describe('voice metadata', () => {
+  it('marks a voiced prompt row from the event data', () => {
+    const state = run(ev('prompt', { text: 'dictated words', voice: true }, 1));
+    expect(state.items[0]).toMatchObject({ kind: 'user', text: 'dictated words', voice: true });
+  });
+
+  it('keeps the voice flag through optimistic steer reconciliation and delivery', () => {
+    const seeded = { items: [{ id: 'opt', kind: 'steer', text: 'dictated steer', voice: true, optimistic: true }] } as FeedState;
+    const queued = applyEvent(seeded, ev('steer_queued', { id: 'srv', text: 'dictated steer', voice: true }, 1));
+    expect(queued.items[0]).toMatchObject({ id: 'srv', kind: 'steer', text: 'dictated steer', voice: true, optimistic: false });
+    const delivered = applyEvent(queued, ev('steer_delivered', { id: 'srv', kind: 'steer', text: 'dictated steer', route: 'injected', voice: true }, 2));
+    expect(delivered.items[0]).toMatchObject({ id: 'srv', kind: 'steer', text: 'dictated steer', voice: true, route: 'injected' });
+  });
+});

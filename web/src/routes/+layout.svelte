@@ -422,7 +422,8 @@
       untrack(() => {
         void sendPrompt(pending.text, [], {
           async: true,
-          prepared: { images: pending.images, documents: pending.documents }
+          prepared: { images: pending.images, documents: pending.documents },
+          voice: pending.voice
         }).catch((cause) => restoreFailedDraft(pending, cause));
       });
     }
@@ -476,13 +477,17 @@
   });
 
   function restoreFailedDraft(pending: PendingDraftPrompt, cause: unknown) {
-    try { localStorage.setItem(`wick-loop:draft:${pending.sessionId}`, pending.text); } catch {}
+    try {
+      localStorage.setItem(`wick-loop:draft:${pending.sessionId}`, pending.text);
+      if (pending.voice) localStorage.setItem(`wick-loop:draft-voice:${pending.sessionId}`, '1');
+      else localStorage.removeItem(`wick-loop:draft-voice:${pending.sessionId}`);
+    } catch {}
     draftSeed = pending.text;
     toast.error(cause instanceof Error ? cause.message : String(cause));
   }
 
-  const submitDraft = (text: string, files: File[], thoughtLevel: string) =>
-    sendDraft({ projectId: activeProject?.id, model: draftModel, text, files, thoughtLevel, go: goto });
+  const submitDraft = (text: string, files: File[], thoughtLevel: string, voice = false) =>
+    sendDraft({ projectId: activeProject?.id, model: draftModel, text, files, thoughtLevel, voice, go: goto });
   async function createSession(input: {
     projectId?: string;
     root?: string;
@@ -647,7 +652,7 @@
         onClearContextChips={clearComposerContext}
         ondetails={(tab) => { detailsTab = tab; detailsOpen = true; }}
         onselectmodel={applyModel}
-        onsubmit={sendPrompt}
+        onsubmit={(text, files, voice) => sendPrompt(text, files, { voice })}
         oncancel={cancel}
       />
       {/if}

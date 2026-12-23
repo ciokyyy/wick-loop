@@ -52,10 +52,10 @@ SvelteKit SPA for phase 1: Project screen, Session feed, composer and Settings. 
 `feed.ts` reads these `SessionEvent.data` keys. Changing the API event payload requires this file and `feed.ts` together.
 
 - `status`: `state`
-- `prompt`: `text`, `imagesCount`
+- `prompt`: `text`, `imagesCount`, and `voice: true` for a voice-transcribed prompt
 - `assistant_chunk`, `thinking_chunk`: `text`
 - `tool_started`: `id`, `name`, `input`, `display`; `tool_finished`: `id`, `name`, `output`, `status`, `display`
-- `steer_queued`: `id`, `text`, `imagesCount`; `steer_delivered`: `id`, `route`. The steer bubble keeps the count the composer sent with it.
+- `steer_queued`: `id`, `text`, `imagesCount`, and `voice: true` for a voice-transcribed steer; `steer_delivered`: `id`, `route`, and `voice: true`. The steer bubble keeps the count the composer sent with it.
 - `compression`: `text`; `action` is `compress`, `decompress`, `compress-refused`, `nudge` or `preflight`, and a nudge also carries `kind`, `tokens` and `sinceLast`
 - `usage`: `inputTokens`, `contextWindow`, optional `cachedTokens` and `cacheCreationTokens` (the provider's prompt-cache reads and writes; absent when unreported), optional `breakdown` (`system`, `toolDefinitions`, `toolCalls`, `toolResults`, `compression`, `conversation`, `images`, `imageCount`, `estimatedTokens`); categories are estimated text tokens, `images` is zero because image costs are unknown
 - `error`: `message`
@@ -72,7 +72,7 @@ SvelteKit SPA for phase 1: Project screen, Session feed, composer and Settings. 
 
 New session opens the draft at `/p/<project>/new`: no Session exists yet, so the page holds the model and Ponytail level picks — defaults once per Project: first model, `ponytail_default_level` — and the first prompt creates the Session through `POST /api/sessions`, sends through `POST /api/sessions/:id/prompt` and lands on the real URL. The sidebar draft row wears the picked model's harness colour, so the colour reads before anything is stored. Without a Project the dialog asks for one by path, and its create also lands on the draft page.
 
-The keyed Composer saves text under `wick-loop:draft:<sessionId>` in localStorage, restores on remount and clears only after successful submission; the draft page passes `draft:<project>`, so its text survives a navigation and is dropped once the Session starts. Attachments are not persisted. Layout handles `session_title` events by updating session names without adding feed rows. Settings exposes automatic titles, the SDK model picker, and a Remote access field for `base_url` (the origin share links start with). Usage renders backend quota windows and balances; refresh requests new read-only data without editing saved credentials.
+The keyed Composer saves text under `wick-loop:draft:<sessionId>` in localStorage, restores on remount and clears only after successful submission; the draft page passes `draft:<project>`, so its text survives a navigation and is dropped once the Session starts. Attachments are not persisted. Layout handles `session_title` events by updating session names without adding feed rows. Settings exposes automatic titles, the SDK model picker, and a Remote access field for `base_url` (the origin share links start with). Usage renders backend quota windows and balances; refresh requests new read-only data without editing saved credentials. The Composer keeps the voice-dictation marker in the sibling key `wick-loop:draft-voice:<sessionId>` (`'1'`), safe beside JSON drafts, restored with the draft and cleared after a successful send. `feed.ts` carries `FeedItem.voice`; user and steer bubbles show a subtle `Voice` badge while `copyMessage` never includes the model-only transcription note.
 
 ## Ember Instrument (Phase 3)
 

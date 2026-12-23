@@ -56,6 +56,18 @@ pub struct SubagentReport {
 pub fn is_reviewer_role(role: &str) -> bool {
     matches!(role, "spec" | "standards" | "design")
 }
+
+pub const VOICE_NOTE: &str =
+    "\n\n[Note: part of this message is voice-transcribed and may contain recognition errors.]";
+
+pub fn with_voice_note(text: &str, voice: bool) -> String {
+    if voice {
+        format!("{text}{VOICE_NOTE}")
+    } else {
+        text.to_string()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SteerEntry {
@@ -72,6 +84,8 @@ pub struct SteerEntry {
     pub route: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub batch: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub voice: bool,
 }
 
 /// An open `spawn(batch=...)` barrier. Members register before their prompt is
@@ -148,7 +162,17 @@ impl SteerQueue {
         text: impl Into<String>,
         images: Vec<SteerImage>,
     ) -> SteerEntry {
-        self.enqueue_with_id(generate_id("steer"), kind, text, images)
+        self.enqueue_with_voice(kind, text, images, false).await
+    }
+
+    pub async fn enqueue_with_voice(
+        &self,
+        kind: SteerKind,
+        text: impl Into<String>,
+        images: Vec<SteerImage>,
+        voice: bool,
+    ) -> SteerEntry {
+        self.enqueue_entry(generate_id("steer"), kind, text, images, voice)
             .await
     }
 
@@ -158,6 +182,17 @@ impl SteerQueue {
         kind: SteerKind,
         text: impl Into<String>,
         images: Vec<SteerImage>,
+    ) -> SteerEntry {
+        self.enqueue_entry(id, kind, text, images, false).await
+    }
+
+    async fn enqueue_entry(
+        &self,
+        id: impl Into<String>,
+        kind: SteerKind,
+        text: impl Into<String>,
+        images: Vec<SteerImage>,
+        voice: bool,
     ) -> SteerEntry {
         let entry = SteerEntry {
             id: id.into(),
@@ -170,6 +205,7 @@ impl SteerQueue {
             delivered_at: None,
             route: None,
             batch: None,
+            voice,
         };
         let mut state = self.state.lock().await;
         state.entries.push(entry.clone());
@@ -217,6 +253,7 @@ impl SteerQueue {
             delivered_at: None,
             route: None,
             batch,
+            voice: false,
         };
         state.entries.push(entry.clone());
         if let Err(error) = self.try_save(&state) {
@@ -348,6 +385,7 @@ impl SteerQueue {
                 delivered_at: None,
                 route: None,
                 batch: None,
+                voice: false,
             };
             insert_before_batch(&mut state, &name, warning.clone());
             released.push(warning);
@@ -526,11 +564,14 @@ impl SteerQueue {
             return Ok(0);
         }
         let ids: Vec<String> = entries.iter().map(|entry| entry.id.clone()).collect();
-        let text = entries
+        let mut text = entries
             .iter()
             .map(|entry| entry.text.as_str())
             .collect::<Vec<_>>()
             .join("\n\n");
+        if entries.iter().any(|entry| entry.voice) {
+            text = with_voice_note(&text, true);
+        }
         let images: Vec<SteerImage> = entries
             .iter()
             .flat_map(|entry| entry.images.clone())
@@ -648,6 +689,7 @@ fn synthetic_entry(
         delivered_at: None,
         route: None,
         batch: Some(batch.to_string()),
+        voice: false,
     }
 }
 
@@ -755,11 +797,14 @@ pub async fn deliver_idle(
         return Ok(0);
     }
     let ids: Vec<String> = entries.iter().map(|entry| entry.id.clone()).collect();
-    let text = entries
+    let mut text = entries
         .iter()
         .map(|entry| entry.text.as_str())
         .collect::<Vec<_>>()
         .join("\n\n");
+    if entries.iter().any(|entry| entry.voice) {
+        text = with_voice_note(&text, true);
+    }
     let images: Vec<SteerImage> = entries
         .iter()
         .flat_map(|entry| entry.images.clone())
@@ -776,17 +821,16 @@ pub async fn deliver_idle(
 }
 
 pub fn delivered_event(session_id: &str, entry: &SteerEntry, route: &str) -> SessionEvent {
-    SessionEvent::new(
-        session_id,
-        0,
-        EventKind::SteerDelivered,
-        serde_json::json!({
-            "id": entry.id,
-            "kind": entry.kind.as_str(),
-            "text": entry.text,
-            "route": route
-        }),
-    )
+    let mut data = serde_json::json!({
+        "id": entry.id,
+        "kind": entry.kind.as_str(),
+        "text": entry.text,
+        "route": route
+    });
+    if entry.voice {
+        data["voice"] = serde_json::json!(true);
+    }
+    SessionEvent::new(session_id, 0, EventKind::SteerDelivered, data)
 }
 
 fn now_ms() -> u64 {
@@ -1294,5 +1338,47 @@ mod tests {
             assert_eq!(released[1].report.as_ref().unwrap().status, "errored");
             assert!(!restored.has_open_batch().await);
         }
+    }
+
+    #[test]
+    fn voice_note_is_appended_only_when_requested() {
+        assert_eq!(with_voice_note("plain", false), "plain");
+        assert_eq!(
+            with_voice_note("with file\nAttached file saved at x", true),
+            format!("with file\nAttached file saved at x{VOICE_NOTE}")
+        );
+    }
+
+    #[tokio::test]
+    async fn voice_steer_keeps_clean_events_and_notes_the_model_once() {
+        let queue = SteerQueue::new();
+        let voice = queue
+            .enqueue_with_voice(SteerKind::Steer, "dictated words", Vec::new(), true)
+            .await;
+        let plain = queue.enqueue(SteerKind::Notice, "plain notice").await;
+        assert!(voice.voice);
+        assert!(!plain.voice);
+        assert!(serde_json::to_value(&plain).unwrap().get("voice").is_none());
+        assert_eq!(serde_json::to_value(&voice).unwrap()["voice"], true);
+        let events = EventBus::new(8);
+        let mut rx = events.subscribe();
+        let waker = FakeWaker::new();
+        assert_eq!(
+            deliver_idle(&queue, &waker, &events, "ses_1")
+                .await
+                .unwrap(),
+            2
+        );
+        assert_eq!(
+            waker.calls(),
+            vec![with_voice_note("dictated words\n\nplain notice", true)]
+        );
+        let first = rx.try_recv().unwrap();
+        assert_eq!(first.kind, EventKind::SteerDelivered);
+        assert_eq!(first.data["text"], "dictated words");
+        assert_eq!(first.data["voice"], true);
+        let second = rx.try_recv().unwrap();
+        assert_eq!(second.data["text"], "plain notice");
+        assert!(second.data.get("voice").is_none());
     }
 }

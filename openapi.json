@@ -5174,6 +5174,9 @@
           },
           "text": {
             "type": "string"
+          },
+          "voice": {
+            "type": "boolean"
           }
         }
       },
@@ -5744,6 +5747,9 @@
           },
           "text": {
             "type": "string"
+          },
+          "voice": {
+            "type": "boolean"
           }
         }
       },

@@ -1229,6 +1229,60 @@ async fn reaping_an_expired_batch_while_a_turn_is_active_does_not_wake() {
     assert_eq!(queue.pending_len().await, 3);
 }
 
+#[tokio::test]
+async fn deliver_pending_notes_voice_steer_for_the_model_and_keeps_clean_events() {
+    const NOTE: &str =
+        "\n\n[Note: part of this message is voice-transcribed and may contain recognition errors.]";
+    let fixture = runner_with(Vec::new()).await;
+    let queue = fixture.steers.queue("ses_1");
+    queue.set_turn_active(true).await;
+    queue
+        .register_batch_member("fleet", "child1", 0)
+        .await
+        .unwrap();
+    queue
+        .register_batch_member("fleet", "child2", 0)
+        .await
+        .unwrap();
+    queue
+        .enqueue_report(report("child1", "first"))
+        .await
+        .unwrap();
+    queue.complete_batch_member("child1").await;
+    queue.set_turn_active(false).await;
+    queue
+        .enqueue_with_voice(SteerKind::Steer, "dictated follow-up", Vec::new(), true)
+        .await;
+    queue
+        .enqueue_with_voice(SteerKind::Steer, "dictated follow-up", Vec::new(), true)
+        .await;
+
+    let mut delivered = fixture.events.subscribe();
+
+    fixture.runner.reap_expired_batches(u64::MAX).await;
+
+    until(|| !fixture.fake.woken.lock().unwrap().is_empty()).await;
+    let woken = fixture.fake.woken.lock().unwrap().clone();
+    assert_eq!(woken.len(), 1);
+    assert!(woken[0].contains("dictated follow-up"));
+    assert!(woken[0].ends_with(NOTE));
+    assert_eq!(woken[0].matches("voice-transcribed").count(), 1);
+    let voice = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let event = delivered.recv().await.unwrap();
+            if event.kind == EventKind::SteerDelivered && event.data["text"] == "dictated follow-up"
+            {
+                break event;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(voice.data["voice"], true);
+    assert!(!voice.data["text"].as_str().unwrap().contains("[Note:"));
+    assert!(!voice.data["text"].as_str().unwrap().contains("[Note:"));
+}
+
 async fn tool_finished(dir: &std::path::Path) -> wick_core::events::SessionEvent {
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {

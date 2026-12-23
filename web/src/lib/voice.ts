@@ -11,3 +11,18 @@ export function insertAt(text: string, start: number, end: number, spoken: strin
   const lead = before && !/\s$/.test(before) ? ' ' : '';
   return before + lead + spoken + text.slice(end);
 }
+
+export const draftVoiceKey = (sessionId: string) => `wick-loop:draft-voice:${sessionId}`;
+
+export function readDraftVoice(sessionId: string): boolean {
+  try { return !!sessionId && localStorage.getItem(draftVoiceKey(sessionId)) === '1'; }
+  catch { return false; }
+}
+
+export function writeDraftVoice(sessionId: string, voice: boolean): void {
+  if (!sessionId) return;
+  try {
+    if (voice) localStorage.setItem(draftVoiceKey(sessionId), '1');
+    else localStorage.removeItem(draftVoiceKey(sessionId));
+  } catch {}
+}

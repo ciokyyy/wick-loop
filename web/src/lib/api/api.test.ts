@@ -25,6 +25,16 @@ describe('api client', () => {
     });
   });
 
+  it('sends voice true for dictated prompts and steers and omits it otherwise', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await api.prompt('s1', 'spoken', [], [], { voice: true });
+    await api.steer('s1', 'spoken steer', [], [], true);
+    await api.prompt('s1', 'plain', []);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ text: 'spoken', images: [], files: [], voice: true });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ text: 'spoken steer', images: [], files: [], voice: true });
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ text: 'plain', images: [], files: [] });
+  });
   it('reports an error without dumping a whole HTML page', async () => {
     vi.stubGlobal(
       'fetch',

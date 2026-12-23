@@ -1659,6 +1659,7 @@ export interface components {
             files?: components["schemas"]["PromptFileDto"][];
             images?: components["schemas"]["PromptImageDto"][];
             text: string;
+            voice?: boolean;
         };
         PromptTextDto: {
             id: string;
@@ -1814,6 +1815,7 @@ export interface components {
             files?: components["schemas"]["PromptFileDto"][];
             images?: components["schemas"]["PromptImageDto"][];
             text: string;
+            voice?: boolean;
         };
         StorageBreakdownDto: {
             /** Format: double */

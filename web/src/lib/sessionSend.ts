@@ -10,11 +10,12 @@ export function withOptimistic(
   id: string,
   text: string,
   imagesCount: number | undefined,
-  steer: boolean
+  steer: boolean,
+  voice = false
 ): FeedState {
   const item: FeedItem = steer
-    ? { id, kind: 'steer', text, imagesCount, route: 'pending', optimistic: true }
-    : { id, kind: 'user', text, imagesCount, optimistic: true };
+    ? { id, kind: 'steer', text, imagesCount, route: 'pending', optimistic: true, ...(voice ? { voice: true } : {}) }
+    : { id, kind: 'user', text, imagesCount, optimistic: true, ...(voice ? { voice: true } : {}) };
   return { ...feed, status: steer ? feed.status : 'working', items: [...feed.items, item] };
 }
 

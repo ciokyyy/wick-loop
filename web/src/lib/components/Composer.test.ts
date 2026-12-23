@@ -474,3 +474,75 @@ it('inserts pending text at the caret, focuses and never submits', async () => {
   expect(onsubmit).not.toHaveBeenCalled();
   takeComposerInsert('insert-one');
 });
+
+it('persists the voice flag in a sibling key and clears it after a successful send', async () => {
+  localStorage.clear();
+  vi.stubGlobal('navigator', {
+    mediaDevices: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [] }) }
+  });
+  vi.stubGlobal('MediaRecorder', class {
+    static isTypeSupported = () => true;
+    mimeType = 'audio/webm';
+    state = 'inactive';
+    onstop: (() => void) | null = null;
+    start() { this.state = 'recording'; }
+    stop() { this.state = 'inactive'; this.onstop?.(); }
+  });
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: true,
+    headers: { get: () => 'application/json' },
+    json: async () => ({ text: 'dictated words' })
+  }));
+  const onsubmit = vi.fn();
+  let view = setup({ sessionId: 'voice-one', onsubmit });
+  await fireEvent.click(screen.getByRole('button', { name: 'Record voice note' }));
+  await fireEvent.click(await screen.findByRole('button', { name: 'Stop recording' }));
+  await waitFor(() => expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('dictated words'));
+  expect(localStorage.getItem('wick-loop:draft-voice:voice-one')).toBe('1');
+  view.unmount();
+  view = setup({ sessionId: 'voice-one', onsubmit });
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('dictated words');
+  await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(onsubmit).toHaveBeenCalledWith('dictated words', [], true));
+  await waitFor(() => expect(localStorage.getItem('wick-loop:draft-voice:voice-one')).toBeNull());
+});
+
+it('keeps a JSON draft and its voice flag in separate localStorage keys', async () => {
+  localStorage.clear();
+  localStorage.setItem('wick-loop:draft:json-one', '{"json":true}');
+  localStorage.setItem('wick-loop:draft-voice:json-one', '1');
+  const onsubmit = vi.fn();
+  setup({ sessionId: 'json-one', onsubmit });
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('{"json":true}');
+  await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(onsubmit).toHaveBeenCalledWith('{"json":true}', [], true));
+});
+
+it('restores the draft and voice flag when sending fails', async () => {
+  localStorage.clear();
+  localStorage.setItem('wick-loop:draft:err-one', 'spoken draft');
+  localStorage.setItem('wick-loop:draft-voice:err-one', '1');
+  const onsubmit = vi.fn().mockRejectedValue(new Error('Network down'));
+  setup({ sessionId: 'err-one', onsubmit });
+  await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(screen.getByText('Network down')).toBeTruthy());
+  expect(onsubmit).toHaveBeenCalledWith('spoken draft', [], true);
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('spoken draft');
+  expect(localStorage.getItem('wick-loop:draft-voice:err-one')).toBe('1');
+  await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(onsubmit).toHaveBeenCalledTimes(2));
+});
+
+it('clears the voice flag when the dictated draft is cleared by hand', async () => {
+  localStorage.clear();
+  localStorage.setItem('wick-loop:draft:clear-one', 'dictated');
+  localStorage.setItem('wick-loop:draft-voice:clear-one', '1');
+  const onsubmit = vi.fn();
+  setup({ sessionId: 'clear-one', onsubmit });
+  const box = screen.getByRole('textbox') as HTMLTextAreaElement;
+  await fireEvent.input(box, { target: { value: '' } });
+  await waitFor(() => expect(localStorage.getItem('wick-loop:draft-voice:clear-one')).toBeNull());
+  await fireEvent.input(box, { target: { value: 'typed' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(onsubmit).toHaveBeenCalledWith('typed', []));
+});

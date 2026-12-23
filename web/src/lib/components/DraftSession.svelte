@@ -12,7 +12,7 @@
     models: Model[];
     model?: string;
     project?: { id: string; name: string; root: string } | null;
-    onsubmit: (text: string, files: File[], thoughtLevel: string) => Promise<void> | void;
+    onsubmit: (text: string, files: File[], thoughtLevel: string, voice?: boolean) => Promise<void> | void;
   } = $props();
   const KICKERS = [
     { label: 'Refactor · Skill', class: 'text-accent-local-strong' },
@@ -82,7 +82,7 @@
         imageInput={selected?.image_input ?? false}
         onselectmodel={(pick) => { model = pick.model; effort = pick.thoughtLevel; }}
         ondetails={(next) => { tab = next; open = true; }}
-        onsubmit={(text, files) => onsubmit(text, files, effort)}
+        onsubmit={(text, files, voice) => (voice ? onsubmit(text, files, effort, true) : onsubmit(text, files, effort))}
         oncancel={() => {}}
       />
     </div>
