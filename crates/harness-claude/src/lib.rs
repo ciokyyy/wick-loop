@@ -930,10 +930,19 @@ mod tests {
             .lines()
             .flat_map(parser::parse_line)
             .collect();
-        assert!(outputs.iter().any(|output| matches!(
-            output,
-            Output::Event(HarnessEvent::Error(text)) if text.contains("Not logged in")
-        )));
+        let errors: Vec<&str> = outputs
+            .iter()
+            .filter_map(|output| match output {
+                Output::Event(HarnessEvent::Error(text)) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            errors.len(),
+            1,
+            "expected one terminal error, got {errors:?}"
+        );
+        assert!(errors[0].contains("Not logged in"), "{errors:?}");
         assert!(outputs
             .iter()
             .any(|output| matches!(output, Output::Event(HarnessEvent::TurnFinished { .. }))));

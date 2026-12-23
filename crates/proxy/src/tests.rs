@@ -4648,14 +4648,17 @@ async fn a_stream_that_breaks_publishes_the_interruption_marker() {
     // The first send put a chunk downstream, so the retry gate must not fire; text_only_fake
     // preloads one call, so a single send reads as 2.
     assert_eq!(fixture.fake.calls(), 2);
-    let mut message = None;
+    let mut error_data = None;
     while let Ok(event) = events.try_recv() {
         if event.kind == EventKind::Error {
-            message = event.data["message"].as_str().map(str::to_string);
+            error_data = Some(event.data);
         }
     }
-    let message = message.expect("an error event");
+    let error_data = error_data.expect("an error event");
+    let message = error_data["message"].as_str().expect("error message");
     assert!(message.contains("stream was interrupted"), "{message}");
+    assert_eq!(error_data["terminal"], json!(true));
+    assert_eq!(error_data["source"], json!("proxy"));
 }
 
 /// A stream that drops before sending a single byte reaches the harness: the round is retried

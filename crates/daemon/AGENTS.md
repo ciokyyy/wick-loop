@@ -2,9 +2,7 @@
 
 ## Reviewer subagents
 
-Runner and manual harness wiring build one `SessionLaunch` (`launch.rs`), whose `wiring()` passes `WICK_SESSION_URL`, `WICK_REVIEWER` (`1` for `spec`/`standards`/`design` via `ReviewerAssignment::is_reviewer`, `0` otherwise), and `WICK_SUBAGENT_ROLE` (for any subagent); stdio MCP reads them into `ToolConfig`. The API error watcher and the submit watcher start after the event persister. Startup recovers report delivery after binding the listener. See Versioning and update for continuation rules.
-
-
+Runner and manual harness wiring build one `SessionLaunch` (`launch.rs`), whose `wiring()` passes `WICK_SESSION_URL`, `WICK_REVIEWER` (`1` for `spec`/`standards`/`design` via `ReviewerAssignment::is_reviewer`, `0` otherwise), and `WICK_SUBAGENT_ROLE` (for any subagent); stdio MCP reads them into `ToolConfig`. The API error watcher and the submit watcher start after the event persister. Startup recovers report delivery after binding the listener. `EventKind::Error` payloads carry `terminal` (`bool`) and `source` (`harness`, `proxy`, `runner`, `event-log`, `update`); omitting `terminal` means no push. See Versioning and update for continuation rules.
 ## Purpose
 
 Composition root library and CLI for the whole system; the `wick` executable lives in `crates/wick`.

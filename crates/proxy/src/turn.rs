@@ -1187,7 +1187,7 @@ fn publish_error(events: &EventBus, session_id: &str, message: String) {
         session_id,
         0,
         EventKind::Error,
-        json!({ "message": message }),
+        json!({ "message": message, "terminal": true, "source": "proxy" }),
     ));
 }
 

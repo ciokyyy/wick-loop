@@ -65,14 +65,7 @@ fn stream(event: &Value) -> Vec<Output> {
 }
 
 fn assistant(value: &Value) -> Vec<Output> {
-    let message = &value["message"];
-    let content = list(&message["content"]);
-    let error = value["error"].as_str().or(message["error"].as_str());
-    if error.is_some() || value["is_api_error_message"] == true {
-        let text = text_blocks(&content).unwrap_or_else(|| error.unwrap_or("api error").into());
-        return event_out(HarnessEvent::Error(text));
-    }
-    content
+    list(&value["message"]["content"])
         .iter()
         .filter(|block| block["type"] == "tool_use")
         .filter_map(|block| {
@@ -128,13 +121,4 @@ fn names(value: &Value) -> Vec<String> {
         .iter()
         .filter_map(|name| name.as_str().map(str::to_string))
         .collect()
-}
-
-fn text_blocks(content: &[Value]) -> Option<String> {
-    let text: Vec<&str> = content
-        .iter()
-        .filter(|block| block["type"] == "text")
-        .filter_map(|block| block["text"].as_str())
-        .collect();
-    (!text.is_empty()).then(|| text.join(""))
 }

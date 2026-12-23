@@ -560,18 +560,14 @@ impl SessionRunner {
     /// A prompt that never reached the harness still has to end its turn on screen: without the
     /// error and the idle status the Session stays "working" forever.
     async fn fail_turn(&self, session_id: &str, message: String) -> String {
-        let events_dir = self.data_root.session_events_dir(session_id);
-        let events = [
-            (EventKind::Error, serde_json::json!({ "message": message })),
-            (EventKind::Status, serde_json::json!({ "state": "idle" })),
-        ];
-        for (kind, data) in events {
-            let event = SessionEvent::new(session_id, 0, kind, data);
-            if let Ok(stored) = append(&self.logs, &events_dir, &event).await {
-                self.events.publish(stored);
-            }
-        }
-        message
+        record_turn_failure(
+            &self.events,
+            &self.logs,
+            &self.data_root.session_events_dir(session_id),
+            session_id,
+            message,
+        )
+        .await
     }
 
     /// Sealing at turn end releases any completed batch. Its reports are
@@ -1068,7 +1064,7 @@ async fn publish_mapped(
                 session_id,
                 0,
                 EventKind::Error,
-                serde_json::json!({ "message": format!("event log error: {error}") }),
+                error_data(format!("event log error: {error}"), "event-log", false),
             );
             append(logs, events_dir, &failure).await.unwrap_or(failure)
         }
@@ -1236,9 +1232,7 @@ fn map_event(
             EventKind::Status,
             serde_json::json!({ "state": "idle", "stopReason": stop_reason, "usage": usage }),
         ),
-        HarnessEvent::Error(message) => {
-            (EventKind::Error, serde_json::json!({ "message": message }))
-        }
+        HarnessEvent::Error(message) => (EventKind::Error, error_data(message, "harness", true)),
     };
     Some(SessionEvent::new(session_id, 0, kind, data))
 }
@@ -1323,18 +1317,10 @@ async fn apply_pending_update(
     match crate::update::apply_request(&root, data_root.root(), also).await {
         Ok(Some(_)) => restart_into(&root),
         Ok(None) => {}
-        Err(error) => {
-            let message = format!("update failed: {error}");
-            match session_id {
-                Some(id) => events.publish(SessionEvent::new(
-                    id,
-                    0,
-                    EventKind::Error,
-                    serde_json::json!({ "message": message }),
-                )),
-                None => tracing::error!(%message),
-            }
-        }
+        Err(error) => match session_id {
+            Some(id) => events.publish(update_failure_event(id, &error)),
+            None => tracing::error!(error = %error, "update failed"),
+        },
     }
 }
 
@@ -1361,6 +1347,43 @@ fn restart_into(root: &std::path::Path) {
     );
     let error = crate::update::reexec(root);
     tracing::error!(%error, "restart into the new build failed");
+}
+
+fn error_data(message: impl Into<String>, source: &str, terminal: bool) -> serde_json::Value {
+    serde_json::json!({
+        "message": message.into(),
+        "terminal": terminal,
+        "source": source,
+    })
+}
+
+async fn record_turn_failure(
+    events: &EventBus,
+    logs: &Arc<RwLock<HashMap<String, EventLog>>>,
+    events_dir: &std::path::Path,
+    session_id: &str,
+    message: String,
+) -> String {
+    let items = [
+        (EventKind::Error, error_data(&message, "runner", true)),
+        (EventKind::Status, serde_json::json!({ "state": "idle" })),
+    ];
+    for (kind, data) in items {
+        let event = SessionEvent::new(session_id, 0, kind, data);
+        if let Ok(stored) = append(logs, events_dir, &event).await {
+            events.publish(stored);
+        }
+    }
+    message
+}
+
+fn update_failure_event(session_id: &str, error: &dyn std::fmt::Display) -> SessionEvent {
+    SessionEvent::new(
+        session_id,
+        0,
+        EventKind::Error,
+        error_data(format!("update failed: {error}"), "update", false),
+    )
 }
 
 #[cfg(test)]
@@ -1409,5 +1432,65 @@ mod tests {
         ] {
             assert!(retry_status(text).is_none(), "for: {text}");
         }
+    }
+
+    #[tokio::test]
+    async fn error_events_carry_terminal_and_source() {
+        let mut tracker = ToolTracker::default();
+        let root = Path::new("/tmp");
+        let mapped = map_event(
+            "ses_1",
+            HarnessEvent::Error("boom".into()),
+            &mut tracker,
+            root,
+        )
+        .expect("mapped error");
+        assert_eq!(mapped.kind, EventKind::Error);
+        assert_eq!(mapped.data["message"], "boom");
+        assert_eq!(mapped.data["terminal"], true);
+        assert_eq!(mapped.data["source"], "harness");
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let events = super::EventBus::new(16);
+        let mut rx = events.subscribe();
+        let logs = std::sync::Arc::new(tokio::sync::RwLock::new(std::collections::HashMap::new()));
+
+        let events_dir = dir.path().join("ok-events");
+        std::fs::create_dir_all(&events_dir).expect("events dir");
+        let msg =
+            super::record_turn_failure(&events, &logs, &events_dir, "ses_1", "boom".into()).await;
+        assert_eq!(msg, "boom");
+        let failed = rx.recv().await.expect("runner error");
+        assert_eq!(failed.kind, EventKind::Error);
+        assert_eq!(failed.data["terminal"], true);
+        assert_eq!(failed.data["source"], "runner");
+        let idle = rx.recv().await.expect("idle status");
+        assert_eq!(idle.kind, EventKind::Status);
+        assert_eq!(idle.data["state"], "idle");
+
+        let blocker = dir.path().join("not-a-dir");
+        std::fs::write(&blocker, b"x").expect("write file");
+        super::publish_mapped(
+            &events,
+            &logs,
+            &blocker,
+            "ses_bad",
+            super::SessionEvent::new(
+                "ses_bad",
+                0,
+                EventKind::Status,
+                serde_json::json!({"state": "idle"}),
+            ),
+        )
+        .await;
+        let log_err = rx.recv().await.expect("event-log error");
+        assert_eq!(log_err.kind, EventKind::Error);
+        assert_eq!(log_err.data["terminal"], false);
+        assert_eq!(log_err.data["source"], "event-log");
+
+        let upd = super::update_failure_event("ses_1", &"disk full");
+        assert_eq!(upd.kind, EventKind::Error);
+        assert_eq!(upd.data["terminal"], false);
+        assert_eq!(upd.data["source"], "update");
     }
 }
