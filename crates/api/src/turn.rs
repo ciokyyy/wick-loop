@@ -182,7 +182,7 @@ async fn publish_driver_failure(
             session_id,
             0,
             EventKind::Error,
-            serde_json::json!({ "message": message }),
+            serde_json::json!({ "message": message, "terminal": true, "source": "api" }),
         );
         if let Ok(appended) = log.append(error_event).await {
             state.event_bus.publish(appended);

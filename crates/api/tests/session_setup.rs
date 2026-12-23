@@ -721,6 +721,22 @@ async fn async_prompt_driver_failure_publishes_error_and_idle_status() {
         );
         tick.tick().await;
     }
+    let events = state
+        .get_event_log("s1")
+        .await
+        .unwrap()
+        .replay(None)
+        .await
+        .unwrap();
+    let error = events
+        .iter()
+        .find(|event| {
+            event.kind == wick_core::events::EventKind::Error
+                && event.data["message"] == "driver failed"
+        })
+        .expect("driver failure error event");
+    assert_eq!(error.data["terminal"], true);
+    assert_eq!(error.data["source"], "api");
 }
 
 #[tokio::test]
