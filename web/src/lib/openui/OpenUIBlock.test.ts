@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { hasGrillAnswers } from '../issues';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import OpenUIBlock from './OpenUIBlock.svelte';
-import { splitOpenUIBlocks } from './parser';
+import corpus from './notify-corpus.json';
+import { scanOpenUIBlocks, splitOpenUIBlocks, stripNotifyBlocks } from './parser';
 import { issueLibrary, parseIssueOpenUI } from './issueLibrary';
 import { ISSUE_CONTEXT, issueContextDefaults } from './issueContext';
 
@@ -57,6 +58,47 @@ describe('splitOpenUIBlocks', () => {
     expect((parts[0] as { text: string }).text).toContain('const x = 1;');
     expect((parts[0] as { text: string }).text).toContain('fn main() {}');
     expect((parts[0] as { text: string }).text).toContain('{"a": 1}');
+  });
+});
+
+describe('hidden Notify blocks', () => {
+  for (const c of corpus) {
+    it(`scans, splits and strips corpus case ${c.name}`, () => {
+      const scanned = scanOpenUIBlocks(c.input);
+      expect(scanned.map(({ kind, source, closed }) => ({ kind, source, closed }))).toEqual(c.segments);
+      let previousEnd = 0;
+      for (const seg of scanned) {
+        expect(seg.start).toBeGreaterThanOrEqual(previousEnd);
+        expect(seg.end).toBeGreaterThanOrEqual(seg.start);
+        expect(seg.end).toBeLessThanOrEqual(c.input.length);
+        if (seg.kind === 'markdown') expect(c.input.slice(seg.start, seg.end)).toBe(seg.source);
+        else expect(c.input.slice(seg.start, seg.end)).toContain(seg.source);
+        previousEnd = seg.end;
+      }
+      expect(splitOpenUIBlocks(c.input).map((part) => part.kind)).toEqual(c.segments.filter((seg) => seg.kind !== 'notify').map((seg) => seg.kind));
+      const stripped = stripNotifyBlocks(c.input);
+      expect(stripped.trim()).toBe(c.visible.trim());
+      if (c.visible.trim() === '') expect(stripped).toBe('');
+    });
+  }
+
+  it('reports offsets for fence spans and unclosed blocks', () => {
+    const closedText = 'A\n\n```openui\nroot = Callout("info", "T", "B")\n```\n\n```openui\nroot = Notify("T", "B")\n```\n\nZ';
+    const closedSegments = scanOpenUIBlocks(closedText);
+    expect(closedSegments.map((seg) => seg.kind)).toEqual(['markdown', 'openui', 'notify', 'markdown']);
+    const notify = closedSegments.find((seg) => seg.kind === 'notify')!;
+    expect(notify.closed).toBe(true);
+    expect(closedText.slice(notify.start, notify.end)).toBe('```openui\nroot = Notify("T", "B")\n```\n');
+    const unclosedText = 'Working\n\n```openui\nroot = Notify("Partial", "stream';
+    const unclosed = scanOpenUIBlocks(unclosedText).find((seg) => seg.kind === 'notify')!;
+    expect(unclosed.closed).toBe(false);
+    expect(unclosed.end).toBe(unclosedText.length);
+  });
+
+  it('preserves every non-Notify byte and strips multiple notify blocks', () => {
+    expect(stripNotifyBlocks('α\n\n```openui\nroot = Notify("T", "B")\n```\n\nβ')).toBe('α\n\nβ');
+    expect(stripNotifyBlocks('Before\n\n```openui\nroot = Notify("Mid", "Alert")\n```\n\nAfter')).toBe('Before\n\nAfter');
+    expect(stripNotifyBlocks('```openui\nroot = Notify("A", "1")\n```\n\n```openui\nroot = Notify("B", "2")\n```')).toBe('');
   });
 });
 

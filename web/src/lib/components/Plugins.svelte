@@ -22,7 +22,7 @@
     'plugin.prompts': { title: 'Prompt templates', description: 'Prompt template editor in Settings.' },
     'plugin.personas': { title: 'Personas', description: 'Goldfish subagent personas.' },
     'plugin.transcribe': { title: 'Voice input', description: 'Speech-to-text dictation in the Composer and Issue title or description.' },
-    'plugin.push': { title: 'Push notifications', description: 'Browser notifications for finished turns and errors.' },
+    'plugin.push': { title: 'Push notifications', description: 'Browser notifications for milestones, errors and questions.' },
     'plugin.titles': { title: 'Session titles', description: 'Automatic AI-generated Session titles.' },
     'plugin.supervision': { title: 'Subagent supervision', description: 'Spawn, steer, stop and collect Subagent Sessions.' },
     'harness.agy': { title: 'Antigravity', description: 'Google Antigravity harness provider.' },

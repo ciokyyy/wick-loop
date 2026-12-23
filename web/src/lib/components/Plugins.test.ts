@@ -189,7 +189,7 @@ it('shows titles and descriptions for the built-in view, workspace and service p
   expect(screen.getByText('Voice input')).toBeTruthy();
   expect(screen.getByText('Speech-to-text dictation in the Composer and Issue title or description.')).toBeTruthy();
   expect(screen.getByText('Push notifications')).toBeTruthy();
-  expect(screen.getByText('Browser notifications for finished turns and errors.')).toBeTruthy();
+  expect(screen.getByText('Browser notifications for milestones, errors and questions.')).toBeTruthy();
   expect(screen.getByText('Session titles')).toBeTruthy();
   expect(screen.getByText('Automatic AI-generated Session titles.')).toBeTruthy();
   expect(screen.getByText('Subagent supervision')).toBeTruthy();

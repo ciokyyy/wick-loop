@@ -143,3 +143,43 @@ describe('SubagentReport', () => {
     expect(container.querySelectorAll('.text-fg-4')).toHaveLength(0);
     expect(container.querySelector('.font-mono')).toBeNull();
   });
+
+  it('strips hidden Notify blocks from summary and full report', async () => {
+    const { container } = render(SubagentReport, {
+      projectId: 'p',
+      route: 'idle',
+      report: {
+        sessionId: 'ses_n1',
+        role: 'worker',
+        ticketPath: '',
+        status: 'done',
+        summary: 'Visible summary.\n\n```openui\nroot = Notify("Ping", "Summary hidden")\n```',
+        report: '**Visible report.**\n\n```openui\nroot = Notify("Ping", "Report hidden")\n```'
+      }
+    });
+    expect(container.textContent).toContain('Visible summary.');
+    expect(container.textContent).not.toContain('Notify');
+    expect(container.textContent).not.toContain('Summary hidden');
+    await fireEvent.click(screen.getByText('Full report'));
+    expect(container.querySelector('.md strong')?.textContent).toBe('Visible report.');
+    expect(container.textContent).not.toContain('Report hidden');
+  });
+
+  it('hides summary and full report sections when only a hidden Notify remains', async () => {
+    const { container } = render(SubagentReport, {
+      projectId: 'p',
+      route: 'idle',
+      report: {
+        sessionId: 'ses_n2',
+        role: 'worker',
+        ticketPath: '',
+        status: 'done',
+        summary: '```openui\nroot = Notify("Ping", "Only summary")\n```',
+        report: '```openui\nroot = Notify("Ping", "Only report")\n```'
+      }
+    });
+    expect(container.textContent).not.toContain('Notify');
+    expect(container.textContent).not.toContain('Only summary');
+    expect(container.textContent).not.toContain('Only report');
+    expect(screen.queryByText('Full report')).toBeNull();
+  });

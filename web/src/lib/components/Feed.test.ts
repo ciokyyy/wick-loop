@@ -519,6 +519,48 @@ describe('OpenUI blocks in assistant turns', () => {
   });
 });
 
+
+describe('hidden Notify blocks in Feed', () => {
+  it('renders prose without Notify text or an extra row and hides Copy text from clipboard', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const text = 'All checks passed.\n\n```openui\nroot = Notify("Checks green", "12 passed")\n```';
+    const view = render(Feed, { feed: state([{ id: 'a', kind: 'assistant', text } as FeedItem]) });
+    expect(view.getByText('All checks passed.')).toBeTruthy();
+    expect(view.container.textContent).not.toContain('Notify');
+    expect(view.container.textContent).not.toContain('Checks green');
+    expect(view.container.querySelectorAll('.group\\/msg')).toHaveLength(1);
+    await fireEvent.click(view.getByRole('button', { name: 'Copy message' }));
+    expect(writeText).toHaveBeenCalledWith('All checks passed.');
+  });
+
+  it('omits a Notify-only reply row and Copy button', () => {
+    const text = '```openui\nroot = Notify("Only", "Hidden")\n```';
+    const view = render(Feed, { feed: state([{ id: 'a', kind: 'assistant', text } as FeedItem]) });
+    expect(view.container.textContent).not.toContain('Notify');
+    expect(view.container.querySelector('.group\\/msg')).toBeNull();
+    expect(view.queryByRole('button', { name: 'Copy message' })).toBeNull();
+  });
+
+  it('does not add a trailing live beam for a hidden Notify-only reply', () => {
+    const text = '```openui\nroot = Notify("Only", "Hidden")\n```';
+    const feed = { items: [{ id: 'live', kind: 'assistant', text, live: true }], status: 'working' } as unknown as FeedState;
+    const view = render(Feed, { feed });
+    expect(view.container.textContent).not.toContain('Notify');
+    expect(view.container.querySelector('.stream-beam')).toBeNull();
+    expect(view.queryByRole('button', { name: 'Copy message' })).toBeNull();
+  });
+
+  it('omits Notify between prose and a visible OpenUI block without extra rows', () => {
+    const text = 'Intro\n\n```openui\nroot = Notify("Hidden", "Alert")\n```\n\n```openui\nroot = Callout("info", "Visible", "Body")\n```';
+    const view = render(Feed, { feed: state([{ id: 'a', kind: 'assistant', text } as FeedItem]) });
+    expect(view.getByText('Intro')).toBeTruthy();
+    expect(view.getByText('Visible')).toBeTruthy();
+    expect(view.container.textContent).not.toContain('Notify');
+    expect(view.container.querySelectorAll('.group\\/msg')).toHaveLength(1);
+  });
+});
+
 describe('feed split', () => {
   it('keeps virtualizer and scroll state in Feed.svelte and row rendering in FeedRows.svelte', () => {
     expect(feedSource).toMatch(/from '\.\/FeedRows\.svelte'/);

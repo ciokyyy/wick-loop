@@ -32,6 +32,10 @@ For each top-level Session (`meta.reviewer` absent), the push watcher inspects p
 - **Subagents and reviewers**: background workers, scouts, and reviewers never send push notifications.
 - **Visible tabs**: while a browser tab has a Session open, it sends a visibility heartbeat every 20 seconds (`/api/push/visible`). If the Session was seen within the last 30 seconds, alerts for that Session are dropped instead of buzzing a tab you are already reading.
 
+### Hidden Notify blocks in the Web UI
+
+Hidden `Notify` blocks never render as feed content. Wick omits them from assistant messages, so a reply containing only a hidden `Notify` shows no row, live beam or Copy button; copying an assistant message strips hidden `Notify` blocks and copies only the visible text. Subagent reports strip hidden `Notify` blocks from both the summary and the full report. The alert is delivered only as a Web Push notification.
+
 ## Ten-minute per-Session guard
 
 Each Session allows at most one push every **10 minutes**:

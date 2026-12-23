@@ -69,7 +69,7 @@
   import OpenUIBlock from '$lib/openui/OpenUIBlock.svelte';
   import type { OpenUIAction, OpenUIActionResult } from '$lib/openui/ActionBar.svelte';
   import type { GrillPairing } from '$lib/openui/grill';
-  import { splitOpenUIBlocks } from '$lib/openui/parser';
+  import { splitOpenUIBlocks, stripNotifyBlocks } from '$lib/openui/parser';
 
   let {
     seg,
@@ -177,36 +177,41 @@
     {@render userBubble(item)}
   {:else if item.kind === 'assistant'}
     {@const parts = splitOpenUIBlocks(item.text ?? '')}
-    {@const markdownBase = sessionId ? sessionFileBase(sessionId) : ''}
-    {@const files = item.live ? [] : turnFilesFor(feed.items, item.id, feed.status !== 'working')}
-    <div class="group/msg my-1.5 min-w-0 w-full" in:arrive|global={{ skip: !arrived.has(item.id), delay: staggerDelay([...arrived].indexOf(item.id)) }}>
-      {#each parts as part, partIndex (partIndex)}
-        {#if part.kind === 'openui'}
-          <OpenUIBlock source={part.source} closed={part.closed || !item.live} onaction={handleAction} reply={grillReply(item.id, partIndex)} />
-        {:else}
-          {@const html = renderMarkdown(part.text, markdownBase)}
-          <div class="md min-w-0 w-full text-[13.5px]" use:fileEmbeds={html}>
-            {@html html}
-            {#if item.live && partIndex === parts.length - 1}<span class="stream-beam" aria-hidden="true"></span>{/if}
+    {#if parts.length > 0}
+      {@const markdownBase = sessionId ? sessionFileBase(sessionId) : ''}
+      {@const files = item.live ? [] : turnFilesFor(feed.items, item.id, feed.status !== 'working')}
+      {@const copyText = stripNotifyBlocks(item.text ?? '').trim()}
+      <div class="group/msg my-1.5 min-w-0 w-full" in:arrive|global={{ skip: !arrived.has(item.id), delay: staggerDelay([...arrived].indexOf(item.id)) }}>
+        {#each parts as part, partIndex (partIndex)}
+          {#if part.kind === 'openui'}
+            <OpenUIBlock source={part.source} closed={part.closed || !item.live} onaction={handleAction} reply={grillReply(item.id, partIndex)} />
+          {:else}
+            {@const html = renderMarkdown(part.text, markdownBase)}
+            <div class="md min-w-0 w-full text-[13.5px]" use:fileEmbeds={html}>
+              {@html html}
+              {#if item.live && partIndex === parts.length - 1}<span class="stream-beam" aria-hidden="true"></span>{/if}
+            </div>
+          {/if}
+        {/each}
+        {#if item.live && parts.at(-1)?.kind === 'openui'}<span class="stream-beam" aria-hidden="true"></span>{/if}
+        {#if files.length > 0}<TurnFiles {files} />{/if}
+        {#if copyText}
+          <div
+            class="mt-1 flex items-center gap-1 text-[11px] text-fg-4 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100 max-sm:justify-end max-sm:opacity-100"
+          >
+            <button
+              type="button"
+              class="copy-btn inline-flex h-6 items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-surface-2 hover:text-fg-1 max-sm:opacity-100"
+              aria-label="Copy message"
+              onclick={(event) => void copyMessage(copyText, event.currentTarget)}
+            >
+              <Copy class="size-3.5" />
+              <span class="copy-label max-sm:hidden">Copy</span>
+            </button>
           </div>
         {/if}
-      {/each}
-      {#if item.live && parts.at(-1)?.kind === 'openui'}<span class="stream-beam" aria-hidden="true"></span>{/if}
-      {#if files.length > 0}<TurnFiles {files} />{/if}
-      <div
-        class="mt-1 flex items-center gap-1 text-[11px] text-fg-4 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100 max-sm:justify-end max-sm:opacity-100"
-      >
-        <button
-          type="button"
-          class="copy-btn inline-flex h-6 items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-surface-2 hover:text-fg-1 max-sm:opacity-100"
-          aria-label="Copy message"
-          onclick={(event) => void copyMessage(item.text ?? '', event.currentTarget)}
-        >
-          <Copy class="size-3.5" />
-          <span class="copy-label max-sm:hidden">Copy</span>
-        </button>
       </div>
-    </div>
+    {/if}
   {:else if item.kind === 'compression'}
     {@render compressionRow(item)}
   {:else if item.kind === 'steer'}

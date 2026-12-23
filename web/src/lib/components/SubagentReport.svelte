@@ -5,6 +5,7 @@
   import { renderMarkdown } from '$lib/markdown';
   import { arrive, openuiReveal } from '$lib/motion';
   import { sessionPath } from '$lib/route';
+  import { stripNotifyBlocks } from '$lib/openui/parser';
 
   let {
     report,
@@ -28,6 +29,8 @@
     goldfish: 'Goldfish'
   };
   const roleLabel = $derived(ROLE_LABELS[report.role] ?? report.role);
+  const summary = $derived(stripNotifyBlocks(report.summary ?? ''));
+  const reportText = $derived(report.report ? stripNotifyBlocks(report.report) : '');
 </script>
 
 <section
@@ -59,10 +62,10 @@
       <span class="min-w-0 flex-1 truncate font-mono text-[11px] text-fg-3" title={report.ticketPath}>{report.ticketPath}</span>
     {/if}
   </div>
-  {#if report.summary}
-    <p class="mt-2 break-words text-[12.5px] leading-relaxed text-fg-2 {reportOpen ? '' : 'line-clamp-2'}">{report.summary}</p>
+  {#if summary}
+    <p class="mt-2 break-words text-[12.5px] leading-relaxed text-fg-2 {reportOpen ? '' : 'line-clamp-2'}">{summary}</p>
   {/if}
-  {#if report.report}
+  {#if reportText}
     <Collapsible bind:open={reportOpen} class="mt-2.5 border-t border-white/[0.06] pt-2">
       <div class="flex min-w-0 items-center justify-between gap-2">
         <span class="min-w-0 flex-1 truncate text-[11px] text-fg-3">{report.sessionId}</span>
@@ -74,7 +77,7 @@
         </CollapsibleTrigger>
       </div>
       <CollapsiblePanel>
-        <div class="md mt-2 min-w-0 rounded-xl border border-border/70 bg-surface-1/90 p-3" in:openuiReveal>{@html renderMarkdown(report.report)}</div>
+        <div class="md mt-2 min-w-0 rounded-xl border border-border/70 bg-surface-1/90 p-3" in:openuiReveal>{@html renderMarkdown(reportText)}</div>
       </CollapsiblePanel>
     </Collapsible>
   {/if}
