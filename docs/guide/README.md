@@ -16,6 +16,7 @@ One page per feature, for agents and users in other projects. A page says what t
 ## Using Wick
 
 - [Project page](project-page.md): use the Project screen: Sessions list, settings tabs, skills and the Settings menu.
+- [UI motion](ui-motion.md): how Wick animates shell push, compact sheets, route tabs, overlays and Session list reorders, and how reduced motion settles instantly.
 - [Rules](rules.md): write standing instructions for a Project, watch the 8 KiB cap and byte counter, and know when they reach a turn.
 - [Context compression](context-compression.md): how Wick folds long Sessions with billion-context blocks, nudges, preflight folds and `ctx:` handles.
 - [Find in a Session](session-find.md): press `⌘F` to search loaded turns and tool calls, or walk the delivered prompts as a turn navigator with `Enter`.

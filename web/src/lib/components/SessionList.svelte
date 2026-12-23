@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { BuildSummary, Model, Project, Session, SessionStatus } from '$lib/api/types';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { get } from 'svelte/store';
   import { createVirtualizer } from '@tanstack/svelte-virtual';
   import { ScrollArea, ScrollAreaContent, ScrollAreaScrollbar, ScrollAreaThumb, ScrollAreaViewport } from '@ui-sdk/svelte/scroll-area';
   import { marqueeShift } from '$lib/marquee';
+  import { arrive, flipAnimation, flipReady } from '$lib/motion';
   import { cn } from '$lib/utils';
   import BuildLine from './BuildLine.svelte';
   import { pluginStore } from '$lib/plugins/store.svelte';
@@ -432,7 +433,68 @@
     if (!hasMore || loadingMore) return;
     onloadmore?.();
   }
+  let skipRowEnter = $state(true);
+  let enterTimer: ReturnType<typeof setTimeout> | undefined;
+  let rowNodes = new Map<unknown, HTMLElement>();
+  let prevRects = new Map<unknown, DOMRect>();
+  $effect.pre(() => {
+    void virtualRows;
+    const next = new Map<unknown, DOMRect>();
+    for (const [key, node] of rowNodes) next.set(key, node.getBoundingClientRect());
+    prevRects = next;
+  });
+  $effect(() => {
+    void virtualRows;
+    if (skipRowEnter) {
+      prevRects = new Map();
+      return;
+    }
+    const { duration } = flipAnimation();
+    if (!duration) {
+      prevRects = new Map();
+      return;
+    }
+    for (const [key, node] of rowNodes) {
+      const from = prevRects.get(key);
+      if (!from) continue;
+      const to = node.getBoundingClientRect();
+      const dx = from.left - to.left;
+      const dy = from.top - to.top;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+      node.animate(
+        [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0px, 0px)' }],
+        { duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+    }
+    prevRects = new Map();
+  });
+  function trackFlip(node: HTMLElement, key: unknown) {
+    rowNodes.set(key, node);
+    return {
+      update(next: unknown) {
+        if (next === key) return;
+        rowNodes.delete(key);
+        key = next;
+        rowNodes.set(key, node);
+      },
+      destroy() {
+        rowNodes.delete(key);
+      }
+    };
+  }
+  onMount(() => {
+    const frame = requestAnimationFrame(() => {
+      if (!enterTimer) skipRowEnter = false;
+    });
+    return () => cancelAnimationFrame(frame);
+  });
   function handleScroll(event: Event) {
+    skipRowEnter = true;
+    clearTimeout(enterTimer);
+    enterTimer = setTimeout(() => {
+      enterTimer = undefined;
+      skipRowEnter = false;
+    }, 120);
     const el = event.currentTarget as HTMLElement;
     if (!el || el.scrollTop <= 0) return;
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 180) requestMore();
@@ -465,7 +527,10 @@
       emitFilter();
     }, 180);
   });
-  onDestroy(() => clearTimeout(queryTimer));
+  onDestroy(() => {
+    clearTimeout(queryTimer);
+    clearTimeout(enterTimer);
+  });
   function changeFilter(value: string | null | undefined) {
     if (!value) return;
     filter = value as TimeFilter;
@@ -542,42 +607,50 @@
               {@const entry = flatRows[item.index]}
               {#if entry}
                 <div
-                  class={cn(
-                    'absolute top-0 left-0 flex w-full flex-col',
-                    entry.kind === 'session' && !compact && 'gap-1 pb-1.5',
-                    entry.kind === 'session' && compact && 'pb-1'
-                  )}
+                  class="absolute top-0 left-0 w-full"
                   style="transform: translateY({item.start}px)"
                   data-index={item.index}
                   use:measureRow
                 >
-                  {#if entry.kind === 'band'}
-                    <div data-testid="section-header" class="pt-4 pb-1 font-mono text-[10px] font-medium tracking-[0.09em] text-fg-4 uppercase">{entry.label}</div>
-                  {:else if entry.kind === 'project'}
-                    <div
-                      data-testid="project-header"
-                      class={entry.labeled ? 'pb-1 text-[12px] font-medium text-fg-3' : 'pt-2 pb-1 text-[12px] font-medium text-fg-3'}
-                    >
-                      {entry.project.name}
-                    </div>
-                  {:else if entry.kind === 'session'}
-                    {@render sessionRow(entry.row, entry.family, entry.open)}
-                  {:else if entry.kind === 'loader'}
-                    <div class="flex flex-wrap items-center justify-center gap-2 py-3 text-[12px] text-fg-4" data-testid="session-loader">
-                      {#if loadingMore}
-                        <span class="animate-pulse">Loading more sessions…</span>
-                      {:else}
-                        <button
-                          type="button"
-                          class="ui-focus-ring rounded-full border border-white/[0.08] bg-surface-1 px-3 py-1 text-[11px] font-medium text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
-                          onclick={requestMore}
-                        >Load more</button>
-                        {#if totalCount !== null && totalCount !== undefined && totalCount > 0}
-                          <span class="tabular-nums">Showing {shown} of {totalCount.toLocaleString()}</span>
+                  <div
+                    class={cn(
+                      'flex w-full flex-col',
+                      entry.kind === 'session' && !compact && 'gap-1 pb-1.5',
+                      entry.kind === 'session' && compact && 'pb-1'
+                    )}
+                    data-row-kind={entry.kind}
+                    use:trackFlip={item.key}
+                    use:flipReady
+                    in:arrive|global={{ skip: skipRowEnter }}
+                  >
+                    {#if entry.kind === 'band'}
+                      <div data-testid="section-header" class="pt-4 pb-1 font-mono text-[10px] font-medium tracking-[0.09em] text-fg-4 uppercase">{entry.label}</div>
+                    {:else if entry.kind === 'project'}
+                      <div
+                        data-testid="project-header"
+                        class={entry.labeled ? 'pb-1 text-[12px] font-medium text-fg-3' : 'pt-2 pb-1 text-[12px] font-medium text-fg-3'}
+                      >
+                        {entry.project.name}
+                      </div>
+                    {:else if entry.kind === 'session'}
+                      {@render sessionRow(entry.row, entry.family, entry.open)}
+                    {:else if entry.kind === 'loader'}
+                      <div class="flex flex-wrap items-center justify-center gap-2 py-3 text-[12px] text-fg-4" data-testid="session-loader">
+                        {#if loadingMore}
+                          <span class="animate-pulse">Loading more sessions…</span>
+                        {:else}
+                          <button
+                            type="button"
+                            class="ui-focus-ring rounded-full border border-white/[0.08] bg-surface-1 px-3 py-1 text-[11px] font-medium text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
+                            onclick={requestMore}
+                          >Load more</button>
+                          {#if totalCount !== null && totalCount !== undefined && totalCount > 0}
+                            <span class="tabular-nums">Showing {shown} of {totalCount.toLocaleString()}</span>
+                          {/if}
                         {/if}
-                      {/if}
-                    </div>
-                  {/if}
+                      </div>
+                    {/if}
+                  </div>
                 </div>
               {/if}
             {/each}

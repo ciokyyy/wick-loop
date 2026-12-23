@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import SessionList from './SessionList.svelte';
 import { pluginStore } from '$lib/plugins/store.svelte';
 
@@ -585,4 +585,136 @@ it('notifies server-backed filter changes and debounces search', async () => {
   expect(onfilterchange).toHaveBeenLastCalledWith({ q: '', activeOnly: true });
   await fireEvent.input(view.getByLabelText('Search sessions'), { target: { value: 'older' } });
   await waitFor(() => expect(onfilterchange).toHaveBeenLastCalledWith({ q: 'older', activeOnly: true }));
+});
+
+type RowAnimateCall = {
+  target: Element;
+  keyframes: Keyframe[] | PropertyIndexedKeyframes | null;
+  options: number | KeyframeAnimationOptions | undefined;
+};
+const rowAnimateCalls = () => (Element.prototype.animate as unknown as { calls: RowAnimateCall[] }).calls;
+const motionTokens = ['--dur-standard', '--ease-out-expo', '--ease-smooth'];
+const setFlipTokens = () => {
+  const root = document.documentElement.style;
+  root.setProperty('--dur-standard', '240ms');
+  root.setProperty('--ease-out-expo', 'cubic-bezier(0.22, 1, 0.36, 1)');
+  root.setProperty('--ease-smooth', 'cubic-bezier(0.22, 1, 0.36, 1)');
+};
+afterEach(() => {
+  for (const name of motionTokens) document.documentElement.style.removeProperty(name);
+});
+const installFlipGeometry = () => {
+  const baseRect = HTMLElement.prototype.getBoundingClientRect;
+  const baseWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')!;
+  const baseHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight')!;
+  const computed = window.getComputedStyle.bind(window);
+  vi.stubGlobal('getComputedStyle', (el: Element) => {
+    const real = computed(el);
+    return {
+      transform: 'none',
+      transformOrigin: '0px 0px',
+      zoom: '1',
+      position: 'relative',
+      width: '300px',
+      height: '40px',
+      getPropertyValue: (name: string) => real.getPropertyValue(name)
+    };
+  });
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.dataset.rowKind ? 300 : baseWidth.get!.call(this);
+  });
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.dataset.rowKind ? 40 : baseHeight.get!.call(this);
+  });
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (!this.dataset.rowKind) return baseRect.call(this);
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-row-kind]'));
+    const top = rows.indexOf(this) * 100;
+    return { x: 0, y: top, top, left: 0, right: 300, bottom: top + 40, width: 300, height: 40, toJSON: () => ({}) } as DOMRect;
+  });
+};
+const hasTranslateKeyframe = (keyframes: RowAnimateCall['keyframes']) =>
+  Array.isArray(keyframes) && keyframes.some((frame) => typeof frame.transform === 'string' && frame.transform.includes('translate('));
+
+it('wraps every virtual row kind in an inner FLIP surface inside its virtual slot', async () => {
+  setFlipTokens();
+  const now = Date.now();
+  const view = render(SessionList, {
+    ...base,
+    projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+    projectId: 'p',
+    statuses: { a: 'working' },
+    hasMore: true,
+    sessions: [
+      { id: 'a', projectId: 'p', title: 'Active row', model: 'x', createdAt: 0, updatedAt: now - 60_000 },
+      { id: 'b', projectId: 'p', title: 'Recent row', model: 'x', createdAt: 0, updatedAt: now - 1000 }
+    ]
+  });
+  await waitFor(() => expect(view.container.querySelectorAll('[data-row-kind]').length).toBeGreaterThanOrEqual(7));
+  const wrappers = Array.from(view.container.querySelectorAll<HTMLElement>('[data-row-kind]'));
+  expect(new Set(wrappers.map((el) => el.dataset.rowKind))).toEqual(new Set(['band', 'project', 'session', 'loader']));
+  for (const wrapper of wrappers) {
+    const slot = wrapper.parentElement!;
+    expect(slot.style.transform).toContain('translateY(');
+    expect(slot.hasAttribute('data-index')).toBe(true);
+    expect(wrapper.className).toContain('flex-col');
+  }
+});
+
+it('FLIP-animates reordered band, project, session and loader rows on their inner wrappers', async () => {
+  setFlipTokens();
+  installFlipGeometry();
+  const now = Date.now();
+  const first = { id: 'a', projectId: 'p', title: 'Active row', model: 'x', createdAt: 0, updatedAt: now - 60_000 };
+  const second = { id: 'b', projectId: 'p', title: 'Recent row', model: 'x', createdAt: 0, updatedAt: now - 1000 };
+  const props = {
+    ...base,
+    projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+    projectId: 'p',
+    hasMore: true,
+    sessions: [second, first]
+  };
+  const view = render(SessionList, props);
+  await waitFor(() => expect(view.container.querySelectorAll('[data-row-kind]').length).toBeGreaterThanOrEqual(5));
+  const before = rowAnimateCalls().length;
+  await view.rerender({ ...props, statuses: { b: 'working' } });
+  await waitFor(() => expect(view.container.querySelectorAll('[data-row-kind]').length).toBeGreaterThanOrEqual(7));
+  await waitFor(() => expect(rowAnimateCalls().slice(before).some((call) => hasTranslateKeyframe(call.keyframes))).toBe(true));
+  const flippedKinds = new Set(
+    rowAnimateCalls()
+      .slice(before)
+      .filter((call) => hasTranslateKeyframe(call.keyframes))
+      .map((call) => (call.target as HTMLElement).dataset?.rowKind)
+      .filter(Boolean)
+  );
+  expect(flippedKinds).toEqual(new Set(['band', 'project', 'session', 'loader']));
+});
+
+it('suppresses row enter animations on initial mount and while scrolling', async () => {
+  setFlipTokens();
+  installFlipGeometry();
+  const now = Date.now();
+  const first = { id: 'a', projectId: 'p', title: 'First row', model: 'x', createdAt: 0, updatedAt: now - 1000 };
+  const second = { id: 'b', projectId: 'p', title: 'Second row', model: 'x', createdAt: 0, updatedAt: now - 2000 };
+  const props = {
+    ...base,
+    projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+    projectId: 'p',
+    sessions: [first, second]
+  };
+  const view = render(SessionList, props);
+  await waitFor(() => expect(view.container.querySelectorAll('[data-row-kind]').length).toBeGreaterThanOrEqual(4));
+  await Promise.resolve();
+  expect(rowAnimateCalls().filter((call) => (call.target as HTMLElement).dataset?.rowKind)).toHaveLength(0);
+  const viewport = view.container.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+  Object.defineProperty(viewport, 'scrollTop', { configurable: true, writable: true, value: 10 });
+  await fireEvent.scroll(viewport);
+  const before = rowAnimateCalls().length;
+  const third = { id: 'c', projectId: 'p', title: 'New row', model: 'x', createdAt: 0, updatedAt: now - 3000 };
+  await view.rerender({ ...props, sessions: [first, second, third] });
+  const newRow = view.getByText('New row').closest<HTMLElement>('[data-row-kind]')!;
+  expect(newRow).toBeTruthy();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(rowAnimateCalls().slice(before).some((call) => call.target === newRow)).toBe(false);
 });
