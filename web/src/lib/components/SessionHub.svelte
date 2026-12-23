@@ -15,6 +15,7 @@
   import SettingsIcon from '@lucide/svelte/icons/settings';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import Wrench from '@lucide/svelte/icons/wrench';
+  import { blockOutgoingLayer, fadeAt, restoreIncomingLayer, rise } from '$lib/motion';
   import QuotaLine from './QuotaLine.svelte';
 
   type PanelInfo = { icon?: Component; externalPluginId?: string };
@@ -143,7 +144,14 @@
   });
 </script>
 
-<nav aria-label="Menu" class="flex h-full min-h-0 flex-1 flex-col bg-sidebar">
+<nav
+  aria-label="Menu"
+  class="flex h-full min-h-0 flex-1 flex-col bg-sidebar"
+  in:rise|global={{ step: 'fast' }}
+  out:fadeAt|global={{ step: 'instant' }}
+  onoutrostart={blockOutgoingLayer}
+  onintrostart={restoreIncomingLayer}
+>
   <div class="min-h-0 flex-1 overflow-y-auto px-3 pt-2.5 pb-2">
     <button
       type="button"

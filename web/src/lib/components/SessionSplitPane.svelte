@@ -13,7 +13,7 @@
   import CacheView from './CacheView.svelte';
   import SessionHub from './SessionHub.svelte';
   import { Drawer, DrawerBackdrop, DrawerContent } from '@ui-sdk/svelte/drawer';
-  import { animateDrawerPush, cssTiming, isReducedMotion, readTranslateX, viewSwap } from '$lib/motion';
+  import { animateDrawerPush, blockOutgoingLayer, cssTiming, fadeAt, isReducedMotion, readTranslateX, restoreIncomingLayer, viewSwap } from '$lib/motion';
 
   let {
     open = $bindable(false),
@@ -147,6 +147,19 @@
         ? { id: active.id, title: active.title, panel: active }
         : null
   );
+  let tabDirection = $state<1 | -1>(1);
+  let lastTabId = '';
+  $effect.pre(() => {
+    const id = activeTab?.id ?? '';
+    if (!id) return;
+    if (!lastTabId) { lastTabId = id; return; }
+    if (id === lastTabId) return;
+    const order = [HUB, ...tabs.map((tab) => tab.id)];
+    const prev = order.indexOf(lastTabId);
+    const next = order.indexOf(id);
+    tabDirection = prev > -1 && next > -1 && next < prev ? -1 : 1;
+    lastTabId = id;
+  });
   const activeExternal = $derived(activeTab?.panel ?? (coreMode ? undefined : active ?? undefined));
   const activeTitle = $derived(activeTab?.title ?? '');
   const activePluginId = $derived(
@@ -666,17 +679,25 @@
       {/if}
     </header>
     {/if}
-    {#key activeTab.id}
-      <div class="min-h-0 flex-1 {activeTab.id === HUB || activeTab.panel?.frameless ? 'overflow-hidden' : 'overflow-auto'}" in:viewSwap|global={compact ? { skip: true } : undefined}>
-        {#if coreMode && activeTab.id.startsWith('core.')}
-          {@render coreTabBody(activeTab.id)}
-        {:else if activeExternal}
-          {@render panelBody(activeExternal, generation, apiOptions)}
-        {:else}
-          <div class="grid h-full place-items-center p-4 text-[12px] text-fg-3">No panel content.</div>
-        {/if}
-      </div>
-    {/key}
+    <div class="ui-mobile-stage relative grid min-h-0 min-w-0 flex-1">
+      {#key activeTab.id}
+        <div
+          class="col-start-1 row-start-1 min-h-0 min-w-0 flex-1 {activeTab.id === HUB || activeTab.panel?.frameless ? 'overflow-hidden' : 'overflow-auto'}"
+          in:viewSwap|global={isReducedMotion() ? { skip: true } : { axis: 'x', direction: tabDirection, step: 'fast' }}
+          out:fadeAt|global={isReducedMotion() ? { skip: true } : { step: 'exit' }}
+          onoutrostart={blockOutgoingLayer}
+          onintrostart={restoreIncomingLayer}
+        >
+          {#if coreMode && activeTab.id.startsWith('core.')}
+            {@render coreTabBody(activeTab.id)}
+          {:else if activeExternal}
+            {@render panelBody(activeExternal, generation, apiOptions)}
+          {:else}
+            <div class="grid h-full place-items-center p-4 text-[12px] text-fg-3">No panel content.</div>
+          {/if}
+        </div>
+      {/key}
+    </div>
   {/if}
 {/snippet}
 

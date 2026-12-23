@@ -285,6 +285,18 @@ export function viewSwap(_node: Element | null, options: ViewSwapOptions = {}): 
   };
 }
 
+export function blockOutgoingLayer(event: Event) {
+  const el = event.currentTarget as HTMLElement;
+  el.inert = true;
+  el.style.pointerEvents = 'none';
+}
+
+export function restoreIncomingLayer(event: Event) {
+  const el = event.currentTarget as HTMLElement;
+  el.inert = false;
+  el.style.pointerEvents = '';
+}
+
 export function sheetSlide(
   _node: Element | null,
   options: { side?: 'bottom' | 'right'; step?: Step; skip?: boolean } = {},

@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { blockOutgoingLayer, fadeAt, restoreIncomingLayer, slideDown, viewSwap } from '$lib/motion';
   import '../app.css';
-  import { beforeNavigate, goto } from '$app/navigation';
+  import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
   import { page } from '$app/state';
   import { onMount, untrack } from 'svelte';
   import { api } from '$lib/api';
@@ -9,7 +10,6 @@
     Session,
     Settings as SettingsDto
   } from '$lib/api/types';
-  import { slideDown } from '$lib/motion';
   import Tooltip from '$lib/components/ui/tooltip.svelte';
   import Toast from '$lib/components/ui/toast.svelte';
   import { registerWorker, reportVisible, unlockSound } from '$lib/notify';
@@ -60,7 +60,7 @@
   import { chosenWindow, contextPct } from '$lib/contextMeter';
   import { cancel, sendDraft, sendPrompt, takePendingDraftPrompt, type PendingDraftPrompt } from '$lib/sessionSend.svelte';
   import { modelIconId } from '$lib/brands';
-  import { afterProjectDelete, afterSessionDeletePath, appPath, appRedirectPath, appSessionPath, appSettingsPath, cachePath, chosenDraftModel, designPath, newPath, newSessionProjects, projectPath, projectSwitchPath, projectTabOf, projectTabRedirect, sessionPath, skillPath, specPath, viewOf, viewPath, type Page, type View } from '$lib/route';
+  import { afterProjectDelete, afterSessionDeletePath, appPath, appRedirectPath, appSessionPath, appSettingsPath, cachePath, chosenDraftModel, designPath, newPath, newSessionProjects, projectPath, projectSwitchPath, projectTabOf, projectTabRedirect, sessionPath, skillPath, specPath, viewDepth, viewOf, viewPath, type Page, type View } from '$lib/route';
   import { setNavRuntime } from '$lib/nav';
   import { registerWickDesignSystem } from '$lib/design-system';
 
@@ -89,6 +89,8 @@
   let mainEl = $state<HTMLElement | null>(null);
   let rightPanelBack: (() => void) | null = null;
   let seenEnabledPlugins = new Set<string>();
+  let navIndex = 0;
+  let viewDirection = $state<1 | -1>(1);
   const view = $derived<View>(viewOf(page.route.id));
   const selected = $derived(page.params.session ?? null);
   const designSession = $derived(view === 'design' ? page.url.searchParams.get('session') : null);
@@ -97,6 +99,7 @@
   const listed = $derived(newSessionProjects(scope, sessionRuntime.projects));
   const projectTab = $derived(projectTabOf(page.params.tab));
   const navKey = $derived(view === 'project' ? 'project' : view);
+  const viewKey = $derived(navKey);
   const appView = $derived(view === 'app' || view === 'appSession' || view === 'appSettings');
   const appPluginId = $derived(appView ? page.params.pluginId ?? null : null);
   const appPlugin = $derived(appPluginId ? pluginStore.plugins.find((plugin) => plugin.id === appPluginId) ?? null : null);
@@ -181,6 +184,25 @@
     if (wide && scope && view === 'project' && projectTab === 'sessions') void goto(projectPath(scope, 'general'), { replaceState: true });
   });
 
+  function navigationDirection(navigation: {
+    type: string;
+    delta?: number | null;
+    from?: { route?: { id: string | null } } | null;
+    to?: { route?: { id: string | null } } | null;
+  }): 1 | -1 {
+    const fromView = navigation.from?.route?.id ? viewOf(navigation.from.route.id) : null;
+    const toView = viewOf(navigation.to?.route?.id ?? page.route.id);
+    if (navigation.type === 'popstate' && fromView) {
+      const state = window.history.state as { navIndex?: number } | null;
+      if (typeof state?.navIndex === 'number' && state.navIndex !== navIndex) return state.navIndex < navIndex ? -1 : 1;
+    }
+    if (fromView) {
+      const depthDelta = viewDepth(toView) - viewDepth(fromView);
+      if (depthDelta !== 0) return depthDelta < 0 ? -1 : 1;
+    }
+    if (navigation.type === 'popstate' && (navigation.delta ?? 0) < 0) return -1;
+    return 1;
+  }
   beforeNavigate((navigation) => {
     if (view === 'design' && navigation.to && !navigation.willUnload && navigation.to.url.pathname !== page.url.pathname) {
       navigation.cancel();
@@ -198,6 +220,23 @@
       rightPanelOpen = false;
       if (navigation.type === 'popstate') navigation.cancel();
     }
+    viewDirection = navigationDirection(navigation);
+  });
+  afterNavigate((navigation) => {
+    const fromView = navigation.from?.route.id ? viewOf(navigation.from.route.id) : null;
+    const state = window.history.state as { navIndex?: number } | null;
+    const existing = typeof state?.navIndex === 'number' ? state.navIndex : null;
+    let nextIndex: number;
+    if (navigation.type === 'popstate' && fromView) {
+      nextIndex = existing ?? Math.max(0, navIndex + (navigation.delta ?? 0));
+    } else if (fromView) {
+      nextIndex = navIndex + 1;
+    } else {
+      nextIndex = existing ?? 0;
+    }
+    viewDirection = navigationDirection(navigation);
+    navIndex = nextIndex;
+    window.history.replaceState({ ...(state ?? {}), navIndex }, '');
   });
   const projectOf = $derived(sessionRuntime.projects.find((project) => project.id === current?.projectId) ?? null);
   const scopeProject = $derived(sessionRuntime.projects.find((project) => project.id === scope) ?? null);
@@ -902,9 +941,18 @@
       </div>
     {/if}
 
+    <div class="ui-mobile-stage grid min-h-0 min-w-0 flex-1">
+      {#key viewKey}
+        <div
+          class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-1 flex-col"
+          in:viewSwap|global={{ axis: 'x', direction: viewDirection, step: 'fast' }}
+          out:fadeAt|global={{ step: 'exit' }}
+          onoutrostart={blockOutgoingLayer}
+          onintrostart={restoreIncomingLayer}
+        >
     {#if view === 'settings'}
       <SettingsShell scope="global" tab="settings" project={activeProject} />
-      <SettingsContent>
+      <SettingsContent animate={false} direction={viewDirection}>
         <Settings
           settings={sessionRuntime.settings}
           models={sessionRuntime.models}
@@ -914,7 +962,7 @@
       </SettingsContent>
     {:else if view === 'providers'}
       <SettingsShell scope="global" tab="providers" project={activeProject} />
-      <SettingsContent><Providers onmodels={(list) => (sessionRuntime.models = list)} /></SettingsContent>
+      <SettingsContent animate={false} direction={viewDirection}><Providers onmodels={(list) => (sessionRuntime.models = list)} /></SettingsContent>
     {:else if view === 'skills'}
       <PluginGate pluginId="plugin.skills" title="Skills are disabled" description="Enable plugin.skills in Plugins to view skills.">
         <Skills projectId={activeProject?.id ?? null}
@@ -927,24 +975,24 @@
       </PluginGate>
     {:else if view === 'usage'}
       <SettingsShell scope="global" tab="usage" project={activeProject} />
-      <SettingsContent>
+      <SettingsContent animate={false} direction={viewDirection}>
         <PluginGate pluginId="plugin.usage" title="Usage is disabled" description="Enable plugin.usage in Plugins to view usage.">
           <Usage />
         </PluginGate>
       </SettingsContent>
     {:else if view === 'status'}
       <SettingsShell scope="global" tab="status" project={activeProject} />
-      <SettingsContent>
+      <SettingsContent animate={false} direction={viewDirection}>
         <PluginGate pluginId="plugin.status" title="Status is disabled" description="Enable plugin.status in Plugins to view status.">
           <Status />
         </PluginGate>
       </SettingsContent>
     {:else if view === 'plugins'}
       <SettingsShell scope="global" tab="plugins" project={activeProject} />
-      <SettingsContent><Plugins /></SettingsContent>
+      <SettingsContent animate={false} direction={viewDirection}><Plugins /></SettingsContent>
     {:else if view === 'prompts'}
       <SettingsShell scope="global" tab="prompts" project={activeProject} />
-      <SettingsContent><Prompts standalone /></SettingsContent>
+      <SettingsContent animate={false} direction={viewDirection}><Prompts standalone /></SettingsContent>
     {:else if view === 'plugin'}
       {@render pluginView()}
     {:else if view === 'design' && activeProject}
@@ -1012,6 +1060,9 @@
         </div>
       </div>
     {/if}
+        </div>
+      {/key}
+    </div>
   </main>
 </div>
 {/if}

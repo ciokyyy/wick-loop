@@ -9,7 +9,8 @@ import { pluginStore } from '$lib/plugins/store.svelte';
 import { appsStore } from '$lib/apps/store.svelte';
 import { sessionRuntime } from '$lib/sessionRuntime.svelte';
 import Layout from './+layout.svelte';
-import { beforeNavigate, goto } from '$app/navigation';
+import { finishHeld, holdAnimations } from '../test-motion';
+import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 
 const pageState = vi.hoisted(() => ({
   set: (_id: string, _url: string, _params: Record<string, string | undefined> = {}) => {}
@@ -37,7 +38,8 @@ vi.mock('$app/state', async () => {
 });
 vi.mock('$app/navigation', () => ({
   goto: vi.fn(async () => {}),
-  beforeNavigate: vi.fn()
+  beforeNavigate: vi.fn(),
+  afterNavigate: vi.fn()
 }));
 vi.mock('$lib/notify', () => ({
   playAlert: vi.fn(),
@@ -192,6 +194,7 @@ beforeEach(() => {
     removeEventListener() {}
   }));
   localStorage.setItem('wick.sidebar', 'closed');
+  vi.mocked(goto).mockReset();
   pluginStore.loaded = false;
   pluginStore.plugins = [];
   resetAppsStore();
@@ -981,4 +984,200 @@ it('keeps overflow-x-clip on the shell and places SessionFind and SessionDialog 
   await fireEvent.click(screen.getByLabelText('Open context details'));
   const dialog = await screen.findByRole('dialog');
   expect(main.contains(dialog)).toBe(false);
+});
+
+function afterNavigateCallback() {
+  const callback = vi.mocked(afterNavigate).mock.calls.at(-1)?.[0];
+  expect(callback).toBeTruthy();
+  return callback as unknown as (navigation: never) => void;
+}
+
+function beforeNavigateCallback() {
+  const callback = vi.mocked(beforeNavigate).mock.calls.at(-1)?.[0];
+  expect(callback).toBeTruthy();
+  return callback as unknown as (navigation: never) => void;
+}
+
+it('computes direction in beforeNavigate so the transition uses the new direction after route updates', async () => {
+  window.history.replaceState({}, '');
+  setPage('/usage', '/usage');
+  stubBoot([entry('plugin.usage', false), entry('plugin.status', false)]);
+  const view = render(Layout, { children: child });
+  await waitFor(() => expect(view.container.querySelector('wick-empty-state')?.getAttribute('title')).toBe('Usage is disabled'));
+  const before = beforeNavigateCallback();
+  const after = afterNavigateCallback();
+  after({ type: 'enter', from: null, to: { route: { id: '/usage' } } } as never);
+  const stage = view.container.querySelector('main > .ui-mobile-stage') as HTMLElement;
+  const held = holdAnimations();
+  before({ type: 'goto', from: { route: { id: '/usage' } }, to: { route: { id: '/status' } } } as never);
+  setPage('/status', '/status');
+  await waitFor(() => expect(stage.children.length).toBe(2));
+  after({ type: 'goto', from: { route: { id: '/usage' } }, to: { route: { id: '/status' } } } as never);
+  const forward = stage.children[1] as HTMLElement;
+  expect(forward.querySelector('wick-empty-state')?.getAttribute('title')).toBe('Status is disabled');
+  await waitFor(() => expect(held.some((a) => a.target === forward)).toBe(true));
+  expect(JSON.stringify(held.find((a) => a.target === forward)!.keyframes)).toContain('translateX(14.00px)');
+  finishHeld(held);
+  await waitFor(() => expect(stage.children.length).toBe(1));
+  held.length = 0;
+  window.history.replaceState({ ...(window.history.state as object), navIndex: 0 }, '');
+  const current = stage.firstElementChild as HTMLElement;
+  before({ type: 'popstate', delta: -1, from: { route: { id: '/status' } }, to: { route: { id: '/usage' } } } as never);
+  setPage('/usage', '/usage');
+  await waitFor(() => expect(stage.children.length).toBe(2));
+  after({ type: 'popstate', delta: -1, from: { route: { id: '/status' } }, to: { route: { id: '/usage' } } } as never);
+  const back = stage.children[1] as HTMLElement;
+  expect(back.querySelector('wick-empty-state')?.getAttribute('title')).toBe('Usage is disabled');
+  await waitFor(() => expect(held.some((a) => a.target === back)).toBe(true));
+  expect(JSON.stringify(held.find((a) => a.target === back)!.keyframes)).toContain('translateX(-14.00px)');
+  finishHeld(held);
+});
+
+it('swaps route views horizontally and marks the departing layer inert and unclickable', async () => {
+  window.history.replaceState({}, '');
+  setPage('/usage', '/usage');
+  stubBoot([entry('plugin.usage', false), entry('plugin.status', false)]);
+  const view = render(Layout, { children: child });
+  await waitFor(() => expect(view.container.querySelector('wick-empty-state')?.getAttribute('title')).toBe('Usage is disabled'));
+  const navigate = afterNavigateCallback();
+  navigate({ type: 'enter', from: null, to: { route: { id: '/usage' } } } as never);
+  const stage = view.container.querySelector('main > .ui-mobile-stage') as HTMLElement;
+  expect(stage).toBeTruthy();
+  expect(stage.className).toContain('grid');
+  const first = stage.firstElementChild as HTMLElement;
+  const held = holdAnimations();
+  setPage('/status', '/status');
+  navigate({ type: 'goto', from: { route: { id: '/usage' } }, to: { route: { id: '/status' } } } as never);
+  await waitFor(() => expect(stage.children.length).toBe(2));
+  const incoming = Array.from(stage.children).find((el) => el !== first) as HTMLElement;
+  await waitFor(() => expect(held.some((a) => a.target === incoming)).toBe(true));
+  const anim = held.find((a) => a.target === incoming)!;
+  expect(JSON.stringify(anim.keyframes)).toContain('translateX(14.00px)');
+  expect(Number(anim.options.duration)).toBe(180);
+  const exit = held.find((a) => a.target === first && Number(a.options.duration) === 170);
+  expect(exit).toBeTruthy();
+  expect(first.inert).toBe(true);
+  expect(first.style.pointerEvents).toBe('none');
+  expect(incoming.inert).not.toBe(true);
+  expect(incoming.style.pointerEvents).not.toBe('none');
+  finishHeld(held);
+  await waitFor(() => expect(stage.children.length).toBe(1));
+  expect(stage.firstElementChild).toBe(incoming);
+
+  window.history.replaceState({ ...(window.history.state as object), navIndex: 0 }, '');
+  held.length = 0;
+  setPage('/usage', '/usage');
+  navigate({ type: 'popstate', delta: -1, from: { route: { id: '/status' } }, to: { route: { id: '/usage' } } } as never);
+  await waitFor(() => expect(stage.children.length).toBe(2));
+  const back = Array.from(stage.children).find((el) => el !== incoming) as HTMLElement;
+  await waitFor(() => expect(held.some((a) => a.target === back)).toBe(true));
+  const backEntry = held.find((a) => a.target === back)!;
+  expect(JSON.stringify(backEntry.keyframes)).toContain('translateX(-14.00px)');
+  expect(incoming.inert).toBe(true);
+  expect(incoming.style.pointerEvents).toBe('none');
+  finishHeld(held);
+  await waitFor(() => expect(stage.children.length).toBe(1));
+});
+
+it('falls back to viewDepth for popstate when history state has no navIndex', async () => {
+  window.history.replaceState({}, '');
+  setPage('/skills/[name]', '/p/p1/skills/web-ui', { project: 'p1', name: 'web-ui' });
+  const boot = stubBoot([entry('plugin.skills', false)], [], [project]);
+  vi.spyOn(api, 'listSkills').mockResolvedValue([] as never);
+  const view = render(Layout, { children: child });
+  await waitFor(() => expect(view.container.querySelector('wick-empty-state')?.getAttribute('title')).toBe('Skills are disabled'));
+  expect(boot).toHaveBeenCalled();
+  const navigate = afterNavigateCallback();
+  navigate({ type: 'enter', from: null, to: { route: { id: '/skills/[name]' } } } as never);
+  const stage = view.container.querySelector('main > .ui-mobile-stage') as HTMLElement;
+  const first = stage.firstElementChild as HTMLElement;
+  const held = holdAnimations();
+  window.history.replaceState({}, '');
+  setPage('/usage', '/usage');
+  navigate({ type: 'popstate', delta: -1, from: { route: { id: '/skills/[name]' } }, to: { route: { id: '/usage' } } } as never);
+  await waitFor(() => expect(stage.children.length).toBe(2));
+  const incoming = Array.from(stage.children).find((el) => el !== first) as HTMLElement;
+  await waitFor(() => expect(held.some((a) => a.target === incoming)).toBe(true));
+  const anim = held.find((a) => a.target === incoming)!;
+  expect(JSON.stringify(anim.keyframes)).toContain('translateX(-14.00px)');
+  expect(first.inert).toBe(true);
+  expect(first.style.pointerEvents).toBe('none');
+  finishHeld(held);
+});
+
+it('uses viewDepth direction for non-popstate navigation to a parent view', async () => {
+  window.history.replaceState({}, '');
+  setPage('/skills/[name]', '/p/p1/skills/web-ui', { project: 'p1', name: 'web-ui' });
+  stubBoot([entry('plugin.skills', false)], [], [project]);
+  vi.spyOn(api, 'listSkills').mockResolvedValue([] as never);
+  const view = render(Layout, { children: child });
+  await waitFor(() => expect(view.container.querySelector('wick-empty-state')?.getAttribute('title')).toBe('Skills are disabled'));
+  const before = beforeNavigateCallback();
+  const after = afterNavigateCallback();
+  after({ type: 'enter', from: null, to: { route: { id: '/skills/[name]' } } } as never);
+  const stage = view.container.querySelector('main > .ui-mobile-stage') as HTMLElement;
+  const first = stage.firstElementChild as HTMLElement;
+  const held = holdAnimations();
+  before({ type: 'goto', from: { route: { id: '/skills/[name]' } }, to: { route: { id: '/skills' } } } as never);
+  setPage('/skills', '/skills', { project: 'p1' });
+  await waitFor(() => expect(stage.children.length).toBe(2));
+  after({ type: 'goto', from: { route: { id: '/skills/[name]' } }, to: { route: { id: '/skills' } } } as never);
+  const incoming = Array.from(stage.children).find((el) => el !== first) as HTMLElement;
+  await waitFor(() => expect(held.some((a) => a.target === incoming)).toBe(true));
+  expect(JSON.stringify(held.find((a) => a.target === incoming)!.keyframes)).toContain('translateX(-14.00px)');
+  expect(first.inert).toBe(true);
+  expect(first.style.pointerEvents).toBe('none');
+  finishHeld(held);
+});
+
+it('preserves navIndex across reload so Back keeps the reverse direction', async () => {
+  window.history.replaceState({}, '');
+  setPage('/usage', '/usage');
+  stubBoot([entry('plugin.usage', false), entry('plugin.status', false)]);
+  const view = render(Layout, { children: child });
+  await waitFor(() => expect(view.container.querySelector('wick-empty-state')?.getAttribute('title')).toBe('Usage is disabled'));
+  const navigate = afterNavigateCallback();
+  navigate({ type: 'enter', from: null, to: { route: { id: '/usage' } } } as never);
+  expect(window.history.state.navIndex).toBe(0);
+  navigate({ type: 'goto', from: { route: { id: '/usage' } }, to: { route: { id: '/status' } } } as never);
+  setPage('/status', '/status');
+  await waitFor(() => expect(view.container.querySelector('wick-empty-state')?.getAttribute('title')).toBe('Status is disabled'));
+  expect(window.history.state.navIndex).toBe(1);
+  navigate({ type: 'enter', from: null, to: { route: { id: '/status' } } } as never);
+  expect(window.history.state.navIndex).toBe(1);
+  const stage = view.container.querySelector('main > .ui-mobile-stage') as HTMLElement;
+  const first = stage.firstElementChild as HTMLElement;
+  const held = holdAnimations();
+  window.history.replaceState({ ...(window.history.state as object), navIndex: 0 }, '');
+  setPage('/usage', '/usage');
+  navigate({ type: 'popstate', delta: -1, from: { route: { id: '/status' } }, to: { route: { id: '/usage' } } } as never);
+  await waitFor(() => expect(stage.children.length).toBe(2));
+  const incoming = Array.from(stage.children).find((el) => el !== first) as HTMLElement;
+  await waitFor(() => expect(held.some((a) => a.target === incoming)).toBe(true));
+  expect(JSON.stringify(held.find((a) => a.target === incoming)!.keyframes)).toContain('translateX(-14.00px)');
+  expect(first.inert).toBe(true);
+  expect(first.style.pointerEvents).toBe('none');
+  finishHeld(held);
+});
+
+it('animates global settings routes only on the route stage', async () => {
+  window.history.replaceState({}, '');
+  setPage('/usage', '/usage');
+  stubBoot([entry('plugin.usage', false), entry('plugin.status', false)]);
+  const view = render(Layout, { children: child });
+  await waitFor(() => expect(view.container.querySelector('wick-empty-state')?.getAttribute('title')).toBe('Usage is disabled'));
+  const navigate = afterNavigateCallback();
+  navigate({ type: 'enter', from: null, to: { route: { id: '/usage' } } } as never);
+  const stage = view.container.querySelector('main > .ui-mobile-stage') as HTMLElement;
+  const first = stage.firstElementChild as HTMLElement;
+  const held = holdAnimations();
+  setPage('/status', '/status');
+  navigate({ type: 'goto', from: { route: { id: '/usage' } }, to: { route: { id: '/status' } } } as never);
+  await waitFor(() => expect(stage.children.length).toBe(2));
+  const incoming = Array.from(stage.children).find((el) => el !== first) as HTMLElement;
+  await waitFor(() => expect(held.some((a) => a.target === incoming)).toBe(true));
+  expect(JSON.stringify(held.find((a) => a.target === incoming)!.keyframes)).toContain('translateX(14.00px)');
+  expect(held.filter((a) => Number(a.options.duration) === 180).length).toBe(1);
+  expect(held.some((a) => a.target !== incoming && incoming.contains(a.target))).toBe(false);
+  finishHeld(held);
 });

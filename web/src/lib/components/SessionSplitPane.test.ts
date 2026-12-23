@@ -8,6 +8,7 @@ import { api } from '$lib/api';
 import { pluginStore } from '$lib/plugins/store.svelte';
 import { resolveSlot } from '$lib/plugins/slots.svelte';
 import type { RightPanelItem } from '$lib/plugins/types';
+import { finishHeld, holdAnimations } from '../../test-motion';
 
 const runtimeMocks = vi.hoisted(() => ({ mountExternalPlugin: vi.fn() }));
 vi.mock('$lib/plugins/runtime', () => ({ mountExternalPlugin: runtimeMocks.mountExternalPlugin }));
@@ -141,6 +142,85 @@ describe('SessionSplitPane', () => {
     await fireEvent.click(screen.getByRole('option', { name: 'Second Panel', hidden: true }));
     expect(screen.getByTestId('right-panel').textContent).toContain('Second Panel');
     expect(view.container.querySelectorAll('[data-testid="retry-row"]').length).toBe(1);
+  });
+
+  it('slides right-panel tabs horizontally and blocks the departing panel', async () => {
+    setup({ panels: [panel, second] });
+    const stage = screen.getByTestId('right-panel').querySelector('.ui-mobile-stage') as HTMLElement;
+    expect(stage).toBeTruthy();
+    const first = stage.firstElementChild as HTMLElement;
+    const held = holdAnimations();
+    const trigger = screen.getByTestId('right-panel').querySelector('header button') as HTMLElement;
+    await fireEvent.click(trigger);
+    await fireEvent.click(screen.getByRole('option', { name: 'Second Panel', hidden: true }));
+    await waitFor(() => expect(stage.children.length).toBe(2));
+    const incoming = Array.from(stage.children).find((el) => el !== first) as HTMLElement;
+    await waitFor(() => expect(held.some((a) => a.target === incoming)).toBe(true));
+    const enter = held.find((a) => a.target === incoming)!;
+    expect(JSON.stringify(enter.keyframes)).toContain('translateX(14.00px)');
+    expect(Number(enter.options.duration)).toBe(180);
+    expect(held.some((a) => a.target === first && Number(a.options.duration) === 170)).toBe(true);
+    expect(first.inert).toBe(true);
+    expect(first.style.pointerEvents).toBe('none');
+    expect(incoming.inert).not.toBe(true);
+    finishHeld(held);
+    await waitFor(() => expect(stage.children.length).toBe(1));
+    expect(stage.firstElementChild).toBe(incoming);
+
+    held.length = 0;
+    const backTrigger = screen.getByTestId('right-panel').querySelector('header button') as HTMLElement;
+    await fireEvent.click(backTrigger);
+    await fireEvent.click(screen.getByRole('option', { name: 'Demo Inspector', hidden: true }));
+    await waitFor(() => expect(stage.children.length).toBe(2));
+    const back = Array.from(stage.children).find((el) => el !== incoming) as HTMLElement;
+    await waitFor(() => expect(held.some((a) => a.target === back)).toBe(true));
+    const backEnter = held.find((a) => a.target === back)!;
+    expect(JSON.stringify(backEnter.keyframes)).toContain('translateX(-14.00px)');
+    expect(incoming.inert).toBe(true);
+    expect(incoming.style.pointerEvents).toBe('none');
+    finishHeld(held);
+    await waitFor(() => expect(stage.children.length).toBe(1));
+  });
+
+  it('restores the active panel when a tab reversal interrupts the transition', async () => {
+    setup({ panels: [panel, second] });
+    const stage = screen.getByTestId('right-panel').querySelector('.ui-mobile-stage') as HTMLElement;
+    const held = holdAnimations();
+    const trigger = screen.getByTestId('right-panel').querySelector('header button') as HTMLElement;
+    await fireEvent.click(trigger);
+    await fireEvent.click(screen.getByRole('option', { name: 'Second Panel', hidden: true }));
+    await waitFor(() => expect(stage.children.length).toBe(2));
+    const backTrigger = screen.getByTestId('right-panel').querySelector('header button') as HTMLElement;
+    await fireEvent.click(backTrigger);
+    await fireEvent.click(screen.getByRole('option', { name: 'Demo Inspector', hidden: true }));
+    await waitFor(() => {
+      const active = Array.from(stage.children).filter(
+        (el) => !(el as HTMLElement).inert && (el as HTMLElement).style.pointerEvents !== 'none'
+      );
+      expect(active.length).toBe(1);
+    });
+    expect(screen.getByTestId('right-panel').querySelector('header')?.textContent).toContain('Demo Inspector');
+    finishHeld(held);
+  });
+
+  it('slides right-panel tabs horizontally inside the compact drawer', async () => {
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 800 });
+    render(SessionSplitPane, { open: true, panels: [panel, second], activeId: panel.id, children });
+    const stage = screen.getByTestId('right-panel').querySelector('.ui-mobile-stage') as HTMLElement;
+    const first = stage.firstElementChild as HTMLElement;
+    const held = holdAnimations();
+    const trigger = screen.getByTestId('right-panel').querySelector('header button') as HTMLElement;
+    await fireEvent.click(trigger);
+    await fireEvent.click(screen.getByRole('option', { name: 'Second Panel', hidden: true }));
+    await waitFor(() => expect(stage.children.length).toBe(2));
+    const incoming = Array.from(stage.children).find((el) => el !== first) as HTMLElement;
+    await waitFor(() => expect(held.some((a) => a.target === incoming)).toBe(true));
+    const enter = held.find((a) => a.target === incoming)!;
+    expect(JSON.stringify(enter.keyframes)).toContain('translateX(14.00px)');
+    expect(Number(enter.options.duration)).toBe(180);
+    expect(first.inert).toBe(true);
+    expect(first.style.pointerEvents).toBe('none');
+    finishHeld(held);
   });
 
   it('clamps pointer drag and keyboard resize to bounds and persists width', async () => {

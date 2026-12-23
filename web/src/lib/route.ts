@@ -5,7 +5,12 @@ export type View = 'session' | 'new' | 'settings' | 'providers' | 'usage' | 'sta
 
 export type ProjectTab = 'sessions' | 'general' | 'rules' | 'mcp' | 'env' | 'secrets' | 'skills';
 
-const PROJECT_TABS: ProjectTab[] = ['sessions', 'general', 'rules', 'mcp', 'env', 'secrets', 'skills'];
+export const PROJECT_TABS: ProjectTab[] = ['sessions', 'general', 'rules', 'mcp', 'env', 'secrets', 'skills'];
+
+export function viewDepth(view: View): number {
+  if (view === 'skill' || view === 'cache' || view === 'spec' || view === 'plugin' || view === 'appSession' || view === 'appSettings') return 1;
+  return 0;
+}
 
 export type Page = Exclude<View, 'session' | 'new' | 'cache' | 'skill' | 'spec' | 'project' | 'plugin' | 'app' | 'appSession' | 'appSettings'>;
 

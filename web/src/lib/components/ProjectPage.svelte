@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { Project } from '$lib/api/types';
-  import type { ProjectTab } from '$lib/route';
-  import { viewSwap } from '$lib/motion';
+  import { PROJECT_TABS, type ProjectTab } from '$lib/route';
+  import { blockOutgoingLayer, fadeAt, restoreIncomingLayer, viewSwap } from '$lib/motion';
   import McpTools from './McpTools.svelte';
   import CraftApps from './CraftApps.svelte';
   import PluginGate from './PluginGate.svelte';
@@ -27,6 +27,15 @@
     backLabel?: string;
     hrefBase?: string | null;
   } = $props();
+
+  let tabDirection = $state<1 | -1>(1);
+  let lastTab: ProjectTab | null = null;
+  $effect.pre(() => {
+    if (!lastTab) { lastTab = tab; return; }
+    if (tab === lastTab) return;
+    tabDirection = PROJECT_TABS.indexOf(tab) < PROJECT_TABS.indexOf(lastTab) ? -1 : 1;
+    lastTab = tab;
+  });
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col">
@@ -40,19 +49,27 @@
   {#if tab !== 'sessions'}
     <SettingsShell scope="project" {project} {tab} {hrefBase} />
   {/if}
-  {#key tab}
-    {#if tab === 'sessions'}
-      <div class="flex min-h-0 flex-1 flex-col overflow-hidden" in:viewSwap={{ step: 'standard' }}>
-        <div class="flex min-h-0 w-full min-w-0 flex-1 flex-col">
-          {@render children?.()}
+  <div class="ui-mobile-stage grid min-h-0 min-w-0 flex-1">
+    {#key tab}
+      {#if tab === 'sessions'}
+        <div
+          class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+          in:viewSwap|global={{ axis: 'x', direction: tabDirection, step: 'fast' }}
+          out:fadeAt|global={{ step: 'exit' }}
+          onoutrostart={blockOutgoingLayer}
+          onintrostart={restoreIncomingLayer}
+        >
+          <div class="flex min-h-0 w-full min-w-0 flex-1 flex-col">
+            {@render children?.()}
+          </div>
         </div>
-      </div>
-    {:else}
-      <SettingsContent>
-        {@render tabPanel()}
-      </SettingsContent>
-    {/if}
-  {/key}
+      {:else}
+        <SettingsContent direction={tabDirection}>
+          {@render tabPanel()}
+        </SettingsContent>
+      {/if}
+    {/key}
+  </div>
 </div>
 
 {#snippet tabPanel()}

@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import Layout from '@lucide/svelte/icons/layout';
 import { api } from '$lib/api';
 import type { PluginStatusDto } from '$lib/api/types';
 import { pluginStore } from '$lib/plugins/store.svelte';
 import SessionHub from './SessionHub.svelte';
+import { finishHeld, holdAnimations } from '../../test-motion';
 
 vi.mock('$lib/api', () => ({ api: { providerUsage: vi.fn() } }));
 
@@ -145,4 +146,22 @@ it('renders the compact quota row above Session pages on phones and forwards pro
   expect(wrapper!.className).toContain('sm:hidden');
   const sessionPages = within(view.container).getByText('Session pages');
   expect(wrapper!.compareDocumentPosition(sessionPages) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('rises the panel on mount', async () => {
+  const held = holdAnimations();
+  render(SessionHub, {
+    projectName: 'emberloop-rs',
+    tabs,
+    activeId: 'core.hub',
+    usageEnabled: true,
+    statusEnabled: true,
+    onselect: vi.fn()
+  });
+  const nav = screen.getByRole('navigation', { name: 'Menu' });
+  await waitFor(() => expect(held.some((a) => a.target === nav)).toBe(true));
+  const enter = held.find((a) => a.target === nav)!;
+  expect(JSON.stringify(enter.keyframes)).toContain('translateY(8px)');
+  expect(Number(enter.options.duration)).toBe(180);
+  finishHeld(held);
 });
