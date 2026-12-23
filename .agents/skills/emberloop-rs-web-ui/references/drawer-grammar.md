@@ -40,13 +40,24 @@ The left rail is static above 768px and only becomes `.drawer` below it; the rig
 
 ## Check it in the browser
 
-```bash
-agent-browser set viewport 390 844
-agent-browser open 'http://127.0.0.1:3000/p/<project>/design'
-# open, then measure after the transition settles
-agent-browser eval "(()=>{const b=[...document.querySelectorAll('button')].find(el=>el.getAttribute('aria-label')==='Open sessions'); b&&b.click(); return 'clicked'})()"
-sleep 1
-agent-browser eval "(()=>{const a=document.querySelector('aside.drawer'); const s=document.querySelector('.drawer-scrim'); const cs=getComputedStyle(a); return JSON.stringify({rail:[a.getBoundingClientRect().width, cs.transitionDuration, cs.transitionTimingFunction, cs.transform], scrim:s&&getComputedStyle(s).backgroundColor})})()"
+Run this in `execute` with the canonical preamble from `.agents/skills/browser-exploration/SKILL.md`.
+
+```python
+import time
+import agentbrowser.agent as browser_agent  # after the setup preamble
+
+try:
+    b = browser_agent.create(name="work")
+    b.emulation.viewport(390, 844)
+    b.page.open("http://127.0.0.1:3000/p/<project>/design")
+    b.page.evaluate("""(() => { const b = [...document.querySelectorAll('button')].find(el => el.getAttribute('aria-label') === 'Open sessions'); b && b.click(); return 'clicked'; })()""")
+    time.sleep(1)
+    rail = b.page.geometry("aside.drawer")
+    scrim = b.page.geometry(".drawer-scrim")
+    styles = b.page.evaluate("""(() => { const a = document.querySelector('aside.drawer'); const s = document.querySelector('.drawer-scrim'); const cs = getComputedStyle(a); return JSON.stringify({transitionDuration: cs.transitionDuration, transitionTimingFunction: cs.transitionTimingFunction, transform: cs.transform, scrim: s && getComputedStyle(s).backgroundColor}); })()""")
+    print(rail, scrim, styles)
+finally:
+    browser_agent.close_all()
 ```
 
-Expect `[280, "0.18s", "cubic-bezier(0.22, 1, 0.36, 1)", "none"]` and `rgba(0, 0, 0, 0.5)`. Repeat for the other rail and for a desktop viewport; check `Escape`, the scrim and the close button each close the panel. Sampling in the same eval as the click reports the pre-click `matrix(1, 0, 0, 1, -280, 0)` and a null scrim.
+Expect rail width `280`, `transitionDuration` `"0.18s"`, `transitionTimingFunction` `"cubic-bezier(0.22, 1, 0.36, 1)"`, `transform` `"none"`, and `scrim` `rgba(0, 0, 0, 0.5)`. Repeat for the other rail and for a desktop viewport; check `Escape`, the scrim and the close button each close the panel. Sampling in the same `page.evaluate` as the click reports the pre-click `matrix(1, 0, 0, 1, -280, 0)` and a null scrim.
