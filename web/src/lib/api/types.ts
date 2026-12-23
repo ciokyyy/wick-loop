@@ -101,3 +101,9 @@ export interface SessionEvent {
   at: number;
   data: Record<string, unknown>;
 }
+export type MoveDocRequest = S['MoveDocRequest'];
+export type TrackingRequest = S['TrackingRequest'];
+export type ApplyIgnoreFixRequest = S['ApplyIgnoreFixRequest'];
+export type IgnoreFixPreview = S['IgnoreFixPreview'];
+export type IgnoreFixResult = S['IgnoreFixResult'];
+export type IgnoreHit = S['IgnoreHit'];

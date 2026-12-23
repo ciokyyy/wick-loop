@@ -9,27 +9,19 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import Wrench from '@lucide/svelte/icons/wrench';
   import { api, sessionFileBase } from '$lib/api';
-  import type { CreateDocRequest, DocDto, DocSummaryDto } from '$lib/api/types';
+  import type { CreateDocRequest, DocDto, DocSummaryDto, IgnoreFixPreview, IgnoreHit } from '$lib/api/types';
   import { pollVisible } from '$lib/buildPoll';
   import { insertIntoComposer } from '$lib/composerInsert.svelte';
   import { toPromptFile } from '$lib/images';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import { insertAt } from '$lib/voice';
   import { createVoiceInput } from '$lib/voiceInput.svelte';
-  import { acceptDocText, appendGrillAnswers, fixText, groupDocs, hasGrillAnswers, joinFront, normalizeStatus, previewText, splitFront } from '$lib/docs';
+  import { DOC_TEMPLATES, acceptDocText, appendGrillAnswers, docTemplate, fixText, groupDocs, hasGrillAnswers, joinFront, normalizeStatus, previewText, proposeIgnoreFix, splitFront } from '$lib/docs';
+  import type { DocTemplate } from '$lib/docs';
   import { ISSUE_CONTEXT } from '$lib/openui/issueContext';
   import type { OpenUIActionResult } from '$lib/openui/ActionBar.svelte';
   import DocStatusBadge from './DocStatusBadge.svelte';
-
-  type DocTemplate = 'decisions' | 'design' | 'issue' | 'adr' | 'guide';
-
-  const TEMPLATES: { value: DocTemplate; label: string }[] = [
-    { value: 'decisions', label: 'Decisions' },
-    { value: 'design', label: 'Design' },
-    { value: 'issue', label: 'Issue' },
-    { value: 'adr', label: 'ADR' },
-    { value: 'guide', label: 'Guide' }
-  ];
+  import Switch from './ui/switch.svelte';
 
   let {
     sessionId,
@@ -57,6 +49,16 @@
   let changedOnDisk = $state(false);
   let errorMessage = $state('');
   let saving = $state(false);
+  let createLocal = $state(false);
+  let trackingBusy = $state(false);
+  let moveSpec = $state('');
+  let moveBusy = $state(false);
+  let conflictRetry = $state<{ kind: 'save' | 'tracking' | 'move' | 'ignoreFix'; local?: boolean; spec?: string } | null>(null);
+  let ignorePreview = $state<IgnoreFixPreview | null>(null);
+  let ignorePreviewError = $state('');
+  let ignoreConfirm = $state(false);
+  let ignoreApplying = $state(false);
+  let previewRequest = 0, ignorePreviewKey = '';
   let titleInput = $state<HTMLInputElement | null>(null);
   let textInput = $state<HTMLTextAreaElement | null>(null);
   let editorWrap = $state<HTMLDivElement | null>(null);
@@ -69,6 +71,10 @@
   const transcribeEnabled = $derived(pluginStore.loaded && pluginStore.isEnabled('plugin.transcribe'));
   const wickslateEnabled = $derived(pluginStore.loaded ? pluginStore.isEnabled('wickslate') : true);
   const usesSpec = $derived(template === 'decisions' || template === 'design' || template === 'issue');
+  const docEditorTemplate = $derived(isNew ? docTemplate(template) : current ? docTemplate(current.kind) : null);
+  const canMove = $derived(Boolean(current && !isNew && current.kind === 'issue' && current.path.startsWith('.wick/docs/issues/')));
+  const ignoreHit: IgnoreHit | null = $derived(current && !isNew ? current.ignoreHits?.[0] ?? null : null);
+  const ignoreProposal = $derived(ignorePreview ? proposeIgnoreFix(ignorePreview) : null);
   const docContext = {
     get projectId() { return projectId; },
     get wickslateEnabled() { return wickslateEnabled; },
@@ -154,7 +160,8 @@
 
   function upsertSummary(doc: DocDto) {
     const index = docs.findIndex((item) => item.path === doc.path);
-    const previous = index >= 0 ? docs[index] : null;
+    const firstHit = doc.ignoreHits?.[0];
+    const ignored = Boolean(firstHit);
     const summary: DocSummaryDto = {
       path: doc.path,
       title: doc.title,
@@ -164,8 +171,8 @@
       spec: doc.spec ?? null,
       local: doc.local,
       trackingManaged: doc.trackingManaged,
-      ignored: previous?.ignored ?? false,
-      ...(previous?.ignoreHit ? { ignoreHit: previous.ignoreHit } : {})
+      ignored,
+      ...(firstHit ? { ignoreHit: firstHit } : {})
     };
     docs = index >= 0 ? docs.map((item, i) => (i === index ? summary : item)) : [summary, ...docs];
   }
@@ -178,8 +185,11 @@
     showDetail = true;
     dirty = false;
     conflict = false;
+    conflictRetry = null;
     changedOnDisk = false;
     errorMessage = '';
+    createLocal = false;
+    ignoreConfirm = false;
     upsertSummary(doc);
   }
 
@@ -203,7 +213,8 @@
       if (detail.version !== open.version) changedOnDisk = true;
       return;
     }
-    current = detail;
+    const sameVersion = open.version === detail.version;
+    current = { ...detail, warning: detail.warning ?? (sameVersion ? open.warning : undefined) };
     text = detail.text;
     title = detail.title;
     changedOnDisk = false;
@@ -226,6 +237,24 @@
     return stop;
   });
 
+  $effect(() => {
+    const doc = current;
+    const hit = !isNew && doc ? doc.ignoreHits?.[0] ?? null : null;
+    const key = doc && hit ? JSON.stringify([doc.path, hit.source, hit.line, hit.pattern]) : '';
+    if (key === ignorePreviewKey) return;
+    ignorePreviewKey = key;
+    const token = ++previewRequest;
+    ignorePreview = null;
+    ignorePreviewError = '';
+    ignoreConfirm = false;
+    if (!key || !doc) return;
+    void api.ignoreFixPreview(projectId, doc.path).then((preview) => {
+      if (token === previewRequest) ignorePreview = preview;
+    }).catch((error) => {
+      if (token === previewRequest) ignorePreviewError = messageOf(error);
+    });
+  });
+
   function confirmDiscard(): boolean {
     return !dirty || window.confirm('Discard unsaved changes?');
   }
@@ -244,8 +273,12 @@
     text = '';
     dirty = false;
     conflict = false;
+    conflictRetry = null;
     changedOnDisk = false;
     errorMessage = '';
+    createLocal = false;
+    moveSpec = '';
+    ignoreConfirm = false;
   }
 
   function backToList() {
@@ -257,9 +290,11 @@
     isNew = false;
     sourceMode = false;
     conflict = false;
+    conflictRetry = null;
     changedOnDisk = false;
     errorMessage = '';
     dirty = false;
+    moveSpec = '';
   }
 
   function handleBack(): boolean {
@@ -281,6 +316,7 @@
     errorMessage = '';
     conflict = false;
     changedOnDisk = false;
+    moveSpec = '';
     try {
       const loaded = await api.doc(projectId, path);
       applySaved(loaded);
@@ -300,6 +336,7 @@
       saving = true;
       errorMessage = '';
       conflict = false;
+      conflictRetry = null;
       try {
         const saved = await api.saveDoc(projectId, {
           path: doc.path,
@@ -319,6 +356,7 @@
         }
       } catch (error) {
         setFailure(error);
+        if (conflict) conflictRetry = { kind: 'save' };
       } finally {
         saving = false;
       }
@@ -335,6 +373,7 @@
     const payload: CreateDocRequest = { template, title: title.trim() };
     if (usesSpec && specSlug.trim()) payload.spec = specSlug.trim();
     if (text) payload.body = text;
+    if (createLocal) payload.local = true;
     return payload;
   }
 
@@ -361,7 +400,15 @@
   }
 
   async function overwrite() {
-    await saveCurrent(true);
+    if (conflictRetry?.kind === 'tracking' && conflictRetry.local !== undefined) {
+      await setTracking(conflictRetry.local, true);
+    } else if (conflictRetry?.kind === 'move') {
+      await moveIssue(true, conflictRetry.spec ?? moveSpec);
+    } else if (conflictRetry?.kind === 'ignoreFix') {
+      await reloadIgnoreFix();
+    } else {
+      await saveCurrent(true);
+    }
   }
 
   async function acceptDoc() {
@@ -372,6 +419,7 @@
     saving = true;
     errorMessage = '';
     conflict = false;
+    conflictRetry = null;
     try {
       const saved = await api.saveDoc(projectId, {
         path: current.path,
@@ -381,6 +429,7 @@
       applySaved(saved);
     } catch (error) {
       setFailure(error);
+      if (conflict) conflictRetry = { kind: 'save' };
     } finally {
       saving = false;
     }
@@ -404,6 +453,7 @@
     saving = true;
     errorMessage = '';
     conflict = false;
+    conflictRetry = null;
     try {
       const saved = await api.saveDoc(projectId, {
         path: current.path,
@@ -414,6 +464,7 @@
       return { ok: true };
     } catch (error) {
       setFailure(error);
+      if (conflict) conflictRetry = { kind: 'save' };
       return { ok: false, message: errorMessage };
     } finally {
       saving = false;
@@ -430,6 +481,7 @@
     if (!current || saving) return;
     saving = true;
     errorMessage = '';
+    conflictRetry = null;
     try {
       const loaded = await api.doc(projectId, current.path);
       applySaved(loaded);
@@ -468,6 +520,118 @@
       uploadSaveChain = uploadSaveChain.then(() => saveCurrent(false));
     }
   }
+
+  async function setTracking(local: boolean, force = false) {
+    if (!current || isNew || trackingBusy || saving) return;
+    if (dirty) {
+      await saveCurrent(false);
+      if (!current || dirty) return;
+    }
+    if (!current) return;
+    const doc = current;
+    trackingBusy = true;
+    errorMessage = '';
+    conflict = false;
+    conflictRetry = null;
+    try {
+      const updated = await api.setDocTracking(projectId, {
+        path: doc.path,
+        local,
+        baseVersion: doc.version,
+        ...(force ? { force: true } : {})
+      });
+      applySaved(updated);
+    } catch (error) {
+      setFailure(error);
+      if (conflict) conflictRetry = { kind: 'tracking', local };
+    } finally {
+      trackingBusy = false;
+    }
+  }
+
+  async function moveIssue(force = false, targetSpec = moveSpec) {
+    if (!current || moveBusy || saving || !canMove) return;
+    const spec = targetSpec.trim();
+    if (!spec) {
+      errorMessage = 'Spec is required to move this issue.';
+      return;
+    }
+    if (dirty) {
+      await saveCurrent(false);
+      if (!current || dirty) return;
+    }
+    const doc = current;
+    moveBusy = true;
+    errorMessage = '';
+    conflict = false;
+    conflictRetry = null;
+    try {
+      const moved = await api.moveDoc(projectId, {
+        path: doc.path,
+        spec,
+        baseVersion: doc.version,
+        ...(force ? { force: true } : {})
+      });
+      docs = docs.filter((item) => item.path !== doc.path);
+      applySaved(moved);
+      moveSpec = '';
+    } catch (error) {
+      setFailure(error);
+      if (conflict) conflictRetry = { kind: 'move', spec };
+    } finally {
+      moveBusy = false;
+    }
+  }
+
+  async function reloadIgnoreFix() {
+    const doc = current;
+    if (!doc) return;
+    const token = ++previewRequest;
+    ignorePreview = null;
+    ignorePreviewError = '';
+    ignoreConfirm = false;
+    conflict = false;
+    conflictRetry = null;
+    errorMessage = '';
+    try {
+      const preview = await api.ignoreFixPreview(projectId, doc.path);
+      if (token === previewRequest) ignorePreview = preview;
+    } catch (error) {
+      if (token === previewRequest) setFailure(error);
+    }
+  }
+
+  async function applyIgnoreFixEdit() {
+    if (!current || isNew || ignoreApplying || !ignorePreview) return;
+    const doc = current;
+    const preview = ignorePreview;
+    const proposal = proposeIgnoreFix(preview);
+    ignoreApplying = true;
+    errorMessage = '';
+    try {
+      const result = await api.applyIgnoreFix(projectId, {
+        path: doc.path,
+        source: preview.source,
+        line: preview.line,
+        baseVersion: preview.sourceVersion,
+        edit: proposal.edit
+      });
+      const remaining = result.remainingHits.filter((hit) => hit.path === doc.path);
+      current = { ...doc, ignoreHits: remaining };
+      const affected = new Set(result.affectedPaths);
+      docs = docs.map((item) => {
+        if (item.path !== doc.path && !affected.has(item.path)) return item;
+        const hit = result.remainingHits.find((entry) => entry.path === item.path) ?? null;
+        return { ...item, ignored: Boolean(hit), ignoreHit: hit };
+      });
+      ignoreConfirm = false;
+    } catch (error) {
+      setFailure(error);
+      if (conflict) conflictRetry = { kind: 'ignoreFix' };
+    } finally {
+      ignoreApplying = false;
+    }
+  }
 </script>
 
 {#snippet docRow(item: DocSummaryDto)}
@@ -483,6 +647,9 @@
       <span class="flex min-w-0 flex-wrap items-center gap-2">
         <span class="min-w-0 truncate font-display text-[13px] font-medium text-fg-1">{item.title}</span>
         <DocStatusBadge status={item.status} resolution={item.resolution} />
+        {#if item.ignored}
+          <span class="inline-flex items-center rounded-md border border-status-warn/30 bg-status-warn/10 px-1.5 py-0.5 font-mono text-[9.5px] text-status-warn-strong" data-testid="doc-ignored">Ignored</span>
+        {/if}
       </span>
       <span class="mt-0.5 block truncate font-mono text-[10px] text-fg-soft">{item.path}</span>
     </span>
@@ -591,14 +758,26 @@
               <p class="mt-0.5 truncate font-mono text-[10px] text-fg-subtle">{current.path}</p>
             {/if}
           </div>
-          <button
-            type="button"
-            class="ui-press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.08] px-2.5 text-[12px] font-medium transition-colors max-sm:min-h-11 {sourceMode ? 'bg-surface-tab-active text-fg-1 shadow-sm' : 'bg-surface-sunken text-fg-4 hover:text-fg-1'}"
-            aria-pressed={sourceMode}
-            onclick={toggleSource}
-          >
-            Source
-          </button>
+          <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+            {#if current && !isNew}
+              {#if current.trackingManaged}
+                <div class="flex min-h-8 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-surface-sunken px-2">
+                  <Switch checked={!current.local} disabled={saving || trackingBusy || moveBusy} label="Tracked" title={current.local ? 'Local only' : 'Tracked'} onchange={(checked) => void setTracking(!checked)} />
+                  <span class="font-mono text-[10px] text-fg-control" data-testid="tracking-state">{current.local ? 'Local only' : 'Tracked'}</span>
+                </div>
+              {:else}
+                <span class="inline-flex min-h-8 items-center rounded-xl border border-white/[0.08] bg-surface-sunken px-2.5 font-mono text-[10px] text-fg-soft" data-testid="tracked-pill">Tracked</span>
+              {/if}
+            {/if}
+            <button
+              type="button"
+              class="ui-press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.08] px-2.5 text-[12px] font-medium transition-colors max-sm:min-h-11 {sourceMode ? 'bg-surface-tab-active text-fg-1 shadow-sm' : 'bg-surface-sunken text-fg-4 hover:text-fg-1'}"
+              aria-pressed={sourceMode}
+              onclick={toggleSource}
+            >
+              Source
+            </button>
+          </div>
         </header>
 
         <div class="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/[0.07] bg-surface-sunken p-1.5">
@@ -677,6 +856,93 @@
           </p>
         {/if}
 
+        {#if current?.warning}
+          <p class="flex items-start gap-2 rounded-2xl border border-status-warn/30 bg-status-warn/10 px-3 py-2.5 text-[12.5px] text-status-warn-strong" role="status" data-testid="doc-warning">
+            <TriangleAlert class="mt-0.5 size-4 shrink-0" />
+            <span class="min-w-0 break-words">{current.warning}</span>
+          </p>
+        {/if}
+
+        {#if canMove}
+          <div class="flex flex-wrap items-end gap-2 rounded-2xl border border-white/[0.08] bg-surface-card p-3 shadow-card" data-testid="move-to-spec">
+            <label class="flex min-w-[180px] flex-1 flex-col gap-1">
+              <span class="font-mono text-[9.5px] tracking-[0.1em] text-fg-soft uppercase">Move to spec</span>
+              <input
+                type="text"
+                aria-label="Target spec"
+                placeholder="Spec slug"
+                class="w-full rounded-xl border border-white/[0.08] bg-sidebar px-3 py-2.5 font-display text-base text-fg outline-none transition-colors placeholder:text-fg-subtle focus:border-brand/50 sm:text-[13px]"
+                bind:value={moveSpec}
+              />
+            </label>
+            <button
+              type="button"
+              class="ui-press inline-flex h-9 items-center justify-center rounded-xl border border-white/[0.08] bg-surface-control px-3 text-[12px] font-medium text-fg-control transition-colors hover:border-white/[0.14] hover:text-fg-1 disabled:opacity-50 max-sm:min-h-11"
+              disabled={saving || moveBusy}
+              onclick={() => void moveIssue()}
+            >
+              {moveBusy ? 'Moving…' : 'Move to spec'}
+            </button>
+          </div>
+        {/if}
+
+        {#if ignoreHit}
+          <div class="flex min-w-0 flex-col gap-2 rounded-2xl border border-status-warn/30 bg-status-warn/10 p-3 text-[12.5px] text-status-warn-strong" role="alert" data-testid="ignore-fix-banner">
+            <div class="flex min-w-0 items-start gap-2">
+              <TriangleAlert class="mt-0.5 size-4 shrink-0" />
+              <div class="min-w-0 flex-1">
+                <p class="break-words font-medium">Ignored by git: <span class="font-mono">{ignoreHit.source}:{ignoreHit.line}</span></p>
+                <p class="mt-0.5 break-all text-[11.5px]">Rule <code class="font-mono">{ignoreHit.pattern}</code></p>
+              </div>
+            </div>
+            {#if ignorePreview && ignoreProposal}
+              <div class="min-w-0 rounded-xl border border-white/[0.08] bg-sidebar/80 p-2.5 text-fg-2">
+                <p class="font-medium text-fg-1">Blast radius: {ignorePreview.affectedPaths.length} tracked {ignorePreview.affectedPaths.length === 1 ? 'file' : 'files'}</p>
+                {#if ignorePreview.affectedPaths.length > 0}
+                  <p class="mt-0.5 truncate font-mono text-[10px] text-fg-soft" title={ignorePreview.affectedPaths.join(', ')}>{ignorePreview.affectedPaths.join(', ')}</p>
+                {/if}
+                <div class="mt-2 flex min-w-0 flex-col gap-1 font-mono text-[10.5px]">
+                  <p class="break-all rounded-lg bg-status-failed/10 px-2 py-1 text-failed-fg">- {ignoreProposal.before}</p>
+                  <p class="break-all rounded-lg bg-diff-add-bg px-2 py-1 text-diff-add-fg">+ {ignoreProposal.after}</p>
+                </div>
+                <p class="mt-2 text-[11.5px]">Proposed edit to <span class="break-all font-mono">{ignorePreview.source}</span>. Nothing changes until you confirm.</p>
+                <div class="mt-2 flex flex-wrap items-center gap-2">
+                  {#if ignoreConfirm}
+                    <button
+                      type="button"
+                      class="ui-press inline-flex min-h-8 items-center rounded-xl bg-brand px-3 text-[12px] font-semibold text-brand-fg transition-colors hover:bg-brand-strong disabled:opacity-50 max-sm:min-h-11"
+                      disabled={ignoreApplying}
+                      onclick={() => void applyIgnoreFixEdit()}
+                    >
+                      {ignoreApplying ? 'Applying…' : 'Confirm apply'}
+                    </button>
+                    <button
+                      type="button"
+                      class="ui-press inline-flex min-h-8 items-center rounded-xl border border-white/[0.08] bg-surface-control px-3 text-[12px] font-medium text-fg-control transition-colors hover:border-white/[0.14] hover:text-fg-1 disabled:opacity-50 max-sm:min-h-11"
+                      disabled={ignoreApplying}
+                      onclick={() => (ignoreConfirm = false)}
+                    >
+                      Cancel
+                    </button>
+                  {:else}
+                    <button
+                      type="button"
+                      class="ui-press inline-flex min-h-8 items-center rounded-xl border border-status-warn/40 bg-surface-control px-3 text-[12px] font-medium text-fg-1 transition-colors hover:border-status-warn max-sm:min-h-11"
+                      onclick={() => (ignoreConfirm = true)}
+                    >
+                      Apply fix
+                    </button>
+                  {/if}
+                </div>
+              </div>
+            {:else if ignorePreviewError}
+              <p class="break-words text-[11.5px]" role="alert">Could not load proposed fix: {ignorePreviewError}</p>
+            {:else}
+              <p class="text-[11.5px]" role="status">Loading proposed ignore-file fix…</p>
+            {/if}
+          </div>
+        {/if}
+
         <div class="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-surface-card p-3 shadow-card sm:p-4">
           {#if voice.state !== 'idle'}
             <div class="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-white/[0.08] bg-sidebar px-2.5 py-2 text-[12px]" role="status" aria-live="polite">
@@ -717,7 +983,7 @@
                   class="w-full rounded-xl border border-white/[0.08] bg-sidebar px-3 py-2.5 font-display text-base text-fg outline-none transition-colors focus:border-brand/50 sm:text-[13px]"
                   bind:value={template}
                 >
-                  {#each TEMPLATES as item (item.value)}
+                  {#each DOC_TEMPLATES as item (item.value)}
                     <option value={item.value}>{item.label}</option>
                   {/each}
                 </select>
@@ -735,6 +1001,11 @@
                   />
                 </label>
               {/if}
+            </div>
+            <div class="flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.08] bg-surface-sunken px-3 py-2">
+              <Switch checked={createLocal} label="Local only" title="Keep this Doc out of git" onchange={(checked) => { createLocal = checked; dirty = true; }} />
+              <span class="text-[12px] font-medium text-fg-control">Local only</span>
+              <span class="min-w-0 text-[11px] text-fg-4">Keep this Doc out of git.</span>
             </div>
             <div class="flex flex-col gap-1.5">
               <div class="flex min-h-7 items-center justify-between gap-2">
@@ -813,6 +1084,7 @@
                       }
                     }}
                     context={docContextMap}
+                    template={docEditorTemplate}
                   />
                 {:else}
                   <p class="py-8 text-center text-[12.5px] text-fg-4" role="status">Loading editor…</p>

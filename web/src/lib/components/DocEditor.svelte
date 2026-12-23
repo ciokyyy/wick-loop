@@ -14,6 +14,7 @@
     tiptapNodeSerializer
   } from '$lib/issueEditor/rawBlocks';
   import { OpenUINode, type OpenUIRuntime } from '$lib/issueEditor/OpenUINode';
+  import { templateDiagnostics, type DocTemplate } from '$lib/docs';
 
   type Props = {
     value: string;
@@ -24,6 +25,7 @@
     resolveSrc?: (path: string) => string;
     onaction?: ((prompt: string) => void | Promise<void>) | null;
     context?: Map<any, any>;
+    template?: DocTemplate | null;
   };
 
   const inheritedContexts = getAllContexts();
@@ -35,7 +37,8 @@
     onuploadcancel,
     resolveSrc,
     onaction,
-    context = inheritedContexts
+    context = inheritedContexts,
+    template = null
   }: Props = $props();
 
   let host: HTMLDivElement;
@@ -43,7 +46,8 @@
   let ready = $state(false);
   let focused = $state(false);
   let lastEmitted = '';
-
+  let currentBody = $state(value);
+  const diagnostics = $derived(templateDiagnostics(currentBody, template));
   function imageStem(path: string): string {
     const name = path.split('/').pop() ?? path;
     return name.replace(/\.[^.]+$/, '') || name;
@@ -215,12 +219,14 @@
       onUpdate: ({ editor: currentEditor }) => {
         const body = serializeBody(currentEditor.state.doc, tiptapNodeSerializer(currentEditor));
         lastEmitted = body;
+        currentBody = body;
         onchange?.(body);
       }
     });
     editor = instance;
     resetDoc(instance, value);
     lastEmitted = value;
+    currentBody = value;
     ready = true;
     return () => {
       ready = false;
@@ -235,6 +241,7 @@
     if (value !== lastEmitted && !focused && !editor.isFocused) {
       resetDoc(editor, value);
       lastEmitted = value;
+      currentBody = value;
     }
   });
 
@@ -244,4 +251,19 @@
   });
 </script>
 
-<div class="doc-editor issue-editor" data-testid="doc-editor" bind:this={host}></div>
+<div class="flex min-w-0 flex-col gap-2">
+  {#if diagnostics.length > 0}
+    <div class="rounded-xl border border-status-warn/30 bg-status-warn/10 px-3 py-2.5 text-[12px] text-status-warn-strong" role="status" data-testid="doc-template-diagnostics">
+      <p class="flex items-center gap-2 font-medium">
+        <span aria-hidden="true">!</span>
+        <span>Template checks ({diagnostics.length})</span>
+      </p>
+      <ul class="mt-1 list-disc space-y-0.5 pl-5">
+        {#each diagnostics as diagnostic (`${diagnostic.kind}-${diagnostic.name}`)}
+          <li class="break-words">{diagnostic.message}</li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
+  <div class="doc-editor issue-editor" data-testid="doc-editor" bind:this={host}></div>
+</div>

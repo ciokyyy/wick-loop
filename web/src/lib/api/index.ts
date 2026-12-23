@@ -18,7 +18,12 @@ import type {
   CreateDocRequest,
   UpdateDocRequest,
   AttachDocRequest,
-  AttachedDocDto
+  AttachedDocDto,
+  MoveDocRequest,
+  TrackingRequest,
+  ApplyIgnoreFixRequest,
+  IgnoreFixPreview,
+  IgnoreFixResult
 } from './types';
 export { sessionFileBase };
 
@@ -54,16 +59,24 @@ export const api = {
     call('get', '/api/projects/{id}/env', { path: { id: projectId } }),
   putProjectEnv: (projectId: string, set: Record<string, string>, remove: string[] = []) =>
     call('put', '/api/projects/{id}/env', { path: { id: projectId }, json: { set, remove } }),
-  docs: (projectId: string) =>
-    requestJson<DocSummaryDto[]>(`/api/projects/${encodeURIComponent(projectId)}/docs`),
-  doc: (projectId: string, path: string) =>
-    requestJson<DocDto>(`/api/projects/${encodeURIComponent(projectId)}/docs/item?path=${encodeURIComponent(path)}`),
-  createDoc: (projectId: string, body: CreateDocRequest) =>
-    requestJson<DocDto>(`/api/projects/${encodeURIComponent(projectId)}/docs`, { method: 'POST', body: JSON.stringify(body) }),
-  saveDoc: (projectId: string, body: UpdateDocRequest) =>
-    requestJson<DocDto>(`/api/projects/${encodeURIComponent(projectId)}/docs/item`, { method: 'PUT', body: JSON.stringify(body) }),
-  attachDocImage: (projectId: string, body: AttachDocRequest) =>
-    requestJson<AttachedDocDto>(`/api/projects/${encodeURIComponent(projectId)}/docs/attachments`, { method: 'POST', body: JSON.stringify(body) }),
+  docs: (projectId: string): Promise<DocSummaryDto[]> =>
+    call('get', '/api/projects/{id}/docs', { path: { id: projectId } }),
+  doc: (projectId: string, path: string): Promise<DocDto> =>
+    call('get', '/api/projects/{id}/docs/item', { path: { id: projectId }, query: { path } }),
+  createDoc: (projectId: string, body: CreateDocRequest): Promise<DocDto> =>
+    call('post', '/api/projects/{id}/docs', { path: { id: projectId }, json: body }),
+  saveDoc: (projectId: string, body: UpdateDocRequest): Promise<DocDto> =>
+    call('put', '/api/projects/{id}/docs/item', { path: { id: projectId }, json: body }),
+  attachDocImage: (projectId: string, body: AttachDocRequest): Promise<AttachedDocDto> =>
+    call('post', '/api/projects/{id}/docs/attachments', { path: { id: projectId }, json: body }),
+  moveDoc: (projectId: string, body: MoveDocRequest): Promise<DocDto> =>
+    call('post', '/api/projects/{id}/docs/move', { path: { id: projectId }, json: body }),
+  setDocTracking: (projectId: string, body: TrackingRequest): Promise<DocDto> =>
+    call('post', '/api/projects/{id}/docs/tracking', { path: { id: projectId }, json: body }),
+  ignoreFixPreview: (projectId: string, path: string): Promise<IgnoreFixPreview> =>
+    call('get', '/api/projects/{id}/docs/ignore-fix', { path: { id: projectId }, query: { path } }),
+  applyIgnoreFix: (projectId: string, body: ApplyIgnoreFixRequest): Promise<IgnoreFixResult> =>
+    call('post', '/api/projects/{id}/docs/ignore-fix', { path: { id: projectId }, json: body }),
   listFolders: (path?: string, hidden?: boolean) =>
     call('get', '/api/fs', { query: { path, hidden: hidden ? 1 : undefined } }),
   makeFolder: (parent: string, name: string) =>

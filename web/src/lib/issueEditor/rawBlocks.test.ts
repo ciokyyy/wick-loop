@@ -96,6 +96,11 @@ describe('splitFront and joinFront', () => {
     expect(f010.endsWith('\n')).toBe(true);
   });
 
+  it('keeps updated .wick/docs/issues paths in fixtures 001 and 005', () => {
+    expect(f001).toContain('.wick/docs/issues/');
+    expect(f005).toContain('.wick/docs/issues/');
+  });
+
   it('passes text without frontmatter through as body', () => {
     const { front, body } = splitFront('Hello\nworld');
     expect(front).toBe('');

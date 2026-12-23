@@ -3,14 +3,17 @@ import type { DocSummaryDto } from '$lib/api/types';
 import {
   acceptDocText,
   appendGrillAnswers,
+  docTemplate,
   fixText,
   groupDocs,
   hasGrillAnswers,
   joinFront,
   normalizeStatus,
   previewText,
+  proposeIgnoreFix,
   splitFront,
   statusTone,
+  templateDiagnostics,
   wickslateEmbedUrl
 } from './docs';
 
@@ -261,5 +264,89 @@ describe('groupDocs', () => {
     expect(grouped.adrs.map((entry) => entry.title)).toEqual(['Choice']);
     expect(grouped.guides.map((entry) => entry.title)).toEqual(['Setup']);
     expect(grouped.repo.map((entry) => entry.path)).toEqual(['README.md', 'docs/guide/docs.md']);
+  });
+});
+
+
+describe('docTemplate and templateDiagnostics', () => {
+  it('maps managed kinds to templates and ignores note/repo kinds', () => {
+    expect(docTemplate('decisions')).toBe('decisions');
+    expect(docTemplate('design')).toBe('design');
+    expect(docTemplate('issue')).toBe('issue');
+    expect(docTemplate('adr')).toBe('adr');
+    expect(docTemplate('guide')).toBe('guide');
+    expect(docTemplate('note')).toBeNull();
+    expect(docTemplate('repo')).toBeNull();
+    expect(docTemplate(null)).toBeNull();
+  });
+
+  const cases = [
+    ['decisions', ['Problem', 'Facts', 'Decisions', 'Open questions'], ['Callout', 'DataTable', 'MetricGrid', 'ActionBar'], 'BarChart'],
+    ['design', ['Overview', 'The problem', 'Goals', 'Non-goals', 'Open questions', 'Critical user journeys', 'Technical plan', 'Alternatives considered', 'Risks & Limits', 'Detailed implementation plan'], ['Callout', 'DataTable', 'MetricGrid', 'BarChart', 'ActionBar'], 'CodeDiff'],
+    ['issue', ['Problem', 'Acceptance', 'Notes'], ['CodeDiff', 'Board', 'Callout', 'DataTable', 'MetricGrid'], 'BarChart'],
+    ['adr', ['Context', 'Decision', 'Consequences'], ['Callout', 'DataTable'], 'MetricGrid'],
+    ['guide', ['Overview', 'Usage', 'Example'], ['Callout', 'DataTable', 'MetricGrid', 'ActionBar'], 'BarChart']
+  ] as const;
+
+  it.each(cases)('checks required %s sections and allowed components', (template, required, allowed, disallowed) => {
+    const headings = required.map((name) => `## ${name}\n\nBody`).join('\n\n');
+    expect(templateDiagnostics(`---\ntitle: T\n---\n\n${headings}\n`, template)).toEqual([]);
+    const missing = templateDiagnostics('Body only', template);
+    expect(missing.filter((item) => item.kind === 'missing-section').map((item) => item.name)).toEqual(required);
+    const allowedText = allowed.map((name) => `root = ${name}([])`).join('\n');
+    const withAllowed = `${headings}\n\n\`\`\`openui\n${allowedText}\n\`\`\`\n`;
+    expect(templateDiagnostics(withAllowed, template)).toEqual([]);
+    const disallowedText = `\`\`\`openui\nroot = ${disallowed}([])\n\`\`\``;
+    const diagnostics = templateDiagnostics(`${headings}\n\n${disallowedText}\n`, template);
+    expect(diagnostics).toEqual([
+      {
+        kind: 'disallowed-component',
+        name: disallowed,
+        message: `Component ${disallowed} is not allowed in ${template} docs.`
+      }
+    ]);
+  });
+
+  it('ignores headings inside frontmatter and fenced code and reports unique components', () => {
+    const text = [
+      '---',
+      'title: T',
+      '---',
+      '',
+      '## Problem',
+      '',
+      '```md',
+      '## Facts',
+      '```',
+      '',
+      '```openui',
+      'root = BarChart([]) // BarChart("quoted")',
+      'child = BarChart([])',
+      '```'
+    ].join('\n');
+    const diagnostics = templateDiagnostics(text, 'decisions');
+    expect(diagnostics.filter((item) => item.kind === 'missing-section').map((item) => item.name)).toEqual([
+      'Facts',
+      'Decisions',
+      'Open questions'
+    ]);
+    expect(diagnostics.filter((item) => item.kind === 'disallowed-component').map((item) => item.name)).toEqual(['BarChart']);
+    expect(templateDiagnostics('anything', null)).toEqual([]);
+  });
+
+  it('turns an ignored line into a proposed same-line ignore-fix edit', () => {
+    const preview = {
+      source: '.gitignore',
+      line: 2,
+      pattern: '*.log',
+      affectedPaths: ['a.md', 'b.md'],
+      sourceVersion: 'v1',
+      sourceText: 'first\n  *.log\nlast\n'
+    };
+    expect(proposeIgnoreFix(preview)).toEqual({
+      before: '  *.log',
+      after: '  # wick ignore-fix: *.log',
+      edit: 'first\n  # wick ignore-fix: *.log\nlast\n'
+    });
   });
 });

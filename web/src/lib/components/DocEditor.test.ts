@@ -320,4 +320,46 @@ describe('DocEditor images', () => {
     await waitFor(() => expect(onuploadcancel).toHaveBeenCalledTimes(2));
     expect(onchange).not.toHaveBeenCalled();
   });
+
+
+  it('shows non-blocking template diagnostics and clears them when required sections are present', async () => {
+    const onchange = vi.fn();
+    const { view } = await mountEditor({ value: 'Body only.', template: 'decisions', onchange });
+    const diagnostics = await screen.findByTestId('doc-template-diagnostics');
+    expect(diagnostics.getAttribute('role')).toBe('status');
+    expect(diagnostics.textContent).toContain('Missing required section "## Problem".');
+    expect(diagnostics.textContent).toContain('Missing required section "## Facts".');
+    expect(diagnostics.textContent).toContain('Missing required section "## Decisions".');
+    expect(diagnostics.textContent).toContain('Missing required section "## Open questions".');
+    (view.component as unknown as EditorApi).insertText('Edit ');
+    await waitFor(() => expect(onchange).toHaveBeenCalled());
+    expect(screen.getByTestId('doc-template-diagnostics')).toBeTruthy();
+
+    await view.rerender({
+      value: '## Problem\n\nA\n\n## Facts\n\nB\n\n## Decisions\n\nC\n\n## Open questions\n\nD',
+      template: 'decisions',
+      onchange
+    });
+    await waitFor(() => expect(screen.queryByTestId('doc-template-diagnostics')).toBeNull());
+  });
+
+  it('warns about disallowed OpenUI components', async () => {
+    const value = [
+      '## Problem',
+      '',
+      '## Facts',
+      '',
+      '## Decisions',
+      '',
+      '## Open questions',
+      '',
+      '```openui',
+      'root = BarChart([])',
+      '```'
+    ].join('\n');
+    await mountEditor({ value, template: 'decisions' });
+    expect((await screen.findByTestId('doc-template-diagnostics')).textContent).toContain(
+      'Component BarChart is not allowed in decisions docs.'
+    );
+  });
 });

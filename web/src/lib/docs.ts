@@ -1,5 +1,6 @@
-import type { DocSummaryDto } from '$lib/api/types';
+import type { DocSummaryDto, IgnoreFixPreview } from '$lib/api/types';
 import { normalizeGrillTitle, parseFullGrillAnswers } from './openui/grill';
+import { scanOpenUIBlocks } from './openui/parser';
 
 type DocStatus = 'open' | 'in-progress' | 'blocked' | 'done';
 type DocResolution = 'fixed' | 'accepted' | 'parked';
@@ -197,3 +198,133 @@ export function groupDocs(docs: DocSummaryDto[]): GroupedDocs {
     repo
   };
 }
+
+export type DocTemplate = 'decisions' | 'design' | 'issue' | 'adr' | 'guide';
+
+export const DOC_TEMPLATES: { value: DocTemplate; label: string }[] = [
+  { value: 'decisions', label: 'Decisions' },
+  { value: 'design', label: 'Design' },
+  { value: 'issue', label: 'Issue' },
+  { value: 'adr', label: 'ADR' },
+  { value: 'guide', label: 'Guide' }
+];
+
+const TEMPLATE_META: Record<DocTemplate, { required: string[]; allowed: string[] }> = {
+  decisions: {
+    required: ['Problem', 'Facts', 'Decisions', 'Open questions'],
+    allowed: ['Callout', 'DataTable', 'MetricGrid', 'ActionBar']
+  },
+  design: {
+    required: [
+      'Overview',
+      'The problem',
+      'Goals',
+      'Non-goals',
+      'Open questions',
+      'Critical user journeys',
+      'Technical plan',
+      'Alternatives considered',
+      'Risks & Limits',
+      'Detailed implementation plan'
+    ],
+    allowed: ['Callout', 'DataTable', 'MetricGrid', 'BarChart', 'ActionBar']
+  },
+  issue: {
+    required: ['Problem', 'Acceptance', 'Notes'],
+    allowed: ['CodeDiff', 'Board', 'Callout', 'DataTable', 'MetricGrid']
+  },
+  adr: {
+    required: ['Context', 'Decision', 'Consequences'],
+    allowed: ['Callout', 'DataTable']
+  },
+  guide: {
+    required: ['Overview', 'Usage', 'Example'],
+    allowed: ['Callout', 'DataTable', 'MetricGrid', 'ActionBar']
+  }
+};
+
+export function docTemplate(kind?: string | null): DocTemplate | null {
+  return kind && Object.prototype.hasOwnProperty.call(TEMPLATE_META, kind) ? (kind as DocTemplate) : null;
+}
+
+interface TemplateDiagnostic {
+  kind: 'missing-section' | 'disallowed-component';
+  name: string;
+  message: string;
+}
+
+interface IgnoreFixProposal {
+  before: string;
+  after: string;
+  edit: string;
+}
+
+function bodyHeadings(body: string): Set<string> {
+  const headings = new Set<string>();
+  let fence: { char: string; length: number } | null = null;
+  for (const line of body.split('\n')) {
+    const marker = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
+    if (marker) {
+      if (!fence) {
+        fence = { char: marker[1][0], length: marker[1].length };
+        continue;
+      }
+      if (marker[1][0] === fence.char && marker[1].length >= fence.length && marker[2].trim() === '') {
+        fence = null;
+        continue;
+      }
+    }
+    if (fence) continue;
+    const heading = line.match(/^##\s+(.+?)(?:\s+#+)?\s*$/);
+    if (heading) headings.add(heading[1].trim());
+  }
+  return headings;
+}
+
+function openuiComponents(source: string): string[] {
+  const unquoted = source.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '');
+  const names: string[] = [];
+  const pattern = /\b([A-Z][A-Za-z0-9_]*)\s*\(/g;
+  for (const match of unquoted.matchAll(pattern)) names.push(match[1]);
+  return names;
+}
+
+export function templateDiagnostics(text: string, template?: DocTemplate | null): TemplateDiagnostic[] {
+  if (!template) return [];
+  const meta = TEMPLATE_META[template];
+  const body = splitFront(text).body;
+  const headings = bodyHeadings(body);
+  const diagnostics: TemplateDiagnostic[] = meta.required
+    .filter((name) => !headings.has(name))
+    .map((name) => ({
+      kind: 'missing-section',
+      name,
+      message: `Missing required section "## ${name}".`
+    }));
+  const allowed = new Set(meta.allowed);
+  const seen = new Set<string>();
+  for (const segment of scanOpenUIBlocks(body)) {
+    if (segment.kind !== 'openui') continue;
+    for (const name of openuiComponents(segment.source)) {
+      if (allowed.has(name) || seen.has(name)) continue;
+      seen.add(name);
+      diagnostics.push({
+        kind: 'disallowed-component',
+        name,
+        message: `Component ${name} is not allowed in ${template} docs.`
+      });
+    }
+  }
+  return diagnostics;
+}
+
+export function proposeIgnoreFix(preview: Pick<IgnoreFixPreview, 'sourceText' | 'line' | 'pattern'>): IgnoreFixProposal {
+  const lines = preview.sourceText.split('\n');
+  const index = preview.line - 1;
+  const before = lines[index] ?? '';
+  const indent = before.match(/^\s*/)?.[0] ?? '';
+  const after = `${indent}# wick ignore-fix: ${preview.pattern}`;
+  if (index >= 0 && index < lines.length) lines[index] = after;
+  return { before, after, edit: lines.join('\n') };
+}
+

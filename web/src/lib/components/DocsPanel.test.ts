@@ -13,6 +13,10 @@ const mocks = vi.hoisted(() => ({
   createDoc: vi.fn(),
   saveDoc: vi.fn(),
   attachDocImage: vi.fn(),
+  moveDoc: vi.fn(),
+  setDocTracking: vi.fn(),
+  ignoreFixPreview: vi.fn(),
+  applyIgnoreFix: vi.fn(),
   insertIntoComposer: vi.fn(),
   transcribe: vi.fn()
 }));
@@ -24,6 +28,10 @@ vi.mock('$lib/api', () => ({
     createDoc: mocks.createDoc,
     saveDoc: mocks.saveDoc,
     attachDocImage: mocks.attachDocImage,
+    moveDoc: mocks.moveDoc,
+    setDocTracking: mocks.setDocTracking,
+    ignoreFixPreview: mocks.ignoreFixPreview,
+    applyIgnoreFix: mocks.applyIgnoreFix,
     transcribe: mocks.transcribe
   },
   sessionFileBase: (id: string) => `/api/sessions/${id}/file`
@@ -38,7 +46,7 @@ const summary: DocSummaryDto = {
   resolution: null,
   spec: 'demo',
   local: false,
-  trackingManaged: false,
+  trackingManaged: true,
   ignored: false
 };
 const detail: DocDto = {
@@ -979,5 +987,325 @@ describe('DocsPanel voice input', () => {
     await waitFor(() => expect(textarea.value).toBe('Source body'));
     expect(document.activeElement).toBe(textarea);
     expect(mocks.transcribe).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+describe('DocsPanel templates, tracking, move, and ignore fixes', () => {
+  it('picks a template and shows non-blocking soft validation diagnostics', async () => {
+    const { editor } = await openNew();
+    const template = screen.getByRole('combobox', { name: 'Doc template' }) as HTMLSelectElement;
+    expect(template.value).toBe('issue');
+    expect([...template.options].map((option) => option.value)).toEqual(['decisions', 'design', 'issue', 'adr', 'guide']);
+    await fireEvent.change(template, { target: { value: 'decisions' } });
+    expect(screen.getByRole('textbox', { name: 'Spec slug' })).toBeTruthy();
+    const diagnostics = await screen.findByTestId('doc-template-diagnostics');
+    expect(diagnostics.textContent).toContain('Missing required section "## Problem".');
+    expect(diagnostics.textContent).toContain('Missing required section "## Facts".');
+    expect(diagnostics.textContent).toContain('Missing required section "## Open questions".');
+    expect(editor.textContent).toBe('');
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Spec slug' }), { target: { value: 'demo' } });
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Doc title' }), { target: { value: 'Decision log' } });
+    mocks.createDoc.mockResolvedValueOnce({
+      ...detail,
+      kind: 'decisions',
+      path: '.wick/docs/specs/demo/decisions.md',
+      spec: 'demo',
+      title: 'Decision log'
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(mocks.createDoc).toHaveBeenCalledWith('p1', {
+        template: 'decisions',
+        title: 'Decision log',
+        spec: 'demo'
+      })
+    );
+  });
+
+  it('warns about disallowed OpenUI components without blocking save', async () => {
+    mocks.doc.mockResolvedValue({
+      ...detail,
+      text: [
+        '---',
+        'title: Broken thing',
+        'status: open',
+        '---',
+        '',
+        '## Problem',
+        '',
+        'P',
+        '',
+        '## Acceptance',
+        '',
+        'A',
+        '',
+        '## Notes',
+        '',
+        '```openui',
+        'root = BarChart([])',
+        '```',
+        ''
+      ].join('\n')
+    });
+    await openDoc();
+    const diagnostics = screen.getByTestId('doc-template-diagnostics');
+    expect(diagnostics.textContent).toContain('Component BarChart is not allowed in issue docs.');
+    expect(diagnostics.textContent).not.toContain('Missing required section');
+    mocks.saveDoc.mockResolvedValueOnce({ ...detail, version: 'v2' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.saveDoc).toHaveBeenCalledTimes(1));
+  });
+
+  it('toggles tracking only on managed docs and retries conflicts with force', async () => {
+    mocks.setDocTracking.mockResolvedValueOnce({ ...detail, local: true });
+    await openDoc();
+    expect(screen.queryByTestId('move-to-spec')).toBeNull();
+    const toggle = screen.getByRole('switch', { name: 'Tracked' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByTestId('tracking-state').textContent).toBe('Tracked');
+    await fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(mocks.setDocTracking).toHaveBeenCalledWith('p1', {
+        path: detail.path,
+        local: true,
+        baseVersion: 'v1'
+      })
+    );
+    await waitFor(() => expect(screen.getByTestId('tracking-state').textContent).toBe('Local only'));
+    expect(screen.getByRole('switch', { name: 'Tracked' }).getAttribute('aria-checked')).toBe('false');
+    const warning = 'next commit deletes this Doc for everyone; git history retains earlier versions.';
+    mocks.setDocTracking.mockRejectedValueOnce(new Error('409 conflict'));
+    await fireEvent.click(screen.getByRole('switch', { name: 'Tracked' }));
+    expect(await screen.findByRole('button', { name: 'Overwrite with mine' })).toBeTruthy();
+    mocks.setDocTracking.mockResolvedValueOnce({ ...detail, local: false, warning });
+    await fireEvent.click(screen.getByRole('button', { name: 'Overwrite with mine' }));
+    await waitFor(() =>
+      expect(mocks.setDocTracking).toHaveBeenLastCalledWith('p1', {
+        path: detail.path,
+        local: false,
+        baseVersion: 'v1',
+        force: true
+      })
+    );
+    expect((await screen.findByTestId('doc-warning')).textContent).toContain(warning);
+  });
+
+  it('shows a read-only Tracked pill and no toggle or template diagnostics for Repo Docs', async () => {
+    const repoSummary: DocSummaryDto = {
+      ...summary,
+      path: 'README.md',
+      title: 'README',
+      kind: 'repo',
+      spec: null,
+      trackingManaged: false
+    };
+    mocks.docs.mockResolvedValue([repoSummary]);
+    mocks.doc.mockResolvedValue({ ...detail, ...repoSummary, text: '# Readme\n', version: 'v3' });
+    setup();
+    await fireEvent.click(await screen.findByRole('button', { name: /README/ }));
+    await waitForEditor();
+    expect(screen.queryByRole('switch', { name: 'Tracked' })).toBeNull();
+    expect(screen.getByTestId('tracked-pill').textContent).toBe('Tracked');
+    expect(screen.queryByTestId('doc-template-diagnostics')).toBeNull();
+  });
+
+  it('moves a loose issue to a spec', async () => {
+    const loose: DocSummaryDto = {
+      ...summary,
+      path: '.wick/docs/issues/0002-loose/issue.md',
+      title: 'Loose issue',
+      spec: null
+    };
+    const looseDetail: DocDto = { ...detail, ...loose };
+    mocks.docs.mockResolvedValue([loose]);
+    mocks.doc.mockResolvedValue(looseDetail);
+    const moved: DocDto = {
+      ...detail,
+      path: '.wick/docs/specs/demo/issues/02-loose/issue.md',
+      spec: 'demo',
+      version: 'v2'
+    };
+    mocks.moveDoc.mockResolvedValueOnce(moved);
+    setup();
+    await fireEvent.click(await screen.findByRole('button', { name: /Loose issue/ }));
+    await waitForEditor();
+    expect(screen.getByTestId('move-to-spec')).toBeTruthy();
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Target spec' }), { target: { value: 'demo' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Move to spec' }));
+    await waitFor(() =>
+      expect(mocks.moveDoc).toHaveBeenCalledWith('p1', {
+        path: loose.path,
+        spec: 'demo',
+        baseVersion: 'v1'
+      })
+    );
+    expect(await screen.findByText(moved.path)).toBeTruthy();
+    expect(screen.queryByTestId('move-to-spec')).toBeNull();
+  });
+
+  it('creates a Local only doc when the Local only switch is on', async () => {
+    await openNew();
+    const localSwitch = screen.getByRole('switch', { name: 'Local only' });
+    expect(localSwitch.getAttribute('aria-checked')).toBe('false');
+    await fireEvent.click(localSwitch);
+    expect(localSwitch.getAttribute('aria-checked')).toBe('true');
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Doc title' }), { target: { value: 'Scratch note' } });
+    mocks.createDoc.mockResolvedValueOnce({ ...detail, local: true, title: 'Scratch note' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(mocks.createDoc).toHaveBeenCalledWith('p1', {
+        template: 'issue',
+        title: 'Scratch note',
+        local: true
+      })
+    );
+  });
+
+  it('previews an ignore fix with blast radius and only applies after confirmation', async () => {
+    const hit = { source: '.gitignore', line: 2, pattern: '*.log', path: summary.path };
+    const ignoredSummary: DocSummaryDto = { ...summary, ignored: true, ignoreHit: hit };
+    mocks.docs.mockResolvedValue([ignoredSummary]);
+    mocks.doc.mockResolvedValue({ ...detail, ignoreHits: [hit] });
+    mocks.ignoreFixPreview.mockResolvedValue({
+      source: '.gitignore',
+      sourceText: 'node_modules\n*.log\n!keep.log\n',
+      line: 2,
+      pattern: '*.log',
+      affectedPaths: ['.wick/docs/a.md', '.wick/docs/b.md'],
+      sourceVersion: 'abc123'
+    });
+    mocks.applyIgnoreFix.mockResolvedValue({
+      source: '.gitignore',
+      line: 2,
+      affectedPaths: ['.wick/docs/a.md', '.wick/docs/b.md'],
+      remainingHits: []
+    });
+    setup();
+    const row = await screen.findByRole('button', { name: /Broken thing/ });
+    expect(within(row).getByTestId('doc-ignored')).toBeTruthy();
+    await fireEvent.click(row);
+    await waitForEditor();
+    await waitFor(() =>
+      expect(screen.getByTestId('ignore-fix-banner').textContent).toContain('Blast radius: 2 tracked files')
+    );
+    const banner = screen.getByTestId('ignore-fix-banner');
+    expect(banner.textContent).toContain('Ignored by git: .gitignore:2');
+    expect(banner.textContent).toContain('*.log');
+    expect(banner.textContent).toContain('.wick/docs/a.md, .wick/docs/b.md');
+    expect(banner.textContent).toContain('Nothing changes until you confirm.');
+    expect(banner.textContent).toContain('- *.log');
+    expect(banner.textContent).toContain('+ # wick ignore-fix: *.log');
+    expect(mocks.applyIgnoreFix).not.toHaveBeenCalled();
+    await fireEvent.click(within(banner).getByRole('button', { name: 'Apply fix' }));
+    expect(within(banner).getByRole('button', { name: 'Confirm apply' })).toBeTruthy();
+    expect(mocks.applyIgnoreFix).not.toHaveBeenCalled();
+    await fireEvent.click(within(banner).getByRole('button', { name: 'Cancel' }));
+    expect(within(banner).queryByRole('button', { name: 'Confirm apply' })).toBeNull();
+    expect(mocks.applyIgnoreFix).not.toHaveBeenCalled();
+    await fireEvent.click(within(banner).getByRole('button', { name: 'Apply fix' }));
+    await fireEvent.click(within(banner).getByRole('button', { name: 'Confirm apply' }));
+    await waitFor(() =>
+      expect(mocks.applyIgnoreFix).toHaveBeenCalledWith('p1', {
+        path: detail.path,
+        source: '.gitignore',
+        line: 2,
+        baseVersion: 'abc123',
+        edit: 'node_modules\n# wick ignore-fix: *.log\n!keep.log\n'
+      })
+    );
+    await waitFor(() => expect(screen.queryByTestId('ignore-fix-banner')).toBeNull());
+    expect(mocks.ignoreFixPreview).toHaveBeenCalledWith('p1', detail.path);
+  });
+  it('keeps the tracking warning through a refresh poll', async () => {
+    const warning = 'next commit deletes this Doc for everyone; git history retains earlier versions.';
+    mocks.setDocTracking.mockResolvedValueOnce({ ...detail, local: true, warning });
+    await openDoc();
+    await fireEvent.click(screen.getByRole('switch', { name: 'Tracked' }));
+    expect((await screen.findByTestId('doc-warning')).textContent).toContain(warning);
+    const calls = mocks.doc.mock.calls.length;
+    mocks.doc.mockResolvedValue({ ...detail, local: true });
+    mocks.docs.mockResolvedValue([{ ...summary, local: true }]);
+    await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(mocks.doc.mock.calls.length).toBeGreaterThan(calls));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(screen.getByTestId('doc-warning').textContent).toContain(warning);
+  });
+
+  it('keeps ignore-fix confirmation through a refresh poll', async () => {
+    const hit = { source: '.gitignore', line: 2, pattern: '*.log', path: summary.path };
+    mocks.docs.mockResolvedValue([{ ...summary, ignored: true, ignoreHit: hit }]);
+    mocks.doc.mockResolvedValue({ ...detail, ignoreHits: [hit] });
+    mocks.ignoreFixPreview.mockResolvedValue({
+      source: '.gitignore',
+      sourceText: 'node_modules\n*.log\n!keep.log\n',
+      line: 2,
+      pattern: '*.log',
+      affectedPaths: ['.wick/docs/a.md'],
+      sourceVersion: 'abc123'
+    });
+    setup();
+    await fireEvent.click(await screen.findByRole('button', { name: /Broken thing/ }));
+    await waitForEditor();
+    await waitFor(() =>
+      expect(screen.getByTestId('ignore-fix-banner').textContent).toContain('Blast radius: 1 tracked file')
+    );
+    await fireEvent.click(screen.getByRole('button', { name: 'Apply fix' }));
+    expect(screen.getByRole('button', { name: 'Confirm apply' })).toBeTruthy();
+    const docCalls = mocks.doc.mock.calls.length;
+    await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(mocks.doc.mock.calls.length).toBeGreaterThan(docCalls));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(screen.getByRole('button', { name: 'Confirm apply' })).toBeTruthy();
+    expect(mocks.ignoreFixPreview).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads the ignore-fix preview on 409 instead of force-saving the doc', async () => {
+    const hit = { source: '.gitignore', line: 2, pattern: '*.log', path: summary.path };
+    const preview = {
+      source: '.gitignore',
+      sourceText: 'node_modules\n*.log\n!keep.log\n',
+      line: 2,
+      pattern: '*.log',
+      affectedPaths: ['.wick/docs/a.md'],
+      sourceVersion: 'abc123'
+    };
+    mocks.docs.mockResolvedValue([{ ...summary, ignored: true, ignoreHit: hit }]);
+    mocks.doc.mockResolvedValue({ ...detail, ignoreHits: [hit] });
+    mocks.ignoreFixPreview.mockResolvedValueOnce(preview).mockResolvedValueOnce({ ...preview, sourceVersion: 'def456' });
+    mocks.applyIgnoreFix
+      .mockRejectedValueOnce(new Error('409 conflict'))
+      .mockResolvedValueOnce({
+        source: '.gitignore',
+        line: 2,
+        affectedPaths: ['.wick/docs/a.md'],
+        remainingHits: []
+      });
+    setup();
+    await fireEvent.click(await screen.findByRole('button', { name: /Broken thing/ }));
+    await waitForEditor();
+    await waitFor(() =>
+      expect(screen.getByTestId('ignore-fix-banner').textContent).toContain('Blast radius: 1 tracked file')
+    );
+    await fireEvent.click(screen.getByRole('button', { name: 'Apply fix' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Confirm apply' }));
+    expect(await screen.findByRole('button', { name: 'Overwrite with mine' })).toBeTruthy();
+    expect(mocks.saveDoc).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('button', { name: 'Overwrite with mine' }));
+    await waitFor(() => expect(mocks.ignoreFixPreview).toHaveBeenCalledTimes(2));
+    expect(mocks.saveDoc).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Overwrite with mine' })).toBeNull());
+    await fireEvent.click(screen.getByRole('button', { name: 'Apply fix' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Confirm apply' }));
+    await waitFor(() =>
+      expect(mocks.applyIgnoreFix).toHaveBeenLastCalledWith('p1', {
+        path: detail.path,
+        source: '.gitignore',
+        line: 2,
+        baseVersion: 'def456',
+        edit: 'node_modules\n# wick ignore-fix: *.log\n!keep.log\n'
+      })
+    );
+    expect(mocks.saveDoc).not.toHaveBeenCalled();
   });
 });
