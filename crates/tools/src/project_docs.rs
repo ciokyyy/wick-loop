@@ -208,6 +208,10 @@ pub fn render_template(template: DocTemplate, title: &str, local: bool) -> Strin
     fm.to_markdown(&body)
 }
 
+pub fn normalize_title(raw: &str) -> String {
+    raw.replace(['\r', '\n'], " ").trim().to_string()
+}
+
 pub fn parse_resolution(raw: Option<&str>) -> Option<DocResolution> {
     match raw.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
         Some("fixed") => Some(DocResolution::Fixed),

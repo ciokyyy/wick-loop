@@ -375,13 +375,14 @@ fn the_spawn_contract_advertises_a_goldfish_with_a_persona() {
 }
 
 /// Every catalogue row, in table order; the role test below asserts the set.
-const CATALOGUE: [&str; 20] = [
+const CATALOGUE: [&str; 21] = [
     "execute",
     "submit",
     "read",
     "grep",
     "edit",
     "write",
+    "doc_create",
     "bash",
     "background",
     "find",
@@ -407,7 +408,16 @@ const LEGACY_DENIED: [(Role, &[&str]); 5] = [
     ),
     (
         Role::Scout,
-        &["spawn", "steer", "stop", "result", "edit", "write", "build"],
+        &[
+            "spawn",
+            "steer",
+            "stop",
+            "result",
+            "edit",
+            "write",
+            "doc_create",
+            "build",
+        ],
     ),
     (Role::Worker, &["build"]),
     (
@@ -421,6 +431,7 @@ const LEGACY_DENIED: [(Role, &[&str]); 5] = [
             "bash",
             "background",
             "write",
+            "doc_create",
             "skill_search",
             "compress",
             "decompress",
@@ -475,6 +486,16 @@ fn the_catalogue_role_mask_matches_the_legacy_deny_table() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn doc_create_is_allowed_for_writers_and_denied_for_scout_and_goldfish() {
+    for role in [Role::Elephant, Role::Reviewer, Role::Worker] {
+        assert!(toolset::allows("doc_create", role), "{role:?}");
+    }
+    for role in [Role::Scout, Role::Goldfish] {
+        assert!(!toolset::allows("doc_create", role), "{role:?}");
+    }
 }
 
 #[test]

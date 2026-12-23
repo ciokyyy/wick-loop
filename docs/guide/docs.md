@@ -61,6 +61,30 @@ All endpoints live under `/api/projects/{id}/docs`:
 - `POST /api/projects/{id}/docs/ignore-fix`: verify `{path, source, line, baseVersion, edit}` against `git check-ignore` and atomically update the ignore file (`409` if the rule or file changed).
 - `POST /api/projects/{id}/docs/attachments`: attach a PNG, JPEG, WebP or GIF (max `10 MiB`) to a loose or spec Issue under `<ticket-dir>/attachments/` (and `originals/`).
 
+## `doc_create` tool
+
+Agents scaffold new Docs with the `doc_create` bridge tool, available to Elephant, Reviewer and Worker roles only:
+
+```
+tools.doc_create(template, slug, title=None, spec=None, local=False) -> DocCreateResult
+```
+
+`template` is one of the five built-in templates. `slug` must be a lowercase slug (letters, digits and single hyphens, at most 64 characters). `title` defaults to `slug`. `local=True` adds `local: true` to frontmatter, syncs the `# >>> wick-docs-local` block in `.git/info/exclude` and installs the pre-commit hook. With `local=False` the tool runs `git check-ignore -v --no-index -z` on the new file and reports each matching rule in `.warnings` and the tool text as `<ignore_file>:<line> <pattern>`.
+
+`DocCreateResult` exposes `.path` (relative to Project root), `.tag`, `.template`, `.local` and `.warnings`. The tool refuses to overwrite an existing singleton file (`decisions`, `design` or `guide`), allocates the next number for loose and spec Issues and ADRs, and records the written file in the seen-line store so a following `edit` needs no extra `read`. It never writes `.wick/.gitignore`; with `local=True` it also updates `.git/info/exclude` and installs the pre-commit hook.
+
+For example, `tools.doc_create("issue", "retry-budget", spec="caching")` writes `.wick/docs/specs/caching/issues/01-retry-budget/issue.md` and returns a `DocCreateResult` with that `.path` and a seen-line `.tag`.
+
+### Built-in templates
+
+| Template | Destination | Required headings | Allowed OpenUI components |
+| --- | --- | --- | --- |
+| `decisions` | `.wick/docs/specs/<spec>/decisions.md` (`spec` defaults to `slug`) | `## Problem`, `## Facts`, `## Decisions`, `## Open questions` | `Callout`, `DataTable`, `MetricGrid`, `ActionBar` |
+| `design` | `.wick/docs/specs/<spec>/design.md` (`spec` defaults to `slug`) | `## Overview`, `## The problem`, `## Goals`, `## Non-goals`, `## Open questions`, `## Critical user journeys`, `## Technical plan`, `## Alternatives considered`, `## Risks & Limits`, `## Detailed implementation plan` | `Callout`, `DataTable`, `MetricGrid`, `BarChart`, `ActionBar` |
+| `issue` | `.wick/docs/specs/<spec>/issues/<NN>-<slug>/issue.md`, or `.wick/docs/issues/<NNN>-<slug>/issue.md` without `spec` | `## Problem`, `## Acceptance`, `## Notes` | `CodeDiff`, `Board`, `Callout`, `DataTable`, `MetricGrid` |
+| `adr` | `.wick/docs/adr/<NNNN>-<slug>.md` | `## Context`, `## Decision`, `## Consequences` | `Callout`, `DataTable` |
+| `guide` | `.wick/docs/guides/<slug>.md` | `## Overview`, `## Usage`, `## Example` | `Callout`, `DataTable`, `MetricGrid`, `ActionBar` |
+
 ## Per-file git tracking
 
 Only Docs under `.wick/docs/**` support `local: true` tracking:

@@ -2458,6 +2458,9 @@ class EditResult(AttrDict):
 class WriteResult(AttrDict):
     pass
 
+class DocCreateResult(AttrDict):
+    pass
+
 class BackgroundResult(AttrDict):
     pass
 
@@ -2507,6 +2510,8 @@ def _hydrate(tool, result, data, args=None):
         return _new_dict(EditResult, data, result)
     if tool == "write":
         return _new_dict(WriteResult, data, result)
+    if tool == "doc_create":
+        return _new_dict(DocCreateResult, data, result)
     if tool in ("spawn", "steer", "stop", "result"):
         return _new_dict(AttrDict, data, None)
     return result if result is not None else ""
@@ -2514,7 +2519,7 @@ def _hydrate(tool, result, data, args=None):
 def _call(tool, args):
     _count_call()
     args = {k: v for k, v in (args or {}).items() if v is not None}
-    if tool in ("edit", "write") and getattr(_tls, "in_parallel", False):
+    if tool in ("edit", "write", "doc_create") and getattr(_tls, "in_parallel", False):
         raise ToolError("%s is refused inside tools.parallel: two writes can race on one file" % tool)
     resp = _exchange({"tool": tool, "args": args})
     return _hydrate(tool, resp.get("result"), resp.get("data"), args)
@@ -2630,6 +2635,9 @@ def write(path=None, content=None, **kwargs):
     if path is not None: kwargs["path"] = path
     if content is not None: kwargs["content"] = content
     return _call("write", kwargs)
+
+def doc_create(template, slug, title=None, spec=None, local=False):
+    return _call("doc_create", {"template": template, "slug": slug, "title": title, "spec": spec, "local": local})
 
 def bash(command=None, **kwargs):
     if command is not None: kwargs["command"] = command
@@ -4002,6 +4010,7 @@ samples = {{
     "grep": {{"matches": [{{"path": "a.txt", "tag": "abcd", "line": 1, "text": "hello"}}], "files": ["a.txt"], "tags": {{"a.txt": "abcd"}}, "truncated": False}},
     "edit": {{"files": [{{"path": "a.txt", "tag": "abcd", "changed_lines": 1, "rebased": False, "warning": None}}], "tags": {{"a.txt": "abcd"}}}},
     "write": {{"path": "a.txt", "tag": "abcd", "lines": 1}},
+    "doc_create": {{"path": ".wick/docs/guides/a.md", "tag": "abcd", "template": "guide", "local": False, "warnings": []}},
     "bash": {{"code": 0, "ok": True, "timed_out": False, "signal": None, "stdout": "out", "stderr": "", "stdout_truncated": False, "stderr_truncated": False, "bg_id": None}},
     "background": {{"action": "list", "id": None, "status": None, "running": False, "done": False, "exit_code": None, "output": "", "next_offset": 0, "jobs": [], "timers": []}},
     "find": {{"mode": "search", "hits": [{{"path": "a.txt", "symbol": None, "kind": "file", "line": 1, "snippet": "hello"}}], "paths": [], "graph": None}},
@@ -4025,7 +4034,7 @@ print("fields-ok", len(fields))
 "##
         );
         let out = run(tb, &json!({"code": script})).await.unwrap();
-        assert!(out.contains("fields-ok 13"), "got: {out}");
+        assert!(out.contains("fields-ok 14"), "got: {out}");
     }
 
     #[tokio::test]
@@ -4517,6 +4526,8 @@ res = tools.parallel([('write', {'path': 'out.txt', 'content': 'x'})], strict=Fa
 assert isinstance(res[0], ToolError) and 'refused' in str(res[0])
 res = tools.parallel([('edit', {'input': edit_dsl})], strict=False)
 assert isinstance(res[0], ToolError) and 'refused' in str(res[0])
+res = tools.parallel([('doc_create', {'template': 'guide', 'slug': 'parallel-guide'})], strict=False)
+assert isinstance(res[0], ToolError) and 'refused' in str(res[0])
 res = tools.parallel([lambda: tools.write('out2.txt', 'x'), lambda: tools.edit(edit_dsl)], strict=False)
 assert len(res) == 2 and all(isinstance(item, ToolError) and 'refused' in str(item) for item in res)
 expect(lambda: tools.parallel([lambda: tools.write('out3.txt', 'x')], strict=True), ToolError)
@@ -4527,14 +4538,19 @@ def missing(path):
         return True
     return False
 assert missing('out.txt') and missing('out2.txt') and missing('out3.txt')
+assert missing('.wick/docs/guides/parallel-guide.md')
 assert tools.read('note.txt').content == 'alpha beta'
 tools._tls.in_parallel = True
 try:
     expect(lambda: tools.write('still.txt', 'x'), ToolError)
     expect(lambda: tools.edit(edit_dsl), ToolError)
+    expect(lambda: tools.doc_create('guide', 'parallel-guide'), ToolError)
 finally:
     tools._tls.in_parallel = False
-assert missing('still.txt') and tools.read('note.txt').content == 'alpha beta'
+assert missing('still.txt') and missing('.wick/docs/guides/parallel-guide.md')
+guide = tools.doc_create('guide', 'wrapper-guide')
+assert type(guide).__name__ == 'DocCreateResult' and guide.path == '.wick/docs/guides/wrapper-guide.md'
+assert guide.template == 'guide' and guide.local is False and guide.warnings == [] and guide.tag
 print('parallel ok')
 "##;
         let out = run(tb, &json!({"code": script})).await.unwrap();

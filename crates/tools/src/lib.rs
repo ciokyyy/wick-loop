@@ -5,6 +5,7 @@ mod bm25;
 pub mod browser;
 pub mod build;
 pub mod craft;
+pub mod doc_create;
 pub mod docs;
 pub mod edit;
 pub mod execute;
@@ -20,6 +21,7 @@ pub mod mcp_host;
 pub mod mcpclient;
 pub mod orphans;
 pub mod personas;
+pub mod project_docs;
 pub mod read;
 pub mod readurl;
 pub mod sandbox;
@@ -624,6 +626,7 @@ impl Toolbox {
             "find" => find::run(self, args).await,
             "edit" => edit::run(self, args),
             "write" => write::run(self, args),
+            "doc_create" => doc_create::run(self, args).await,
             "bash" => bash::run(self, args).await,
             "background" => {
                 self.background

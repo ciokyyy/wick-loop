@@ -67,11 +67,18 @@ impl McpServer {
     fn execute_stubs(&self) -> String {
         let stubs: Vec<String> = wick_core::toolset::bridge()
             .filter(|entry| self.toolbox.tool_available(entry.name))
-            .map(|entry| format!("tools.{} -> {}", entry.python_signature(), entry.returns))
+            .map(|entry| {
+                format!(
+                    "{}{} -> {}",
+                    if entry.name == "bash" { "tools." } else { "" },
+                    entry.python_signature(),
+                    entry.returns
+                )
+            })
             .collect();
         let mut out = format!(
             "\n\nExecute-only mode: workspace tools run inside a script as tools.<name>(...); tools.help('<name>') prints one tool's full description. Native proxy tools (compress, decompress, search_context, acp_status) and submit (when declared) are called directly, never via tools.<name>. Stubs: {}",
-            stubs.join("; ")
+            stubs.join(";")
         );
         if self.toolbox.tool_available("edit") {
             out.push_str("\n- Edits: batch reads, then one `tools.edit(input=...)` or `tools.edit(path=..., tag=..., ops=[(start, end, text)])` / `view.edit(ops)` (updates `.tag`); never inside `tools.parallel`/`tools.map` (nor `tools.write`).");

@@ -160,7 +160,7 @@ async fn builtin_switches_persist_and_the_builtins_route_reports_them() {
         .iter()
         .map(|row| row["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names.len(), 13);
+    assert_eq!(names.len(), 14);
     assert!(names.contains(&"bash") && !names.contains(&"build"));
     assert!(listed
         .as_array()

@@ -152,6 +152,13 @@ const EDIT_PARAMS: &[ParamSpec] = &[
     kw_opt("edits", "None"),
 ];
 const WRITE_PARAMS: &[ParamSpec] = &[req("path"), req("content")];
+const DOC_CREATE_PARAMS: &[ParamSpec] = &[
+    req("template"),
+    req("slug"),
+    opt("title", "None"),
+    opt("spec", "None"),
+    opt("local", "False"),
+];
 const BASH_PARAMS: &[ParamSpec] = &[
     req("command"),
     opt("timeout", "None"),
@@ -205,8 +212,8 @@ const STOP_PARAMS: &[ParamSpec] = &[req("id")];
 const RESULT_PARAMS: &[ParamSpec] = &[req("id")];
 const BUILD_PARAMS: &[ParamSpec] = &[opt("spec", "None"), opt("end", "False")];
 
-/// Every tool the workspace knows, in declaration order: 2 MCP, 13 bridge, 4 proxy, `build`.
-pub const ALL: [Entry; 20] = [
+/// Every tool the workspace knows, in declaration order: 2 MCP, 14 bridge, 4 proxy, `build`.
+pub const ALL: [Entry; 21] = [
     Entry {
         name: "execute",
         surface: Surface::Mcp,
@@ -290,6 +297,18 @@ pub const ALL: [Entry; 20] = [
         returns: "WriteResult",
         data_fields: &["path", "tag", "lines"],
         summary: "Write or overwrite a file.",
+    },
+    Entry {
+        name: "doc_create",
+        surface: Surface::Bridge,
+        prompt: "tool.doc_create.description",
+        schema: "",
+        roles: WRITERS,
+        needs: NO_NEED,
+        params: DOC_CREATE_PARAMS,
+        returns: "DocCreateResult",
+        data_fields: &["path", "tag", "template", "local", "warnings"],
+        summary: "Scaffold a Doc from a built-in template under .wick/docs/.",
     },
     Entry {
         name: "bash",
@@ -557,7 +576,7 @@ mod tests {
             .collect();
         let bridged: Vec<_> = bridge().map(|e| e.name).collect();
         assert_eq!(names, bridged);
-        assert_eq!(names.len(), 13);
+        assert_eq!(names.len(), 14);
         for off in ["build", "execute", "submit", "compress"] {
             assert!(!is_toggleable(get(off).expect(off)), "{off}");
         }
@@ -565,7 +584,7 @@ mod tests {
 
     #[test]
     fn every_entry_has_one_prompt_id_and_one_schema() {
-        assert_eq!(ALL.len(), 20);
+        assert_eq!(ALL.len(), 21);
         for entry in ALL.iter() {
             let declares = matches!(entry.surface, Surface::Mcp | Surface::Proxy);
             assert_eq!(
@@ -584,7 +603,7 @@ mod tests {
             assert_eq!(entry.prompt.is_empty(), internal, "{} prompt", entry.name);
         }
         assert_eq!(mcp().count(), 2);
-        assert_eq!(bridge().count(), 13);
+        assert_eq!(bridge().count(), 14);
         assert_eq!(proxy().count(), 4);
     }
 
@@ -629,6 +648,18 @@ mod tests {
     }
 
     #[test]
+    fn doc_create_is_limited_to_writers() {
+        let entry = get("doc_create").expect("doc_create");
+        assert_eq!(entry.roles, WRITERS);
+        for role in [Role::Elephant, Role::Reviewer, Role::Worker] {
+            assert!(entry.allows(role), "{role:?}");
+        }
+        for role in [Role::Scout, Role::Goldfish] {
+            assert!(!entry.allows(role), "{role:?}");
+        }
+    }
+
+    #[test]
     fn python_signatures_and_returns_match_the_catalogue_table() {
         let rows: Vec<_> = bridge()
             .chain(
@@ -649,6 +680,7 @@ mod tests {
             ("grep", "grep(pattern, path=None, glob=None, case_insensitive=False, context=0, max_results=None, output_mode=\"content\")", "GrepResult", &["matches", "files", "tags", "truncated"][..]),
             ("edit", "edit(input=None, *, path=None, ops=None, tag=None, edits=None)", "EditResult", &["files", "tags"][..]),
             ("write", "write(path, content)", "WriteResult", &["path", "tag", "lines"][..]),
+            ("doc_create", "doc_create(template, slug, title=None, spec=None, local=False)", "DocCreateResult", &["path", "tag", "template", "local", "warnings"][..]),
             ("bash", "bash(command, timeout=None, background=False, raw=False)", "BashResult", &["code", "ok", "timed_out", "signal", "stdout", "stderr", "stdout_truncated", "stderr_truncated", "bg_id"][..]),
             ("background", "background(action, id=None, offset=None, timeout=None, after_secs=None, note=None)", "BackgroundResult", &["action", "id", "status", "running", "done", "exit_code", "output", "next_offset", "jobs", "timers"][..]),
             ("find", "find(query=None, path=None, mode=\"search\", grep_keywords=None, direction=None, depth=None, limit=None)", "FindResult", &["mode", "hits", "paths", "graph"][..]),

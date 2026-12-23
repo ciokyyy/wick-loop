@@ -12,8 +12,8 @@ use utoipa::{IntoParams, ToSchema};
 use crate::attachments;
 use crate::project_docs::{
     self, confine_path, is_note_doc, is_repo_doc, is_tracking_managed, is_valid_spec_slug,
-    render_template, ticket_dir_for_rel, write_atomic, DocGitError, DocTemplate, Frontmatter,
-    IgnoreFixPreview, IgnoreFixResult, IgnoreHit, PathError, DOCS_ROOT,
+    normalize_title, render_template, ticket_dir_for_rel, write_atomic, DocGitError, DocTemplate,
+    Frontmatter, IgnoreFixPreview, IgnoreFixResult, IgnoreHit, PathError, DOCS_ROOT,
 };
 use crate::state::AppState;
 
@@ -1186,10 +1186,6 @@ async fn project_root(state: &AppState, id: &str) -> Result<PathBuf, (StatusCode
         .await
         .ok_or_else(|| (StatusCode::NOT_FOUND, format!("Project {id} not found")))?;
     Ok(project.root.clone())
-}
-
-fn normalize_title(raw: &str) -> String {
-    raw.replace(['\r', '\n'], " ").trim().to_string()
 }
 
 fn slugify(title: &str, fallback: &str) -> String {

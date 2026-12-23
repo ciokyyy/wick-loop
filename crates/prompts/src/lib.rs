@@ -39,6 +39,7 @@ pub const TOOL_BASH: &str = "tool.bash.description";
 pub const TOOL_BACKGROUND: &str = "tool.background.description";
 pub const TOOL_GREP: &str = "tool.grep.description";
 pub const TOOL_WRITE: &str = "tool.write.description";
+pub const TOOL_DOC_CREATE: &str = "tool.doc_create.description";
 pub const TOOL_FIND: &str = "tool.find.description";
 pub const TOOL_WEBSEARCH: &str = "tool.websearch.description";
 pub const TOOL_EXECUTE: &str = "tool.execute.description";
@@ -81,6 +82,7 @@ pub const PROMPT_IDS: &[&str] = &[
     TOOL_BACKGROUND,
     TOOL_GREP,
     TOOL_WRITE,
+    TOOL_DOC_CREATE,
     TOOL_FIND,
     TOOL_WEBSEARCH,
     TOOL_EXECUTE,
@@ -148,6 +150,7 @@ pub fn default_text(id: &str) -> &'static str {
         TOOL_BACKGROUND => defaults::TOOL_BACKGROUND,
         TOOL_GREP => defaults::TOOL_GREP,
         TOOL_WRITE => defaults::TOOL_WRITE,
+        TOOL_DOC_CREATE => defaults::TOOL_DOC_CREATE,
         TOOL_FIND => defaults::TOOL_FIND,
         TOOL_WEBSEARCH => defaults::TOOL_WEBSEARCH,
         TOOL_EXECUTE => defaults::TOOL_EXECUTE,

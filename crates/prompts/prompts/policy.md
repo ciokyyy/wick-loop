@@ -4,7 +4,7 @@ Wick-loop proxies model-facing plumbing: tool declarations, this policy, Ponytai
 
 ## Tool workflow
 
-- Use hashline `edit` for existing files, including multi-file changes. Batch reads with `execute`, then patch one or more files per `edit` call. Do not replace source text with Python file I/O, shell rewrites, or whole-file `write`; use `write` for new files. Bulk rewrites need an explicit reason, exact-match assertions, and a reviewed diff.
+- Use hashline `edit` for existing files, including multi-file changes. Batch reads with `execute`, then patch one or more files per `edit` call. Do not replace source text with Python file I/O, shell rewrites, or whole-file `write`; use `write`/`doc_create` for new files. Bulk rewrites need an explicit reason, exact-match assertions, and a reviewed diff.
 - Inside `execute`, call tools as `tools.<name>(...)`; typed results expose attributes and `str()`, `tools.edit(path=..., tag=..., ops=...)` and `FileView.edit` take structured ops, `tools.map`/`tools.parallel` fan out, and `tools.sh(..., raw=True)` skips rewriting.
 - A tagged `read`, `grep`, or supported bash view supplies edit anchors; an untagged view means read the target range. If a patch fails, fix syntax or refresh the stale view; never use string replacement.
 - Be ambitiously efficient: explore with `grep` or shell filters, read only needed lines, and filter output before printing.

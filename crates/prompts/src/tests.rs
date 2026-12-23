@@ -109,6 +109,7 @@ fn python_wrappers_and_structured_edit_are_documented() {
         (TOOL_WEBSEARCH, "WebSearchResult"),
         (TOOL_BACKGROUND, "BackgroundResult"),
         (TOOL_WRITE, "WriteResult"),
+        (TOOL_DOC_CREATE, "DocCreateResult"),
         (TOOL_SKILL_SEARCH, "SkillSearchResult"),
     ] {
         assert!(default_text(id).contains(needle), "{id} lacks {needle}");
@@ -124,6 +125,7 @@ const OFFERED_TOOLS: &[&str] = &[
     "bash",
     "background",
     "write",
+    "doc_create",
     "find",
     "websearch",
     "skill_search",
@@ -176,7 +178,36 @@ const ARGUMENTS: &[&str] = &[
     "after_secs",
     "note",
     "content",
+    "template",
+    "slug",
+    "title",
+    "spec",
+    "local",
 ];
+
+#[test]
+fn doc_create_guidance_covers_templates_and_docs_components() {
+    let tool = default_text(TOOL_DOC_CREATE);
+    let policy = default_text(POLICY);
+    let openui = default_text(OPENUI);
+    assert!(policy.contains("`doc_create`"), "{policy}");
+    assert!(tool.contains("DocCreateResult"), "{tool}");
+    for template in ["decisions", "design", "issue", "adr", "guide"] {
+        assert!(tool.contains(template), "tool.doc_create lacks {template}");
+        assert!(openui.contains(template), "openui lacks {template}");
+    }
+    for component in [
+        "Callout",
+        "DataTable",
+        "MetricGrid",
+        "BarChart",
+        "ActionBar",
+        "CodeDiff",
+        "Board",
+    ] {
+        assert!(openui.contains(component), "openui lacks {component}");
+    }
+}
 
 fn backticked(text: &str) -> Vec<&str> {
     text.split('`').skip(1).step_by(2).collect()
