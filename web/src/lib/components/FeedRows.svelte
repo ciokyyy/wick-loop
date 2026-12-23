@@ -5,7 +5,8 @@
 
   export type FeedSegment =
     | ReturnType<typeof segments>[number]
-    | { type: 'spawns'; id: string; items: FeedItem[] };
+    | { type: 'spawns'; id: string; items: FeedItem[] }
+    | { type: 'batch'; id: string; batch: string; items: FeedItem[] };
 
   const isSpawnNotice = (item: FeedItem) =>
     item.kind === 'notice' &&
@@ -21,6 +22,13 @@
         } else {
           out.push({ type: 'spawns', id: seg.item.id, items: [seg.item] });
         }
+      } else if (seg.type === 'item' && seg.item.kind === 'steer' && seg.item.report && seg.item.batch) {
+        const prev = out.at(-1);
+        if (prev?.type === 'batch' && prev.batch === seg.item.batch) {
+          prev.items.push(seg.item);
+        } else {
+          out.push({ type: 'batch', id: seg.item.id, batch: seg.item.batch, items: [seg.item] });
+        }
       } else {
         out.push(seg);
       }
@@ -29,7 +37,7 @@
   }
 
   export const isReportSeg = (seg?: FeedSegment) =>
-    seg?.type === 'item' && seg.item.kind === 'steer' && !!seg.item.report;
+    seg?.type === 'batch' || (seg?.type === 'item' && seg.item.kind === 'steer' && !!seg.item.report);
 
   export async function copyMessage(text: string, button: HTMLButtonElement) {
     try {
@@ -168,6 +176,8 @@
   </div>
 {:else if seg.type === 'spawns'}
   {@render spawnSeg(seg)}
+{:else if seg.type === 'batch'}
+  <SubagentReport items={seg.items} batch={seg.batch} {projectId} {grouped} />
 {:else}
   {@render feedItemRow(seg.item)}
 {/if}

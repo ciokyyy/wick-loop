@@ -2,7 +2,7 @@
 
 ## Reviewer subagents
 
-`steer::is_reviewer_role` identifies reviewer roles (`spec`, `standards`, `design`); `steer::SubagentReport` carries subagent identity (`session_id`, `role`, optional `ticket_path`) and report metadata for every subagent role, omitting empty `ticket_path` from `enqueue_report`'s parent steer header. `enqueue_report` persists each distinct submission before acceptance and rolls back failed writes; queue mutations save under the entries lock. Direct and factory queue loading both requeue in-flight entries. `tests/reviewer_reports.rs` covers repeated reports, restart and storage failure.
+`steer::is_reviewer_role` identifies reviewer roles (`spec`, `standards`, `design`); `steer::SubagentReport` carries subagent identity (`session_id`, `role`, optional `title` and `ticket_path`) and report metadata for every subagent role; `title` is report-card metadata and `enqueue_report`'s parent steer header never includes it, omitting an empty `ticket_path` for non-reviewer roles. `enqueue_report` persists each distinct submission before acceptance and rolls back failed writes; queue mutations save under the entries lock. Direct and factory queue loading both requeue in-flight entries. `tests/reviewer_reports.rs` covers repeated reports, restart and storage failure.
 
 
 ## Purpose
@@ -33,7 +33,10 @@ empty batch or releases a sealed one, and `complete_batch_member` moves a
 finished child to `completed_ids`. The queue persists `{ entries, batches }`
 while any batch is open and a bare array otherwise; reload preserves `Held` and
 requeues only `InFlight` as `Pending`. `SessionEvent::steer_queued` builds the
-one `SteerQueued` payload for a plain steer and a Subagent report.
+one `SteerQueued` payload for a plain steer and a Subagent report, adding
+`batch` when the entry belongs to a batch and `voice: true` when voice-transcribed.
+`SteerQueue::delivered_event` carries `id`, `kind`, `text`, `route` and
+`imagesCount`, plus `batch` and `report` when set and `voice: true` when voice-transcribed.
 `expire_batches(now)` closes every batch past `deadline_at`: it prepends a
 timeout notice, adds a synthetic `timed_out` report for each pending member and
 releases the batch. `reconcile_on_startup` seals pre-restart batches, closes

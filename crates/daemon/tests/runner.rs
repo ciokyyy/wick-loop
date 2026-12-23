@@ -1092,6 +1092,7 @@ fn report(child: &str, summary: &str) -> wick_core::steer::SubagentReport {
         status: "done".into(),
         summary: summary.into(),
         report: format!("{summary} report"),
+        title: Some(format!("{child} title")),
     }
 }
 
@@ -1131,6 +1132,7 @@ async fn a_turn_end_releases_held_batch_reports_behind_one_wake() {
         usage: None,
     }])
     .await;
+    let mut delivered = fixture.events.subscribe();
     let queue = seed_held_batch(&fixture, "fleet").await;
     prompt_once(&fixture).await;
 
@@ -1140,7 +1142,23 @@ async fn a_turn_end_releases_held_batch_reports_behind_one_wake() {
     assert!(!woken[0].contains("completed ("), "{}", woken[0]);
     assert!(woken[0].contains("child1 report"));
     assert!(woken[0].contains("child2 report"));
-    assert_eq!(queued_events(&fixture).await.len(), 2);
+    let queued = queued_events(&fixture).await;
+    assert_eq!(queued.len(), 2);
+    assert_eq!(queued[0].data["batch"], "fleet");
+    assert_eq!(queued[0].data["report"]["title"], "child1 title");
+    let mut delivered_reports = Vec::new();
+    while delivered_reports.len() < 2 {
+        let event = delivered.recv().await.unwrap();
+        if event.kind == EventKind::SteerDelivered {
+            delivered_reports.push(event);
+        }
+    }
+    assert!(delivered_reports
+        .iter()
+        .all(|event| event.data["batch"] == "fleet"));
+    assert_eq!(delivered_reports[0].data["report"]["title"], "child1 title");
+    assert_eq!(delivered_reports[0].data["imagesCount"], 0);
+    assert!(delivered_reports[0].data.get("voice").is_none());
     assert!(!queue.has_open_batch().await);
 }
 

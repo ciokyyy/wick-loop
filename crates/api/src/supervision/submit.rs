@@ -166,6 +166,7 @@ async fn file_blocked(
         } else {
             body.to_string()
         },
+        title: super::report_title(child),
     };
     if let Err(error) = deliver(state, &assignment.parent_id, report).await {
         tracing::error!(
@@ -175,5 +176,62 @@ async fn file_blocked(
     }
     if assignment.role == GOLDFISH {
         stop_finished_goldfish(supervisor, state, &child.id).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::file_blocked;
+    use crate::state::AppState;
+    use crate::supervision::Supervisor;
+    use store::{
+        sessions::ReviewerAssignment, DataRoot, ProjectsStore, SessionMeta, SessionsStore,
+    };
+    use wick_core::events::EventBus;
+
+    #[tokio::test]
+    async fn file_blocked_report_carries_the_child_title() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = DataRoot::new(dir.path().join("data"));
+        let projects = ProjectsStore::load(root.projects_file()).await.unwrap();
+        let sessions = SessionsStore::load(root.clone()).await.unwrap();
+        sessions
+            .insert(SessionMeta {
+                id: "parent".into(),
+                project_id: "p".into(),
+                ..SessionMeta::default()
+            })
+            .await
+            .unwrap();
+        let assignment = ReviewerAssignment {
+            parent_id: "parent".into(),
+            role: "worker".into(),
+            ticket_path: String::new(),
+            starting_point: String::new(),
+            tier: None,
+            persona: None,
+        };
+        let child = SessionMeta {
+            id: "child".into(),
+            project_id: "p".into(),
+            title: "Stuck worker".into(),
+            reviewer: Some(assignment.clone()),
+            ..SessionMeta::default()
+        };
+        sessions.insert(child.clone()).await.unwrap();
+        let state = AppState::new(
+            root,
+            projects,
+            sessions,
+            std::sync::Arc::new(EventBus::default()),
+        );
+        state.steers.queue("parent").set_turn_active(true).await;
+        let supervisor = Supervisor::new();
+        file_blocked(&supervisor, &state, &child, &assignment).await;
+        let entries = state.steers.queue("parent").entries().await;
+        assert_eq!(entries.len(), 1);
+        let report = entries[0].report.as_ref().unwrap();
+        assert_eq!(report.title.as_deref(), Some("Stuck worker"));
+        assert_eq!(report.status, "blocked");
     }
 }

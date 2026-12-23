@@ -53,6 +53,7 @@ export interface AttachedDto { path: string; }
 
 export interface SubagentReport {
   sessionId: string;
+  title?: string;
   role: string;
   ticketPath: string;
   status: string;

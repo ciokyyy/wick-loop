@@ -27,6 +27,7 @@ export interface FeedItem {
   retryProgress?: string;
   detail?: string;
   report?: SubagentReport;
+  batch?: string;
   optimistic?: boolean;
   voice?: boolean;
 }
@@ -123,7 +124,8 @@ const SUBAGENT_REPORT_ROLES = new Set(['spec', 'standards', 'design', 'worker', 
 function subagentReport(value: unknown): SubagentReport | undefined {
   const data = displayOf(value);
   if (!data || !text(data.sessionId) || !SUBAGENT_REPORT_ROLES.has(text(data.role))) return;
-  return { sessionId: text(data.sessionId), role: text(data.role), ticketPath: text(data.ticketPath),
+  const title = text(data.title).trim() || undefined;
+  return { sessionId: text(data.sessionId), ...(title ? { title } : {}), role: text(data.role), ticketPath: text(data.ticketPath),
     status: text(data.status), summary: text(data.summary), report: text(data.report) };
 }
 
@@ -238,6 +240,7 @@ function deliver(items: FeedItem[], event: SessionEvent, kind: 'steer' | 'notice
   );
   const routeValue = route(event.data.route) ?? 'injected';
   const report = kind === 'steer' ? subagentReport(event.data.report) ?? reportFromText(deliveredText) : undefined;
+  const batch = text(event.data.batch).trim() || undefined;
   const voice = event.data.voice === true;
   if (index === -1) {
     return [
@@ -247,6 +250,7 @@ function deliver(items: FeedItem[], event: SessionEvent, kind: 'steer' | 'notice
         kind,
         text: deliveredText,
         report,
+        ...(batch ? { batch } : {}),
         ...(voice ? { voice: true } : {}),
         route: routeValue
       }
@@ -260,6 +264,7 @@ function deliver(items: FeedItem[], event: SessionEvent, kind: 'steer' | 'notice
     ...(id ? { id } : {}),
     ...(deliveredText ? { text: deliveredText } : {}),
     ...((report ?? row.report) ? { report: report ?? row.report } : {}),
+    ...(batch ? { batch } : {}),
     ...(voice ? { voice: true } : {}),
     route: routeValue,
     optimistic: false
@@ -365,6 +370,7 @@ function samePromptText(server: string, local: string | undefined): boolean {
 function applySteerQueued(state: FeedState, data: Record<string, unknown>): FeedState {
   const steerText = text(data.text);
   const imagesCount = number(data.imagesCount) || undefined;
+  const batch = text(data.batch).trim() || undefined;
   const voice = data.voice === true;
   if (data.kind === 'notice') {
     const row: FeedItem = { id: toolId(data) || nextId('notice'), kind: 'notice', text: steerText, route: 'pending' };
@@ -389,6 +395,7 @@ function applySteerQueued(state: FeedState, data: Record<string, unknown>): Feed
       text: steerText || existing.text,
       imagesCount: imagesCount ?? existing.imagesCount,
       ...((report ?? existing.report) ? { report: report ?? existing.report } : {}),
+      ...(batch ? { batch } : {}),
       ...(voice ? { voice: true } : {}),
       route: delivered ? existing.route : 'pending',
       optimistic: false
@@ -404,6 +411,7 @@ function applySteerQueued(state: FeedState, data: Record<string, unknown>): Feed
         kind: 'steer',
         text: steerText,
         imagesCount,
+        ...(batch ? { batch } : {}),
         ...(voice ? { voice: true } : {}),
         report: subagentReport(data.report) ?? reportFromText(steerText),
         route: 'pending'

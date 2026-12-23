@@ -13,6 +13,7 @@ async fn identical_submissions_remain_separate_and_survive_restart() {
         status: "done".into(),
         summary: "Missing a requirement".into(),
         report: "The test case is missing.".into(),
+        title: Some("Spec reviewer".into()),
     };
     let mut ids = Vec::new();
     for _ in 0..3 {
@@ -55,6 +56,7 @@ async fn report_is_not_accepted_when_persistence_fails() {
         status: "blocked".into(),
         summary: "Blocked".into(),
         report: "Cannot run checks".into(),
+        title: None,
     };
     assert!(queue.enqueue_report(report).await.is_err());
     assert!(queue.entries().await.is_empty());

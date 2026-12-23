@@ -25,6 +25,7 @@ One page per feature, for agents and users in other projects. A page says what t
 - [Quota line](quota-line.md): read subscription quota windows in the header pill popover or phone Session menu row, refreshed every 60 s and kept during working turns.
 - [Grill](grill.md): answer OpenUI Grill rounds with options, option notes, custom answers, skip and a compact reply that restores after reload.
 - [Updated files](updated-files.md): review the files a Session turn changed in a collapsed card under the final answer.
+- [Subagent reports](subagent-reports.md): read compact batch and standalone sub-agent report cards with child titles, role chips and expandable full reports.
 - [Notifications](notifications.md): enable `plugin.push`, get Web Push alerts for `Notify` blocks, unanswered questions and terminal errors, and understand the 10-minute guard.
 
 ## Harnesses and models

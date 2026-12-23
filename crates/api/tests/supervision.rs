@@ -336,6 +336,7 @@ async fn errors_notify_parent_without_a_submit_and_stop_keeps_the_reviewer() {
     .await
     .unwrap();
     assert_eq!(event.data["report"]["status"], "error");
+    assert_eq!(event.data["report"]["title"], "Spec reviewer");
     assert!(event.data["text"]
         .as_str()
         .unwrap()
@@ -413,6 +414,7 @@ async fn recovery_restores_a_report_saved_before_its_event_without_retrying_revi
             status: "done".into(),
             summary: "Saved".into(),
             report: "Report".into(),
+            title: None,
         })
         .await
         .unwrap();
@@ -562,6 +564,7 @@ async fn worker_spawn_creates_fresh_sessions_and_steer_reuses_cache() {
     let (res_status, res_body) = call(&state, "parent", json!({"action":"result","id":id1})).await;
     assert_eq!(res_status, StatusCode::OK);
     assert_eq!(res_body["reports"].as_array().unwrap().len(), 1);
+    assert_eq!(res_body["reports"][0]["report"]["title"], "Worker (mid)");
     assert!(driver
         .prompts
         .lock()
@@ -1435,6 +1438,7 @@ async fn a_subagent_that_never_submits_gets_three_nudges_then_a_blocked_report()
     assert_eq!(entries.len(), 1);
     let report = entries[0].report.as_ref().unwrap();
     assert_eq!(report.status, "blocked");
+    assert_eq!(report.title.as_deref(), Some("Worker (mid)"));
     assert!(report.report.contains("last words"), "{}", report.report);
     assert_eq!(driver.prompts.lock().unwrap().len(), 4, "bound holds");
     watcher.abort();
@@ -1857,6 +1861,7 @@ async fn recovery_reconciles_open_batches_and_publishes_released_reports() {
             status: "done".into(),
             summary: "first".into(),
             report: "first report".into(),
+            title: None,
         })
         .await
         .unwrap();
@@ -1929,6 +1934,7 @@ async fn recovery_keeps_held_reports_out_of_the_feed() {
             status: "done".into(),
             summary: "first".into(),
             report: "first report".into(),
+            title: None,
         })
         .await
         .unwrap();
@@ -1969,6 +1975,7 @@ async fn recovery_skips_archived_sessions_and_already_delivered_reports() {
         status: "done".into(),
         summary: "Saved".into(),
         report: "Report".into(),
+        title: None,
     };
     state
         .steers

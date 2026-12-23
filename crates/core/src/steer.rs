@@ -51,6 +51,8 @@ pub struct SubagentReport {
     pub status: String,
     pub summary: String,
     pub report: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 pub fn is_reviewer_role(role: &str) -> bool {
@@ -677,6 +679,7 @@ fn synthetic_entry(
         status: status.to_string(),
         summary: summary.to_string(),
         report: body.to_string(),
+        title: None,
     };
     SteerEntry {
         id: generate_id("submit"),
@@ -825,10 +828,17 @@ pub fn delivered_event(session_id: &str, entry: &SteerEntry, route: &str) -> Ses
         "id": entry.id,
         "kind": entry.kind.as_str(),
         "text": entry.text,
-        "route": route
+        "route": route,
+        "imagesCount": entry.images.len()
     });
     if entry.voice {
         data["voice"] = serde_json::json!(true);
+    }
+    if let Some(batch) = &entry.batch {
+        data["batch"] = serde_json::json!(batch);
+    }
+    if let Some(report) = &entry.report {
+        data["report"] = serde_json::json!(report);
     }
     SessionEvent::new(session_id, 0, EventKind::SteerDelivered, data)
 }
@@ -1089,6 +1099,11 @@ mod tests {
     #[tokio::test]
     async fn steer_queued_event_carries_the_same_report_payload() {
         let queue = SteerQueue::new();
+        queue.set_turn_active(true).await;
+        queue
+            .register_batch_member("fleet", "ses_child", DEFAULT_BATCH_DEADLINE_MS)
+            .await
+            .unwrap();
         let report = SubagentReport {
             session_id: "ses_child".into(),
             role: "worker".into(),
@@ -1096,6 +1111,7 @@ mod tests {
             status: "done".into(),
             summary: "one line".into(),
             report: "body".into(),
+            title: Some("Worker title".into()),
         };
         let entry = queue.enqueue_report(report.clone()).await.unwrap();
         let event = SessionEvent::steer_queued("ses_parent", &entry);
@@ -1107,6 +1123,42 @@ mod tests {
         assert_eq!(event.data["kind"], "subagent");
         assert_eq!(event.data["report"], serde_json::json!(report));
         assert_eq!(event.data["imagesCount"], 0);
+        assert_eq!(event.data["batch"], "fleet");
+        assert_eq!(event.data["report"]["title"], "Worker title");
+    }
+
+    #[tokio::test]
+    async fn delivered_event_carries_batch_report_images_and_voice() {
+        let queue = SteerQueue::new();
+        queue.set_turn_active(true).await;
+        queue
+            .register_batch_member("fleet", "ses_child", DEFAULT_BATCH_DEADLINE_MS)
+            .await
+            .unwrap();
+        let report = SubagentReport {
+            session_id: "ses_child".into(),
+            role: "worker".into(),
+            ticket_path: String::new(),
+            status: "done".into(),
+            summary: "one line".into(),
+            report: "body".into(),
+            title: Some("Child title".into()),
+        };
+        let entry = queue.enqueue_report(report).await.unwrap();
+        let event = delivered_event("ses_parent", &entry, "injected");
+        assert_eq!(event.kind, EventKind::SteerDelivered);
+        assert_eq!(event.data["batch"], "fleet");
+        assert_eq!(event.data["report"]["title"], "Child title");
+        assert_eq!(event.data["imagesCount"], 0);
+        assert!(event.data.get("voice").is_none());
+        let voice_entry = queue
+            .enqueue_with_voice(SteerKind::Steer, "spoken", Vec::new(), true)
+            .await;
+        let voice_event = delivered_event("ses_parent", &voice_entry, "injected");
+        assert_eq!(voice_event.data["voice"], true);
+        assert_eq!(voice_event.data["imagesCount"], 0);
+        assert!(voice_event.data.get("batch").is_none());
+        assert!(voice_event.data.get("report").is_none());
     }
 
     #[tokio::test]
@@ -1137,6 +1189,7 @@ mod tests {
             status: "done".into(),
             summary: summary.into(),
             report: format!("report from {child}"),
+            title: None,
         }
     }
 

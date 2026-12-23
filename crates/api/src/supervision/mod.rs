@@ -718,6 +718,10 @@ async fn handle_result(state: &AppState, caller: &SessionMeta, id: String) -> Re
     }))
 }
 
+fn report_title(child: &SessionMeta) -> Option<String> {
+    (!child.title.trim().is_empty()).then(|| child.title.clone())
+}
+
 fn bad(text: impl Into<String>) -> Error {
     (StatusCode::BAD_REQUEST, text.into())
 }
@@ -1094,6 +1098,7 @@ impl Supervisor {
                 status: status.into(),
                 report,
                 summary: summary.split_whitespace().collect::<Vec<_>>().join(" "),
+                title: report_title(child),
             },
         )
         .await?;
@@ -1141,6 +1146,7 @@ async fn notify_failure(
             status: status.into(),
             summary,
             report,
+            title: report_title(child),
         },
     )
     .await?;
@@ -1357,7 +1363,7 @@ impl Supervisor {
 
 #[cfg(test)]
 mod tests {
-    use super::{ensure_may_supervise, Supervisor, DEFAULT_RETRY_BACKOFFS};
+    use super::{ensure_may_supervise, report_title, Supervisor, DEFAULT_RETRY_BACKOFFS};
     use axum::http::StatusCode;
     use store::{sessions::ReviewerAssignment, SessionMeta};
 
@@ -1386,6 +1392,16 @@ mod tests {
             }),
             ..SessionMeta::default()
         }
+    }
+
+    #[test]
+    fn report_title_keeps_nonblank_child_titles_only() {
+        let mut child = SessionMeta::default();
+        assert_eq!(report_title(&child), None);
+        child.title = " \n ".into();
+        assert_eq!(report_title(&child), None);
+        child.title = "Spec reviewer".into();
+        assert_eq!(report_title(&child).as_deref(), Some("Spec reviewer"));
     }
 
     #[test]

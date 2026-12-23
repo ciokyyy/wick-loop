@@ -12,7 +12,7 @@ export function insertAt(text: string, start: number, end: number, spoken: strin
   return before + lead + spoken + text.slice(end);
 }
 
-export const draftVoiceKey = (sessionId: string) => `wick-loop:draft-voice:${sessionId}`;
+const draftVoiceKey = (sessionId: string) => `wick-loop:draft-voice:${sessionId}`;
 
 export function readDraftVoice(sessionId: string): boolean {
   try { return !!sessionId && localStorage.getItem(draftVoiceKey(sessionId)) === '1'; }

@@ -1,14 +1,31 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
+import type { FeedItem } from '$lib/feed';
 import SubagentReport from './SubagentReport.svelte';
 
+const item = (overrides: Partial<FeedItem> = {}): FeedItem => ({
+  id: 'r1',
+  kind: 'steer',
+  route: 'injected',
+  report: {
+    sessionId: 'ses_child',
+    role: 'worker',
+    ticketPath: '',
+    status: 'done',
+    summary: 'Implemented helper',
+    report: '**Done** details'
+  },
+  ...overrides
+});
+
 describe('SubagentReport', () => {
-  it('renders Worker label and omits empty ticketPath', () => {
+  it('renders a compact standalone row with child title, lowercase role chip, and clean copy surface', () => {
     const { container } = render(SubagentReport, {
       projectId: 'p',
       route: 'idle',
       report: {
         sessionId: 'ses_w1',
+        title: 'Fix the retry budget',
         role: 'worker',
         ticketPath: '',
         status: 'done',
@@ -16,17 +33,36 @@ describe('SubagentReport', () => {
         report: 'All tests pass'
       }
     });
-    expect(screen.getByText('Worker')).toBeTruthy();
-    expect(screen.getByText('Implemented helper')).toBeTruthy();
-    expect(container.querySelector('.font-mono')).toBeNull();
+    const card = container.querySelector('section[aria-label="Report card"]')!;
+    expect(card.className).toContain('rounded-xl');
+    expect(card.className).not.toContain('border-status-failed');
+    expect(screen.getByRole('link', { name: 'Fix the retry budget' }).getAttribute('href')).toContain('ses_w1');
+    expect(screen.getByText('worker')).toBeTruthy();
+    expect(container.textContent).not.toContain('Sub-agent report');
+    expect(container.textContent).not.toContain('Delivered');
+    expect(container.textContent).not.toContain('ses_w1');
+    expect(screen.queryByText('Implemented helper')).toBeNull();
+    expect(screen.queryByText('Queued')).toBeNull();
   });
 
-  it('renders spec reviewer with ticketPath, error status, and queued route', () => {
+  it('falls back to Subagent when the child title is absent or blank', () => {
     render(SubagentReport, {
+      projectId: 'p',
+      route: 'idle',
+      report: { sessionId: 'ses_s1', title: '   ', role: 'scout', ticketPath: '', status: 'done', summary: '', report: 'x' }
+    });
+    const link = screen.getByRole('link', { name: 'Subagent' });
+    expect(link.getAttribute('href')).toContain('ses_s1');
+    expect(screen.getByText('scout')).toBeTruthy();
+  });
+
+  it('shows Queued only for a pending route and marks an error row', () => {
+    const { container } = render(SubagentReport, {
       projectId: 'p',
       route: 'pending',
       report: {
         sessionId: 'ses_r1',
+        title: 'Spec: reports',
         role: 'spec',
         ticketPath: '.scratch/issues/01.md',
         status: 'error',
@@ -34,122 +70,96 @@ describe('SubagentReport', () => {
         report: 'Details'
       }
     });
-    expect(screen.getByText('Spec reviewer')).toBeTruthy();
-    expect(screen.getByText('.scratch/issues/01.md')).toBeTruthy();
-    expect(screen.getByText('Sub-agent error')).toBeTruthy();
     expect(screen.getByText('Queued')).toBeTruthy();
+    expect(screen.getByText('spec')).toBeTruthy();
+    expect(screen.queryByText('Delivered')).toBeNull();
+    expect(container.querySelector('section')!.className).toContain('border-status-failed');
   });
 
-  it('renders Scout label and omits empty ticketPath', () => {
-    const { container } = render(SubagentReport, {
-      projectId: 'p',
-      route: 'idle',
-      report: {
-        sessionId: 'ses_s1',
-        role: 'scout',
-        ticketPath: '',
-        status: 'done',
-        summary: 'Mapped routes',
-        report: 'Routes live in routes.rs'
-      }
-    });
-    expect(screen.getByText('Scout')).toBeTruthy();
-    expect(container.querySelector('.font-mono')).toBeNull();
+  it('labels every supported role with a lowercase chip', () => {
+    for (const role of ['worker', 'scout', 'spec', 'standards', 'design', 'goldfish']) {
+      const { unmount } = render(SubagentReport, {
+        projectId: 'p',
+        route: 'injected',
+        report: { sessionId: `ses_${role}`, title: `Task ${role}`, role, ticketPath: '', status: 'done', summary: '', report: 'x' }
+      });
+      expect(screen.getByText(role)).toBeTruthy();
+      unmount();
+    }
   });
 
-  it('labels a goldfish report', () => {
-    render(SubagentReport, {
-      projectId: 'p',
-      route: 'idle',
-      report: { sessionId: 'ses_g1', role: 'goldfish', ticketPath: '', status: 'done', summary: 'Found gaps', report: 'x' }
-    });
-    expect(screen.getByText('Goldfish')).toBeTruthy();
-  });
-
-  it('labels a standards reviewer report', () => {
-    render(SubagentReport, {
-      projectId: 'p',
-      route: 'idle',
-      report: { sessionId: 'ses_s1', role: 'standards', ticketPath: '', status: 'done', summary: 'Checked standards', report: 'x' }
-    });
-    expect(screen.getByText('Standards reviewer')).toBeTruthy();
-  });
-});
-
-  it('clamps summary to 2 lines when closed and unclamps when Full report is opened', async () => {
+  it('expands the full report with summary, ticket path, and markdown details', async () => {
     const { container } = render(SubagentReport, {
       projectId: 'p',
       route: 'injected',
       report: {
         sessionId: 'ses_c1',
-        role: 'scout',
+        title: 'Audit routes',
+        role: 'design',
         ticketPath: 'tickets/t1.md',
         status: 'done',
         summary: 'Line one summary that is long enough to wrap past two lines on a narrow phone viewport when rendered in the feed.',
         report: '**Detailed** body'
       }
     });
-    const summaryEl = screen.getByText(/Line one summary/);
-    const toggle = screen.getByText('Full report');
-    expect(summaryEl.className).toContain('line-clamp-2');
+    const toggle = screen.getByRole('button', { name: /Full report/i });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText(/Line one summary/)).toBeNull();
 
     await fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(summaryEl.className).not.toContain('line-clamp-2');
+    expect(screen.getByText(/Line one summary/)).toBeTruthy();
+    expect(container.textContent).toContain('tickets/t1.md');
     expect(container.querySelector('.md strong')?.textContent).toBe('Detailed');
   });
 
-  it('keeps role, status, and delivery on one non-wrapping first row and failed border intact', () => {
-    const { container } = render(SubagentReport, {
-      projectId: 'p',
-      route: 'injected',
-      report: {
-        sessionId: 'ses_f1',
-        role: 'worker',
-        ticketPath: 'src/app.ts',
-        status: 'error',
-        summary: 'Failed',
-        report: 'Trace'
-      }
-    });
-    const section = container.querySelector('section')!;
-    expect(section.className).toContain('border-status-failed');
-    const firstRow = section.firstElementChild!;
-    expect(firstRow.className).not.toContain('flex-wrap');
-    expect(firstRow.textContent).toContain('Worker');
-    expect(firstRow.textContent).toContain('error');
-    expect(firstRow.textContent).toContain('Delivered');
-    expect(container.querySelectorAll('.text-fg-4')).toHaveLength(0);
+  it('groups a batch into one compact card with header counts and independent row toggles', async () => {
+    const items = [
+      item({ id: 'a', route: 'injected', report: { sessionId: 'ses_a', title: 'Audit recover', role: 'scout', ticketPath: '', status: 'done', summary: 'Found callers', report: 'Body A' } }),
+      item({ id: 'b', route: 'pending', report: { sessionId: 'ses_b', title: 'Fix recover', role: 'worker', ticketPath: '', status: 'done', summary: 'Patched', report: 'Body B' } }),
+      item({ id: 'c', route: 'injected', report: { sessionId: 'ses_c', title: 'Review recover', role: 'spec', ticketPath: '', status: 'error', summary: 'Failed', report: 'Body C' } })
+    ];
+    const { container } = render(SubagentReport, { projectId: 'p', batch: 'fleet', items });
+    const card = container.querySelector('section[aria-label="Batch report"]')!;
+    expect(card.className).toContain('rounded-xl');
+    expect(card.textContent).toContain('Batch fleet · 2/3 done');
+    const failed = screen.getByText('· 1 failed');
+    expect(failed.className).toContain('text-status-failed');
+    expect(screen.getByRole('link', { name: 'Audit recover' }).getAttribute('href')).toContain('ses_a');
+    expect(screen.getByRole('link', { name: 'Fix recover' }).getAttribute('href')).toContain('ses_b');
+    expect(screen.getByRole('link', { name: 'Review recover' }).getAttribute('href')).toContain('ses_c');
+    expect(screen.getByText('Queued')).toBeTruthy();
+    expect(screen.getByText('scout')).toBeTruthy();
+    expect(screen.getByText('worker')).toBeTruthy();
+    expect(screen.getByText('spec')).toBeTruthy();
+
+    const toggles = screen.getAllByRole('button', { name: /Full report/i });
+    expect(toggles).toHaveLength(3);
+    await fireEvent.click(toggles[1]);
+    expect(toggles[1].getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('Patched')).toBeTruthy();
+    expect(container.querySelectorAll('.md')).toHaveLength(1);
+    expect(container.querySelector('.md')?.textContent).toContain('Body B');
+    expect(screen.queryByText('Found callers')).toBeNull();
   });
 
-  it('renders the Ember structured card surface with session footer and AA-safe tones', () => {
-    const { container } = render(SubagentReport, {
-      projectId: 'p',
-      route: 'idle',
-      report: {
-        sessionId: 'ses_ember',
-        role: 'worker',
-        ticketPath: '',
-        status: 'done',
-        summary: 'Structured summary',
-        report: '**Done**'
-      }
-    });
-    const section = container.querySelector('section')!;
-    expect(section.className).toContain('rounded-2xl');
-    expect(section.className).toContain('border-status-done/25');
-    expect(section.textContent).toContain('ses_ember');
-    expect(container.querySelectorAll('.text-fg-4')).toHaveLength(0);
-    expect(container.querySelector('.font-mono')).toBeNull();
+  it('omits the failed header count when every batch member succeeded', () => {
+    const items = [
+      item({ id: 'a', report: { sessionId: 'ses_a', title: 'One', role: 'worker', ticketPath: '', status: 'done', summary: '', report: 'A' } }),
+      item({ id: 'b', report: { sessionId: 'ses_b', title: 'Two', role: 'scout', ticketPath: '', status: 'done', summary: '', report: 'B' } })
+    ];
+    const { container } = render(SubagentReport, { projectId: 'p', batch: 'solo-batch', items });
+    expect(container.textContent).toContain('Batch solo-batch · 2/2 done');
+    expect(container.textContent).not.toContain('failed');
   });
 
   it('strips hidden Notify blocks from summary and full report', async () => {
     const { container } = render(SubagentReport, {
       projectId: 'p',
-      route: 'idle',
+      route: 'injected',
       report: {
         sessionId: 'ses_n1',
+        title: 'Worker task',
         role: 'worker',
         ticketPath: '',
         status: 'done',
@@ -157,20 +167,21 @@ describe('SubagentReport', () => {
         report: '**Visible report.**\n\n```openui\nroot = Notify("Ping", "Report hidden")\n```'
       }
     });
-    expect(container.textContent).toContain('Visible summary.');
     expect(container.textContent).not.toContain('Notify');
-    expect(container.textContent).not.toContain('Summary hidden');
-    await fireEvent.click(screen.getByText('Full report'));
+    await fireEvent.click(screen.getByRole('button', { name: /Full report/i }));
+    expect(container.textContent).toContain('Visible summary.');
     expect(container.querySelector('.md strong')?.textContent).toBe('Visible report.');
+    expect(container.textContent).not.toContain('Summary hidden');
     expect(container.textContent).not.toContain('Report hidden');
   });
 
-  it('hides summary and full report sections when only a hidden Notify remains', async () => {
+  it('hides the full report toggle when only a hidden Notify remains', () => {
     const { container } = render(SubagentReport, {
       projectId: 'p',
-      route: 'idle',
+      route: 'injected',
       report: {
         sessionId: 'ses_n2',
+        title: 'Quiet worker',
         role: 'worker',
         ticketPath: '',
         status: 'done',
@@ -181,5 +192,19 @@ describe('SubagentReport', () => {
     expect(container.textContent).not.toContain('Notify');
     expect(container.textContent).not.toContain('Only summary');
     expect(container.textContent).not.toContain('Only report');
-    expect(screen.queryByText('Full report')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Full report/i })).toBeNull();
   });
+  it('counts non-done statuses as failed and expands a ticket-path-only report', async () => {
+    const items = [
+      item({ id: 'a', report: { sessionId: 'ses_a', title: 'Timed', role: 'worker', ticketPath: 't.md', status: 'timed_out', summary: '', report: '' } }),
+      item({ id: 'b', report: { sessionId: 'ses_b', title: 'Blocked', role: 'worker', ticketPath: '', status: 'blocked', summary: 'Blocked details', report: '' } })
+    ];
+    const { container } = render(SubagentReport, { projectId: 'p', batch: 'slow', items });
+    expect(container.textContent).toContain('Batch slow · 0/2 done');
+    expect(screen.getByText('· 2 failed')).toBeTruthy();
+    const toggles = screen.getAllByRole('button', { name: /Full report/i });
+    expect(toggles).toHaveLength(2);
+    await fireEvent.click(toggles[0]);
+    expect(screen.getByText('t.md')).toBeTruthy();
+  });
+});

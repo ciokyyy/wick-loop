@@ -311,6 +311,34 @@ it('keeps repeated reviewer reports distinct and preserves metadata on delivery'
   expect(state.items.find((item) => item.id === 'two')).toMatchObject({ id: 'two', report, route: 'pending' });
 });
 
+it('carries child title and batch through queued and delivered report events as well as replay', () => {
+  const report = {
+    sessionId: 'child',
+    title: 'Scout: map routes',
+    role: 'scout',
+    ticketPath: 'ticket.md',
+    status: 'done',
+    summary: 'Mapped three routes',
+    report: 'Body'
+  };
+  const queued = ev('steer_queued', { id: 'b1', text: 'report', kind: 'subagent', batch: 'fleet', report }, 1);
+  const delivered = ev('steer_delivered', { id: 'b1', kind: 'subagent', text: 'report', route: 'injected', batch: 'fleet', report, imagesCount: 0 }, 2);
+  const live = run(queued, delivered);
+  expect(live.items).toHaveLength(1);
+  expect(live.items[0]).toMatchObject({
+    id: 'b1',
+    batch: 'fleet',
+    route: 'injected',
+    report: { sessionId: 'child', title: 'Scout: map routes', role: 'scout' }
+  });
+  const replayed = applyEvent(emptyFeedState(), queued);
+  expect(replayed.items[0]).toMatchObject({ batch: 'fleet', report: { title: 'Scout: map routes' } });
+  const deliveredFirst = run(ev('steer_delivered', { id: 'b2', kind: 'subagent', text: 'standalone', route: 'idle', report: { ...report, sessionId: 'child2', title: '' } }, 1));
+  expect(deliveredFirst.items[0]).toMatchObject({ report: { sessionId: 'child2' } });
+  expect(deliveredFirst.items[0].report?.title).toBeUndefined();
+  expect(deliveredFirst.items[0].batch).toBeUndefined();
+});
+
 it('routes every subagent role into a report and leaves an unknown role as a plain steer', () => {
   const roles = ['spec', 'standards', 'design', 'worker', 'scout', 'goldfish'];
   const queued = roles.map((role, i) =>

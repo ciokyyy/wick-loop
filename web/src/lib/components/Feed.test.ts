@@ -165,23 +165,28 @@ describe('paging', () => {
   });
 });
 
-it('shows each incoming sub-agent report with a reviewer link and its delivery state', async () => {
-  const report = { sessionId: 'child', role: 'spec', ticketPath: 'ticket.md', status: 'done', summary: 'Missing acceptance check', report: '**Finding:** missing check.' };
+it('shows each incoming sub-agent report as a compact row with a child link and toggled report details', async () => {
+  const report = { sessionId: 'child', title: 'Spec: report cards', role: 'spec', ticketPath: 'ticket.md', status: 'done', summary: 'Missing acceptance check', report: '**Finding:** missing check.' };
   const view = render(Feed, { feed: state([{ id: 'submit1', kind: 'steer', route: 'pending', report }]) });
-  expect(view.getByText('Sub-agent report')).toBeTruthy();
-  expect(view.getByRole('link', { name: 'Spec reviewer' }).getAttribute('href')).toContain('child');
-  expect(view.getByText('ticket.md')).toBeTruthy();
-  expect(view.getByText('Missing acceptance check')).toBeTruthy();
+  expect(view.getByRole('link', { name: 'Spec: report cards' }).getAttribute('href')).toContain('child');
+  expect(view.getByText('spec')).toBeTruthy();
   expect(view.getByText('Queued')).toBeTruthy();
-  await view.getByText('Full report').click();
+  expect(view.queryByText('Sub-agent report')).toBeNull();
+  expect(view.queryByText('Delivered')).toBeNull();
+  expect(view.queryByText('Missing acceptance check')).toBeNull();
+  await fireEvent.click(view.getByRole('button', { name: /Full report/i }));
+  expect(view.getByText('Missing acceptance check')).toBeTruthy();
+  expect(view.getByText('ticket.md')).toBeTruthy();
   expect(view.container.querySelector('.md strong')?.textContent).toBe('Finding:');
   expect(view.queryByText('Steer ·')).toBeNull();
 });
 
-it('renders Scout sub-agent reports in the feed', () => {
+it('renders Scout sub-agent reports with a fallback Subagent link', async () => {
   const report = { sessionId: 'ses_scout', role: 'scout', ticketPath: '', status: 'done', summary: 'Found 3 callers', report: 'Details' };
   const view = render(Feed, { feed: state([{ id: 'submit2', kind: 'steer', route: 'idle', report }]) });
-  expect(view.getByRole('link', { name: 'Scout' }).getAttribute('href')).toContain('ses_scout');
+  expect(view.getByRole('link', { name: 'Subagent' }).getAttribute('href')).toContain('ses_scout');
+  expect(view.getByText('scout')).toBeTruthy();
+  await fireEvent.click(view.getByRole('button', { name: /Full report/i }));
   expect(view.getByText('Found 3 callers')).toBeTruthy();
 });
 
@@ -306,11 +311,36 @@ describe('consecutive sub-agent reports', () => {
     const view = render(Feed, {
       feed: state([reportItem('solo'), msg('gap'), reportItem('g1'), reportItem('g2')])
     });
-    const cards = view.container.querySelectorAll('section[aria-label="Sub-agent report"]');
+    const cards = view.container.querySelectorAll('section[aria-label="Report card"]');
     expect(cards).toHaveLength(3);
     expect(cards[0].getAttribute('data-grouped')).toBeNull();
     expect(cards[1].getAttribute('data-grouped')).toBe('true');
     expect(cards[2].getAttribute('data-grouped')).toBe('true');
+  });
+
+  it('groups contiguous reports sharing a batch into one batch card and keeps other reports standalone', async () => {
+    const batchItem = (id: string, title: string, status: string): FeedItem => ({
+      id,
+      kind: 'steer',
+      route: 'pending',
+      batch: 'fleet',
+      report: { sessionId: `ses_${id}`, title, role: 'worker', ticketPath: '', status, summary: `Summary ${id}`, report: `Body ${id}` }
+    });
+    const view = render(Feed, {
+      feed: state([
+        batchItem('b1', 'Scout: map routes', 'done'),
+        batchItem('b2', 'Worker: fix routes', 'error'),
+        { id: 'solo', kind: 'steer', route: 'injected', report: { sessionId: 'ses_solo', title: 'Solo task', role: 'spec', ticketPath: '', status: 'done', summary: 'Solo', report: 'Body' } }
+      ])
+    });
+    expect(view.container.querySelectorAll('section[aria-label="Batch report"]')).toHaveLength(1);
+    expect(view.container.querySelectorAll('section[aria-label="Report card"]')).toHaveLength(1);
+    expect(view.container.textContent).toContain('Batch fleet · 1/2 done');
+    expect(view.getByText('· 1 failed')).toBeTruthy();
+    expect(view.getByRole('link', { name: 'Scout: map routes' })).toBeTruthy();
+    expect(view.getByRole('link', { name: 'Worker: fix routes' })).toBeTruthy();
+    expect(view.getByRole('link', { name: 'Solo task' })).toBeTruthy();
+    expect(view.getAllByRole('button', { name: /Full report/i })).toHaveLength(3);
   });
 });
 
