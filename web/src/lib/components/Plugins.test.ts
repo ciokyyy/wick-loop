@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '$lib/api';
 import Plugins from './Plugins.svelte';
@@ -14,6 +14,19 @@ const builtin = {
   generation: 1,
   error: null,
   manifest: null
+};
+
+const appExternal = {
+  id: 'notes',
+  kind: 'external',
+  enabled: true,
+  devMode: false,
+  active: true,
+  state: 'running',
+  generation: 3,
+  error: null,
+  appProjectId: 'app-notes',
+  manifest: { title: 'Demo App', version: '0.1.0', hasServer: true, hasDevUrl: false, hasMcp: false, ui: {}, app: { title: 'Demo App', entry: 'index.html', layout: 'default' } }
 };
 
 const external = {
@@ -82,6 +95,24 @@ it('opens the logs disclosure and reloads and removes externals', async () => {
   await waitFor(() => expect(reload).toHaveBeenCalledWith('demo'));
   await fireEvent.click(screen.getByRole('button', { name: 'Remove Demo Plugin' }));
   await waitFor(() => expect(remove).toHaveBeenCalledWith('demo'));
+});
+
+it('confirms before removing an App plugin', async () => {
+  await mount([builtin, external, appExternal]);
+  const remove = vi.spyOn(api, 'removeExternalPlugin').mockResolvedValue(undefined as never);
+  await fireEvent.click(screen.getByRole('button', { name: 'Remove Demo App' }));
+  const dialog = await screen.findByRole('alertdialog');
+  expect(within(dialog).getByText('Remove Demo App?')).toBeTruthy();
+  expect(
+    within(dialog).getByText('Archives its App Sessions and keeps <data_root>/apps/notes/ on disk.')
+  ).toBeTruthy();
+  expect(remove).not.toHaveBeenCalled();
+  await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(remove).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByRole('button', { name: 'Remove Demo App' }));
+  const again = await screen.findByRole('alertdialog');
+  await fireEvent.click(within(again).getByRole('button', { name: 'Remove' }));
+  await waitFor(() => expect(remove).toHaveBeenCalledWith('notes', true));
 });
 
 it('submits an external plugin path and renders inline API errors', async () => {

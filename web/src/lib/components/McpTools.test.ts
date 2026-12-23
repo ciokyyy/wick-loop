@@ -9,6 +9,7 @@ vi.mock('$lib/api', () => ({
   api: {
     listMcpServers: vi.fn(),
     listCraft: vi.fn(),
+    getProjectBuiltins: vi.fn(),
     updateProject: vi.fn(),
     listProjects: vi.fn(),
     addMcpServer: vi.fn(),
@@ -28,6 +29,23 @@ beforeEach(() => {
   pluginStore.loaded = true;
   pluginStore.plugins = [pluginEntry('plugin.craft', true)];
   vi.mocked(api.listCraft).mockResolvedValue([]);
+  vi.mocked(api.getProjectBuiltins).mockResolvedValue(
+    [
+      ['bash', 'Run shell commands'],
+      ['read', 'Read files'],
+      ['write', 'Write files'],
+      ['edit', 'Edit files'],
+      ['grep', 'Search text'],
+      ['glob', 'Find files'],
+      ['find', 'Search workspace'],
+      ['websearch', 'Search the web'],
+      ['execute', 'Run code'],
+      ['spawn', 'Start subagents'],
+      ['steer', 'Steer subagents'],
+      ['stop', 'Stop subagents'],
+      ['result', 'Collect subagent results']
+    ].map(([name, description]) => ({ name, description, available: true, enabled: true }))
+  );
   vi.mocked(api.listMcpServers).mockResolvedValue([
     { name: 'box', kind: 'http', summary: 'Tailnet box', scope: 'global', gated: false, enabled: true, url: 'https://box.ts.net/mcp', args: [], headers: {}, can_login: true, logged_in: false },
     { name: 'shell', kind: 'stdio', summary: '', scope: 'project', gated: true, enabled: false, command: 'node', args: ['index.js'], headers: {}, can_login: false, logged_in: false }
@@ -49,8 +67,8 @@ it('lists each server with its kind, command or url and scope for the Project', 
   expect(screen.getByText('global')).toBeTruthy();
   expect(screen.getByText('project')).toBeTruthy();
   const box = screen.getByRole('switch', { name: 'box enabled' });
-  expect(box.getAttribute('disabled')).not.toBeNull();
-  expect(box.getAttribute('title')).toContain('On for every Project');
+  expect(box.getAttribute('disabled')).toBeNull();
+  expect(box.getAttribute('title')).toBeNull();
   expect(screen.getByRole('button', { name: 'Edit box' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Remove box' })).toBeNull();
   expect(screen.getByRole('switch', { name: 'shell enabled' }).getAttribute('aria-checked')).toBe(
@@ -72,7 +90,7 @@ it('switches an unlisted server on by adding it to the Project tools', async () 
   const onupdate = vi.fn();
   vi.mocked(api.updateProject).mockResolvedValue({
     ...project,
-    tools: [{ name: 'shell', url: '', enabled: true }]
+    tools: [{ name: 'shell', url: '', enabled: true, kind: 'mcp' }]
   });
   render(McpTools, { project, onupdate });
 
@@ -80,7 +98,7 @@ it('switches an unlisted server on by adding it to the Project tools', async () 
 
   await vi.waitFor(() =>
     expect(api.updateProject).toHaveBeenCalledWith('p1', {
-      tools: [{ name: 'shell', url: '', enabled: true }]
+      tools: [{ name: 'shell', url: '', enabled: true, kind: 'mcp' }]
     })
   );
   await vi.waitFor(() => expect(onupdate).toHaveBeenCalled());
@@ -98,11 +116,11 @@ it('flips a listed server in place and keeps its url', async () => {
   ]);
   const listed = {
     ...project,
-    tools: [{ name: 'box', url: 'https://box.ts.net/mcp', enabled: true }]
+    tools: [{ name: 'box', url: 'https://box.ts.net/mcp', enabled: true, kind: 'mcp' as const }]
   };
   vi.mocked(api.updateProject).mockResolvedValue({
     ...listed,
-    tools: [{ name: 'box', url: 'https://box.ts.net/mcp', enabled: false }]
+    tools: [{ name: 'box', url: 'https://box.ts.net/mcp', enabled: false, kind: 'mcp' }]
   });
   render(McpTools, { project: listed, onupdate });
 
@@ -110,11 +128,67 @@ it('flips a listed server in place and keeps its url', async () => {
 
   await vi.waitFor(() =>
     expect(api.updateProject).toHaveBeenCalledWith('p1', {
-      tools: [{ name: 'box', url: 'https://box.ts.net/mcp', enabled: false }]
+      tools: [{ name: 'box', url: 'https://box.ts.net/mcp', enabled: false, kind: 'mcp' }]
     })
   );
   await vi.waitFor(() =>
     expect(screen.getByRole('switch', { name: 'box enabled' }).getAttribute('aria-checked')).toBe(
+      'false'
+    )
+  );
+});
+
+it('toggles a global MCP server for this Project', async () => {
+  const onupdate = vi.fn();
+  vi.mocked(api.updateProject).mockResolvedValue({
+    ...project,
+    tools: [{ name: 'box', url: '', enabled: false, kind: 'mcp' }]
+  });
+  render(McpTools, { project, onupdate });
+
+  await fireEvent.click(await screen.findByRole('switch', { name: 'box enabled' }));
+
+  await vi.waitFor(() =>
+    expect(api.updateProject).toHaveBeenCalledWith('p1', {
+      tools: [{ name: 'box', url: '', enabled: false, kind: 'mcp' }]
+    })
+  );
+  await vi.waitFor(() => expect(onupdate).toHaveBeenCalled());
+  await vi.waitFor(() =>
+    expect(screen.getByRole('switch', { name: 'box enabled' }).getAttribute('aria-checked')).toBe(
+      'false'
+    )
+  );
+});
+
+it('lists built-in tools and toggles one through Project tools', async () => {
+  const onupdate = vi.fn();
+  const listed = {
+    ...project,
+    tools: [{ name: 'box', url: 'https://box.ts.net/mcp', enabled: true, kind: 'mcp' as const }]
+  };
+  vi.mocked(api.updateProject).mockResolvedValue({
+    ...listed,
+    tools: [...listed.tools, { name: 'bash', url: '', enabled: false, kind: 'builtin' }]
+  });
+  render(McpTools, { project: listed, onupdate });
+
+  expect(await screen.findByRole('heading', { name: 'Built-in tools' })).toBeTruthy();
+  expect(screen.getByText('Run shell commands')).toBeTruthy();
+  const bash = screen.getByRole('switch', { name: 'bash enabled' });
+  expect(bash.getAttribute('aria-checked')).toBe('true');
+  await fireEvent.click(bash);
+
+  await vi.waitFor(() =>
+    expect(api.updateProject).toHaveBeenCalledWith('p1', {
+      tools: [
+        { name: 'box', url: 'https://box.ts.net/mcp', enabled: true, kind: 'mcp' },
+        { name: 'bash', url: '', enabled: false, kind: 'builtin' }
+      ]
+    })
+  );
+  await vi.waitFor(() =>
+    expect(screen.getByRole('switch', { name: 'bash enabled' }).getAttribute('aria-checked')).toBe(
       'false'
     )
   );

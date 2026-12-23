@@ -6,13 +6,13 @@ import SettingsShell from './SettingsShell.svelte';
 
 const project = { id: 'p', name: 'Pi', root: '/p', tools: [] };
 
-it('wears the Local scope, its five tabs and a Global host twin', () => {
+it('wears the Local scope, its tabs and a Global host twin', () => {
   render(SettingsShell, { scope: 'project', project, tab: 'env' });
   expect(screen.getByRole('tablist').getAttribute('aria-label')).toBe('Project settings');
   expect(screen.getAllByRole('tab').map((tab) => tab.textContent?.trim())).toEqual([
     'General',
     'Rules',
-    'MCP tools',
+    'Tools',
     'Env',
     'Skills'
   ]);
@@ -24,6 +24,35 @@ it('wears the Local scope, its five tabs and a Global host twin', () => {
   expect(active?.className).toContain('ring-[var(--accent-local)]');
   expect(scope.querySelector('a[href="/settings"]')?.getAttribute('aria-current')).toBeNull();
   expect(screen.queryByLabelText('Back to Sessions')).toBeNull();
+});
+
+it('shows Secrets only for an App Project', () => {
+  render(SettingsShell, {
+    scope: 'project',
+    project: { ...project, kind: 'app', appPluginId: 'notes' },
+    tab: 'secrets'
+  });
+  expect(screen.getAllByRole('tab').map((tab) => tab.textContent?.trim())).toEqual([
+    'General',
+    'Rules',
+    'Tools',
+    'Env',
+    'Secrets',
+    'Skills'
+  ]);
+  expect(screen.getByRole('tab', { name: 'Secrets' }).getAttribute('href')).toBe(
+    '/p/p/project/secrets'
+  );
+  expect(screen.getByRole('tab', { name: 'Secrets' }).getAttribute('aria-selected')).toBe('true');
+});
+
+it('hides Secrets for a coding Project', () => {
+  render(SettingsShell, {
+    scope: 'project',
+    project: { ...project, kind: 'project' },
+    tab: 'general'
+  });
+  expect(screen.queryByRole('tab', { name: 'Secrets' })).toBeNull();
 });
 
 it('switches to the Global scope with the same grammar and its own routes', () => {

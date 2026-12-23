@@ -2,12 +2,13 @@
   import { onMount } from 'svelte';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plug from '@lucide/svelte/icons/plug';
+  import Wrench from '@lucide/svelte/icons/wrench';
   import Plus from '@lucide/svelte/icons/plus';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { Input } from '@ui-sdk/svelte/input';
   import { toast } from '$lib/toast';
   import { api } from '$lib/api';
-  import type { McpServer, Project } from '$lib/api/types';
+  import type { BuiltinTool, McpServer, Project } from '$lib/api/types';
   import { rise } from '$lib/motion';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import AddMcpServer from './AddMcpServer.svelte';
@@ -19,6 +20,7 @@
 
   const craftReady = $derived(pluginStore.loaded && pluginStore.isEnabled('plugin.craft'));
   let servers = $state<McpServer[]>([]);
+  let builtins = $state<BuiltinTool[]>([]);
   let craftNames = $state<string[]>([]);
   let loading = $state(true);
   let busy = $state('');
@@ -30,11 +32,13 @@
 
   async function reload() {
     try {
-      const [list, craft] = await Promise.all([
+      const [list, tools, craft] = await Promise.all([
         api.listMcpServers(project.id),
+        api.getProjectBuiltins(project.id),
         craftReady ? api.listCraft() : Promise.resolve([])
       ]);
       servers = list;
+      builtins = tools;
       craftNames = craft.map((app) => app.name);
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
@@ -42,7 +46,6 @@
       loading = false;
     }
   }
-
   const shown = $derived(servers.filter((server) => !craftNames.includes(server.name)));
   const detail = (server: McpServer) =>
     [server.kind, server.command ? [server.command, ...server.args].join(' ') : server.url]
@@ -148,17 +151,40 @@
     if (busy) return;
     busy = server.name;
     error = '';
-    const tools = project.tools.some((tool) => tool.name === server.name)
-      ? project.tools.map((tool) =>
-          tool.name === server.name ? { ...tool, enabled: !tool.enabled } : tool
-        )
-      : [...project.tools, { name: server.name, url: '', enabled: !server.enabled }];
+    const matches = (tool: (typeof project.tools)[number]) =>
+      tool.name === server.name && (tool.kind ?? 'mcp') === 'mcp';
+    const tools = project.tools.some(matches)
+      ? project.tools.map((tool) => (matches(tool) ? { ...tool, enabled: !tool.enabled } : tool))
+      : [...project.tools, { name: server.name, url: '', enabled: !server.enabled, kind: 'mcp' as const }];
     try {
       onupdate(await api.updateProject(project.id, { tools }));
       servers = servers.map((other) =>
         other.name === server.name ? { ...other, enabled: !other.enabled } : other
       );
       toast.success(`${server.name} ${server.enabled ? 'disabled' : 'enabled'}`);
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
+      revision += 1;
+    } finally {
+      busy = '';
+    }
+  }
+
+  async function toggleBuiltin(tool: BuiltinTool) {
+    if (busy) return;
+    busy = tool.name;
+    error = '';
+    const matches = (entry: (typeof project.tools)[number]) =>
+      entry.name === tool.name && (entry.kind ?? 'mcp') === 'builtin';
+    const tools = project.tools.some(matches)
+      ? project.tools.map((entry) => (matches(entry) ? { ...entry, enabled: !entry.enabled } : entry))
+      : [...project.tools, { name: tool.name, url: '', enabled: !tool.enabled, kind: 'builtin' as const }];
+    try {
+      onupdate(await api.updateProject(project.id, { tools }));
+      builtins = builtins.map((other) =>
+        other.name === tool.name ? { ...other, enabled: !other.enabled } : other
+      );
+      toast.success(`${tool.name} ${tool.enabled ? 'disabled' : 'enabled'}`);
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
       revision += 1;
@@ -198,6 +224,68 @@
       <ScrollList label="MCP servers" maxHeight="max-h-[300px]">
         <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card" in:rise={{ amount: 5 }}>
           {#each listed as server (`${server.name}:${revision}`)}
+            {@render serverRow(server)}
+          {:else}
+            <li class="px-3 py-2 text-[12px] text-fg-3">No MCP servers match these filters.</li>
+          {/each}
+        </ul>
+      </ScrollList>
+    {:else if !error}
+      <p class="text-[12px] text-fg-3">No MCP servers are configured.</p>
+    {/if}
+    <p class="text-[11px] text-fg-4">
+      Global servers are read from mcp.json at the daemon's config root. Every server is switched
+      on or off per Project.
+    </p>
+    {#if error}
+      <p class="text-[12px] text-status-failed" role="alert">{error}</p>
+    {/if}
+  </section>
+  {@render builtinTools()}
+</div>
+
+{#snippet builtinTools()}
+  <section class="grid w-full max-w-[920px] min-w-0 gap-3 pt-2">
+    <div class="flex flex-wrap items-center gap-2">
+      <h2 class="text-[14px] font-semibold text-fg-1">Built-in tools</h2>
+      <span class="chip text-fg-3">{builtins.length}</span>
+    </div>
+    <p class="text-[12px] text-fg-3">Toggle built-in bridge tools for this Project.</p>
+    {#if builtins.length}
+      <ScrollList label="Built-in tools" maxHeight="max-h-[300px]">
+        <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card">
+          {#each builtins as tool (`${tool.name}:${revision}`)}
+            <li class="flex w-full min-w-0 items-center gap-2 px-3 py-2.5 transition-colors hover:bg-surface-2/50">
+              <span class="relative grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-fg-2">
+                <Wrench class="size-4" />
+                <span
+                  class="absolute -top-0.5 -right-0.5 size-2 rounded-full border border-surface-1 {tool.enabled ? 'bg-status-done' : 'bg-fg-4'}"
+                  title={tool.enabled ? 'Enabled' : 'Disabled'}
+                  aria-hidden="true"
+                ></span>
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block truncate font-mono text-[13px] text-fg-1">{tool.name}</span>
+                <span class="block truncate text-[11px] text-fg-3" title={tool.description}>{tool.description}</span>
+              </span>
+              {#if !tool.available}
+                <span class="shrink-0 rounded-full border border-border px-1.5 py-px text-[10px] text-fg-3">unavailable</span>
+              {/if}
+              <Switch
+                label={`${tool.name} enabled`}
+                checked={tool.enabled}
+                disabled={busy !== '' || !tool.available}
+                onchange={() => toggleBuiltin(tool)}
+              />
+            </li>
+          {/each}
+        </ul>
+      </ScrollList>
+    {/if}
+  </section>
+{/snippet}
+
+{#snippet serverRow(server: McpServer)}
             <li class="flex w-full min-w-0 items-center gap-2 px-3 py-2.5 transition-colors hover:bg-surface-2/50">
               <span
                 class="relative grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-fg-2"
@@ -212,7 +300,7 @@
                 ></span>
               </span>
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-[13px] text-fg-1">{server.name}</span>
+                <span class={`block truncate text-[13px] ${server.name.startsWith('plugin.') ? 'font-medium text-status-working' : 'text-fg-1'}`}>{server.name}</span>
                 <span class="block truncate font-mono text-[10px] text-fg-3" title={server.summary}>
                   {detail(server)}
                 </span>
@@ -235,11 +323,8 @@
               {/if}
               <Switch
                 label={`${server.name} enabled`}
-                title={server.gated
-                  ? undefined
-                  : 'On for every Project. Edit it and choose "This project only" to switch it per Project.'}
                 checked={server.enabled}
-                disabled={busy !== '' || !server.gated}
+                disabled={busy !== ''}
                 onchange={() => toggle(server)}
               />
               <button
@@ -261,22 +346,6 @@
                 </button>
               {/if}
             </li>
-          {:else}
-            <li class="px-3 py-2 text-[12px] text-fg-3">No MCP servers match these filters.</li>
-          {/each}
-        </ul>
-      </ScrollList>
-    {:else if !error}
-      <p class="text-[12px] text-fg-3">No MCP servers are configured.</p>
-    {/if}
-    <p class="text-[11px] text-fg-4">
-      Global servers are on for every Project and are read from mcp.json at the daemon's config
-      root. Project servers are switched on per Project.
-    </p>
-    {#if error}
-      <p class="text-[12px] text-status-failed" role="alert">{error}</p>
-    {/if}
-  </section>
-</div>
+{/snippet}
 
 <AddMcpServer bind:open={dialogOpen} {project} server={editing} onsave={saved} />

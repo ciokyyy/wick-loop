@@ -1,9 +1,9 @@
 
 export type View = 'session' | 'new' | 'settings' | 'providers' | 'usage' | 'status' | 'plugins' | 'plugin' | 'prompts' | 'skills' | 'skill' | 'cache' | 'design' | 'spec' | 'project';
 
-export type ProjectTab = 'sessions' | 'general' | 'rules' | 'mcp' | 'env' | 'skills';
+export type ProjectTab = 'sessions' | 'general' | 'rules' | 'mcp' | 'env' | 'secrets' | 'skills';
 
-const PROJECT_TABS: ProjectTab[] = ['sessions', 'general', 'rules', 'mcp', 'env', 'skills'];
+const PROJECT_TABS: ProjectTab[] = ['sessions', 'general', 'rules', 'mcp', 'env', 'secrets', 'skills'];
 
 export type Page = Exclude<View, 'session' | 'new' | 'cache' | 'skill' | 'spec' | 'project' | 'plugin'>;
 

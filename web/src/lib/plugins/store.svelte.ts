@@ -54,11 +54,11 @@ export async function addExternal(path: string) {
   await refreshPlugins();
 }
 
-export async function removeExternal(id: string) {
-  await api.removeExternalPlugin(id);
+export async function removeExternal(id: string, confirm = false) {
+  if (confirm) await api.removeExternalPlugin(id, true);
+  else await api.removeExternalPlugin(id);
   await refreshPlugins();
 }
-
 export function fetchLogs(id: string): Promise<PluginLogsDto> {
   return api.getPluginLogs(id);
 }

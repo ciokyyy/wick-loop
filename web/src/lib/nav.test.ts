@@ -97,6 +97,7 @@ describe('built-in navigation slots', () => {
       'core.project.rules',
       'core.project.mcp',
       'core.project.env',
+      'core.project.secrets',
       'core.project.skills'
     ]);
     expect(builtinNav.projectTabs.every((item) => projectIds.includes(item.id))).toBe(true);
@@ -118,7 +119,7 @@ describe('built-in navigation slots', () => {
       ['Views', 'Design Canvas'],
       ['Project', 'Project general'],
       ['Project', 'Project rules'],
-      ['Project', 'MCP tools'],
+      ['Project', 'Tools'],
       ['Project', 'Environment'],
       ['Project', 'Project Skills']
     ]);
@@ -160,7 +161,8 @@ describe('built-in navigation slots', () => {
       'core.project.general',
       'core.project.rules',
       'core.project.mcp',
-      'core.project.env'
+      'core.project.env',
+      'core.project.secrets'
     ]);
     expect(resolveSlot('commandPalette.commands').map((item) => item.id)).toEqual([
       'core.command.new',

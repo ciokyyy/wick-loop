@@ -49,8 +49,9 @@ const settingsTabs: TabSlotItem[] = [
 const projectTabs: TabSlotItem[] = [
   { id: 'core.project.general', pluginId: 'core', order: 10, tabId: 'general', label: 'General' },
   { id: 'core.project.rules', pluginId: 'core', order: 20, tabId: 'rules', label: 'Rules' },
-  { id: 'core.project.mcp', pluginId: 'core', order: 30, tabId: 'mcp', label: 'MCP tools' },
+  { id: 'core.project.mcp', pluginId: 'core', order: 30, tabId: 'mcp', label: 'Tools' },
   { id: 'core.project.env', pluginId: 'core', order: 40, tabId: 'env', label: 'Env' },
+  { id: 'core.project.secrets', pluginId: 'core', order: 45, tabId: 'secrets', label: 'Secrets', appOnly: true },
   { id: 'core.project.skills', pluginId: 'plugin.skills', order: 50, tabId: 'skills', label: 'Skills' }
 ];
 
@@ -119,7 +120,7 @@ const commands: CommandSlotItem[] = [
   ...([
     ['general', 'Project general', 'sliders-horizontal'],
     ['rules', 'Project rules', 'scroll-text'],
-    ['mcp', 'MCP tools', 'plug'],
+    ['mcp', 'Tools', 'plug'],
     ['env', 'Environment', 'braces'],
     ['skills', 'Project Skills', 'sparkles']
   ] as const).map(([tab, label, icon], index): CommandSlotItem => ({

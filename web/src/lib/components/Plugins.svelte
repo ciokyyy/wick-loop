@@ -11,6 +11,7 @@
   import Switch from '$lib/components/ui/switch.svelte';
   import Button from '$lib/components/ui/button.svelte';
   import ScrollList from '$lib/components/ui/scroll-list.svelte';
+  import * as AlertDialog from './ui/alert-dialog';
   const BUILTIN: Record<string, { title: string; description: string }> = {
     'plugin.usage': { title: 'Usage', description: 'Provider usage and cost dashboards.' },
     'plugin.status': { title: 'Status', description: 'Daemon status, binaries and token health.' },
@@ -57,6 +58,20 @@
   let opError = $state('');
   let revisions = $state<Record<string, number>>({});
   let mutating = $state<Record<string, boolean>>({});
+  let pendingRemove = $state<PluginStatusDto | null>(null);
+  let removeOpen = $state(false);
+  const isApp = (plugin: PluginStatusDto) => Boolean(plugin.manifest?.app || plugin.appProjectId);
+  function askRemove(plugin: PluginStatusDto) {
+    if (isApp(plugin)) {
+      pendingRemove = plugin;
+      removeOpen = true;
+    } else void run(() => removeExternal(plugin.id), `Removed ${titleOf(plugin)}`);
+  }
+  async function confirmRemove() {
+    const plugin = pendingRemove;
+    pendingRemove = null;
+    if (plugin) await run(() => removeExternal(plugin.id, true), `Removed ${titleOf(plugin)}`);
+  }
   let logsSeq = 0;
 
   onMount(() => {
@@ -212,14 +227,20 @@
 {/snippet}
 
 <section class="flex flex-col gap-6 p-4 [--brand:var(--accent-global)] [--brand-strong:var(--accent-global-strong)] [--ring:var(--accent-global)] sm:gap-7 sm:p-6">
-    {#if opError}
-      <p class="rounded-2xl border border-status-failed/40 bg-surface-1/90 px-4 py-3 text-[13px] text-status-failed" role="alert">{opError}</p>
-    {/if}
-    {#if pluginStore.error}
-      <p class="rounded-2xl border border-status-failed/40 bg-surface-1/90 px-4 py-3 text-[13px] text-status-failed" role="alert">{pluginStore.error}</p>
-    {/if}
+  {#if opError}
+    <p class="rounded-2xl border border-status-failed/40 bg-surface-1/90 px-4 py-3 text-[13px] text-status-failed" role="alert">{opError}</p>
+  {/if}
+  {#if pluginStore.error}
+    <p class="rounded-2xl border border-status-failed/40 bg-surface-1/90 px-4 py-3 text-[13px] text-status-failed" role="alert">{pluginStore.error}</p>
+  {/if}
+  {#if pluginStore.loaded}
+    {@render filterBar()}
+  {/if}
+  {@render builtinsSection()}
+  {@render externalsSection()}
+</section>
 
-    {#if pluginStore.loaded}
+{#snippet filterBar()}
       <div class="flex flex-col gap-3 rounded-2xl border border-border/80 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:flex-row sm:items-center">
         <Input
           value={search}
@@ -267,8 +288,9 @@
           </SegmentedControl>
         </div>
       </div>
-    {/if}
+{/snippet}
 
+{#snippet builtinsSection()}
     <section class="grid gap-3">
       <div class="flex items-center gap-2">
         <h2 class="text-[14px] font-semibold text-fg-1">Built-in Plugins</h2>
@@ -293,16 +315,9 @@
         <p class="rounded-2xl border border-dashed border-border bg-surface-1/60 px-4 py-6 text-[13px] text-fg-4">No built-in plugins match these filters.</p>
       {/if}
     </section>
+{/snippet}
 
-    <section class="grid gap-3">
-      <div class="flex items-center gap-2">
-        <h2 class="text-[14px] font-semibold text-fg-1">External Plugins</h2>
-        <span class="chip text-fg-3">{filteredExternals.length}</span>
-      </div>
-      {#if filteredExternals.length > 0}
-        <ScrollList label="External plugins" maxHeight="max-h-[260px]">
-          <div class="flex flex-col gap-3">
-            {#each filteredExternals as plugin (plugin.id)}
+{#snippet externalCard(plugin: PluginStatusDto)}
               <article
                 class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/80 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] transition-colors duration-[var(--dur-fast)] hover:border-border-strong sm:p-6"
               >
@@ -323,7 +338,7 @@
                   {/if}
                   <Button aria-label={`Logs for ${titleOf(plugin)}`} onclick={() => void openLogs(plugin)}>Logs</Button>
                   <Button aria-label={`Reload ${titleOf(plugin)}`} onclick={() => void run(() => reloadPlugin(plugin.id), `Reloaded ${titleOf(plugin)}`)}>Reload</Button>
-                  <Button aria-label={`Remove ${titleOf(plugin)}`} onclick={() => void run(() => removeExternal(plugin.id), `Removed ${titleOf(plugin)}`)}>Remove</Button>
+                  <Button aria-label={`Remove ${titleOf(plugin)}`} onclick={() => askRemove(plugin)}>Remove</Button>
                 </div>
                 <Collapsible open={logsFor === plugin.id} class="min-w-0">
                   <CollapsiblePanel>
@@ -355,6 +370,19 @@
                   </CollapsiblePanel>
                 </Collapsible>
               </article>
+{/snippet}
+
+{#snippet externalsSection()}
+    <section class="grid gap-3">
+      <div class="flex items-center gap-2">
+        <h2 class="text-[14px] font-semibold text-fg-1">External Plugins</h2>
+        <span class="chip text-fg-3">{filteredExternals.length}</span>
+      </div>
+      {#if filteredExternals.length > 0}
+        <ScrollList label="External plugins" maxHeight="max-h-[260px]">
+          <div class="flex flex-col gap-3">
+            {#each filteredExternals as plugin (plugin.id)}
+            {@render externalCard(plugin)}
             {/each}
           </div>
         </ScrollList>
@@ -365,6 +393,11 @@
         <p class="rounded-2xl border border-dashed border-border bg-surface-1/60 px-4 py-6 text-[13px] text-fg-4">No external plugins match these filters.</p>
       {/if}
 
+      {@render externalForm()}
+    </section>
+{/snippet}
+
+{#snippet externalForm()}
       <form class="flex min-w-0 flex-col gap-4 rounded-2xl border border-border/80 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:p-6" onsubmit={submitExternal}>
         <Field class="flex min-w-0 flex-col gap-2">
           <FieldLabel class="text-[13px] font-medium text-fg-3" for="external-plugin-path">External plugin path</FieldLabel>
@@ -384,5 +417,19 @@
           <p class="break-words text-sm text-status-failed" role="alert">{addError}</p>
         {/if}
       </form>
-    </section>
-</section>
+{/snippet}
+
+<AlertDialog.Root bind:open={removeOpen}>
+  <AlertDialog.Content>
+    <AlertDialog.Header>
+      <AlertDialog.Title>Remove {pendingRemove ? titleOf(pendingRemove) : ''}?</AlertDialog.Title>
+      <AlertDialog.Description>
+        Archives its App Sessions and keeps &lt;data_root&gt;/apps/{pendingRemove?.id ?? ''}/ on disk.
+      </AlertDialog.Description>
+    </AlertDialog.Header>
+    <AlertDialog.Footer>
+      <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+      <AlertDialog.Action onclick={confirmRemove}>Remove</AlertDialog.Action>
+    </AlertDialog.Footer>
+  </AlertDialog.Content>
+</AlertDialog.Root>

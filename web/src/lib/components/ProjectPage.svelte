@@ -7,6 +7,7 @@
   import CraftApps from './CraftApps.svelte';
   import PluginGate from './PluginGate.svelte';
   import ProjectEnv from './ProjectEnv.svelte';
+  import AppSecrets from './AppSecrets.svelte';
   import ProjectGeneral from './ProjectGeneral.svelte';
   import ProjectRules from './ProjectRules.svelte';
   import SettingsShell from './SettingsShell.svelte';
@@ -45,9 +46,7 @@
 </div>
 
 {#snippet tabPanel()}
-  {#if tab === 'sessions'}
-    {@render children?.()}
-  {:else if tab === 'skills'}
+  {#if tab === 'skills'}
     <PluginGate scope="local" pluginId="plugin.skills" title="Skills are disabled" description="Enable plugin.skills in Plugins to view skills.">
       <Skills projectId={project.id} onopen={onskillopen} />
     </PluginGate>
@@ -66,6 +65,8 @@
     {/key}
   {:else if tab === 'env'}
     {#key project.id}<ProjectEnv {project} />{/key}
+  {:else if tab === 'secrets' && project.kind === 'app'}
+    {#key project.id}<AppSecrets {project} />{/key}
   {:else}
     <p class="p-6 text-[13px] text-fg-3">Nothing here yet.</p>
   {/if}

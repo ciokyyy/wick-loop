@@ -151,6 +151,7 @@ export interface TabSlotItem extends SlotItemBase {
   tabId: string;
   label: string;
   href?: string;
+  appOnly?: boolean;
 }
 
 export interface CommandSlotItem extends SlotItemBase {

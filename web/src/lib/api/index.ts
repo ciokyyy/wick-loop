@@ -24,6 +24,7 @@ export { sessionFileBase };
 
 export const api = {
   listProjects: () => call('get', '/api/projects', {}),
+  listApps: () => call('get', '/api/apps', {}),
   createProject: (name: string, root: string) =>
     call('post', '/api/projects', { json: { name, root } }),
   cloneProject: (repo: string, location: string) =>
@@ -47,6 +48,8 @@ export const api = {
     call('put', '/api/projects/{id}/rules', { path: { id: projectId }, json: { text } }),
   getRules: () => call('get', '/api/rules', {}),
   putRules: (text: string) => call('put', '/api/rules', { json: { text } }),
+  getProjectBuiltins: (projectId: string) =>
+    call('get', '/api/projects/{id}/builtins', { path: { id: projectId } }),
   getProjectEnv: (projectId: string) =>
     call('get', '/api/projects/{id}/env', { path: { id: projectId } }),
   putProjectEnv: (projectId: string, set: Record<string, string>, remove: string[] = []) =>
@@ -183,9 +186,12 @@ export const api = {
     call('put', '/api/plugins/{id}', { path: { id }, json: patch }),
   reloadPlugin: (id: string) => call('post', '/api/plugins/{id}/reload', { path: { id } }),
   getPluginLogs: (id: string) => call('get', '/api/plugins/{id}/logs', { path: { id } }),
+  getPluginSecrets: (id: string) => call('get', '/api/plugins/{id}/secrets', { path: { id } }),
+  putPluginSecrets: (id: string, set: Record<string, string>, remove: string[] = []) =>
+    call('put', '/api/plugins/{id}/secrets', { path: { id }, json: { set, remove } }),
   addExternalPlugin: (path: string) => call('post', '/api/plugins/external', { json: { path } }),
-  removeExternalPlugin: (id: string) =>
-    call('delete', '/api/plugins/external/{id}', { path: { id } }),
+  removeExternalPlugin: (id: string, confirm = false) =>
+    call('delete', '/api/plugins/external/{id}', { path: { id }, query: confirm ? { confirm: true } : undefined }),
   history: (
     id: string,
     before: number,

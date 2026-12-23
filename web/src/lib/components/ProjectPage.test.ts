@@ -37,7 +37,7 @@ it('renders the five Project settings tabs and marks the one the URL names', asy
   expect(screen.getAllByRole('tab').map((tab) => tab.textContent?.trim())).toEqual([
     'General',
     'Rules',
-    'MCP tools',
+    'Tools',
     'Env',
     'Skills'
   ]);

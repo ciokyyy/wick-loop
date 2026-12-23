@@ -13,7 +13,11 @@
     tab: string;
   } = $props();
 
-  const items = $derived(resolveSlot(scope === 'project' ? 'project.tabs' : 'settings.tabs'));
+  const items = $derived(
+    resolveSlot(scope === 'project' ? 'project.tabs' : 'settings.tabs').filter(
+      (item) => !item.appOnly || project?.kind === 'app'
+    )
+  );
   const href = (item: TabSlotItem) =>
     scope === 'project' && project ? projectPath(project.id, item.tabId as ProjectTab) : (item.href ?? `/${item.tabId}`);
 
