@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { createRawSnippet } from 'svelte';
+import { createRawSnippet, onDestroy } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import RetryRow from './RetryRow.svelte';
 import SessionSplitPane from './SessionSplitPane.svelte';
@@ -941,6 +941,28 @@ describe('SessionSplitPane', () => {
     } finally {
       window.removeEventListener('wick:open-wickslate', listener);
     }
+  });
+  it('keeps a built-in panel back handler across the 900px breakpoint', async () => {
+    let handled = 0;
+    let cleanups = 0;
+    const Probe = ((_anchor: unknown, props: { registerback?: (handler: (() => boolean) | null) => void }) => {
+      props.registerback?.(() => {
+        handled += 1;
+        return true;
+      });
+      onDestroy(() => {
+        cleanups += 1;
+        props.registerback?.(null);
+      });
+    }) as unknown as RightPanelItem['component'];
+    const probePanel: RightPanelItem = { ...panel, component: Probe };
+    setup({ panels: [probePanel], activeId: probePanel.id, sessionId: 's1', projectId: 'p1' }, 390);
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1000 });
+    await fireEvent(window, new Event('resize'));
+    await waitFor(() => expect(cleanups).toBe(1));
+    await fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(handled).toBe(1);
+    expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull();
   });
 });
 

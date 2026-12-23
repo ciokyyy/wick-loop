@@ -94,7 +94,7 @@
   let mobilePaneKey = '';
   let mobileSlideGen = 0;
   let mobileSlideAnims: Animation[] = [];
-  let panelBack = $state<(() => boolean) | null>(null);
+  let panelBack = $state<{ panelId: string; handler: () => boolean } | null>(null);
   let pendingEditor: { projectId: string; page: string; board: string } | null = null;
   let readyEditorKey = '';
   let forwardingEditor = false;
@@ -447,12 +447,13 @@
     activeId = next;
   }
 
-  function setPanelBack(handler: (() => boolean) | null) {
-    panelBack = handler;
+  function setPanelBack(panelId: string, handler: (() => boolean) | null) {
+    if (handler) panelBack = { panelId, handler };
   }
 
   function back() {
-    if (panelBack?.()) return;
+    const registered = panelBack;
+    if (registered && registered.panelId === activeTab?.id && registered.handler()) return;
     if (!activeId || activeId === HUB) closePanel();
     else activeId = HUB;
   }
@@ -604,7 +605,7 @@
   {:else if panel.component}
     {@const PanelComponent = panel.component}
     {#key `${projectId ?? ''}:${sessionId ?? ''}`}
-      <PanelComponent sessionId={sessionId ?? ''} projectId={projectId ?? ''} registerback={setPanelBack} />
+      <PanelComponent sessionId={sessionId ?? ''} projectId={projectId ?? ''} registerback={(handler: (() => boolean) | null) => setPanelBack(panel.id, handler)} />
     {/key}
   {:else}
     <div class="grid h-full place-items-center p-4 text-[12px] text-fg-3">No panel content.</div>
