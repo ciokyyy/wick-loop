@@ -84,9 +84,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):
-        if self.path == "/health":
+        path = urllib.parse.urlsplit(self.path).path
+        if path == "/health":
             self.send_json(200, {"ok": True})
-        elif self.path == "/ui/app.mjs":
+        elif path == "/ui/app.mjs":
             self.send_response(200)
             self.send_header("Content-Type", "text/javascript; charset=utf-8")
             self.send_header("Content-Length", str(len(APP_JS)))

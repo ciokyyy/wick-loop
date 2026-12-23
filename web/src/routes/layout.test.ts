@@ -6,6 +6,7 @@ import { api } from '$lib/api';
 import type { PluginStatusDto } from '$lib/api/types';
 import { pollBuilds } from '$lib/buildPoll';
 import { pluginStore } from '$lib/plugins/store.svelte';
+import { appsStore } from '$lib/apps/store.svelte';
 import { sessionRuntime } from '$lib/sessionRuntime.svelte';
 import Layout from './+layout.svelte';
 import { beforeNavigate, goto } from '$app/navigation';
@@ -103,6 +104,27 @@ const settings = {
   allowed_roots: []
 };
 
+const appSession = { ...session, id: 'as1', projectId: 'ap1', title: 'App session one' };
+
+function appPluginFor(id = 'smoke-app-default', layout: 'default' | 'custom' = 'default'): PluginStatusDto {
+  const title = layout === 'custom' ? 'Smoke App Custom' : 'Smoke App Default';
+  return {
+    ...entry(id, true),
+    kind: 'external',
+    appProjectId: 'ap1',
+    state: 'running',
+    manifest: {
+      title, version: '1.0.0', capabilities: [], hasDevUrl: false, hasMcp: false, hasServer: true,
+      ui: { entry: 'ui/app.mjs' },
+      app: { title, icon: layout === 'custom' ? 'layout-grid' : 'sparkles', entry: 'ui/app.mjs', layout }
+    }
+  } as never;
+}
+
+function appProjectFor(id = 'smoke-app-default', title = 'Smoke App Default') {
+  return { id: 'ap1', name: title, root: '/tmp/ap1', kind: 'app', appPluginId: id, tools: [], createdAt: 1, updatedAt: 1 };
+}
+
 class FakeEventSource {
   static instances: FakeEventSource[] = [];
   url: string;
@@ -133,7 +155,7 @@ function setPage(id: string, url: string, params: Record<string, string | undefi
   pageState.set(id, url, params);
 }
 
-function stubBoot(plugins: PluginStatusDto[] | Promise<PluginStatusDto[]>, sessions: unknown[] = [], projects = sessions.length ? [project] : [], models: unknown[] = []) {
+function stubBoot(plugins: PluginStatusDto[] | Promise<PluginStatusDto[]>, sessions: unknown[] = [], projects = sessions.length ? [project] : [], models: unknown[] = [], apps: unknown[] = []) {
   const listPlugins = vi.spyOn(api, 'listPlugins').mockReturnValue(
     (Array.isArray(plugins) ? Promise.resolve(plugins) : plugins) as never
   );
@@ -145,11 +167,20 @@ function stubBoot(plugins: PluginStatusDto[] | Promise<PluginStatusDto[]>, sessi
   } as never);
   vi.spyOn(api, 'listModels').mockResolvedValue(models as never);
   vi.spyOn(api, 'getSettings').mockResolvedValue(settings as never);
+  vi.spyOn(api, 'listApps').mockResolvedValue(apps as never);
   return listPlugins;
 }
 
 const emptyState = (view: { container: HTMLElement }) =>
   view.container.querySelector('wick-empty-state');
+
+function resetAppsStore() {
+  appsStore.apps = [];
+  appsStore.statuses = {};
+  appsStore.loading = false;
+  appsStore.loaded = false;
+  appsStore.error = null;
+}
 
 beforeEach(() => {
   vi.stubGlobal('EventSource', FakeEventSource);
@@ -162,6 +193,7 @@ beforeEach(() => {
   localStorage.setItem('wick.sidebar', 'closed');
   pluginStore.loaded = false;
   pluginStore.plugins = [];
+  resetAppsStore();
 });
 
 afterEach(() => {
@@ -170,6 +202,7 @@ afterEach(() => {
   localStorage.clear();
   pluginStore.loaded = false;
   pluginStore.plugins = [];
+  resetAppsStore();
 });
 
 it('waits for plugins before mounting Usage when usage is disabled', async () => {
@@ -802,4 +835,134 @@ it('idles the composer immediately on Stop before api.cancel resolves', async ()
   expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
   resolveCancel();
   await waitFor(() => expect(sessionRuntime.statuses.s1).toBe('idle'));
+});
+
+it('renders the default App shell for an app route', async () => {
+  setPage('/apps/[pluginId]', '/apps/smoke-app-default', { pluginId: 'smoke-app-default' });
+  stubBoot([appPluginFor()], [], [], [], [appProjectFor()]);
+  render(Layout, { children: child });
+  const shell = await screen.findByTestId('app-shell');
+  expect(shell.getAttribute('data-layout')).toBe('default');
+  expect(screen.queryByRole('button', { name: 'New session' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'New App Session' })).toBeTruthy();
+  const settings = screen.getAllByRole('link', { name: 'App settings' });
+  expect(settings.length).toBeGreaterThan(0);
+  expect(settings.every((link) => link.getAttribute('href') === '/apps/smoke-app-default/settings/general')).toBe(true);
+});
+
+it('renders the custom App rail for an App with a custom layout', async () => {
+  setPage('/apps/[pluginId]', '/apps/smoke-app-custom', { pluginId: 'smoke-app-custom' });
+  stubBoot([appPluginFor('smoke-app-custom', 'custom')], [], [], [], [appProjectFor('smoke-app-custom', 'Smoke App Custom')]);
+  render(Layout, { children: child });
+  const rail = await screen.findByTestId('custom-app-rail');
+  expect(rail.getAttribute('data-layout')).toBe('custom');
+  expect(screen.queryByTestId('app-shell')).toBeNull();
+  expect(screen.getByRole('link', { name: 'Back to Wick' }).getAttribute('href')).toBe('/');
+  expect(screen.getByRole('link', { name: 'App settings' }).getAttribute('href')).toBe('/apps/smoke-app-custom/settings/general');
+  expect(screen.getByRole('button', { name: 'Command palette' })).toBeTruthy();
+});
+
+it('renders App settings with the App breadcrumb and App tab links', async () => {
+  setPage('/apps/[pluginId]/settings/[tab]', '/apps/smoke-app-default/settings/general', { pluginId: 'smoke-app-default', tab: 'general' });
+  stubBoot([appPluginFor()], [], [], [], [appProjectFor()]);
+  render(Layout, { children: child });
+  await screen.findByTestId('app-shell');
+  expect(screen.getByRole('navigation', { name: 'App breadcrumb' }).textContent).toContain('Smoke App Default');
+  expect(screen.getByRole('tab', { name: 'General' }).getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByRole('tab', { name: 'General' }).getAttribute('href')).toBe('/apps/smoke-app-default/settings/general');
+});
+
+it('redirects an App Project route to its App route', async () => {
+  setPage('/p/[project]/s/[session]', '/p/ap1/s/as1', { project: 'ap1', session: 'as1' });
+  stubBoot([appPluginFor()], [], [], [], [appProjectFor()]);
+  render(Layout, { children: child });
+  await waitFor(() => expect(goto).toHaveBeenCalledWith('/apps/smoke-app-default/s/as1', { replaceState: true }));
+});
+
+it('routes App Session status frames by projectId without touching main sessions', async () => {
+  setPage('/apps/[pluginId]/s/[session]', '/apps/smoke-app-default/s/as1', { pluginId: 'smoke-app-default', session: 'as1' });
+  stubBoot([appPluginFor()], [], [], [], [appProjectFor()]);
+  vi.mocked(api.listSessionsPage).mockImplementation(async (query) => {
+    const projectId = (query as { projectId?: string } | undefined)?.projectId;
+    if (projectId === 'ap1') return { sessions: [appSession], total: 1, hasMore: false } as never;
+    return { sessions: [], total: 0, hasMore: false } as never;
+  });
+  render(Layout, { children: child });
+  await screen.findByTestId('app-shell');
+  await waitFor(() => expect(screen.getAllByText('App session one').length).toBeGreaterThan(0));
+  let stream: FakeEventSource | undefined;
+  await waitFor(() => {
+    stream = FakeEventSource.instances.find((source) => source.url.includes('/api/status/sessions/events'));
+    expect(stream).toBeTruthy();
+  });
+  stream!.emit('status', { sessionId: 'as1', projectId: 'ap1', status: { state: 'working' } });
+  await waitFor(() => expect(appsStore.statuses.as1).toBe('working'));
+  expect(sessionRuntime.statuses.as1).toBeUndefined();
+  expect(sessionRuntime.sessions.some((entry) => entry.id === 'as1')).toBe(false);
+});
+
+it('keeps regular Project status frames in the main runtime', async () => {
+  setPage('/apps/[pluginId]/s/[session]', '/apps/smoke-app-default/s/as1', { pluginId: 'smoke-app-default', session: 'as1' });
+  stubBoot([appPluginFor()], [], [], [], [appProjectFor()]);
+  vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+    callback(0);
+    return 1;
+  });
+  render(Layout, { children: child });
+  await screen.findByTestId('app-shell');
+  let stream: FakeEventSource | undefined;
+  await waitFor(() => {
+    stream = FakeEventSource.instances.find((source) => source.url.includes('/api/status/sessions/events'));
+    expect(stream).toBeTruthy();
+  });
+  stream!.emit('status', { sessionId: 's2', projectId: 'p2', status: { state: 'working' } });
+  await waitFor(() => expect(sessionRuntime.statuses.s2).toBe('working'));
+  expect(appsStore.statuses.s2).toBeUndefined();
+});
+
+it('shows the Apps load error instead of an endless loading state', async () => {
+  setPage('/apps/[pluginId]', '/apps/smoke-app-default', { pluginId: 'smoke-app-default' });
+  stubBoot([appPluginFor()], [], [], [], []);
+  vi.spyOn(api, 'listApps').mockRejectedValue(new Error('boom'));
+  render(Layout, { children: child });
+  await screen.findByText('Could not load Apps: boom');
+  expect(screen.queryByText('Loading app…')).toBeNull();
+});
+
+it('redirects a direct App Project URL to the App route during boot', async () => {
+  setPage('/p/[project]', '/p/ap1', { project: 'ap1' });
+  stubBoot([appPluginFor()], [], [], [], [appProjectFor()]);
+  render(Layout, { children: child });
+  await waitFor(() => expect(goto).toHaveBeenCalledWith('/apps/smoke-app-default', { replaceState: true }));
+  expect(vi.mocked(goto).mock.calls.some(([target]) => String(target).startsWith('/p/'))).toBe(false);
+});
+
+it('opens the App navigation drawer on mobile', async () => {
+  setPage('/apps/[pluginId]', '/apps/smoke-app-default', { pluginId: 'smoke-app-default' });
+  stubBoot([appPluginFor()], [], [], [], [appProjectFor()]);
+  render(Layout, { children: child });
+  await screen.findByTestId('app-shell');
+  expect(screen.queryByRole('complementary', { name: 'App navigation' })).toBeNull();
+  const open = document.querySelector('button[aria-label="Open App navigation"]') as HTMLButtonElement;
+  expect(open).toBeTruthy();
+  await fireEvent.click(open);
+  const drawer = document.querySelector('aside[aria-label="App navigation"]') as HTMLElement;
+  expect(drawer).toBeTruthy();
+  expect(within(drawer).getByText('App Sessions')).toBeTruthy();
+  expect(drawer.querySelector('button[aria-label="New App Session"]')).toBeTruthy();
+  const close = document.querySelector('button[aria-label="Close App navigation"]') as HTMLButtonElement;
+  await fireEvent.click(close);
+  await waitFor(() => expect(document.querySelector('aside[aria-label="App navigation"]')).toBeNull());
+});
+
+it('shows Apps in the Settings menu for mobile navigation', async () => {
+  setPage('/usage', '/usage');
+  stubBoot([entry('plugin.usage', false), appPluginFor()], [], [project], [], [appProjectFor()]);
+  render(Layout, { children: child });
+  await waitFor(() => expect(screen.getAllByLabelText('Settings').some((el) => el.classList.contains('sm:size-9'))).toBe(true));
+  const settingsButton = screen.getAllByLabelText('Settings').find((el) => el.classList.contains('sm:size-9')) as HTMLButtonElement;
+  await waitFor(() => expect(appsStore.apps.length).toBe(1));
+  await fireEvent.click(settingsButton);
+  const menu = await screen.findByLabelText('Settings menu');
+  expect(within(menu).getByRole('link', { name: /Smoke App Default/ }).getAttribute('href')).toBe('/apps/smoke-app-default');
 });

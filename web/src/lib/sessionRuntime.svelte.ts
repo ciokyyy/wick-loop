@@ -13,6 +13,7 @@ import { pollBuilds } from '$lib/buildPoll';
 import { applyEvent, applySnapshot, emptyFeedState, statusOf, type FeedState } from '$lib/feed';
 import { playAlert } from '$lib/notify';
 import { handlePluginsChanged, pluginStore, refreshPlugins } from '$lib/plugins/store.svelte';
+import { appsStore, recordAppStatus } from '$lib/apps/store.svelte';
 import { missingSessionPath, type View } from '$lib/route';
 
 interface SessionQueryFilter {
@@ -238,7 +239,12 @@ function pickBootProject(loadedProjects: Project[], options: BootOptions): Proje
   return scoped ?? remembered ?? loadedProjects[0] ?? null;
 }
 
+function isAppProject(projectId: string | null | undefined): boolean {
+  return Boolean(projectId && (appsStore.apps.some((app) => app.id === projectId) || pluginStore.plugins.some((plugin) => plugin.appProjectId === projectId)));
+}
+
 async function resolveBootSession(options: BootOptions, token: number) {
+  if (isAppProject(options.scope)) return;
   const wanted = options.wantedSession;
   if (options.view === 'session' && wanted && !sessions.some((session) => session.id === wanted)) {
     await lookupWantedSession(wanted, token);
@@ -298,9 +304,15 @@ function openStatusStream() {
     try {
       const payload = JSON.parse((message as MessageEvent).data) as {
         sessionId: string;
+        projectId?: string;
         status?: { state?: unknown };
       };
-      statusQueued[payload.sessionId] = statusOf(payload.status?.state);
+      const state = statusOf(payload.status?.state);
+      if (payload.projectId && isAppProject(payload.projectId)) {
+        recordAppStatus(payload.projectId, payload.sessionId, state);
+        return;
+      }
+      statusQueued[payload.sessionId] = state;
       if (statusFrame === null) statusFrame = requestAnimationFrame(apply);
     } catch (cause) {
       console.warn('Invalid status event', cause);

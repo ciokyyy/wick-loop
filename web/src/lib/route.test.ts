@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   afterProjectDelete,
   afterSessionDeletePath,
+  appPath,
+  appRedirectPath,
+  appSessionPath,
+  appSettingsPath,
   cachePath,
   chosenDraftModel,
   missingSessionPath,
@@ -76,6 +80,21 @@ describe('route', () => {
     expect(viewOf('/p/[project]/plugin/[pluginId]')).toBe('plugin');
     expect(viewOf('/')).toBe('session');
     expect(viewOf(null)).toBe('session');
+  });
+
+  it('builds App paths, redirects App Project paths, and names App views', () => {
+    expect(appPath('smoke')).toBe('/apps/smoke');
+    expect(appSessionPath('smoke', 's1')).toBe('/apps/smoke/s/s1');
+    expect(appSettingsPath('smoke')).toBe('/apps/smoke/settings/general');
+    expect(appSettingsPath('smoke', 'secrets')).toBe('/apps/smoke/settings/secrets');
+    expect(appRedirectPath('smoke', 'ap1', '/p/ap1/s/s1')).toBe('/apps/smoke/s/s1');
+    expect(appRedirectPath('smoke', 'ap1', '/p/ap1/project/rules')).toBe('/apps/smoke/settings/rules');
+    expect(appRedirectPath('smoke', 'ap1', '/p/ap1/project/sessions')).toBe('/apps/smoke/settings/general');
+    expect(appRedirectPath('smoke', 'ap1', '/p/ap1')).toBe('/apps/smoke');
+    expect(appRedirectPath('smoke', 'ap1', '/p/ap1/s/%E0%A4%A')).toBe('/apps/smoke/s/%E0%A4%A');
+    expect(viewOf('/apps/[pluginId]')).toBe('app');
+    expect(viewOf('/apps/[pluginId]/s/[session]')).toBe('appSession');
+    expect(viewOf('/apps/[pluginId]/settings/[tab]')).toBe('appSettings');
   });
 
   it('computes project switch, boot fallback, session delete, and draft model', () => {

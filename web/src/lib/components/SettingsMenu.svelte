@@ -15,6 +15,7 @@
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import Wrench from '@lucide/svelte/icons/wrench';
   import { pluginStore } from '$lib/plugins/store.svelte';
+  import SidebarApps from './SidebarApps.svelte';
 
   type NavRow = {
     id: string;
@@ -174,6 +175,7 @@
           </div>
         </section>
 
+        <SidebarApps />
         <section class="mt-3">
           <div class="flex items-center justify-between px-1 pb-1.5">
             <h2 class="font-mono text-[9px] font-medium tracking-[0.12em] text-fg-subtle uppercase">Settings &amp; options</h2>

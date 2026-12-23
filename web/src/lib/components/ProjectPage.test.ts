@@ -95,4 +95,20 @@ it('hides Craft apps and skips listCraft when plugin.craft is disabled', async (
   expect(empty).toBeTruthy();
   await waitFor(() => expect(api.listMcpServers).toHaveBeenCalledWith('p'));
   expect(listCraft).not.toHaveBeenCalled();
+})
+
+it('links App settings tabs under the App route and shows the App breadcrumb', () => {
+  const app = { ...project, kind: 'app', appPluginId: 'smoke-app-default' };
+  render(ProjectPage, {
+    project: app as never,
+    tab: 'general',
+    backHref: '/apps/smoke-app-default',
+    backLabel: 'Smoke App Default',
+    hrefBase: '/apps/smoke-app-default/settings'
+  });
+  const crumb = screen.getByRole('navigation', { name: 'App breadcrumb' });
+  expect(crumb.textContent).toContain('Smoke App Default');
+  expect(crumb.querySelector('a')?.getAttribute('href')).toBe('/apps/smoke-app-default');
+  expect(screen.getByRole('tab', { name: 'General' }).getAttribute('href')).toBe('/apps/smoke-app-default/settings/general');
+  expect(screen.getByRole('tab', { name: 'Secrets' }).getAttribute('href')).toBe('/apps/smoke-app-default/settings/secrets');
 });

@@ -7,6 +7,7 @@
   import ProjectSwitcher from './ProjectSwitcher.svelte';
   import NavRail from './NavRail.svelte';
   import Tooltip from './ui/tooltip.svelte';
+  import SidebarApps from './SidebarApps.svelte';
 
   let {
     projects,
@@ -37,7 +38,6 @@
   const current = $derived(projects.find((project) => project.id === projectId));
   const projectName = $derived(current?.name ?? '');
 </script>
-
 <!-- Wide screens only: phones reach the same Sessions through the Project screen. -->
 <aside
   class={cn(
@@ -71,6 +71,7 @@
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
       {@render children?.()}
     </div>
+    <SidebarApps />
     <NavRail {active} {projectId} {ready} />
   {/if}
 </aside>

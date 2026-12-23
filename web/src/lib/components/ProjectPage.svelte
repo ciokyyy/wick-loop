@@ -14,7 +14,7 @@
   import SettingsContent from './SettingsContent.svelte';
   import Skills from './Skills.svelte';
 
-  let { project, tab, children, onskillopen = () => {}, onupdate = () => {}, ondelete = async () => {}, onopendesign = () => {}, sessionCount = 0 }: {
+  let { project, tab, children, onskillopen = () => {}, onupdate = () => {}, ondelete = async () => {}, onopendesign = () => {}, sessionCount = 0, backHref = null, backLabel = '', hrefBase = null }: {
     project: Project;
     tab: ProjectTab;
     children?: Snippet;
@@ -23,12 +23,22 @@
     onupdate?: (project: Project) => void;
     ondelete?: (project: Project) => Promise<void>;
     sessionCount?: number;
+    backHref?: string | null;
+    backLabel?: string;
+    hrefBase?: string | null;
   } = $props();
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col">
+  {#if backHref}
+    <nav class="flex shrink-0 items-center gap-1.5 border-b border-white/[0.07] px-4 py-2.5 text-[12px] text-fg-3 sm:px-6" aria-label="App breadcrumb">
+      <a class="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1" href={backHref}>← {backLabel || 'App'}</a>
+      <span aria-hidden="true">/</span>
+      <span class="text-fg-4">Settings</span>
+    </nav>
+  {/if}
   {#if tab !== 'sessions'}
-    <SettingsShell scope="project" {project} {tab} />
+    <SettingsShell scope="project" {project} {tab} {hrefBase} />
   {/if}
   {#key tab}
     {#if tab === 'sessions'}

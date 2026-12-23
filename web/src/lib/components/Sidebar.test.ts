@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setNavRuntime } from '$lib/nav';
 import { viewPath } from '$lib/route';
 import { pluginStore } from '$lib/plugins/store.svelte';
+import { appsStore } from '$lib/apps/store.svelte';
 import { registerSlotItem } from '$lib/plugins/slots.svelte';
 import Sidebar from './Sidebar.svelte';
 
@@ -13,6 +14,11 @@ function resetPluginStore() {
   pluginStore.loading = false;
   pluginStore.error = null;
   pluginStore.generation = 0;
+  appsStore.apps = [];
+  appsStore.statuses = {};
+  appsStore.loaded = false;
+  appsStore.loading = false;
+  appsStore.error = null;
 }
 
 beforeEach(resetPluginStore);
@@ -20,7 +26,6 @@ afterEach(() => {
   setNavRuntime(null);
   resetPluginStore();
 });
-
 const projects = [{ id: 'p1', name: 'wick-loop', root: '/root/projects/wick-loop', tools: [] }];
 
 function runtime() {
@@ -149,4 +154,26 @@ it('renders slot-contributed sidebar items and routes their open and href action
   }
   flushSync();
   expect(screen.queryByRole('button', { name: 'Demo link' })).toBeNull();
+});
+
+it('lists enabled Apps with a Throttled badge and archive action', () => {
+  runtime();
+  pluginStore.loaded = true;
+  pluginStore.plugins = [{
+    id: 'smoke-app-default', kind: 'external', enabled: true, devMode: false, active: true,
+    state: 'running', generation: 1, error: null, appProjectId: 'ap1', throttled: true,
+    manifest: {
+      title: 'Smoke App Default', version: '1.0.0', capabilities: [], hasDevUrl: false, hasMcp: false, hasServer: true,
+      ui: { entry: 'ui/app.mjs' },
+      app: { title: 'Smoke App Default', icon: 'sparkles', entry: 'ui/app.mjs', layout: 'default' }
+    }
+  } as never];
+  appsStore.apps = [{ id: 'ap1', name: 'Smoke App Default', root: '/tmp/ap1', kind: 'app', appPluginId: 'smoke-app-default', tools: [] } as never];
+  appsStore.loaded = true;
+  render(Sidebar, props());
+  const section = screen.getByRole('region', { name: 'Apps' });
+  expect(section.textContent).toContain('Smoke App Default');
+  expect(screen.getByRole('link', { name: /Smoke App Default/ }).getAttribute('href')).toBe('/apps/smoke-app-default');
+  expect(screen.getByText('Throttled')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Archive all + disable' })).toBeTruthy();
 });

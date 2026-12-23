@@ -7,10 +7,11 @@
   import { resolveSlot } from '$lib/plugins/slots.svelte';
   import type { TabSlotItem } from '$lib/plugins/types';
 
-  let { scope, project = null, tab }: {
+  let { scope, project = null, tab, hrefBase = null }: {
     scope: 'project' | 'global';
     project?: Project | null;
     tab: string;
+    hrefBase?: string | null;
   } = $props();
 
   const items = $derived(
@@ -19,7 +20,18 @@
     )
   );
   const href = (item: TabSlotItem) =>
-    scope === 'project' && project ? projectPath(project.id, item.tabId as ProjectTab) : (item.href ?? `/${item.tabId}`);
+    scope === 'project' && hrefBase
+      ? `${hrefBase}/${item.tabId}`
+      : scope === 'project' && project
+        ? projectPath(project.id, item.tabId as ProjectTab)
+        : (item.href ?? `/${item.tabId}`);
+  const localHref = $derived(
+    scope === 'project' && project
+      ? hrefBase
+        ? `${hrefBase}/general`
+        : projectPath(project.id, 'general')
+      : '/settings'
+  );
 
   let tabEls: Record<string, HTMLElement> = $state({});
   let tablistEl: HTMLElement | undefined = $state();
@@ -74,7 +86,7 @@
       {#if project}
         <a
           class={scopeClass(scope === 'project', 'local')}
-          href={projectPath(project.id, 'general')}
+          href={localHref}
           aria-current={scope === 'project' ? 'page' : undefined}
         ><span class="size-1.5 shrink-0 rounded-full bg-[var(--accent-local)]" aria-hidden="true"></span><span class="truncate">Local · {project.name}</span></a>
       {/if}

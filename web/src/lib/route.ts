@@ -1,11 +1,13 @@
+import { appPath, appSessionPath, appSettingsPath } from '$lib/apps/paths';
 
-export type View = 'session' | 'new' | 'settings' | 'providers' | 'usage' | 'status' | 'plugins' | 'plugin' | 'prompts' | 'skills' | 'skill' | 'cache' | 'design' | 'spec' | 'project';
+export { appPath, appSessionPath, appSettingsPath };
+export type View = 'session' | 'new' | 'settings' | 'providers' | 'usage' | 'status' | 'plugins' | 'plugin' | 'prompts' | 'skills' | 'skill' | 'cache' | 'design' | 'spec' | 'project' | 'app' | 'appSession' | 'appSettings';
 
 export type ProjectTab = 'sessions' | 'general' | 'rules' | 'mcp' | 'env' | 'secrets' | 'skills';
 
 const PROJECT_TABS: ProjectTab[] = ['sessions', 'general', 'rules', 'mcp', 'env', 'secrets', 'skills'];
 
-export type Page = Exclude<View, 'session' | 'new' | 'cache' | 'skill' | 'spec' | 'project' | 'plugin'>;
+export type Page = Exclude<View, 'session' | 'new' | 'cache' | 'skill' | 'spec' | 'project' | 'plugin' | 'app' | 'appSession' | 'appSettings'>;
 
 export const sessionPath = (projectId: string, sessionId: string) => `/p/${projectId}/s/${sessionId}`;
 
@@ -26,6 +28,26 @@ export const viewPath = (projectId: string | null, view: Page) =>
 
 export const projectPath = (projectId: string, tab: ProjectTab) => `/p/${projectId}/project/${tab}`;
 
+
+function decodeSegment(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+export function appRedirectPath(pluginId: string, projectId: string, pathname: string): string {
+  const prefix = `/p/${projectId}`;
+  const rest = pathname.startsWith(prefix) ? pathname.slice(prefix.length) : '';
+  if (rest.startsWith('/s/')) return appSessionPath(pluginId, decodeSegment(rest.slice(3).split('/')[0] ?? ''));
+  if (rest.startsWith('/project/')) {
+    const tab = projectTabOf(rest.slice(9).split('/')[0] ?? '');
+    return appSettingsPath(pluginId, tab === 'sessions' ? 'general' : tab);
+  }
+  return appPath(pluginId);
+}
+
 export function projectTabOf(tab: string | null | undefined): ProjectTab {
   return PROJECT_TABS.includes(tab as ProjectTab) ? (tab as ProjectTab) : 'sessions';
 }
@@ -36,6 +58,9 @@ export function projectTabRedirect(projectId: string, view: View): string | null
 }
 
 export function viewOf(routeId: string | null | undefined): View {
+  if (routeId?.endsWith('/apps/[pluginId]/settings/[tab]')) return 'appSettings';
+  if (routeId?.endsWith('/apps/[pluginId]/s/[session]')) return 'appSession';
+  if (routeId?.endsWith('/apps/[pluginId]')) return 'app';
   if (routeId?.endsWith('/new')) return 'new';
   if (routeId?.endsWith('/cache')) return 'cache';
   if (routeId?.endsWith('/project/[tab]')) return 'project';
@@ -73,7 +98,11 @@ export function projectSwitchPath(
   const latest = sessions.filter((s) => s.projectId === id).sort((a, b) => b.updatedAt - a.updatedAt)[0];
   if (latest) return sessionPath(id, latest.id);
   const page: Page =
-    view === 'session' || view === 'new' || view === 'cache' || view === 'spec' ? 'settings' : view === 'skill' ? 'skills' : view;
+    view === 'session' || view === 'new' || view === 'cache' || view === 'spec' || view === 'app' || view === 'appSession' || view === 'appSettings'
+      ? 'settings'
+      : view === 'skill'
+        ? 'skills'
+        : (view as Page);
   return viewPath(id, page);
 }
 

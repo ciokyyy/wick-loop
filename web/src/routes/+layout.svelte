@@ -48,16 +48,19 @@
   import SettingsContent from '$lib/components/SettingsContent.svelte';
   import ProjectPage from '$lib/components/ProjectPage.svelte';
   import SessionMenu from '$lib/components/SessionMenu.svelte';
+  import AppShell from '$lib/components/AppShell.svelte';
+  import CustomAppRail from '$lib/components/CustomAppRail.svelte';
   import QuotaLine from '$lib/components/QuotaLine.svelte';
   import { quotaProvider } from '$lib/models';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import PanelRight from '@lucide/svelte/icons/panel-right';
   import Search from '@lucide/svelte/icons/search';
   import { sessionRuntime } from '$lib/sessionRuntime.svelte';
+  import { appsStore, refreshApps } from '$lib/apps/store.svelte';
   import { chosenWindow, contextPct } from '$lib/contextMeter';
   import { cancel, sendDraft, sendPrompt, takePendingDraftPrompt, type PendingDraftPrompt } from '$lib/sessionSend.svelte';
   import { modelIconId } from '$lib/brands';
-  import { afterProjectDelete, afterSessionDeletePath, cachePath, chosenDraftModel, designPath, newPath, newSessionProjects, projectPath, projectSwitchPath, projectTabOf, projectTabRedirect, sessionPath, skillPath, specPath, viewOf, viewPath, type Page, type View } from '$lib/route';
+  import { afterProjectDelete, afterSessionDeletePath, appPath, appRedirectPath, appSessionPath, appSettingsPath, cachePath, chosenDraftModel, designPath, newPath, newSessionProjects, projectPath, projectSwitchPath, projectTabOf, projectTabRedirect, sessionPath, skillPath, specPath, viewOf, viewPath, type Page, type View } from '$lib/route';
   import { setNavRuntime } from '$lib/nav';
   import { registerWickDesignSystem } from '$lib/design-system';
 
@@ -93,6 +96,26 @@
   const listed = $derived(newSessionProjects(scope, sessionRuntime.projects));
   const projectTab = $derived(projectTabOf(page.params.tab));
   const navKey = $derived(view === 'project' ? 'project' : view);
+  const appView = $derived(view === 'app' || view === 'appSession' || view === 'appSettings');
+  const appPluginId = $derived(appView ? page.params.pluginId ?? null : null);
+  const appPlugin = $derived(appPluginId ? pluginStore.plugins.find((plugin) => plugin.id === appPluginId) ?? null : null);
+  const appProject = $derived(
+    appPluginId
+      ? appsStore.apps.find((app) => app.appPluginId === appPluginId || app.id === appPlugin?.appProjectId) ?? null
+      : null
+  );
+  const appManifest = $derived(appPlugin?.manifest?.app ?? null);
+  const appLayout = $derived(appManifest?.layout === 'custom' ? 'custom' : 'default');
+  const appTitle = $derived(appManifest?.title ?? appProject?.name ?? appPluginId ?? 'App');
+  const appMountEntry = $derived(appManifest?.entry ?? null);
+  const appMountCss = $derived.by(() => {
+    const ui = appPlugin?.manifest?.ui as { css?: string | null } | null | undefined;
+    return ui?.css ?? null;
+  });
+  const appSettingsTab = $derived(projectTab === 'sessions' ? 'general' : projectTab);
+  let appSessions = $state<Session[]>([]);
+  const appCurrent = $derived(view === 'appSession' ? appSessions.find((session) => session.id === selected) ?? null : null);
+  const sessionCurrent = $derived(appView ? appCurrent : current);
   const pluginPage = $derived.by(() => {
     const id = view === 'plugin' ? page.params.pluginId ?? null : null;
     const entry = id ? pluginStore.plugins.find((plugin) => plugin.id === id) ?? null : null;
@@ -187,6 +210,38 @@
   $effect(() => {
     syncExternalPluginSlots(pluginStore.plugins);
   });
+  let appsGeneration = -1;
+  $effect(() => {
+    if (!pluginStore.loaded) return;
+    const generation = pluginStore.generation;
+    if (generation === appsGeneration) return;
+    appsGeneration = generation;
+    void refreshApps();
+  });
+  $effect(() => {
+    if (appView || !scope) return;
+    const pathname = page.url.pathname;
+    const stored = appsStore.apps.find((app) => app.id === scope);
+    const plugin = pluginStore.plugins.find((item) => item.appProjectId === scope || (stored && item.id === stored.appPluginId));
+    if (!plugin) return;
+    const target = appRedirectPath(plugin.id, scope, pathname);
+    if (target !== pathname) void goto(target, { replaceState: true });
+  });
+  let appSessionsSeq = 0;
+  let appSessionsProject = '';
+  $effect(() => {
+    if (!appView || !appProject) return;
+    const projectId = appProject.id;
+    if (appSessionsProject !== projectId) {
+      appSessionsProject = projectId;
+      appSessions = [];
+    }
+    const seq = ++appSessionsSeq;
+    void api.listSessionsPage({ projectId, limit: 200 }).then((loaded) => {
+      if (seq !== appSessionsSeq) return;
+      appSessions = loaded.sessions;
+    }).catch((cause) => sessionRuntime.fail(cause));
+  });
   $effect(() => {
     const enabled = new Set(pluginStore.plugins.filter((plugin) => plugin.enabled).map((plugin) => plugin.id));
     for (const id of seenEnabledPlugins) {
@@ -223,7 +278,7 @@
   const issuesDisabledReason = $derived(!settingsSession ? 'No session yet' : !issuesPanelId ? 'Issues is unavailable' : '');
   const draftOf = $derived(sessionRuntime.models.find((model) => model.id === draftModel) ?? null);
   const working = $derived(sessionRuntime.feed.status === 'working');
-  const currentModel = $derived(sessionRuntime.models.find((model) => model.id === current?.model) ?? null);
+  const currentModel = $derived(sessionRuntime.models.find((model) => model.id === sessionCurrent?.model) ?? null);
   const liveThinking = $derived(currentModel?.source !== 'agy' && currentModel?.source !== 'claude');
   const contextSize = $derived(chosenWindow(currentModel?.context_window, sessionRuntime.feed.usage?.window));
   const contextPctValue = $derived(contextPct({ used: sessionRuntime.feed.usage?.used ?? 0, size: contextSize }));
@@ -319,9 +374,9 @@
   }
 
   function openCache() {
-    if (!current) return;
+    if (!sessionCurrent) return;
     detailsOpen = false;
-    void goto(cachePath(current.projectId, current.id));
+    void goto(cachePath(sessionCurrent.projectId, sessionCurrent.id));
   }
   $effect(() => {
     reportVisible(selected);
@@ -345,7 +400,7 @@
     return cleanup;
   });
   $effect(() => {
-    sessionRuntime.ensureSelectedSession(selected);
+    if (!appView) sessionRuntime.ensureSelectedSession(selected);
   });
 
   function jumpTo(id: string) {
@@ -357,7 +412,19 @@
     newProject = true;
     newOpen = true;
   }
-
+  async function startAppSession() {
+    if (!appProject || !appPluginId) return;
+    try {
+      const created = await api.createSession(appProject.id, undefined, sessionRuntime.settings.default_model);
+      appSessions = [created, ...appSessions.filter((item) => item.id !== created.id)];
+      await goto(appSessionPath(appPluginId, created.id));
+    } catch (cause) {
+      sessionRuntime.fail(cause);
+    }
+  }
+  function selectAppSession(id: string) {
+    if (appPluginId) void goto(appSessionPath(appPluginId, id));
+  }
   setNavRuntime({
     get sidebarOpen() { return sidebarOpen; },
     get pluginsReady() { return sessionRuntime.pluginsReady; },
@@ -444,7 +511,8 @@
   async function applyModel(input: { model: string; thoughtLevel: string }) {
     if (!selected) throw new Error('Select a Session first.');
     const updated = await api.updateSession(selected, input);
-    sessionRuntime.sessions = sessionRuntime.sessions.map((item) => item.id === updated.id ? updated : item);
+    sessionRuntime.sessions = sessionRuntime.sessions.map((item) => (item.id === updated.id ? updated : item));
+    if (appView) appSessions = appSessions.map((item) => (item.id === updated.id ? updated : item));
   }
 
   async function saveSettings(next: SettingsDto) {
@@ -462,7 +530,8 @@
   }
 
   const heading = $derived(
-    view === 'new' ? 'New session'
+    appView ? appTitle
+    : view === 'new' ? 'New session'
     : view === 'settings' ? 'Settings'
     : view === 'status' ? 'Status'
     : view === 'providers' ? 'Providers'
@@ -501,7 +570,127 @@
     <div class="grid flex-1 place-items-center text-[13px] text-fg-3">Loading plugin…</div>
   {/if}
 {/snippet}
+{#snippet sessionPane()}
+  <SessionSplitPane
+    bind:open={rightPanelOpen}
+    bind:activeId={activeRightPanelId}
+    panels={rightPanels}
+    sessionId={sessionCurrent?.id ?? ''}
+    projectId={sessionCurrent?.projectId ?? ''}
+    projectName={projectOf?.name ?? appProject?.name ?? activeProject?.name ?? ''}
+    status={sessionCurrent ? (appView ? appsStore.statuses[sessionCurrent.id] : sessionRuntime.statuses[sessionCurrent.id]) ?? 'idle' : 'idle'}
+    used={sessionRuntime.feed.usage?.used ?? null}
+    {contextSize}
+    breakdown={sessionRuntime.feed.usage?.breakdown ?? null}
+    provider={quotaProvider(currentModel)}
+    {working}
+    oncache={openCache}
+    onreload={(id) => { void reloadPlugin(id).catch((cause) => sessionRuntime.fail(cause)); }}
+    onaddcontext={addComposerContext}
+    onremovecontext={removeComposerContext}
+    onnavigate={(next) => { if (sessionCurrent) void goto(viewPath(sessionCurrent.projectId, next)); }}
+    onproject={() => { if (sessionCurrent) void goto(projectPath(sessionCurrent.projectId, 'general')); }}
+    onnew={() => { if (sessionCurrent) void goto(newPath(sessionCurrent.projectId)); }}
+    onpalette={() => { paletteOpen = true; }}
+    registerback={setRightPanelBack}
+  >
+    <Feed feed={sessionRuntime.feed} projectId={sessionCurrent?.projectId ?? ''} sessionId={sessionCurrent?.id ?? ''} hydrating={sessionRuntime.hydrating} {liveThinking} hasMore={sessionRuntime.hasMore} loadingMore={sessionRuntime.loadingMore} {findJump} onloadmore={sessionRuntime.loadEarlier} />
+    {#key selected}
+      {#if isOneShot(sessionCurrent?.reviewerRole)}
+        <p class="px-4 pb-3 text-center text-[12px] text-fg-3">One-shot Goldfish: ask the main Session for follow-up.</p>
+      {:else}
+      <Composer
+        sessionId={selected ?? ''}
+        bind:seed={draftSeed}
+        working={working}
+        contextUsed={sessionRuntime.feed.usage?.used ?? null}
+        contextSize={contextSize}
+        model={currentModel?.label ?? sessionCurrent?.model ?? ''}
+        modelId={sessionCurrent?.model ?? ''}
+        models={sessionRuntime.models}
+        effort={sessionCurrent?.thoughtLevel ?? ''}
+        providerIcon={currentModel ? modelIconId(currentModel) : ''}
+        imageInput={currentModel?.image_input ?? false}
+        contextChips={contextChips}
+        composerActions={composerActions}
+        onRemoveContextChip={removeComposerContext}
+        onRestoreContextChips={restoreComposerContext}
+        onClearContextChips={clearComposerContext}
+        ondetails={(tab) => { detailsTab = tab; detailsOpen = true; }}
+        onselectmodel={applyModel}
+        onsubmit={sendPrompt}
+        oncancel={cancel}
+      />
+      {/if}
+      <SessionDialog bind:open={detailsOpen} bind:tab={detailsTab} models={sessionRuntime.models}
+        model={sessionCurrent?.model ?? ''} thoughtLevel={sessionCurrent?.thoughtLevel ?? ''}
+        used={sessionRuntime.feed.usage?.used ?? null} size={contextSize} breakdown={sessionRuntime.feed.usage?.breakdown ?? null}
+        disabled={working} onapply={applyModel} oncache={openCache} sessionId={selected ?? ''} />
+    {/key}
+  </SessionSplitPane>
+{/snippet}
 
+{#snippet appPluginMount()}
+  {#if appMountEntry}
+    <PluginMount
+      pluginId={appPluginId ?? ''}
+      entry={appMountEntry}
+      css={appMountCss}
+      generation={appPlugin?.generation ?? 0}
+      hostApiOptions={{ session: { id: selected, projectId: appProject?.id ?? null } }}
+      fill
+      onReload={() => { if (appPluginId) void reloadPlugin(appPluginId).catch((cause) => console.warn('Plugin reload failed', cause)); }}
+    />
+  {:else if appPlugin}
+    <div class="grid flex-1 place-items-center p-4 text-[13px] text-fg-3">App has no UI entry.</div>
+  {:else}
+    <div class="grid flex-1 place-items-center text-[13px] text-fg-3">Loading app…</div>
+  {/if}
+{/snippet}
+{#snippet appSettingsPage(project: Project)}
+  <ProjectPage project={project} tab={appSettingsTab} backHref={appPath(appPluginId ?? '')} backLabel={appTitle} hrefBase={`${appPath(appPluginId ?? '')}/settings`} onupdate={(updated) => { appsStore.apps = appsStore.apps.map((existing) => (existing.id === updated.id ? updated : existing)); }} />
+{/snippet}
+{#if appView && appPluginId}
+  {#if appProject}
+    {#if appLayout === 'custom'}
+      <CustomAppRail pluginId={appPluginId} appTitle={appTitle} onpalette={() => (paletteOpen = true)}>
+        {#if view === 'appSettings'}
+          {@render appSettingsPage(appProject)}
+        {:else}
+          {@render appPluginMount()}
+        {/if}
+      </CustomAppRail>
+    {:else}
+      <AppShell project={appProject} plugin={appPlugin} view={view as 'app' | 'appSession' | 'appSettings'} session={appCurrent} sessions={appSessions} statuses={appsStore.statuses} onselect={selectAppSession} onnew={() => void startAppSession()} onpanel={toggleRightPanel}>
+        {#if view === 'appSettings'}
+          {@render appSettingsPage(appProject)}
+        {:else if view === 'appSession' && sessionCurrent}
+          {@render sessionPane()}
+        {:else if view === 'appSession'}
+          <div class="grid flex-1 place-items-center text-[13px] text-fg-3">Loading session…</div>
+        {:else}
+          {@render appPluginMount()}
+        {/if}
+      </AppShell>
+    {/if}
+  {:else if appsStore.error}
+    <div class="grid h-[100dvh] place-items-center bg-surface-0 p-4 text-center text-[13px] text-fg-3">
+      <div class="flex flex-col items-center gap-3">
+        <p>Could not load Apps: {appsStore.error}</p>
+        <a class="btn btn-pri" href="/">Back to Wick</a>
+      </div>
+    </div>
+  {:else if appsStore.loaded}
+    <div class="grid h-[100dvh] place-items-center bg-surface-0 p-4 text-center text-[13px] text-fg-3">
+      <div class="flex flex-col items-center gap-3">
+        <p>This App is not available.</p>
+        <a class="btn btn-pri" href="/">Back to Wick</a>
+      </div>
+    </div>
+  {:else}
+    <div class="grid h-[100dvh] place-items-center bg-surface-0 text-[13px] text-fg-3">Loading app…</div>
+  {/if}
+{:else}
 <div class="flex h-[100dvh] min-h-[100dvh]">
   {#if view !== 'design'}
     <Sidebar
@@ -831,64 +1020,8 @@
         <DraftSession sessionId={`draft:${scope ?? ''}`} models={sessionRuntime.models} project={scopeProject}
           bind:model={draftModel} onsubmit={submitDraft} />
       {/key}
-    {:else if current}
-      <SessionSplitPane
-        bind:open={rightPanelOpen}
-        bind:activeId={activeRightPanelId}
-        panels={rightPanels}
-        sessionId={current.id}
-        projectId={current.projectId}
-        projectName={projectOf?.name ?? activeProject?.name ?? ''}
-        status={sessionRuntime.statuses[current.id] ?? 'idle'}
-        used={sessionRuntime.feed.usage?.used ?? null}
-        {contextSize}
-        breakdown={sessionRuntime.feed.usage?.breakdown ?? null}
-        provider={quotaProvider(currentModel)}
-        {working}
-        oncache={openCache}
-        onreload={(id) => { void reloadPlugin(id).catch((cause) => sessionRuntime.fail(cause)); }}
-        onaddcontext={addComposerContext}
-        onremovecontext={removeComposerContext}
-        onnavigate={(next) => { void goto(viewPath(current.projectId, next)); }}
-        onproject={() => { void goto(projectPath(current.projectId, 'general')); }}
-        onnew={() => { void goto(newPath(current.projectId)); }}
-        onpalette={() => { paletteOpen = true; }}
-        registerback={setRightPanelBack}
-      >
-        <Feed feed={sessionRuntime.feed} projectId={current.projectId} sessionId={current.id} hydrating={sessionRuntime.hydrating} {liveThinking} hasMore={sessionRuntime.hasMore} loadingMore={sessionRuntime.loadingMore} {findJump} onloadmore={sessionRuntime.loadEarlier} />
-        {#key selected}
-          {#if isOneShot(current.reviewerRole)}
-            <p class="px-4 pb-3 text-center text-[12px] text-fg-3">One-shot Goldfish: ask the main Session for follow-up.</p>
-          {:else}
-          <Composer
-            sessionId={selected ?? ''}
-            bind:seed={draftSeed}
-            working={working}
-            contextUsed={sessionRuntime.feed.usage?.used ?? null}
-            contextSize={contextSize}
-            model={currentModel?.label ?? current.model}
-            modelId={current.model}
-            models={sessionRuntime.models}
-            effort={current.thoughtLevel ?? ''}
-            providerIcon={currentModel ? modelIconId(currentModel) : ''}
-            imageInput={currentModel?.image_input ?? false}
-            contextChips={contextChips}
-            composerActions={composerActions}
-            onRemoveContextChip={removeComposerContext}
-            onRestoreContextChips={restoreComposerContext}
-            onClearContextChips={clearComposerContext}
-            ondetails={(tab) => { detailsTab = tab; detailsOpen = true; }}
-            onselectmodel={applyModel}
-            onsubmit={sendPrompt}
-            oncancel={cancel}
-          />
-          {/if}
-          <SessionDialog bind:open={detailsOpen} bind:tab={detailsTab} models={sessionRuntime.models}
-            model={current.model} thoughtLevel={current.thoughtLevel ?? ''}
-            used={sessionRuntime.feed.usage?.used ?? null} size={contextSize} breakdown={sessionRuntime.feed.usage?.breakdown ?? null}
-            disabled={working} onapply={applyModel} oncache={openCache} sessionId={selected ?? ''} />
-        {/key}
-      </SessionSplitPane>
+    {:else if sessionCurrent}
+      {@render sessionPane()}
     {:else}
       <div class="grid flex-1 place-items-center">
         <div class="flex flex-col items-center gap-3 text-center">
@@ -899,6 +1032,7 @@
     {/if}
   </main>
 </div>
+{/if}
 
 {@render children()}
 
