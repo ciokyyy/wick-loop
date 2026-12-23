@@ -88,3 +88,23 @@ describe('push and voice note', () => {
     expect(fetchMock.mock.calls[0][1].headers).toEqual({ 'content-type': 'audio/webm' });
   });
 });
+
+describe('session history', () => {
+  it('requests turn-start history with toTurnStart=true when requested', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    await api.history('s1', 42, { toTurnStart: true });
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/sessions/s1/history?before=42&toTurnStart=true');
+  });
+
+  it('defaults to limit=8 when toTurnStart is not set', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    await api.history('s1', 42);
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/sessions/s1/history?before=42&limit=8');
+  });
+});

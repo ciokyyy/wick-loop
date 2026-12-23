@@ -341,7 +341,8 @@ it('loadEarlier pages to turn start, detects exhaustion, and ignores stale sessi
 
   await sessionRuntime.loadEarlier();
 
-  expect(history).toHaveBeenNthCalledWith(1, 's1', 3, 8);
+  expect(history).toHaveBeenCalledTimes(1);
+  expect(history).toHaveBeenNthCalledWith(1, 's1', 3, { toTurnStart: true });
   expect(sessionRuntime.log.map((event) => event.seq)).toEqual([1, 2, 3]);
   expect(sessionRuntime.feed.items.some((item) => item.kind === 'user' && item.text === 'older')).toBe(true);
   expect(sessionRuntime.historyExhausted).toBe(false);

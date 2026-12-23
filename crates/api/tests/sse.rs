@@ -170,6 +170,7 @@ async fn a_history_page_walks_backwards_from_a_seq() {
         Query(api::sse::HistoryQuery {
             before: Some(4),
             limit: Some(2),
+            ..Default::default()
         }),
     )
     .await;
@@ -177,6 +178,97 @@ async fn a_history_page_walks_backwards_from_a_seq() {
         page.0.iter().map(|event| event.seq).collect::<Vec<_>>(),
         vec![2, 3]
     );
+}
+#[tokio::test]
+async fn history_route_deserializes_to_turn_start_and_preserves_block_pages() {
+    use tower::ServiceExt;
+    let dir = tempdir().unwrap();
+    let state = state(&dir).await;
+    let log = state.get_event_log("s1").await.unwrap();
+    log.append(SessionEvent::new(
+        "s1",
+        0,
+        EventKind::Prompt,
+        serde_json::json!({"text": "t1"}),
+    ))
+    .await
+    .unwrap();
+    for i in 0..12 {
+        let id = format!("tool_{i}");
+        log.append(SessionEvent::new(
+            "s1",
+            0,
+            EventKind::ToolStarted,
+            serde_json::json!({"id": id}),
+        ))
+        .await
+        .unwrap();
+        log.append(SessionEvent::new(
+            "s1",
+            0,
+            EventKind::ToolFinished,
+            serde_json::json!({"id": id}),
+        ))
+        .await
+        .unwrap();
+        log.append(SessionEvent::new(
+            "s1",
+            0,
+            EventKind::AssistantChunk,
+            serde_json::json!({"text": "ok"}),
+        ))
+        .await
+        .unwrap();
+    }
+    let before = log
+        .append(SessionEvent::new(
+            "s1",
+            0,
+            EventKind::Prompt,
+            serde_json::json!({"text": "t2"}),
+        ))
+        .await
+        .unwrap()
+        .seq;
+    let router = api::routes::build_router(state);
+
+    let res = router
+        .clone()
+        .oneshot(
+            axum::http::Request::builder()
+                .uri(format!(
+                    "/api/sessions/s1/history?before={before}&toTurnStart=true"
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), axum::http::StatusCode::OK);
+    let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let full: Vec<SessionEvent> = serde_json::from_slice(&body).unwrap();
+    assert_eq!(full.len(), 37);
+    assert_eq!(full[0].seq, 1);
+    assert!(matches!(full[0].kind, EventKind::Prompt));
+
+    let res_page = router
+        .oneshot(
+            axum::http::Request::builder()
+                .uri(format!(
+                    "/api/sessions/s1/history?before={before}&toTurnStart=false&limit=2"
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let body_page = axum::body::to_bytes(res_page.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let paged: Vec<SessionEvent> = serde_json::from_slice(&body_page).unwrap();
+    assert!(paged.len() < 37);
 }
 
 /// Reads the whole of the first frames until `count` blank-line separators arrived.
@@ -430,6 +522,7 @@ async fn opening_an_archived_session_restores_its_events_and_wipes_stray_hot_fil
         Query(api::sse::HistoryQuery {
             before: Some(4),
             limit: Some(2),
+            ..Default::default()
         }),
     )
     .await;

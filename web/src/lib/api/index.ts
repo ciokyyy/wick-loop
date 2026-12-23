@@ -186,10 +186,21 @@ export const api = {
   addExternalPlugin: (path: string) => call('post', '/api/plugins/external', { json: { path } }),
   removeExternalPlugin: (id: string) =>
     call('delete', '/api/plugins/external/{id}', { path: { id } }),
-  history: (id: string, before: number, limit = 8) =>
-    requestJson<SessionEvent[]>(
-      `/api/sessions/${encodeURIComponent(id)}/history?before=${before}&limit=${limit}`
-    ),
+  history: (
+    id: string,
+    before: number,
+    options: { limit?: number; toTurnStart?: boolean } = {}
+  ) => {
+    const params = new URLSearchParams({ before: String(before) });
+    if (options.toTurnStart) {
+      params.set('toTurnStart', 'true');
+    } else {
+      params.set('limit', String(options.limit ?? 8));
+    }
+    return requestJson<SessionEvent[]>(
+      `/api/sessions/${encodeURIComponent(id)}/history?${params.toString()}`
+    );
+  },
   systemStatus: (refresh = false) =>
     call('get', '/api/status/system', { query: refresh ? { refresh } : undefined }),
   binariesStatus: (refresh = false) =>

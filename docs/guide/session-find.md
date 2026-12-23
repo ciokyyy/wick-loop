@@ -17,7 +17,7 @@ Type in the field labeled `Find in session — prompts, messages, tools`. It sea
 
 The window has a **Turns (N)** toggle. With an empty query it lists every delivered prompt and steer as `Prompt 1`, `Prompt 2`, ... for use as a turn navigator. `Enter` steps to the next prompt, `Shift+Enter` to the previous one, and clicking a row jumps to that turn. If no turns are loaded yet it reads `No prompts loaded yet — use Load earlier for older turns.`
 
-Only loaded turns are searched. Press `Load earlier` in the feed to pull in older turns; the find window then searches them too.
+Only loaded turns are searched. Press `Load earlier` in the feed to pull the entire preceding turn in one request (`?toTurnStart=true`, capped at `2000` events per request for pathological turns); the find window then searches them too.
 
 ## Example
 

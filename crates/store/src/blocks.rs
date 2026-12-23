@@ -38,12 +38,18 @@ impl Key {
 /// BlockWindow admits events newest first until `limit` blocks are in hand. A tool whose finish is
 /// inside keeps pulling older events until its start is in too, so the window never shows a result
 /// without the call that made it.
+pub(crate) const MAX_TURN_EVENTS: usize = 2_000;
+
 pub(crate) struct BlockWindow {
     limit: usize,
     blocks: usize,
     last_chunk: Option<bool>,
     seen_tools: HashSet<String>,
     open_tools: HashSet<String>,
+    max_events: usize,
+    events: usize,
+    stop_on_prompt: bool,
+    stopped: bool,
 }
 
 impl BlockWindow {
@@ -54,11 +60,38 @@ impl BlockWindow {
             last_chunk: None,
             seen_tools: HashSet::new(),
             open_tools: HashSet::new(),
+            max_events: usize::MAX,
+            events: 0,
+            stop_on_prompt: false,
+            stopped: false,
         }
     }
 
-    /// admit says whether `event` (older than every event admitted so far) belongs in the window.
+    pub(crate) fn for_turn(max_events: usize) -> Self {
+        Self {
+            limit: usize::MAX,
+            blocks: 0,
+            last_chunk: None,
+            seen_tools: HashSet::new(),
+            open_tools: HashSet::new(),
+            max_events,
+            events: 0,
+            stop_on_prompt: true,
+            stopped: false,
+        }
+    }
+
     pub(crate) fn admit(&mut self, event: &SessionEvent) -> bool {
+        if self.stopped || self.events >= self.max_events {
+            return false;
+        }
+        if self.stop_on_prompt {
+            self.events += 1;
+            if matches!(event.kind, EventKind::Prompt) {
+                self.stopped = true;
+            }
+            return true;
+        }
         let Some(key) = Key::of(event) else {
             return true;
         };

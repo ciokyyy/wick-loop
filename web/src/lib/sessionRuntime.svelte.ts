@@ -11,7 +11,6 @@ import type {
 } from '$lib/api/types';
 import { pollBuilds } from '$lib/buildPoll';
 import { applyEvent, applySnapshot, emptyFeedState, statusOf, type FeedState } from '$lib/feed';
-import { loadToTurnStart } from '$lib/history';
 import { playAlert } from '$lib/notify';
 import { handlePluginsChanged, pluginStore, refreshPlugins } from '$lib/plugins/store.svelte';
 import { missingSessionPath, type View } from '$lib/route';
@@ -496,13 +495,13 @@ async function loadEarlier() {
   if (!id || loadingMore || !hasMore()) return;
   loadingMore = true;
   try {
-    const next = await loadToTurnStart(log, (before, limit) => api.history(id, before, limit), PAGE);
+    const older = await api.history(id, log[0]?.seq ?? 0, { toTurnStart: true });
     if (selected !== id) return;
-    if (next.length === log.length) {
+    if (older.length === 0) {
       historyExhausted = true;
       return;
     }
-    log = next;
+    log = [...older, ...log];
     feed = { ...log.reduce(applyEvent, emptyFeedState()), status: feed.status, usage: feed.usage };
   } catch (cause) {
     if (selected === id) fail(cause);

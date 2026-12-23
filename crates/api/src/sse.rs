@@ -26,10 +26,12 @@ pub struct EventsQuery {
     pub limit: Option<usize>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct HistoryQuery {
     pub before: Option<u64>,
     pub limit: Option<usize>,
+    #[serde(default, rename = "toTurnStart")]
+    pub to_turn_start: bool,
 }
 
 pub async fn session_history_handler(
@@ -37,14 +39,17 @@ pub async fn session_history_handler(
     Path(session_id): Path<String>,
     Query(query): Query<HistoryQuery>,
 ) -> Json<Vec<SessionEvent>> {
-    let limit = query.limit.unwrap_or(PAGE_LIMIT).min(MAX_PAGE_LIMIT);
+    let before = query.before.unwrap_or(u64::MAX);
     let events = match state.get_event_log(&session_id).await {
-        Ok(log) => log.page(query.before.unwrap_or(u64::MAX), limit).await,
+        Ok(log) if query.to_turn_start => log.page_to_turn_start(before).await,
+        Ok(log) => {
+            let limit = query.limit.unwrap_or(PAGE_LIMIT).min(MAX_PAGE_LIMIT);
+            log.page(before, limit).await
+        }
         Err(_) => return Json(Vec::new()),
     };
     Json(events.unwrap_or_default())
 }
-
 pub async fn session_events_handler(
     state: AppState,
     session_id: String,

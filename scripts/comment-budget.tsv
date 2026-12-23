@@ -146,7 +146,6 @@ web/src/lib/components/Sidebar.svelte	1
 web/src/lib/contextMeter.ts	1
 web/src/lib/feed.ts	5
 web/src/lib/figcraft-web.ts	3
-web/src/lib/history.ts	1
 web/src/lib/hold.ts	4
 web/src/lib/markdown.ts	5
 web/src/lib/notify.ts	2

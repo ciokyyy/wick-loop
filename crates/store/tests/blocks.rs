@@ -96,3 +96,98 @@ async fn status_and_usage_ride_with_the_block_they_sit_in() {
 
     assert_eq!(seqs(&log.tail(1).await.unwrap()), [2, 3, 4]);
 }
+
+#[tokio::test]
+async fn page_skips_segments_with_first_seq_at_or_above_before() {
+    let dir = tempdir().unwrap();
+    let events_dir = dir.path().join("events");
+    let log = EventLog::open_with_segment_bytes(&events_dir, 350)
+        .await
+        .unwrap();
+    let mut seq = 0;
+    for _ in 0..6 {
+        seq = log.append(ev(EventKind::Prompt, None)).await.unwrap().seq;
+    }
+    assert!(seq >= 6);
+    let newest = events_dir.join("000001.jsonl");
+    assert!(newest.exists());
+    assert!(!events_dir.join("000002.jsonl").exists());
+    let first_of_newest = std::fs::read_to_string(&newest)
+        .unwrap()
+        .lines()
+        .next()
+        .map(|line| serde_json::from_str::<SessionEvent>(line).unwrap().seq)
+        .unwrap();
+    std::fs::remove_file(&newest).unwrap();
+
+    let page = log.page(first_of_newest, 2).await.unwrap();
+    assert_eq!(seqs(&page), [first_of_newest - 2, first_of_newest - 1]);
+    let turn = log.page_to_turn_start(first_of_newest).await.unwrap();
+    assert_eq!(seqs(&turn), [first_of_newest - 1]);
+}
+
+#[tokio::test]
+async fn page_to_turn_start_stops_at_prompt_even_with_orphaned_open_tools() {
+    let all = vec![
+        ev(EventKind::ToolStarted, Some("old")),
+        ev(EventKind::AssistantChunk, None),
+        ev(EventKind::Prompt, None),
+        ev(EventKind::ToolFinished, Some("old")),
+        ev(EventKind::AssistantChunk, None),
+        ev(EventKind::Prompt, None),
+    ];
+    let (_dir, log) = log_of(all).await;
+
+    assert_eq!(seqs(&log.page_to_turn_start(6).await.unwrap()), [3, 4, 5]);
+}
+
+#[tokio::test]
+async fn page_to_turn_start_returns_full_multi_tool_turn_in_one_call() {
+    let mut all = vec![
+        ev(EventKind::Prompt, None),
+        ev(EventKind::AssistantChunk, None),
+    ];
+    all.push(ev(EventKind::Prompt, None));
+    for i in 0..20 {
+        let id = format!("t_{i}");
+        all.push(ev(EventKind::ToolStarted, Some(&id)));
+        all.push(ev(EventKind::ToolFinished, Some(&id)));
+        all.push(ev(EventKind::AssistantChunk, None));
+    }
+    all.push(ev(EventKind::Prompt, None));
+    let before = all.len() as u64;
+    let (_dir, log) = log_of(all).await;
+
+    let got = log.page_to_turn_start(before).await.unwrap();
+    assert_eq!(got.first().unwrap().seq, 3);
+    assert_eq!(got.last().unwrap().seq, before - 1);
+    assert_eq!(got.len(), 61);
+}
+
+#[tokio::test]
+async fn page_to_turn_start_caps_at_max_turn_events_with_open_tools() {
+    let dir = tempdir().unwrap();
+    let events_dir = dir.path().join("events");
+    std::fs::create_dir_all(&events_dir).unwrap();
+    let mut lines = String::new();
+    let mut seq = 1u64;
+    let mut push = |mut event: SessionEvent| {
+        event.seq = seq;
+        seq += 1;
+        lines.push_str(&serde_json::to_string(&event).unwrap());
+        lines.push('\n');
+    };
+    push(ev(EventKind::Prompt, None));
+    push(ev(EventKind::ToolStarted, Some("orphan")));
+    for _ in 0..2_050 {
+        push(ev(EventKind::AssistantChunk, None));
+    }
+    push(ev(EventKind::ToolFinished, Some("orphan")));
+    std::fs::write(events_dir.join("000000.jsonl"), lines).unwrap();
+    let before = seq;
+    let log = EventLog::open(&events_dir).await.unwrap();
+    let got = log.page_to_turn_start(before).await.unwrap();
+    assert_eq!(got.len(), 2_000);
+    assert_eq!(got.first().unwrap().seq, before - 2_000);
+    assert_eq!(got.last().unwrap().seq, before - 1);
+}

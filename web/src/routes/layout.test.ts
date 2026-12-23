@@ -758,3 +758,25 @@ it('navigates a new session before prompting and restores the draft on a pre-202
   expect(sessionRuntime.statuses['s-new']).toBe('idle');
   expect(sessionRuntime.feed.items).toEqual([]);
 });
+it('loads an entire earlier turn in a single history request when Load earlier is clicked', async () => {
+  setPage('/p/[project]/s/[session]', '/p/p1/s/s1', { project: 'p1', session: 's1' });
+  stubBoot([], [session]);
+  const history = vi.spyOn(api, 'history').mockResolvedValueOnce([
+    { v: 1, seq: 1, sessionId: 's1', kind: 'prompt', at: 1, data: { text: 'earlier turn' } },
+    { v: 1, seq: 2, sessionId: 's1', kind: 'assistant_chunk', at: 2, data: { text: 'earlier reply' } }
+  ] as never);
+  render(Layout, { children: child });
+  let stream: FakeEventSource | undefined;
+  await waitFor(() => {
+    stream = FakeEventSource.instances.filter((source) => source.url.includes('/api/sessions/s1/events')).at(-1);
+    expect(stream).toBeTruthy();
+  });
+  stream!.emit('snapshot', { status: { state: 'idle' } });
+  sessionRuntime.log = [
+    { v: 1, seq: 3, sessionId: 's1', kind: 'prompt', at: 3, data: { text: 'current turn' } }
+  ];
+  await fireEvent.click(await screen.findByRole('button', { name: 'Load earlier' }));
+  await waitFor(() => expect(history).toHaveBeenCalledTimes(1));
+  expect(history).toHaveBeenCalledWith('s1', 3, { toTurnStart: true });
+  expect(sessionRuntime.log.map((event) => event.seq)).toEqual([1, 2, 3]);
+});

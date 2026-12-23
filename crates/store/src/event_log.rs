@@ -232,18 +232,35 @@ impl EventLog {
         if blocks == 0 {
             return Ok(Vec::new());
         }
-        let mut names = {
+        self.read_window(before, BlockWindow::new(blocks)).await
+    }
+
+    pub async fn page_to_turn_start(
+        &self,
+        before: u64,
+    ) -> Result<Vec<SessionEvent>, EventLogError> {
+        self.read_window(
+            before,
+            BlockWindow::for_turn(crate::blocks::MAX_TURN_EVENTS),
+        )
+        .await
+    }
+
+    async fn read_window(
+        &self,
+        before: u64,
+        mut window: BlockWindow,
+    ) -> Result<Vec<SessionEvent>, EventLogError> {
+        let mut segments = {
             let state = self.state.lock().await;
-            state
-                .segments
-                .iter()
-                .map(|segment| segment.name.clone())
-                .collect::<Vec<_>>()
+            state.segments.clone()
         };
-        let mut window = BlockWindow::new(blocks);
         let mut events = VecDeque::new();
-        while let Some(name) = names.pop() {
-            let text = tokio::fs::read_to_string(self.dir.join(name)).await?;
+        while let Some(segment) = segments.pop() {
+            if segment.first_seq >= before {
+                continue;
+            }
+            let text = tokio::fs::read_to_string(self.dir.join(&segment.name)).await?;
             let mut segment_events = text
                 .lines()
                 .filter(|line| !line.trim().is_empty())
