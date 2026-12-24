@@ -79,7 +79,7 @@ wick update
 wick update --rollback
 ```
 
-`wick mcp` serves one Session's workspace tools over MCP stdio. `wick digest` writes LLM-free Session and skill facts for the retro workflow. `wick update` installs the newest release under `<data-root>/releases/<version>` and switches the `current` symlink; `--check` only reports the available version, and `--rollback` points `current` at the release before it.
+`wick mcp` serves one Session's workspace tools over MCP stdio. `wick digest` writes LLM-free Session and skill facts for the retro workflow; its index leads with a Totals section (token split, model time, cost at each Session's current model from the catalogue snapshot, breakdown shares, per-tool calls, never-called tools). `wick update` installs the newest release under `<data-root>/releases/<version>` and switches the `current` symlink; `--check` only reports the available version, and `--rollback` points `current` at the release before it.
 
 ## Next steps
 

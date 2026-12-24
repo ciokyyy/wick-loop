@@ -261,7 +261,11 @@ flowchart TD
   oldest first, `--limit` of them (default 20), or exactly `--session`; a
   subagent's facts fold into its parent. Each file holds the prompt, the steers,
   the tool calls with their exit status and first error line, the errors, usage
-  and compression count, never a judgement. `index.md` adds the skill table
+  and compression count, never a judgement. The index leads with a Totals
+  section — token split, model time, cost at each Session's current model
+  from the catalogue snapshot (unpriced sessions labelled and excluded),
+  breakdown shares, per-tool calls including nested calls, and the
+  never-called tools. `index.md` adds the skill table
   (root, origin, hidden, bytes, catalog exposures, module membership, reads from
   `.usage.jsonl`, files changed by nobody) and the unattributed changes. Env-file
   values and secret-shaped strings are redacted. The first line on stdout names
