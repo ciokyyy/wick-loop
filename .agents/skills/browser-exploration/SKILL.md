@@ -16,10 +16,10 @@ routes wrong or leaves a browser running is not done.
 
 Before `browser_agent.create`, classify the need, pick the lightest
 sufficient tier, and state the route in the script (comment or first
-`print`). Selecting the engine means setting `AGENT_BROWSER_ENGINE` (for
-example `obscura` or `chrome`) before `create` in the same script — never
-override `AGENT_BROWSER_ARGS`, `AGENT_BROWSER_EXECUTABLE_PATH`, or
-`AGENT_BROWSER_IDLE_TIMEOUT_MS` (see Hard caps).
+`print`). Engine selection is the env trio at `create()` time — the exact
+per-task obscura↔chrome switch (snapshot, close, set, verify, restore) is
+`Switching engine for one task` below; `AGENT_BROWSER_IDLE_TIMEOUT_MS` is
+never part of a switch (see Hard caps).
 
 | Need | Engine — mandatory | Notes |
 |---|---|---|
@@ -48,9 +48,11 @@ mid-task to chase a tier.
 2. Tab-per-task: open the page/tab for the task slice, close it (tab/page
    close) when that slice is done. Tabs do not accumulate across slices.
 3. Reuse the single instance (cap 1); never spawn a browser per step.
-4. Do not override `AGENT_BROWSER_ARGS`: the `--max-old-space-size=512`
-   heap cap it exports is already set. Never clear it, replace it, or raise
-   the heap value in a script or env edit.
+4. Do not override `AGENT_BROWSER_ARGS` beyond the switch below: the
+   `--max-old-space-size=512` heap cap it exports is already set. Never raise
+   the heap value in a script or env edit. The one allowed changes are the
+   scoped switch restoring exactly the prelude value (chrome) or removing it
+   for obscura (which rejects Chrome args), each restored in `finally`.
 5. Respect the idle timeout (5 minutes, `AGENT_BROWSER_IDLE_TIMEOUT_MS`):
    never disable it, set it to 0, or set it infinite. The in-process SDK
    does not apply it (see below) — that is why the cleanup contract exists,
@@ -91,6 +93,75 @@ Sensitivity is classified before launch, not discovered by escalation:
 if a need touches sensitive data, it starts at Chromium and never tries a
 lightweight tier first.
 
+### Switching engine for one task (obscura ↔ chrome)
+
+How selection actually works (ADR 0055, `crates/tools/src/browser.rs` prelude,
+pyagentbrowser 0.43.0.2 as used by `browser-python`):
+
+- The prelude exports a *coherent pair* per shell, all with `:=` so an env-file
+  value wins: default `AGENT_BROWSER_ENGINE=chrome` with the resolved Chrome path
+  (Playwright `chromium_headless_shell-*` first, then `chromium-*`, then the
+  `~/.agent-browser` cache, then system Chrome) and
+  `AGENT_BROWSER_ARGS=--js-flags=--max-old-space-size=512 --disable-dev-shm-usage`;
+  or, when the env file sets `AGENT_BROWSER_ENGINE=obscura` and `obscura` is on
+  `PATH`, `AGENT_BROWSER_EXECUTABLE_PATH` pointing at the obscura binary,
+  `OBSCURA_ALLOW_PRIVATE_NETWORK=1`, and **no** `AGENT_BROWSER_ARGS` at all
+  (Obscura rejects Chrome args). `AGENT_BROWSER_IDLE_TIMEOUT_MS=300000` in both.
+- `browser_agent.create(name, session=...)` has no engine knob: `SessionOptions`
+  carries session/restore/timeout fields only, and the `LaunchOptions`
+  engine/executable/args fields belong to `Browser.launch()`, which the registry
+  `create()` path does not use. The env present at `create()` time is the
+  selector; the native core launches that engine + executable (+ Chrome args).
+- On this machine the available lightweight engine is obscura 0.2.9 at
+  `/usr/local/bin/obscura` (confirmed; Lightpanda is not installed). Editing the
+  env file or Project Env is the *session-default* mechanism — it changes the
+  prelude pair for every later shell. Per-task switching is Python-env only,
+  scoped to the one task, and must leave both prelude defaults untouched.
+
+Procedure — snapshot, close, set the trio coherently, verify, restore:
+
+```python
+KEYS = ["AGENT_BROWSER_ENGINE", "AGENT_BROWSER_EXECUTABLE_PATH", "AGENT_BROWSER_ARGS",
+        "OBSCURA_ALLOW_PRIVATE_NETWORK", "AGENT_BROWSER_IDLE_TIMEOUT_MS"]
+saved = {k: os.environ.get(k) for k in KEYS}  # prelude values, before the first switch
+
+browser_agent.close_all()  # env change under a live "work" does nothing; get() returns the old engine
+if route == "obscura":
+    os.environ["AGENT_BROWSER_ENGINE"] = "obscura"
+    os.environ["AGENT_BROWSER_EXECUTABLE_PATH"] = "/usr/local/bin/obscura"
+    os.environ.pop("AGENT_BROWSER_ARGS", None)  # obscura rejects Chrome args
+    os.environ["OBSCURA_ALLOW_PRIVATE_NETWORK"] = "1"  # only for local/private targets
+else:  # chrome: restore the prelude pair; never invent args above the cap
+    os.environ["AGENT_BROWSER_ENGINE"] = "chrome"
+    if saved["AGENT_BROWSER_EXECUTABLE_PATH"]:
+        os.environ["AGENT_BROWSER_EXECUTABLE_PATH"] = saved["AGENT_BROWSER_EXECUTABLE_PATH"]
+    else:
+        os.environ.pop("AGENT_BROWSER_EXECUTABLE_PATH", None)  # SDK resolves Chrome itself
+    os.environ["AGENT_BROWSER_ARGS"] = saved["AGENT_BROWSER_ARGS"] or \
+        "--js-flags=--max-old-space-size=512 --disable-dev-shm-usage"
+print({k: os.environ.get(k) for k in KEYS})  # state the actual route before create()
+b = browser_agent.create(name="work")
+```
+
+Then, in `finally`: `browser_agent.close_all()`, restore every key from `saved`
+(pop keys that were absent). Restoring is mandatory, not tidy-up: the `execute`
+REPL keeps `os.environ` across calls, so an unrestored switch silently reroutes
+the next task. Fresh `bash` shells are unaffected either way — the prelude
+re-derives the pair and the env file was never edited. Never touch
+`AGENT_BROWSER_IDLE_TIMEOUT_MS` during a switch. After `open`, verify the
+launched binary matches the route (`pgrep -a obscura` vs `chrome-headless-shell`,
+same check as the cleanup contract); a mismatch or a native
+`Obscura not found` launch error means stop and report, not retry-loop.
+
+Known Obscura limits (measured here, ADR 0055): clicks/fills do not update the
+page — a tab click leaves `aria-selected` unchanged and an SPA can sit on its
+initial `Loading…` while its API returns 200, with an empty console; screenshots
+have no real layout, so no geometry or pixel claim may rest on them. Any task
+that needs interaction to take effect, layout truth, or console/network signals
+has therefore already failed on Obscura: print the `Escalating obscura -> chrome:`
+line, close Obscura (cap 1 still holds), and relaunch via the chrome switch
+above. Text/DOM extraction that already succeeded needs no escalation.
+
 ## Pick the tool
 
 `execute` is the only route to any browser tool. `browser-python` drives the
@@ -122,10 +193,11 @@ The tool prelude exports the browser environment for every Session shell:
 `AGENT_BROWSER_ENGINE=chrome`, the resolved Chrome path as
 `AGENT_BROWSER_EXECUTABLE_PATH`, heap-capped `AGENT_BROWSER_ARGS` (V8 heap at
 512 MB), and `AGENT_BROWSER_IDLE_TIMEOUT_MS` (5 minutes). `browser-python`
-inherits that environment in `execute`. Do not export `AGENT_BROWSER_ARGS`,
-`AGENT_BROWSER_EXECUTABLE_PATH`, or `AGENT_BROWSER_IDLE_TIMEOUT_MS` by hand
-(the only by-hand export routing allows is `AGENT_BROWSER_ENGINE`, before
-`create` — see Mandatory above), and do not run the old CLI installer; use the
+inherits that environment in `execute`. Do not change `AGENT_BROWSER_EXECUTABLE_PATH`
+or `AGENT_BROWSER_ARGS` by hand outside the scoped switch above (`Switching
+engine for one task`: engine + executable set coherently, args removed for
+obscura and restored to the prelude value for chrome, everything restored in
+`finally`), never change `AGENT_BROWSER_IDLE_TIMEOUT_MS`, and do not run the old CLI installer; use the
 `browser-python` skill and its `scripts/setup.sh` to install the pinned SDK.
 Obscura is opt-in (`AGENT_BROWSER_ENGINE=obscura` in the Project Env tab or
 the env file, with the `obscura` binary on `PATH`): about 270 MB against 450
@@ -133,7 +205,8 @@ MB for Chrome (both measured here). Its routing role is the lightweight tier
 above — text/DOM extraction and coarse rendered proof — not a debugging or
 pixel-truth engine: clicks do not update the page and screenshots have no
 real layout. If it is not installed or not opted in, it is not "available"
-for routing purposes; state that and take the next tier.
+for routing purposes; state that and take the next tier. Per-task switching
+without touching the env file is `Switching engine for one task` above.
 The old browser CLI in bash exits 127 with `use browser-python in execute`;
 
 ## The loop
