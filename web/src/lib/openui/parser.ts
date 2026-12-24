@@ -1,9 +1,9 @@
-export type OpenUIBlockSegment =
+type OpenUIBlockSegment =
   | { kind: 'markdown'; source: string; closed: true; start: number; end: number }
   | { kind: 'openui'; source: string; closed: boolean; start: number; end: number }
   | { kind: 'notify'; source: string; closed: boolean; start: number; end: number };
 
-export type Segment =
+type Segment =
   | { kind: 'markdown'; text: string }
   | { kind: 'openui'; source: string; closed: boolean };
 

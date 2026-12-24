@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-export type HeldAnimation = {
+type HeldAnimation = {
   target: Element;
   keyframes: Keyframe[];
   options: KeyframeAnimationOptions;

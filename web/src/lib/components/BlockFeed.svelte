@@ -3,8 +3,6 @@
   import { activateBoundSession, sessionRuntime } from '$lib/plugins/blockRuntime';
 
   interface Props {
-    projectId: string;
-    pluginId: string;
     sessionId?: string | null;
     placeholder?: string;
     showHeader?: boolean;
@@ -14,7 +12,7 @@
     onNavigate?: (path: string) => void | Promise<void>;
   }
 
-  let { projectId: _projectId, pluginId: _pluginId, sessionId = null, placeholder = 'No messages yet.' }: Props = $props();
+  let { sessionId = null, placeholder = 'No messages yet.' }: Props = $props();
 
   $effect(() => {
     activateBoundSession(sessionId);

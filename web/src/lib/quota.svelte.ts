@@ -13,7 +13,7 @@ export function quotaWindows(provider: string | null | undefined): QuotaWindows 
   return provider ? entries[provider]?.windows ?? [] : [];
 }
 
-export function refreshQuota(provider: string): Promise<void> {
+function refreshQuota(provider: string): Promise<void> {
   if (!provider) return Promise.resolve();
   const running = inflight.get(provider);
   if (running) return running;
@@ -34,7 +34,7 @@ export function refreshQuota(provider: string): Promise<void> {
   return request;
 }
 
-export function releaseQuota(provider: string): void {
+function releaseQuota(provider: string): void {
   const count = refs.get(provider) ?? 0;
   if (count > 1) {
     refs.set(provider, count - 1);

@@ -54,8 +54,6 @@
   {/if}
   <div class="wick-block-view-body">
     <BlockFeed
-      {projectId}
-      {pluginId}
       sessionId={activeId}
       {placeholder}
       {showHeader}
