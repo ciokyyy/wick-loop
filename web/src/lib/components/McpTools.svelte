@@ -14,6 +14,8 @@
   import AddMcpServer from './AddMcpServer.svelte';
   import Button from './ui/button.svelte';
   import ScrollList from './ui/scroll-list.svelte';
+  import Search from '@lucide/svelte/icons/search';
+  import EmptyState from './EmptyState.svelte';
   import Switch from './ui/switch.svelte';
 
   let { project, onupdate }: { project: Project; onupdate: (project: Project) => void } = $props();
@@ -221,7 +223,10 @@
       >
     </div>
     {#if loading}
-      <p class="text-[12px] text-fg-3">Loading…</p>
+<div class="flex items-center gap-2 text-[12px] text-fg-3" role="status" aria-label="Loading MCP servers">
+        <span class="size-4 animate-spin rounded-full border-2 border-fg-4 border-t-transparent" aria-hidden="true"></span>
+        <span>Loading…</span>
+      </div>
     {:else if shown.length}
       {#key `${query}|${enabledOnly}`}
         <div in:fadeAt|global={{ step: 'fast' }}>
@@ -230,14 +235,16 @@
               {#each listed as server (`${server.name}:${revision}`)}
                 {@render serverRow(server)}
               {:else}
-                <li class="px-3 py-2 text-[12px] text-fg-3">No MCP servers match these filters.</li>
+<li class="list-none">
+                <EmptyState icon={Search} title="No MCP servers match these filters." description="Adjust the search or enabled filter to see more servers." actionLabel="Clear filters" onaction={() => { query = ''; enabledOnly = false; }} />
+              </li>
               {/each}
             </ul>
           </ScrollList>
         </div>
       {/key}
     {:else if !error}
-      <p class="text-[12px] text-fg-3">No MCP servers are configured.</p>
+<EmptyState icon={Plug} title="No MCP servers are configured." description="Add a server in mcp.json or use Add MCP server above." />
     {/if}
     <p class="text-[11px] text-fg-4">
       Global servers are read from mcp.json at the daemon's config root. Every server is switched

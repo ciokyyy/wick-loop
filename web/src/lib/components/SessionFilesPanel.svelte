@@ -14,6 +14,7 @@
   import FilePlus from '@lucide/svelte/icons/file-plus';
   import FileMinus from '@lucide/svelte/icons/file-minus';
   import GitBranch from '@lucide/svelte/icons/git-branch';
+  import EmptyState from './EmptyState.svelte';
 
   let { sessionId, status = '' }: { sessionId: string; status?: string } = $props();
   let source = $state<'session' | 'working_tree'>('session');
@@ -214,6 +215,6 @@
       </ScrollAreaScrollbar>
     </ScrollArea>
   {:else}
-    <p class="rounded-2xl border border-dashed border-white/[0.1] bg-surface-card/60 p-4 text-[12px] text-fg-3">No files edited in this session yet</p>
+<EmptyState icon={FileText} title="No files edited in this session yet" description="Edited files appear here as the Session works." />
   {/if}
 </div>

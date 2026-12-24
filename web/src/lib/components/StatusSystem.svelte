@@ -401,7 +401,10 @@
         </div>
       </ScrollList>
     {:else if binariesLoading}
-      <p class="px-4 py-4 sm:px-6 text-[13px] text-fg-3">Reading installed versions…</p>
+<div class="flex items-center gap-2 px-4 py-4 sm:px-6 text-[13px] text-fg-3" role="status" aria-label="Loading installed versions">
+        <span class="size-4 animate-spin rounded-full border-2 border-fg-4 border-t-transparent" aria-hidden="true"></span>
+        <span>Reading installed versions…</span>
+      </div>
     {/if}
   </div>
 </div>

@@ -19,6 +19,9 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus';
+  import SearchX from '@lucide/svelte/icons/search-x';
+  import EmptyState from './EmptyState.svelte';
 
   let {
     projects,
@@ -35,9 +38,11 @@
     selectedId = null,
     hasMore = false,
     loadingMore = false,
+    loading = false,
     totalCount = null,
     onloadmore = undefined,
-    onfilterchange = undefined
+    onfilterchange = undefined,
+    onnew = undefined
   }: {
     projects: Project[];
     projectId?: string | null;
@@ -53,9 +58,11 @@
     selectedId?: string | null;
     hasMore?: boolean;
     loadingMore?: boolean;
+    loading?: boolean;
     totalCount?: number | null;
     onloadmore?: () => void;
     onfilterchange?: (next: { q: string; sinceMs?: number; activeOnly?: boolean }) => void;
+    onnew?: () => void;
   } = $props();
 
   const statusWord: Record<SessionStatus, string> = {
@@ -538,6 +545,13 @@
     queryTimer = undefined;
     emitFilter();
   }
+  function clearFilters() {
+    query = '';
+    filter = 'all';
+    clearTimeout(queryTimer);
+    queryTimer = undefined;
+    emitFilter();
+  }
 </script>
 <nav class={cn('flex h-full min-h-0 w-full flex-col', !compact && 'mx-auto max-w-[720px]')} aria-label="Sessions">
   <div class={cn('shrink-0 pt-1 pb-2', compact ? 'bg-sidebar px-2' : 'bg-background px-3.5 pt-3 sm:px-6 sm:pt-6')}>
@@ -561,6 +575,7 @@
     </div>
     <SegmentedControl
       aria-label="Filter sessions"
+      value={filter}
       class={cn('mt-2 flex w-full items-center gap-0.5 rounded-full border border-white/[0.08] bg-surface-1/80 p-0.5', compact ? 'h-7 max-sm:h-auto max-sm:min-h-11' : 'h-8 max-sm:h-auto max-sm:min-h-11')}
       onValueChange={(value) => changeFilter(value)}
     >
@@ -601,70 +616,103 @@
         <div {...props} bind:this={viewportEl}>{@render children?.(state)}</div>
       {/snippet}
       <ScrollAreaContent class="min-w-full">
-        {#key filter}
-        <div class={cn(compact ? 'px-2 pb-2' : 'px-3.5 pb-3 sm:px-6')} in:fadeAt|global={{ step: 'fast' }}>
-          <div style="height: {totalSize}px; position: relative; width: 100%">
-            {#each virtualRows as item (item.key)}
-              {@const entry = flatRows[item.index]}
-              {#if entry}
-                <div
-                  class="absolute top-0 left-0 w-full"
-                  style="transform: translateY({item.start}px)"
-                  data-index={item.index}
-                  use:measureRow
-                >
-                  <div
-                    class={cn(
-                      'flex w-full flex-col',
-                      entry.kind === 'session' && !compact && 'gap-1 pb-1.5',
-                      entry.kind === 'session' && compact && 'pb-1'
-                    )}
-                    data-row-kind={entry.kind}
-                    use:trackFlip={item.key}
-                    use:flipReady
-                    in:arrive|global={{ skip: skipRowEnter }}
-                  >
-                    {#if entry.kind === 'band'}
-                      <div data-testid="section-header" class="pt-4 pb-1 font-mono text-[10px] font-medium tracking-[0.09em] text-fg-4 uppercase">{entry.label}</div>
-                    {:else if entry.kind === 'project'}
-                      <div
-                        data-testid="project-header"
-                        class={entry.labeled ? 'pb-1 text-[12px] font-medium text-fg-3' : 'pt-2 pb-1 text-[12px] font-medium text-fg-3'}
-                      >
-                        {entry.project.name}
-                      </div>
-                    {:else if entry.kind === 'session'}
-                      {@render sessionRow(entry.row, entry.family, entry.open)}
-                    {:else if entry.kind === 'loader'}
-                      <div class="flex flex-wrap items-center justify-center gap-2 py-3 text-[12px] text-fg-4" data-testid="session-loader">
-                        {#if loadingMore}
-                          <span class="animate-pulse">Loading more sessions…</span>
-                        {:else}
-                          <button
-                            type="button"
-                            class="ui-focus-ring rounded-full border border-white/[0.08] bg-surface-1 px-3 py-1 text-[11px] font-medium text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
-                            onclick={requestMore}
-                          >Load more</button>
-                          {#if totalCount !== null && totalCount !== undefined && totalCount > 0}
-                            <span class="tabular-nums">Showing {shown} of {totalCount.toLocaleString()}</span>
-                          {/if}
-                        {/if}
-                      </div>
-                    {/if}
-                  </div>
+        {#if loading}
+          <div
+            class={cn('grid gap-2', compact ? 'px-2 pb-2' : 'px-3.5 pb-3 sm:px-6')}
+            role="status"
+            aria-label="Loading sessions"
+          >
+            {#each [0, 1, 2, 3, 4] as _}
+              <div class="flex min-h-[58px] items-center gap-3 rounded-xl border border-white/[0.08] bg-surface-card/70 px-3 py-3">
+                <span class="skeleton-shimmer h-3 w-3 shrink-0 rounded-full"></span>
+                <div class="grid min-w-0 flex-1 gap-1.5">
+                  <span class="skeleton-shimmer h-3.5 w-40 max-w-full rounded"></span>
+                  <span class="skeleton-shimmer h-3 w-24 rounded"></span>
                 </div>
-              {/if}
+              </div>
             {/each}
+            <span class="sr-only">Loading sessions…</span>
           </div>
-          {#if shown === 0}
-            <p class="px-1 py-2 text-[13px] text-fg-3">
-              {sessions.length === 0 && !query.trim() && filter === 'all'
-                ? 'No Sessions yet. Start one with New session.'
-                : 'No Sessions match.'}
-            </p>
-          {/if}
-        </div>
-        {/key}
+        {:else}
+          {#key filter}
+          <div class={cn(compact ? 'px-2 pb-2' : 'px-3.5 pb-3 sm:px-6')} in:fadeAt|global={{ step: 'fast' }}>
+            <div style="height: {totalSize}px; position: relative; width: 100%">
+              {#each virtualRows as item (item.key)}
+                {@const entry = flatRows[item.index]}
+                {#if entry}
+                  <div
+                    class="absolute top-0 left-0 w-full"
+                    style="transform: translateY({item.start}px)"
+                    data-index={item.index}
+                    use:measureRow
+                  >
+                    <div
+                      class={cn(
+                        'flex w-full flex-col',
+                        entry.kind === 'session' && !compact && 'gap-1 pb-1.5',
+                        entry.kind === 'session' && compact && 'pb-1'
+                      )}
+                      data-row-kind={entry.kind}
+                      use:trackFlip={item.key}
+                      use:flipReady
+                      in:arrive|global={{ skip: skipRowEnter }}
+                    >
+                      {#if entry.kind === 'band'}
+                        <div data-testid="section-header" class="pt-4 pb-1 font-mono text-[10px] font-medium tracking-[0.09em] text-fg-4 uppercase">{entry.label}</div>
+                      {:else if entry.kind === 'project'}
+                        <div
+                          data-testid="project-header"
+                          class={entry.labeled ? 'pb-1 text-[12px] font-medium text-fg-3' : 'pt-2 pb-1 text-[12px] font-medium text-fg-3'}
+                        >
+                          {entry.project.name}
+                        </div>
+                      {:else if entry.kind === 'session'}
+                        {@render sessionRow(entry.row, entry.family, entry.open)}
+                      {:else if entry.kind === 'loader'}
+                        <div class="flex flex-wrap items-center justify-center gap-2 py-3 text-[12px] text-fg-4" data-testid="session-loader">
+                          {#if loadingMore}
+                            <span class="animate-pulse">Loading more sessions…</span>
+                          {:else}
+                            <button
+                              type="button"
+                              class="ui-focus-ring rounded-full border border-white/[0.08] bg-surface-1 px-3 py-1 text-[11px] font-medium text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1"
+                              onclick={requestMore}
+                            >Load more</button>
+                            {#if totalCount !== null && totalCount !== undefined && totalCount > 0}
+                              <span class="tabular-nums">Showing {shown} of {totalCount.toLocaleString()}</span>
+                            {/if}
+                          {/if}
+                        </div>
+                      {/if}
+                    </div>
+                  </div>
+                {/if}
+              {/each}
+            </div>
+            {#if shown === 0}
+              <div class="py-2">
+                {#if sessions.length === 0 && !query.trim() && filter === 'all'}
+                  <EmptyState
+                    icon={MessageSquarePlus}
+                    title="No Sessions yet"
+                    description="Start one with New session."
+                    actionLabel={onnew ? 'New session' : ''}
+                    onaction={onnew}
+                  />
+                {:else}
+                  <EmptyState
+                    icon={SearchX}
+                    title="No Sessions match"
+                    description="Try a different search or filter."
+                    actionLabel="Clear filters"
+                    onaction={clearFilters}
+                  />
+                {/if}
+              </div>
+            {/if}
+          </div>
+          {/key}
+        {/if}
       </ScrollAreaContent>
     </ScrollAreaViewport>
     <ScrollAreaScrollbar

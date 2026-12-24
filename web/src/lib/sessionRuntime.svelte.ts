@@ -460,8 +460,10 @@ function openStream(id: string, startAfter = 0) {
       if (token !== hydrationToken || selected !== id) return;
       hydrationTimer = null;
       awaitingSnapshot = false;
-      apply();
-      releaseHydration(token);
+      if (pending.length > 0) {
+        apply();
+        releaseHydration(token);
+      }
     }, 1500);
   }
   const stream = new EventSource(eventsUrl(id, after, after === 0 ? PAGE : 0));
@@ -471,7 +473,10 @@ function openStream(id: string, startAfter = 0) {
       if (event.sessionId !== id) return;
       pending.push(event);
       after = Math.max(after, event.seq);
-      if (!awaitingSnapshot) schedule();
+      if (!awaitingSnapshot && hydrating && token === hydrationToken) {
+        apply();
+        releaseHydration(token);
+      } else if (!awaitingSnapshot) schedule();
     } catch (cause) {
       console.warn('Invalid session event', cause);
     }
@@ -484,7 +489,7 @@ function openStream(id: string, startAfter = 0) {
     }
     if (selected !== id) return;
     apply();
-    if (settling) releaseHydration(token);
+    if (settling || (hydrating && token === hydrationToken)) releaseHydration(token);
     try {
       let next = applySnapshot(feed, JSON.parse((message as MessageEvent).data));
       if (next.status === 'idle' && next.items.some((item) => item.optimistic)) next = { ...next, status: 'working' };

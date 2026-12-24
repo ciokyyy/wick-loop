@@ -19,6 +19,7 @@
   let draft = $state('');
   let saving = $state(false);
   let error = $state('');
+  let loading = $state(true);
 
   const bytes = $derived(new TextEncoder().encode(draft).length);
   const dirty = $derived(draft !== text);
@@ -33,6 +34,7 @@
     error = '';
     text = '';
     draft = '';
+    loading = true;
     void (async () => {
       try {
         const rules =
@@ -43,6 +45,8 @@
       } catch (cause) {
         if (cancelled) return;
         error = cause instanceof Error ? cause.message : String(cause);
+      } finally {
+        if (!cancelled) loading = false;
       }
     })();
     return () => {
@@ -94,7 +98,7 @@
             {scope === 'global' ? 'Global rules' : 'Project rules'}
           </FieldLabel>
           <span class="min-w-0 flex-1"></span>
-          {#if !dirty && !saving && !error && text.length > 0}
+          {#if !loading && !dirty && !saving && !error && text.length > 0}
             <span class="text-[11px] text-fg-4">Saved</span>
           {/if}
           <span class="text-[11px] text-fg-4">RULES.md</span>
@@ -103,20 +107,30 @@
           Sent to the model with every turn, after the system prompt. Edits apply on the next turn.
         </FieldDescription>
       </div>
-      <div class="flex min-w-0 overflow-hidden">
-        <pre
-          aria-hidden="true"
-          class="shrink-0 select-none border-r border-border/60 bg-surface-1/40 py-3 pr-2 pl-3 text-right font-mono text-[12px] leading-5 text-fg-4">{numbers}</pre>
-        <Textarea
-          aria-label={scope === 'global' ? 'Global rules' : 'Project rules'}
-          class="min-w-0 flex-1 resize-none border-0 bg-transparent py-3 pr-3 font-mono text-[12px] leading-5 text-fg-1 shadow-none outline-none focus:outline-none"
-          rows={Math.max(lines, 18)}
-          wrap="off"
-          placeholder="Write rules for this project…"
-          spellcheck="false"
-          bind:value={draft}
-        />
-      </div>
+      {#if loading}
+        <div class="grid min-h-[384px] content-start gap-2.5 px-3 py-3" role="status" aria-label="Loading rules">
+          <span class="skeleton-shimmer h-3.5 w-2/6 rounded"></span>
+          <span class="skeleton-shimmer h-3.5 w-4/5 rounded"></span>
+          <span class="skeleton-shimmer h-3.5 w-3/5 rounded"></span>
+          <span class="skeleton-shimmer h-3.5 w-1/2 rounded"></span>
+          <span class="sr-only">Loading rules…</span>
+        </div>
+      {:else}
+        <div class="flex min-w-0 overflow-hidden">
+          <pre
+            aria-hidden="true"
+            class="shrink-0 select-none border-r border-border/60 bg-surface-1/40 py-3 pr-2 pl-3 text-right font-mono text-[12px] leading-5 text-fg-4">{numbers}</pre>
+          <Textarea
+            aria-label={scope === 'global' ? 'Global rules' : 'Project rules'}
+            class="min-w-0 flex-1 resize-none border-0 bg-transparent py-3 pr-3 font-mono text-[12px] leading-5 text-fg-1 shadow-none outline-none focus:outline-none"
+            rows={Math.max(lines, 18)}
+            wrap="off"
+            placeholder="Write rules for this project…"
+            spellcheck="false"
+            bind:value={draft}
+          />
+        </div>
+      {/if}
     </Field>
     <div class="flex flex-wrap items-center gap-2">
       <span class={tooLong ? 'text-[11px] text-status-failed' : 'text-[11px] text-fg-3'}>

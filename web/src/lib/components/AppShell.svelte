@@ -7,6 +7,8 @@
   import Plus from '@lucide/svelte/icons/plus';
   import PanelRight from '@lucide/svelte/icons/panel-right';
   import Tooltip from './ui/tooltip.svelte';
+  import MessageSquare from '@lucide/svelte/icons/message-square';
+  import EmptyState from './EmptyState.svelte';
 
   let {
     project,
@@ -70,7 +72,7 @@
     <div class="px-3 pt-3 pb-1 font-mono text-[10px] uppercase tracking-[0.14em] text-fg-4">App Sessions</div>
     <div class="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-1">
       {#if sessions.length === 0}
-        <p class="px-2 py-3 text-[12px] text-fg-3">No App Sessions yet.</p>
+<EmptyState icon={MessageSquare} title="No App Sessions yet." description="Start one with the + button." />
       {/if}
       {#each sessions as item (item.id)}
         <button

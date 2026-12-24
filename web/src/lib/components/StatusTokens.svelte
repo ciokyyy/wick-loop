@@ -10,6 +10,9 @@
   import { Collapsible, CollapsibleTrigger } from '@ui-sdk/svelte/collapsible';
   import { Input } from '@ui-sdk/svelte/input';
   import { toast } from '$lib/toast';
+  import Table2 from '@lucide/svelte/icons/table-2';
+  import Database from '@lucide/svelte/icons/database';
+  import EmptyState from './EmptyState.svelte';
   import {
     createPaginatedRowModel,
     createSortedRowModel,
@@ -560,9 +563,7 @@
 
   <div data-testid="token-cards" class="flex flex-col gap-2 md:hidden">
     {#if visibleRows.length === 0}
-      <p class="rounded-2xl border border-border/80 bg-surface-1/85 px-3 py-6 text-center text-[13px] text-fg-3 shadow-card">
-        {emptyLabel}
-      </p>
+<EmptyState icon={Table2} title={emptyLabel} description="Change the month or clear filters to see token telemetry." />
     {:else}
       <ScrollList label="Token telemetry" maxHeight="max-h-[340px]" horizontal>
         <div class="flex flex-col gap-2">
@@ -727,8 +728,8 @@
         <tbody class="divide-y divide-border/70 text-[13px]">
           {#if visibleRows.length === 0}
             <tr>
-              <td colspan="9" class="px-4 py-8 text-center text-[13px] text-fg-3">
-                {emptyLabel}
+<td colspan="9" class="px-4 py-6">
+                <EmptyState icon={Table2} title={emptyLabel} description="Change the month or clear filters to see token telemetry." />
               </td>
             </tr>
           {:else}
@@ -845,7 +846,7 @@
       <span class="text-[12px] text-fg-3 tabular-nums">{data.sinks.length} sinks</span>
     </div>
     {#if data.sinks.length === 0}
-      <p class="text-[13px] text-fg-3">No token sinks recorded for {formatMonthLabel(data.month)}.</p>
+<EmptyState icon={Database} title={`No token sinks recorded for ${formatMonthLabel(data.month)}.`} description="Token sinks appear once requests are recorded." />
     {:else}
       <ScrollList label="Telemetry sinks" maxHeight="max-h-[220px]">
         <div class="flex flex-col gap-2">

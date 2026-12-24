@@ -298,6 +298,8 @@ describe('DocsPanel', () => {
     const editor = await openDoc();
     const img = await screen.findByRole('img', { name: 'shot' });
     expect(img.getAttribute('src')).toContain('?path=.wick/docs/specs/demo/issues/01-first/attachments/shot.png');
+
+
     expect(img.dataset.imagePath).toBe('attachments/shot.png');
     mocks.attachDocImage.mockResolvedValueOnce({ path: 'attachments/new.png' });
     mocks.saveDoc.mockImplementationOnce(async (_pid: string, body: { text: string; baseVersion: string }) => ({
@@ -1364,5 +1366,37 @@ describe('DocsPanel templates, tracking, move, and ignore fixes', () => {
       })
     );
     expect(mocks.saveDoc).not.toHaveBeenCalled();
+  });
+});
+
+describe('DocsPanel loading and error states', () => {
+  it('shows a matched docs skeleton until the list resolves', async () => {
+    let resolveDocs!: (docs: DocSummaryDto[]) => void;
+    mocks.docs.mockReturnValue(new Promise<DocSummaryDto[]>((resolve) => { resolveDocs = resolve; }));
+    setup();
+    expect(screen.getByRole('status', { name: 'Loading docs' })).toBeTruthy();
+    expect(screen.queryByText('No docs yet')).toBeNull();
+    resolveDocs([]);
+    expect(await screen.findByText('No docs yet')).toBeTruthy();
+    expect(screen.queryByRole('status', { name: 'Loading docs' })).toBeNull();
+  });
+
+  it('shows a matched editor skeleton while a doc opens', async () => {
+    let resolveDoc!: (doc: DocDto) => void;
+    mocks.doc.mockReturnValue(new Promise<DocDto>((resolve) => { resolveDoc = resolve; }));
+    setup();
+    await fireEvent.click(await screen.findByRole('button', { name: /Broken thing/ }));
+    expect(screen.getByRole('status', { name: 'Loading editor' })).toBeTruthy();
+    resolveDoc(detail);
+    await waitForEditor();
+    expect(screen.queryByRole('status', { name: 'Loading editor' })).toBeNull();
+  });
+
+  it('shows the load error instead of a false empty docs state', async () => {
+    mocks.docs.mockRejectedValue(new Error('docs unavailable'));
+    setup();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.queryByText('No docs yet')).toBeNull();
+    expect(screen.queryByRole('status', { name: 'Loading docs' })).toBeNull();
   });
 });

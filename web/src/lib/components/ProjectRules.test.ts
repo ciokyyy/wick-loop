@@ -112,3 +112,14 @@ it('ignores a slow response from a scope that is no longer shown', async () => {
   await new Promise((done) => setTimeout(done, 0));
   expect(area.value).toBe('mine');
 });
+
+it('shows a matched skeleton instead of an empty editor while rules load', async () => {
+  let resolveRules!: (value: { text: string }) => void;
+  vi.mocked(api.getProjectRules).mockReturnValue(new Promise((resolve) => { resolveRules = resolve; }));
+  render(ProjectRules, { project });
+  expect(screen.getByRole('status', { name: 'Loading rules' })).toBeTruthy();
+  expect(screen.queryByRole('textbox', { name: 'Project rules' })).toBeNull();
+  resolveRules({ text: '# Rules' });
+  expect(await screen.findByDisplayValue('# Rules')).toBeTruthy();
+  expect(screen.queryByRole('status', { name: 'Loading rules' })).toBeNull();
+});

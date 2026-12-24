@@ -50,6 +50,9 @@
   import SessionMenu from '$lib/components/SessionMenu.svelte';
   import AppShell from '$lib/components/AppShell.svelte';
   import CustomAppRail from '$lib/components/CustomAppRail.svelte';
+  import EmptyState from '$lib/components/EmptyState.svelte';
+  import MessageSquare from '@lucide/svelte/icons/message-square';
+  import Puzzle from '@lucide/svelte/icons/puzzle';
   import QuotaLine from '$lib/components/QuotaLine.svelte';
   import { quotaProvider } from '$lib/models';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
@@ -310,7 +313,16 @@
   const currentModel = $derived(sessionRuntime.models.find((model) => model.id === sessionCurrent?.model) ?? null);
   const liveThinking = $derived(currentModel?.source !== 'agy' && currentModel?.source !== 'claude');
   const contextSize = $derived(chosenWindow(currentModel?.context_window, sessionRuntime.feed.usage?.window));
-  const contextPctValue = $derived(contextPct({ used: sessionRuntime.feed.usage?.used ?? 0, size: contextSize }));
+  const contextPctValue = $derived(
+    sessionRuntime.feed.usage?.used != null ? contextPct({ used: sessionRuntime.feed.usage.used, size: contextSize }) : null
+  );
+  const workspaceSkeleton = $derived(
+    sessionRuntime.loading &&
+      !['settings', 'providers', 'skills', 'usage', 'status', 'plugins', 'prompts', 'plugin'].includes(view) &&
+      !(view === 'skill' && activeProject) &&
+      !(view === 'design' && activeProject) &&
+      !(view === 'project' && activeProject)
+  );
   $effect(() => {
     const project = activeProject;
     if (view !== 'project' || !project) return;
@@ -325,6 +337,7 @@
   });
 
   onMount(() => {
+    document.getElementById('wick-boot')?.remove();
     try {
       sidebarOpen = localStorage.getItem('wick.sidebar') !== 'closed';
     } catch {}
@@ -599,9 +612,16 @@
       onReload={() => { if (pluginPage.id) void reloadPlugin(pluginPage.id).catch((cause) => console.warn('Plugin reload failed', cause)); }}
     />
   {:else if pluginPage.entry}
-    <div class="grid flex-1 place-items-center p-4 text-[13px] text-fg-3">Plugin has no UI entry.</div>
+<div class="grid flex-1 place-items-center p-4">
+      <EmptyState icon={Puzzle} title="Plugin has no UI entry." description="This plugin does not provide a UI entry to show here." />
+    </div>
   {:else}
-    <div class="grid flex-1 place-items-center text-[13px] text-fg-3">Loading plugin…</div>
+<div class="grid flex-1 place-items-center p-4" role="status">
+      <div class="flex items-center gap-2 text-[13px] text-fg-3">
+        <span class="size-4 animate-spin rounded-full border-2 border-fg-4 border-t-transparent" aria-hidden="true"></span>
+        <span>Loading plugin…</span>
+      </div>
+    </div>
   {/if}
 {/snippet}
 {#snippet sessionPane()}
@@ -672,9 +692,16 @@
       onReload={() => { if (appPluginId) void reloadPlugin(appPluginId).catch((cause) => console.warn('Plugin reload failed', cause)); }}
     />
   {:else if appPlugin}
-    <div class="grid flex-1 place-items-center p-4 text-[13px] text-fg-3">App has no UI entry.</div>
+<div class="grid flex-1 place-items-center p-4">
+      <EmptyState icon={Puzzle} title="App has no UI entry." description="This app does not provide a UI entry to show here." />
+    </div>
   {:else}
-    <div class="grid flex-1 place-items-center text-[13px] text-fg-3">Loading app…</div>
+<div class="grid flex-1 place-items-center p-4" role="status">
+      <div class="flex items-center gap-2 text-[13px] text-fg-3">
+        <span class="size-4 animate-spin rounded-full border-2 border-fg-4 border-t-transparent" aria-hidden="true"></span>
+        <span>Loading app…</span>
+      </div>
+    </div>
   {/if}
 {/snippet}
 {#snippet appSettingsPage(project: Project)}
@@ -697,7 +724,12 @@
         {:else if view === 'appSession' && sessionCurrent}
           {@render sessionPane()}
         {:else if view === 'appSession'}
-          <div class="grid flex-1 place-items-center text-[13px] text-fg-3">Loading session…</div>
+<div class="grid flex-1 place-items-center p-4" role="status">
+          <div class="flex items-center gap-2 text-[13px] text-fg-3">
+            <span class="size-4 animate-spin rounded-full border-2 border-fg-4 border-t-transparent" aria-hidden="true"></span>
+            <span>Loading session…</span>
+          </div>
+        </div>
         {:else}
           {@render appPluginMount()}
         {/if}
@@ -718,7 +750,12 @@
       </div>
     </div>
   {:else}
-    <div class="grid h-[100dvh] place-items-center bg-surface-0 text-[13px] text-fg-3">Loading app…</div>
+<div class="grid h-[100dvh] place-items-center bg-surface-0 p-4 text-[13px] text-fg-3" role="status">
+      <div class="flex items-center gap-2">
+        <span class="size-4 animate-spin rounded-full border-2 border-fg-4 border-t-transparent" aria-hidden="true"></span>
+        <span>Loading app…</span>
+      </div>
+    </div>
   {/if}
 {:else}
 <div class="flex h-[100dvh] min-h-[100dvh] overflow-x-clip">
@@ -750,12 +787,14 @@
         builds={sessionRuntime.builds}
         hasMore={sessionRuntime.sessionsHasMore}
         loadingMore={sessionRuntime.sessionsLoadingMore}
+        loading={sessionRuntime.loading}
         totalCount={sessionRuntime.sessionsTotal}
         onloadmore={sessionRuntime.loadMoreSessions}
         onfilterchange={sessionRuntime.handleSessionFilterChange}
         onselect={select}
         onrename={(session, title) => void renameSession(session, title)}
         ondelete={(session) => void deleteSession(session)}
+        onnew={startSession}
         onpalette={() => (paletteOpen = true)}
       />
     </Sidebar>
@@ -829,7 +868,7 @@
                 onclick={(event) => { event.stopPropagation(); detailsTab = 'context'; detailsOpen = true; }}
               >
                 <span class="size-1.5 shrink-0 rounded-full bg-brand shadow-[0_0_8px_rgba(235,83,36,0.8)]" aria-hidden="true"></span>
-                <span class="truncate">{projectOf.name} · {contextPctValue}% ctx</span>
+<span class="truncate">{projectOf.name}{contextPctValue != null ? ` · ${contextPctValue}% ctx` : ''}</span>
               </button>
             {/if}
           </div>
@@ -947,6 +986,22 @@
     {/if}
 
     <div class="ui-mobile-stage grid min-h-0 min-w-0 flex-1">
+      {#if workspaceSkeleton}
+        <div class="col-start-1 row-start-1 mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-3 px-3.5 py-3 sm:px-6" role="status" aria-label="Loading workspace">
+          <span class="skeleton-shimmer h-9 w-full rounded-full"></span>
+          <span class="skeleton-shimmer h-8 w-full rounded-full"></span>
+          {#each [0, 1, 2, 3, 4] as _}
+            <div class="flex min-h-[58px] items-center gap-3 rounded-xl border border-white/[0.08] bg-surface-card/70 px-3 py-3">
+              <span class="skeleton-shimmer h-3 w-3 shrink-0 rounded-full"></span>
+              <div class="grid min-w-0 flex-1 gap-1.5">
+                <span class="skeleton-shimmer h-3.5 w-40 max-w-full rounded"></span>
+                <span class="skeleton-shimmer h-3 w-24 rounded"></span>
+              </div>
+            </div>
+          {/each}
+          <span class="sr-only">Loading workspace…</span>
+        </div>
+      {:else}
       {#key viewKey}
         <div
           class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-1 flex-col"
@@ -1031,16 +1086,16 @@
           builds={sessionRuntime.builds}
           hasMore={sessionRuntime.sessionsHasMore}
           loadingMore={sessionRuntime.sessionsLoadingMore}
+          loading={sessionRuntime.loading}
           totalCount={sessionRuntime.sessionsTotal}
           onloadmore={sessionRuntime.loadMoreSessions}
           onfilterchange={sessionRuntime.handleSessionFilterChange}
           onselect={select}
           onrename={(session, title) => void renameSession(session, title)}
           ondelete={(session) => void deleteSession(session)}
+          onnew={startSession}
         />
       </ProjectPage>
-    {:else if sessionRuntime.loading}
-      <div class="grid flex-1 place-items-center text-[13px] text-fg-3">Loading…</div>
     {:else if view === 'cache' && current}
       <PluginGate pluginId="plugin.cache" title="Prompt cache is disabled" description="Enable plugin.cache in Plugins to view prompt cache.">
         <CacheView sessionId={current.id} status={sessionRuntime.feed.status} />
@@ -1059,14 +1114,12 @@
       {@render sessionPane()}
     {:else}
       <div class="grid flex-1 place-items-center">
-        <div class="flex flex-col items-center gap-3 text-center">
-          <p class="text-[13px] text-fg-3">No Session selected. Create one to start.</p>
-          <button class="btn btn-pri" onclick={startSession}>New session</button>
-        </div>
+        <EmptyState icon={MessageSquare} title="No Session selected." description="Create one to start." actionLabel="New session" onaction={() => startSession()} />
       </div>
     {/if}
         </div>
       {/key}
+      {/if}
     </div>
   </main>
 </div>

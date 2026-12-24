@@ -298,6 +298,8 @@ it('renders no build line for a Session without a link', () => {
   const now = Date.now();
   render(SessionList, {
     ...base,
+
+
     projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
     projectId: 'p',
 
@@ -394,13 +396,19 @@ it('filters the compact sidebar by status and time, keeping a family whole', asy
   expect(view.queryByText('Ancient')).toBeNull();
 });
 
-it('says so when no Session matches the sidebar filters', async () => {
+it('explains an empty filter result and lets you clear it', async () => {
   const view = render(SessionList, {
     ...sidebar,
     sessions: [{ id: 'a', projectId: 'p', title: 'One', model: 'x', createdAt: 0, updatedAt: Date.now() }]
   });
-  await fireEvent.input(view.getByLabelText('Search sessions'), { target: { value: 'zzz' } });
-  expect(view.getByText('No Sessions match.')).toBeTruthy();
+  const search = view.getByLabelText('Search sessions');
+  await fireEvent.input(search, { target: { value: 'zzz' } });
+  const title = view.getByText('No Sessions match');
+  expect(title.closest('[data-empty-state]')?.querySelector('svg')).toBeTruthy();
+  expect(view.queryByText('No Sessions match.')).toBeNull();
+  await fireEvent.click(view.getByRole('button', { name: 'Clear filters' }));
+  expect((search as HTMLInputElement).value).toBe('');
+  expect(view.getByText('One')).toBeTruthy();
 });
 
 it('searches and filters the full-page Sessions tab, not just the sidebar', async () => {
@@ -741,4 +749,40 @@ it('fades in filtered rows when a sidebar filter changes', async () => {
   await waitFor(() =>
     expect(rowAnimateCalls().slice(before).some((call) => (call.target as HTMLElement).dataset?.rowKind === 'session')).toBe(true)
   );
+});
+
+it('shows a matched loading skeleton before sessions arrive', async () => {
+  const view = render(SessionList, { ...sidebar, loading: true, sessions: [] });
+  expect(view.getByRole('status', { name: 'Loading sessions' })).toBeTruthy();
+  expect(view.queryByText('No Sessions yet')).toBeNull();
+  expect(view.queryByText('No Sessions match')).toBeNull();
+  await view.rerender({
+    ...sidebar,
+    loading: false,
+    sessions: [{ id: 'a', projectId: 'p', title: 'Loaded', model: 'x', createdAt: 0, updatedAt: Date.now() }]
+  });
+  expect(view.getByText('Loaded')).toBeTruthy();
+  expect(view.queryByRole('status', { name: 'Loading sessions' })).toBeNull();
+});
+
+it('offers New session from an empty session list', async () => {
+  const onnew = vi.fn();
+  const view = render(SessionList, { ...sidebar, sessions: [], onnew });
+  const title = view.getByText('No Sessions yet');
+  expect(title.closest('[data-empty-state]')?.querySelector('svg')).toBeTruthy();
+  expect(view.getByText('Start one with New session.')).toBeTruthy();
+  await fireEvent.click(view.getByRole('button', { name: 'New session' }));
+  expect(onnew).toHaveBeenCalledTimes(1);
+});
+
+it('resets the selected status filter when clearing an empty result', async () => {
+  const view = render(SessionList, {
+    ...sidebar,
+    sessions: [{ id: 'old', projectId: 'p', title: 'Old one', model: 'x', createdAt: 0, updatedAt: 0 }]
+  });
+  await fireEvent.click(view.getByRole('radio', { name: 'Active' }));
+  expect(await view.findByText('No Sessions match')).toBeTruthy();
+  await fireEvent.click(view.getByRole('button', { name: 'Clear filters' }));
+  expect(view.getByRole('radio', { name: 'All' }).getAttribute('aria-checked')).toBe('true');
+  expect(view.getByText('Old one')).toBeTruthy();
 });

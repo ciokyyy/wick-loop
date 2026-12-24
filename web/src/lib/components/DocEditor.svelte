@@ -267,5 +267,17 @@
       </ul>
     </div>
   {/if}
-  <div class="doc-editor issue-editor" data-testid="doc-editor" bind:this={host}></div>
+  <div class="relative {ready ? '' : 'min-h-[260px]'}">
+    <div class="doc-editor issue-editor" data-testid="doc-editor" bind:this={host}></div>
+    {#if !ready}
+      <div class="absolute inset-0 grid content-start gap-2.5 rounded-xl bg-sidebar p-1" role="status" aria-label="Loading editor">
+        <span class="skeleton-shimmer h-5 w-1/2 rounded-md"></span>
+        <span class="skeleton-shimmer h-3.5 w-full rounded-md"></span>
+        <span class="skeleton-shimmer h-3.5 w-11/12 rounded-md"></span>
+        <span class="skeleton-shimmer h-3.5 w-4/5 rounded-md"></span>
+        <span class="skeleton-shimmer h-24 w-full rounded-xl"></span>
+        <span class="sr-only">Loading editor…</span>
+      </div>
+    {/if}
+  </div>
 </div>

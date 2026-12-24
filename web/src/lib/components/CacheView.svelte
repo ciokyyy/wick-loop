@@ -4,6 +4,9 @@
   import { coldStart, latestHit, percentLabel, sessionHit, trendPoints } from '$lib/cache';
   import CacheTrend from './CacheTrend.svelte';
   import ScrollList from './ui/scroll-list.svelte';
+  import Database from '@lucide/svelte/icons/database';
+  import Boxes from '@lucide/svelte/icons/boxes';
+  import EmptyState from './EmptyState.svelte';
   import * as Table from './ui/table';
   const RECENT = 10;
   const HISTORY = 200;
@@ -53,18 +56,16 @@
 {#if failure}
   <div class="rounded-xl border border-status-failed/40 bg-status-failed/10 p-4 text-[13px] text-failed-fg shadow-card" role="alert">{failure}</div>
 {:else if rows === null}
-  <div class="grid flex-1 place-items-center rounded-2xl border border-white/[0.08] bg-surface-1/70 p-8 text-[13px] text-fg-3" role="status">
-    <span class="live-shimmer inline-block rounded-lg px-4 py-2">Loading…</span>
+  <div class="grid flex-1 place-items-center rounded-2xl border border-white/[0.08] bg-surface-1/70 p-8 text-[13px] text-fg-3" role="status" aria-label="Loading prompt cache">
+    <div class="flex items-center gap-2">
+      <span class="size-4 animate-spin rounded-full border-2 border-fg-4 border-t-transparent" aria-hidden="true"></span>
+      <span class="live-shimmer inline-block rounded-lg px-2 py-1">Loading…</span>
+    </div>
   </div>
 {:else if loaded.length === 0}
-  <p class="rounded-2xl border border-dashed border-white/[0.12] bg-surface-1/50 p-4 text-[13px] text-fg-3">
-    No model requests yet. Each request's prompt-cache counts appear here once the provider answers.
-  </p>
+  <EmptyState icon={Database} title="No model requests yet." description="Each request's prompt-cache counts appear here once the provider answers." />
 {:else if !reported}
-  <p class="rounded-2xl border border-dashed border-white/[0.12] bg-surface-1/50 p-4 text-[13px] text-fg-3">
-    The provider reports no cache fields for this Session, so no hit rate is shown. Caching may be
-    unsupported, or the prompts are below the provider's minimum prompt size for caching.
-  </p>
+  <EmptyState icon={Database} title="Cache fields unavailable" description="The provider reports no cache fields for this Session, so no hit rate is shown. Caching may be unsupported, or the prompts are below the provider's minimum prompt size for caching." />
 {:else}
   <div class="flex flex-col gap-5">
     <section class="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="Prompt-cache hit rate">
@@ -152,7 +153,7 @@
           <div class="border-t border-white/[0.07] px-3 py-2 font-mono text-[10.5px] text-fg-4">Total saved {blocks.totalSavedTokens.toLocaleString()} tokens</div>
         </div>
       {:else}
-        <p class="rounded-2xl border border-dashed border-white/[0.12] bg-surface-1/50 p-3 text-[12px] text-fg-4">No compressed blocks in this Session yet.</p>
+<EmptyState icon={Boxes} title="No compressed blocks in this Session yet." description="Compressed history appears here after the proxy folds turns." />
       {/if}
     </section>
   </div>

@@ -3,6 +3,8 @@
   import { normalizeStatus } from '$lib/docs';
   import type { BuildDetail } from '$lib/api/types';
   import ScrollList from './ui/scroll-list.svelte';
+  import FileText from '@lucide/svelte/icons/file-text';
+  import EmptyState from './EmptyState.svelte';
   import * as Table from './ui/table';
 
   let { sessionId }: { sessionId: string } = $props();
@@ -70,12 +72,13 @@
 {#if banner}
   <p class="rounded-2xl border border-white/[0.08] bg-surface-1 p-4 text-[13px] text-fg-2 shadow-card" role="status">{banner}</p>
 {:else if missing}
-  <p class="rounded-2xl border border-dashed border-white/[0.12] bg-surface-1/50 p-4 text-[13px] text-fg-3" role="status">
-    No build linked
-  </p>
+  <EmptyState icon={FileText} title="No build linked" description="Link a build to this Session to see spec progress." />
 {:else if detail === null && !failure}
-  <div class="grid flex-1 place-items-center rounded-xl border border-border/80 bg-surface-1/60 p-8 text-[13px] text-fg-3" role="status">
-    <span class="live-shimmer inline-block rounded-lg px-4 py-2">Loading…</span>
+  <div class="grid flex-1 place-items-center rounded-xl border border-border/80 bg-surface-1/60 p-8 text-[13px] text-fg-3" role="status" aria-label="Loading spec">
+    <div class="flex items-center gap-2">
+      <span class="size-4 animate-spin rounded-full border-2 border-fg-4 border-t-transparent" aria-hidden="true"></span>
+      <span class="live-shimmer inline-block rounded-lg px-2 py-1">Loading…</span>
+    </div>
   </div>
 {/if}
 {#if detail}

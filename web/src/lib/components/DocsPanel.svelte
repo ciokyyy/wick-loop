@@ -35,6 +35,8 @@
     openEditor?: ((page: string, board: string) => void) | null;
   } = $props();
 
+  let docsLoading = $state(true);
+  let editorLoading = $state(false);
   let docs = $state<DocSummaryDto[]>([]);
   let current = $state<DocDto | null>(null);
   let text = $state('');
@@ -204,6 +206,7 @@
   }
 
   function apply(result: { list: DocSummaryDto[]; detail: DocDto | null }) {
+    docsLoading = false;
     docs = result.list;
     const detail = result.detail;
     if (!detail) return;
@@ -222,18 +225,23 @@
     errorMessage = '';
     upsertSummary(detail);
   }
-
   async function refreshNow() {
+    docsLoading = true;
     try {
       apply(await load(projectId));
     } catch (error) {
+      docsLoading = false;
       setFailure(error);
     }
   }
 
   $effect(() => {
     const pid = projectId;
-    const stop = pollVisible(() => load(pid), apply, 5000);
+    docsLoading = true;
+    const stop = pollVisible(() => load(pid), apply, 5000, (error) => {
+      docsLoading = false;
+      setFailure(error);
+    });
     return stop;
   });
 
@@ -317,13 +325,20 @@
     conflict = false;
     changedOnDisk = false;
     moveSpec = '';
+    editorLoading = true;
+    current = null;
+    isNew = false;
+    showDetail = true;
     try {
       const loaded = await api.doc(projectId, path);
       applySaved(loaded);
       sourceMode = false;
       dirty = false;
     } catch (error) {
+      showDetail = false;
       setFailure(error);
+    } finally {
+      editorLoading = false;
     }
   }
 
@@ -715,7 +730,20 @@
           </div>
         {/if}
 
-        {#if docs.length === 0}
+        {#if docsLoading && docs.length === 0}
+          <div class="grid gap-2.5" role="status" aria-label="Loading docs">
+            {#each [0, 1, 2] as item (item)}
+              <div class="flex items-center gap-2.5 rounded-2xl border border-white/[0.08] bg-surface-card p-3">
+                <span class="skeleton-shimmer size-8 shrink-0 rounded-lg"></span>
+                <div class="min-w-0 flex-1 space-y-1.5">
+                  <span class="skeleton-shimmer block h-3.5 w-2/5 rounded-md"></span>
+                  <span class="skeleton-shimmer block h-3 w-1/3 rounded-md"></span>
+                </div>
+              </div>
+            {/each}
+            <span class="sr-only">Loading docs…</span>
+          </div>
+        {:else if docs.length === 0 && !errorMessage}
           <div class="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-white/[0.1] bg-surface-card/60 px-4 py-10 text-center" role="status">
             <span class="grid size-10 place-items-center rounded-2xl bg-surface-2 text-fg-soft">
               <FileText class="size-5" />
@@ -723,7 +751,7 @@
             <p class="font-display text-[13px] font-medium text-fg-2">No docs yet</p>
             <p class="max-w-[280px] text-[11.5px] leading-relaxed text-fg-4">Create a decision, design, issue, ADR, or guide with New.</p>
           </div>
-        {:else}
+        {:else if docs.length > 0}
           {#if grouped.specs.length > 0}
             <section class="flex flex-col gap-2" aria-label="Specs">
               <h3 class="font-mono text-[10px] tracking-[0.12em] text-fg-soft uppercase">Specs</h3>
@@ -756,6 +784,30 @@
   {:else}
     <div class="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-4">
       <div class="mx-auto flex max-w-[820px] flex-col gap-3">
+        {#if editorLoading}
+          <div class="grid gap-3 py-1" role="status" aria-label="Loading editor">
+            <div class="flex items-center gap-2.5">
+              <span class="skeleton-shimmer size-9 shrink-0 rounded-xl"></span>
+              <div class="min-w-0 flex-1 space-y-2">
+                <span class="skeleton-shimmer block h-3 w-16 rounded-md"></span>
+                <span class="skeleton-shimmer block h-5 w-1/2 rounded-md"></span>
+                <span class="skeleton-shimmer block h-3 w-2/5 rounded-md"></span>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <span class="skeleton-shimmer h-9 w-24 rounded-xl"></span>
+              <span class="skeleton-shimmer h-9 w-16 rounded-xl"></span>
+              <span class="skeleton-shimmer ml-auto h-9 w-20 rounded-xl"></span>
+            </div>
+            <div class="grid gap-2.5 rounded-2xl border border-white/[0.08] bg-surface-card p-4 shadow-card">
+              <span class="skeleton-shimmer h-4 w-1/3 rounded-md"></span>
+              <span class="skeleton-shimmer h-3.5 w-full rounded-md"></span>
+              <span class="skeleton-shimmer h-3.5 w-11/12 rounded-md"></span>
+              <span class="skeleton-shimmer h-24 w-full rounded-xl border border-white/[0.06]"></span>
+            </div>
+            <span class="sr-only">Loading editor…</span>
+          </div>
+        {:else}
         <header class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0 flex-1">
             <p class="font-mono text-[9.5px] tracking-[0.1em] text-fg-soft uppercase">
@@ -1103,7 +1155,14 @@
                     looseIssue={Boolean(current && !current.spec)}
                   />
                 {:else}
-                  <p class="py-8 text-center text-[12.5px] text-fg-4" role="status">Loading editor…</p>
+                  <div class="grid gap-2.5 py-1" role="status" aria-label="Loading editor">
+                    <span class="skeleton-shimmer h-5 w-1/3 rounded-md"></span>
+                    <span class="skeleton-shimmer h-3.5 w-full rounded-md"></span>
+                    <span class="skeleton-shimmer h-3.5 w-11/12 rounded-md"></span>
+                    <span class="skeleton-shimmer h-3.5 w-4/5 rounded-md"></span>
+                    <span class="skeleton-shimmer h-24 w-full rounded-xl border border-white/[0.06]"></span>
+                    <span class="sr-only">Loading editor…</span>
+                  </div>
                 {/if}
               </div>
             {/if}
@@ -1112,6 +1171,7 @@
             <p class="text-[11.5px] text-fg-4">Saving writes your text over the disk version.</p>
           {/if}
         </div>
+        {/if}
       </div>
     </div>
   {/if}

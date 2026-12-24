@@ -736,3 +736,16 @@ describe('Grill answers in Feed', () => {
     expect(writeText).toHaveBeenCalledWith('dictated words');
   });
 });
+
+describe('load and empty states', () => {
+  it('shows a transcript skeleton while replay hydrates instead of an empty transcript', async () => {
+    const view = render(Feed, { feed: state([]), hydrating: true });
+    expect(view.getByRole('status', { name: 'Loading transcript' })).toBeTruthy();
+    expect(view.queryByText(/No messages yet/)).toBeNull();
+    await view.rerender({ feed: state([]), hydrating: false });
+    expect(view.queryByRole('status', { name: 'Loading transcript' })).toBeNull();
+    expect(view.getByText('No messages yet')).toBeTruthy();
+    expect(view.getByText('Send a prompt to start the Session.')).toBeTruthy();
+    expect(view.container.querySelector('[data-empty-state] svg')).toBeTruthy();
+  });
+});

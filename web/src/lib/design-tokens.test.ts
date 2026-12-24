@@ -127,3 +127,23 @@ describe('design tokens', () => {
     expect(rule('\\[data-slot="collapsible-panel"\\]')).toContain('var(--dur-base)');
   });
 });
+
+describe('first paint boot screen', () => {
+  it('shows the branded logo and spinner before the SPA hydrates', () => {
+    expect(html).toContain('id="wick-boot"');
+    expect(html).toContain('/icon-192.png');
+    expect(html).toMatch(/prefers-reduced-motion/);
+  });
+
+  it('keeps first paint boot colours aligned with root tokens and stops its spinner for reduced motion', () => {
+    const token = (name: string) => root.match(new RegExp(`${name}:\\s*(#[0-9a-f]{6})`))?.[1]?.toLowerCase();
+    const boot = html.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '';
+    expect(token('--surface-0')).toBe('#090a0f');
+    expect(token('--fg-1')).toBe('#f3f4f8');
+    expect(token('--brand')).toBe('#eb5324');
+    expect(boot).toContain(`background: ${token('--surface-0')}`);
+    expect(boot).toContain(`color: ${token('--fg-1')}`);
+    expect(boot).toContain(`border-top-color: ${token('--brand')}`);
+    expect(boot).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*#wick-boot \.boot-spinner\s*\{\s*animation: none;/);
+  });
+});

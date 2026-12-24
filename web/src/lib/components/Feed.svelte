@@ -4,7 +4,7 @@
   import { Spring } from 'svelte/motion';
   import { createVirtualizer } from '@tanstack/svelte-virtual';
   import type { FeedState } from '$lib/feed';
-  import { createSpring, isReducedMotion, springConfig, viewSwap } from '$lib/motion';
+import { createSpring, isReducedMotion, springConfig, viewSwap } from '$lib/motion';
   import type { OpenUIAction } from '$lib/openui/ActionBar.svelte';
   import { createGrillPairing, grillKey } from '$lib/openui/grill';
   import { parseOpenUI } from '$lib/openui/library';
@@ -14,6 +14,8 @@
     isReportSeg,
     type FeedSegment
   } from './FeedRows.svelte';
+  import EmptyState from './EmptyState.svelte';
+  import MessageSquare from '@lucide/svelte/icons/message-square';
   let {
     feed,
     projectId = '',
@@ -229,39 +231,60 @@
       class="mx-auto w-full max-w-[820px]"
       style="padding-top:{rows[0]?.start ?? 0}px;padding-bottom:{total - (rows.at(-1)?.end ?? 0)}px"
     >
-      {#each rows as row (row.key)}
-        {@const seg = segs[row.index]}
-        {#if seg}
-          <div
-            class="flex min-w-0 flex-col rounded-xl pb-0.5 transition-colors duration-[var(--dur-base)]"
-            class:bg-surface-2={!!flash && segHas(flash, seg)}
-            data-index={row.index}
-            data-flash={flash && segHas(flash, seg) ? 'true' : undefined}
-            use:measureRow
-          >
-            <FeedRows
-              {seg}
-              {feed}
-              {sessionId}
-              {projectId}
-              {liveThinking}
-              tail={row.index === segs.length - 1}
-              grouped={isReportSeg(segs[row.index - 1]) || isReportSeg(segs[row.index + 1])}
-              {arrived}
-              {opened}
-              ontoggle={toggle}
-              {onaction}
-              {pairing}
-            />
-          </div>
-        {/if}
-      {/each}
+      {#if hydrating && feed.items.length === 0}
+        <div class="grid gap-4 py-2" role="status" aria-label="Loading transcript">
+          {#each [0, 1, 2] as idx (idx)}
+            <div class="flex gap-3 {idx % 2 ? 'flex-row-reverse' : ''}">
+              <span class="skeleton-shimmer size-7 shrink-0 rounded-full"></span>
+              <div class="grid min-w-0 flex-1 gap-2 {idx % 2 ? 'justify-items-end' : ''}">
+                <span class="skeleton-shimmer h-3 w-24 rounded"></span>
+                <span class="skeleton-shimmer h-16 w-full max-w-[560px] rounded-2xl"></span>
+              </div>
+            </div>
+          {/each}
+          <span class="sr-only">Loading transcript…</span>
+        </div>
+      {:else}
+        <div class="fade-in">
+        {#each rows as row (row.key)}
+          {@const seg = segs[row.index]}
+          {#if seg}
+            <div
+              class="flex min-w-0 flex-col rounded-xl pb-0.5 transition-colors duration-[var(--dur-base)]"
+              class:bg-surface-2={!!flash && segHas(flash, seg)}
+              data-index={row.index}
+              data-flash={flash && segHas(flash, seg) ? 'true' : undefined}
+              use:measureRow
+            >
+              <FeedRows
+                {seg}
+                {feed}
+                {sessionId}
+                {projectId}
+                {liveThinking}
+                tail={row.index === segs.length - 1}
+                grouped={isReportSeg(segs[row.index - 1]) || isReportSeg(segs[row.index + 1])}
+                {arrived}
+                {opened}
+                ontoggle={toggle}
+                {onaction}
+                {pairing}
+              />
+            </div>
+          {/if}
+        {/each}
+        </div>
+      {/if}
     </div>
 
-    {#if feed.items.length === 0}
-      <p class="py-10 text-center text-[13px] text-fg-3">
-        No messages yet. Send a prompt to start the Session.
-      </p>
+    {#if !hydrating && feed.items.length === 0}
+      <div class="mx-auto w-full max-w-[820px] py-10">
+        <EmptyState
+          icon={MessageSquare}
+          title="No messages yet"
+          description="Send a prompt to start the Session."
+        />
+      </div>
     {/if}
   </div>
 

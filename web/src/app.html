@@ -10,9 +10,25 @@
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <style>
+      #wick-boot { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: #090a0f; color: #f3f4f8; font-family: ui-sans-serif, system-ui, sans-serif; }
+      #wick-boot .boot-card { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+      #wick-boot img { width: 44px; height: 44px; border-radius: 12px; }
+      #wick-boot .boot-label { font-size: 13px; font-weight: 600; letter-spacing: 0.02em; }
+      #wick-boot .boot-spinner { width: 18px; height: 18px; border-radius: 9999px; border: 2px solid rgba(255, 255, 255, 0.14); border-top-color: #eb5324; animation: wick-boot-spin 720ms linear infinite; }
+      @keyframes wick-boot-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { #wick-boot .boot-spinner { animation: none; } }
+    </style>
     %sveltekit.head%
   </head>
   <body class="h-full" data-sveltekit-preload-data="hover">
+    <div id="wick-boot" role="status" aria-label="Loading Wick">
+      <div class="boot-card">
+        <img src="/icon-192.png" alt="" width="44" height="44" />
+        <span class="boot-label">Wick</span>
+        <span class="boot-spinner" aria-hidden="true"></span>
+      </div>
+    </div>
     <div class="h-full">%sveltekit.body%</div>
   </body>
 </html>

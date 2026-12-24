@@ -298,6 +298,8 @@ it('openStatusStream batches status updates, refreshes unknown sessions, and syn
   expect(sessionRuntime.builds.get('s1')).toEqual(summary);
   expect(typeof stop).toBe('function');
 
+
+
   pluginStore.plugins = [pluginEntry('plugin.spec', false)];
   sessionRuntime.syncBuildPolling();
   expect(sessionRuntime.builds.size).toBe(0);
@@ -434,4 +436,18 @@ it('clears hydrating on closeStream and switching Sessions', () => {
   sessionRuntime.openStream('s1');
   sessionRuntime.closeStream();
   expect(sessionRuntime.hydrating).toBe(false);
+});
+
+it('keeps hydrating when the snapshot timer expires with no snapshot or pending events', async () => {
+  vi.useFakeTimers();
+  sessionRuntime.selected = 's1';
+  sessionRuntime.openStream('s1');
+  expect(sessionRuntime.hydrating).toBe(true);
+  vi.advanceTimersByTime(1500);
+  expect(sessionRuntime.hydrating).toBe(true);
+  const stream = FakeEventSource.instances.at(-1)!;
+  stream.emit('message', makeEvent(1, 's1', 'prompt', { text: 'Late event' }));
+  await vi.runAllTimersAsync();
+  expect(sessionRuntime.hydrating).toBe(false);
+  expect(sessionRuntime.feed.items.some((item) => item.text === 'Late event')).toBe(true);
 });

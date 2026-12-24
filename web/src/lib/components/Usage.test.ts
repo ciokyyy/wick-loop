@@ -43,3 +43,49 @@ it('links a signed-out provider to the Providers page', async () => {
   expect(screen.getByText('Off')).toBeTruthy();
   vi.restoreAllMocks();
 });
+
+it('shows a matched skeleton until provider usage is ready, without empty provider cards', async () => {
+  vi.spyOn(api, 'listProviders').mockResolvedValue([
+    { id: 'claude', name: 'Claude', signedIn: true, auth: 'login', accounts: [] }
+  ]);
+  let resolveUsage!: (value: Awaited<ReturnType<typeof api.providerUsage>>) => void;
+  const usage = vi.spyOn(api, 'providerUsage').mockReturnValue(new Promise((resolve) => { resolveUsage = resolve; }));
+  render(Usage);
+  expect(screen.getByRole('status', { name: 'Loading usage' })).toBeTruthy();
+  expect(screen.queryByText('Reading usage…')).toBeNull();
+  await waitFor(() => expect(usage).toHaveBeenCalled());
+  expect(screen.queryByText('Reading usage…')).toBeNull();
+  expect(screen.queryByText('Claude')).toBeNull();
+  resolveUsage({ windows: [{ label: '5-hour', usedPercent: 42, resetsAt: null }], balance: null, error: null });
+  expect(await screen.findByText('42% used')).toBeTruthy();
+  expect(screen.getAllByText('Claude').length).toBeGreaterThan(0);
+  expect(screen.queryByRole('status', { name: 'Loading usage' })).toBeNull();
+  vi.restoreAllMocks();
+});
+
+it('shows an explained empty state with a retry action when the daemon reports no providers', async () => {
+  const listProviders = vi.spyOn(api, 'listProviders').mockResolvedValue([]);
+  render(Usage);
+  expect(await screen.findByText('No usage providers')).toBeTruthy();
+  expect(screen.getByText('No providers reported by the daemon. Connect one on Providers to see usage.')).toBeTruthy();
+  expect(document.querySelector('[data-empty-state] svg')).toBeTruthy();
+  await fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+  await waitFor(() => expect(listProviders).toHaveBeenCalledTimes(2));
+  vi.restoreAllMocks();
+});
+
+it('keeps the Refresh label on the initial skeleton and fades provider cards in', async () => {
+  vi.spyOn(api, 'listProviders').mockResolvedValue([
+    { id: 'claude', name: 'Claude', signedIn: true, auth: 'login', accounts: [] }
+  ]);
+  let resolveUsage!: (value: Awaited<ReturnType<typeof api.providerUsage>>) => void;
+  vi.spyOn(api, 'providerUsage').mockReturnValue(new Promise((resolve) => { resolveUsage = resolve; }));
+  const view = render(Usage);
+  expect(screen.getByRole('status', { name: 'Loading usage' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Refreshing…' })).toBeNull();
+  resolveUsage({ windows: [{ label: '5-hour', usedPercent: 42, resetsAt: null }], balance: null, error: null });
+  expect(await screen.findByText('42% used')).toBeTruthy();
+  expect(view.container.querySelector('.fade-in')).toBeTruthy();
+  vi.restoreAllMocks();
+});

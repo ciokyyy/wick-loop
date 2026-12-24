@@ -3,13 +3,15 @@ import type { BuildSummary } from './api/types';
 export function pollVisible<T>(
   load: () => Promise<T>,
   apply: (value: T) => void,
-  ms: number
+  ms: number,
+  onError?: (error: unknown) => void
 ): () => void {
   const refresh = () => {
     if (document.visibilityState !== 'visible') return;
     load()
       .then(apply)
-      .catch(() => {
+      .catch((error) => {
+        onError?.(error);
       });
   };
   refresh();

@@ -298,6 +298,8 @@ it('does not mount SkillDetail when plugin.skills is disabled', async () => {
   setPage('/skills/[name]', '/p/p1/skills/web-ui', { project: 'p1', name: 'web-ui' });
   stubBoot([entry('plugin.skills', false)], [session]);
   const detail = vi.spyOn(api, 'skillDetail').mockResolvedValue({} as never);
+
+
   const history = vi.spyOn(api, 'skillHistory').mockResolvedValue([] as never);
 
   const view = render(Layout, { children: child });
@@ -1210,4 +1212,27 @@ it('animates global settings routes only on the route stage', async () => {
   expect(held.filter((a) => Number(a.options.duration) === 240).length).toBe(1);
   expect(held.some((a) => a.target !== incoming && incoming.contains(a.target))).toBe(false);
   finishHeld(held);
+});
+
+it('removes the first-paint boot screen once the shell mounts', async () => {
+  setPage('/usage', '/usage');
+  stubBoot([]);
+  document.body.insertAdjacentHTML('beforeend', '<div id="wick-boot"><span>Wick</span></div>');
+  render(Layout, { children: child });
+  await waitFor(() => expect(document.getElementById('wick-boot')).toBeNull());
+});
+
+it('shows one workspace skeleton while boot data loads and removes it once loaded', async () => {
+  setPage('/p/[project]/s/[session]', '/p/p1/s/s1', { project: 'p1', session: 's1' });
+  stubBoot([], [session], [project]);
+  let resolveProjects!: (projects: typeof project[]) => void;
+  vi.mocked(api.listProjects).mockReturnValue(new Promise((resolve) => { resolveProjects = resolve; }) as never);
+  const view = render(Layout, { children: child });
+  const stage = view.container.querySelector('main > .ui-mobile-stage') as HTMLElement;
+  expect(screen.getByRole('status', { name: 'Loading workspace' })).toBeTruthy();
+  expect(stage.children.length).toBe(1);
+  expect(screen.queryByText('No Session selected.')).toBeNull();
+  resolveProjects([project]);
+  await waitFor(() => expect(screen.queryByRole('status', { name: 'Loading workspace' })).toBeNull());
+  expect(stage.children.length).toBe(1);
 });

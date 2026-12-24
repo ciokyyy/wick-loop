@@ -49,7 +49,7 @@ it('renders the five Project settings tabs and marks the one the URL names', asy
 
 it('shows the Skills view on the Skills tab', async () => {
   render(ProjectPage, { project, tab: 'skills' });
-  expect(await screen.findByText('This project (0)')).toBeTruthy();
+  expect(await screen.findByText('No skills here')).toBeTruthy();
 });
 
 it('puts the Session list on the Sessions tab without a settings tab bar', () => {

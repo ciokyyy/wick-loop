@@ -54,5 +54,41 @@ it('skips the fetch and shows no error when plugin.skills is disabled', async ()
   await Promise.resolve();
   expect(listSkills).not.toHaveBeenCalled();
   expect(screen.queryByText(/404|failed/i)).toBeNull();
-  expect(screen.getAllByText('No skills here.').length).toBeGreaterThan(0);
+  expect(screen.getByText('No skills here')).toBeTruthy();
+  expect(document.querySelector('[data-empty-state] svg')).toBeTruthy();
+});
+
+it('shows a matched skeleton until skills resolve, not count-zero empty groups', async () => {
+  let resolveSkills!: (skills: Awaited<ReturnType<typeof api.listSkills>>) => void;
+  vi.spyOn(api, 'listSkills').mockReturnValue(new Promise((resolve) => { resolveSkills = resolve; }));
+  render(Skills, { projectId: 'p', onopen: vi.fn() });
+  expect(screen.getByRole('status', { name: 'Loading skills' })).toBeTruthy();
+  expect(screen.queryByText('This project (0)')).toBeNull();
+  expect(screen.queryByText('Global (0)')).toBeNull();
+  expect(screen.queryByText('No skills here')).toBeNull();
+  resolveSkills([{ name: 'web-ui', description: 'SvelteKit work', project: true, origin: 'agent', path: '/p/.agents/skills/web-ui/SKILL.md' }]);
+  expect(await screen.findByText('This project (1)')).toBeTruthy();
+  expect(screen.queryByRole('status', { name: 'Loading skills' })).toBeNull();
+});
+
+it('explains a filtered empty list and clears filters', async () => {
+  vi.spyOn(api, 'listSkills').mockResolvedValue([
+    { name: 'web-ui', description: 'SvelteKit work', project: true, origin: 'agent', path: '/p/.agents/skills/web-ui/SKILL.md' }
+  ]);
+  render(Skills, { projectId: 'p', onopen: vi.fn() });
+  expect(await screen.findByText('This project (1)')).toBeTruthy();
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Search skills' }), { target: { value: 'zzz' } });
+  const title = screen.getByText('No skills match');
+  expect(title.closest('[data-empty-state]')?.querySelector('svg')).toBeTruthy();
+  await fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+  expect((screen.getByRole('textbox', { name: 'Search skills' }) as HTMLInputElement).value).toBe('');
+  expect(screen.getByText('This project (1)')).toBeTruthy();
+});
+
+it('hides false empty states when skills fail to load', async () => {
+  vi.spyOn(api, 'listSkills').mockRejectedValue(new Error('skills unavailable'));
+  render(Skills, { projectId: 'p', onopen: vi.fn() });
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(screen.queryByText('No skills here')).toBeNull();
+  expect(screen.queryByText('No skills match')).toBeNull();
 });

@@ -1,6 +1,8 @@
 <script lang="ts">
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import Search from '@lucide/svelte/icons/search';
+  import EmptyState from './EmptyState.svelte';
   import {
     Command,
     CommandEmpty,
@@ -84,7 +86,7 @@
           />
         {/if}
         <CommandEmpty>
-          <p class="px-3 py-4 text-[13px] text-fg-3">No matching models.</p>
+<EmptyState icon={Search} title="No matching models." description="Try another search." />
         </CommandEmpty>
         <CommandList data-testid="model-viewport" class="max-h-[min(45dvh,360px)] overflow-y-auto p-1.5">
           {#each groups as [heading, items] (heading)}

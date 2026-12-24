@@ -10,6 +10,9 @@
   } from '@ui-sdk/svelte/password-input';
   import { toast } from '$lib/toast';
   import Brand from './Brand.svelte';
+  import Plug from '@lucide/svelte/icons/plug';
+  import Search from '@lucide/svelte/icons/search';
+  import EmptyState from './EmptyState.svelte';
   import ScrollList from './ui/scroll-list.svelte';
   import { onDestroy, onMount } from 'svelte';
   import { api } from '$lib/api';
@@ -475,7 +478,9 @@
           </ScrollList>
         {/if}
         {#if connected.length === 0}
-          <p class="px-4 py-4 text-[13px] text-fg-4 sm:px-6">No provider connected.</p>
+<div class="px-4 py-4 sm:px-6">
+            <EmptyState icon={Plug} title="No provider connected." description="Connect a provider below to use its models." />
+          </div>
         {/if}
       </div>
     </div>
@@ -547,7 +552,9 @@
               </li>
             {/each}
             {#if addable.length === 0}
-              <li class="px-4 py-4 text-[13px] text-fg-4 sm:px-6">No provider matches.</li>
+<li class="list-none px-4 py-4 sm:px-6">
+                <EmptyState icon={Search} title="No provider matches." description="Try a different search to see available providers." actionLabel="Clear search" onaction={() => (search = '')} />
+              </li>
             {/if}
           </ul>
         </ScrollList>

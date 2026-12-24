@@ -12,6 +12,9 @@
   import Switch from '$lib/components/ui/switch.svelte';
   import Button from '$lib/components/ui/button.svelte';
   import ScrollList from '$lib/components/ui/scroll-list.svelte';
+  import Search from '@lucide/svelte/icons/search';
+  import Puzzle from '@lucide/svelte/icons/puzzle';
+  import EmptyState from './EmptyState.svelte';
   import * as AlertDialog from './ui/alert-dialog';
   const BUILTIN: Record<string, { title: string; description: string }> = {
     'plugin.usage': { title: 'Usage', description: 'Provider usage and cost dashboards.' },
@@ -315,9 +318,16 @@
         {/key}
       {/if}
       {#if builtins.length === 0}
-        <p class="text-[13px] text-fg-4">{pluginStore.loading ? 'Loading plugins...' : 'No built-in plugins.'}</p>
+{#if pluginStore.loading}
+          <div class="flex items-center gap-2 text-[13px] text-fg-3" role="status" aria-label="Loading plugins">
+            <span class="size-4 animate-spin rounded-full border-2 border-fg-4 border-t-transparent" aria-hidden="true"></span>
+            <span>Loading plugins…</span>
+          </div>
+        {:else}
+          <EmptyState icon={Puzzle} title="No built-in plugins." description="Built-in plugins appear here when the daemon reports them." />
+        {/if}
       {:else if filteredBuiltins.length === 0}
-        <p class="rounded-2xl border border-dashed border-border bg-surface-1/60 px-4 py-6 text-[13px] text-fg-4">No built-in plugins match these filters.</p>
+<EmptyState icon={Search} title="No built-in plugins match these filters." description="Adjust the search or status filters to see more plugins." actionLabel="Clear filters" onaction={() => { search = ''; kindFilter = 'all'; statusFilter = 'all'; }} />
       {/if}
     </section>
 {/snippet}
@@ -397,9 +407,9 @@
         {/key}
       {/if}
       {#if externals.length === 0}
-        <p class="text-[13px] text-fg-4">No external plugins installed.</p>
+<EmptyState icon={Puzzle} title="No external plugins installed." description="Install an external plugin below to extend Emberloop." />
       {:else if filteredExternals.length === 0}
-        <p class="rounded-2xl border border-dashed border-border bg-surface-1/60 px-4 py-6 text-[13px] text-fg-4">No external plugins match these filters.</p>
+<EmptyState icon={Search} title="No external plugins match these filters." description="Adjust the search or status filters to see more plugins." actionLabel="Clear filters" onaction={() => { search = ''; kindFilter = 'all'; statusFilter = 'all'; }} />
       {/if}
 
       {@render externalForm()}
