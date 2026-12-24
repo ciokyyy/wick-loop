@@ -141,22 +141,22 @@
     <h2 class="text-[14px] font-semibold text-fg-1">Repository Identity</h2>
     <div class="grid gap-4 rounded-2xl border border-border/80 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:p-6">
       <Field class="flex flex-col gap-1.5">
-        <FieldLabel class="text-[13px] text-fg-3">Name</FieldLabel>
+        <FieldLabel class="text-[12px] text-fg-3">Name</FieldLabel>
         <Input class="field" bind:value={name} />
-        <FieldDescription class="text-[13px] text-fg-4">Shown in the switcher and Session list. Does not rename the folder.</FieldDescription>
+        <FieldDescription class="text-[12px] text-fg-4">Shown in the switcher and Session list. Does not rename the folder.</FieldDescription>
       </Field>
       <Field class="flex flex-col gap-1.5">
         <div class="flex items-end gap-2">
           <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-            <FieldLabel class="text-[13px] text-fg-3">Root folder</FieldLabel>
+            <FieldLabel class="text-[12px] text-fg-3">Root folder</FieldLabel>
             <Input class="field font-mono" bind:value={root} />
           </div>
           <button class="btn ui-press shrink-0 max-sm:min-h-11" type="button" onclick={() => (pickerOpen = true)}>Browse…</button>
         </div>
         {#if rootError}
-          <p class="text-[13px] text-status-failed" role="alert">{rootError}</p>
+          <p class="text-[12px] text-status-failed" role="alert">{rootError}</p>
         {:else}
-          <FieldDescription class="text-[13px] text-fg-4">Sessions keep their history. Project rules and design file are read from the new root.</FieldDescription>
+          <FieldDescription class="text-[12px] text-fg-4">Sessions keep their history. Project rules and design file are read from the new root.</FieldDescription>
         {/if}
       </Field>
       <div class="flex flex-wrap items-center gap-2">
@@ -204,7 +204,7 @@
         </div>
       </div>
       {#if modelError}
-        <p class="text-[13px] text-status-failed" role="alert">{modelError}</p>
+        <p class="text-[12px] text-status-failed" role="alert">{modelError}</p>
       {/if}
       <div class="flex flex-wrap items-center gap-2">
         {#if modelDirty}
@@ -225,8 +225,8 @@
     <div class="flex flex-col items-start gap-4 rounded-2xl border border-status-failed-border bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:flex-row sm:items-center sm:p-6">
       <div class="grid min-w-0 flex-1 gap-1">
         <span class="text-[14px] font-semibold text-failed-fg-soft">Delete project</span>
-        <span class="text-[13px] text-fg-3">Removes it from Wick. Files in the folder are never deleted.</span>
-        <span class="text-[13px] text-fg-4">{sessionCount} {sessionCount === 1 ? 'Session belongs' : 'Sessions belong'} to it.</span>
+        <span class="text-[12px] text-fg-3">Removes it from Wick. Files in the folder are never deleted.</span>
+        <span class="text-[12px] text-fg-4">{sessionCount} {sessionCount === 1 ? 'Session belongs' : 'Sessions belong'} to it.</span>
       </div>
       <button class="btn ui-press min-h-11 shrink-0 border-status-failed-border-strong text-status-failed max-sm:w-full max-sm:justify-center" type="button" onclick={() => {
         typed = '';
@@ -247,7 +247,7 @@
       </AlertDialog.Description>
     </AlertDialog.Header>
     <Field class="flex flex-col gap-1.5">
-      <FieldLabel class="text-[13px] text-fg-3">Project name</FieldLabel>
+      <FieldLabel class="text-[12px] text-fg-3">Project name</FieldLabel>
       <Input class="field" bind:value={typed} />
     </Field>
     {#if deleteError}

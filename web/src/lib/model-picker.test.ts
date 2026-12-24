@@ -1,8 +1,13 @@
 import { fireEvent, render } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import ModelPicker from '$lib/components/ModelPicker.svelte';
 import NewSessionDialog from '$lib/components/NewSessionDialog.svelte';
 import type { Model } from '$lib/api/types';
+const originalScrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+afterEach(() => {
+  if (originalScrollIntoView) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScrollIntoView);
+  else delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+});
 
 const models: Model[] = [
   {
@@ -104,17 +109,39 @@ it('keeps the selected model when its option is selected again', async () => {
   expect(onchange).not.toHaveBeenCalledWith('');
 });
 
-it('keeps long model lists compact, searchable, and gives each option a provider logo', async () => {
+it('opens long model lists in a full-screen searchable picker scrolled to the current model', async () => {
+  const scrollIntoView = vi.fn();
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView });
   const many: Model[] = Array.from({ length: 120 }, (_, i) => ({ ...models[0], id: `m-${i}`, label: `Model ${i}` }));
   const view = render(ModelPicker, { models: many, value: 'm-0' });
   await fireEvent.click(view.getByRole('button', { name: 'Show model options' }));
-  expect(view.getByTestId('model-viewport').className).toContain('max-h-');
+  const dialog = view.getByRole('dialog');
+  expect(dialog.getAttribute('data-fullscreen')).toBe('true');
+  expect(dialog.className).toContain('fixed inset-0');
+  expect(dialog.className).not.toContain('sm:rounded-2xl');
+  const viewport = view.getByTestId('model-viewport');
+  expect(viewport.className).not.toContain('max-h-');
+  expect(viewport.className).toContain('flex-1');
+  const current = view.getByRole('option', { name: /^Model 0 ·/ });
+  expect(current.getAttribute('data-selected')).toBe('true');
+  expect(current.querySelector('[data-check="true"]')).toBeTruthy();
+  await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' }));
+  expect(current.scrollIntoView).toBe(scrollIntoView);
   await fireEvent.input(view.getByRole('combobox', { name: 'Model' }), { target: { value: 'Model 119' } });
   const rendered = view.getAllByRole('option');
   expect(rendered.length).toBe(1);
   expect(rendered[0].querySelector('svg')).toBeTruthy();
 });
 
+it('opens short model lists as a compact centered dialog with a close button', async () => {
+  const view = render(ModelPicker, { models, value: 'gemini-3.8-flash' });
+  await fireEvent.click(view.getByRole('button', { name: 'Show model options' }));
+  const dialog = view.getByRole('dialog');
+  expect(dialog.getAttribute('data-fullscreen')).toBeNull();
+  expect(dialog.className).toContain('sm:max-h-[min(84dvh,760px)]');
+  await fireEvent.click(view.getByRole('button', { name: 'Close model picker' }));
+  expect(view.queryByRole('dialog')).toBeNull();
+});
 it('exposes a reasoning effort footer when efforts are supplied', async () => {
   const oneffort = vi.fn();
   const view = render(ModelPicker, {

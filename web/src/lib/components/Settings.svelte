@@ -14,7 +14,6 @@
   import { pluginStore } from '$lib/plugins/store.svelte';
   import ModelPicker from './ModelPicker.svelte';
   import Prompts from './Prompts.svelte';
-  import ScrollList from './ui/scroll-list.svelte';
   import Button from './ui/button.svelte';
   import Slider from './ui/slider.svelte';
   import Switch from './ui/switch.svelte';
@@ -183,8 +182,8 @@
           </div>
           <div class="flex min-h-14 items-center justify-between gap-4 px-4 py-3 sm:px-6 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
             <div>
-              <div class="text-[13px] text-fg-3">Ponytail level</div>
-              <div class="text-[13px] text-fg-3">Starting level for new Sessions.</div>
+              <div class="text-[12px] text-fg-3">Ponytail level</div>
+              <div class="text-[12px] text-fg-3">Starting level for new Sessions.</div>
             </div>
             <div class="seg" role="group" aria-label="Ponytail level">
               {#each levels as level (level)}
@@ -203,10 +202,10 @@
         <div class="divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
           <div class="px-4 py-4 sm:px-6">
             <Field class="flex flex-col gap-1.5">
-              <FieldLabel class="text-[13px] font-normal text-fg-2">Base URL</FieldLabel>
-              <Input class="field font-mono text-[13px]" value={settings.base_url} placeholder="https://box.ts.net"
+              <FieldLabel class="text-[12px] font-normal text-fg-2">Base URL</FieldLabel>
+              <Input class="field font-mono text-[12px]" value={settings.base_url} placeholder="https://box.ts.net"
                 onchange={(event) => change({ base_url: (event.currentTarget as HTMLInputElement).value })} />
-              <FieldDescription class="text-[13px] leading-relaxed text-fg-4">
+              <FieldDescription class="text-[12px] leading-relaxed text-fg-4">
                 The address a browser uses to reach the daemon. It builds share links, the OAuth callback for MCP server logins and the address every agent is told. Without it, logins are refused and agents get no address; share links fall back to this page's address.
               </FieldDescription>
             </Field>
@@ -219,8 +218,8 @@
         <div class="divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
           <div class="flex min-h-14 items-center justify-between gap-4 px-4 py-3 sm:px-6 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
             <div>
-              <div class="text-[13px] text-fg-3">Generate titles automatically</div>
-              <div class="text-[13px] text-fg-3">Uses saved provider credentials. Retries until saved.</div>
+              <div class="text-[12px] text-fg-3">Generate titles automatically</div>
+              <div class="text-[12px] text-fg-3">Uses saved provider credentials. Retries until saved.</div>
             </div>
             <Switch label="Generate titles automatically" checked={settings.title_generation}
               onchange={(title_generation) => change({ title_generation })} />
@@ -237,14 +236,14 @@
           <div class="divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
             <div class="flex min-h-14 items-center justify-between gap-4 px-4 py-3 sm:px-6 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
               <div>
-                <div class="text-[13px] text-fg-3">Alerts for this browser</div>
-                <div class="text-[13px] text-fg-3">
+                <div class="text-[12px] text-fg-3">Alerts for this browser</div>
+                <div class="text-[12px] text-fg-3">
                   {subscribed
                     ? 'A sound and a notice while the app is open, a system alert when it is closed.'
                     : 'Off. The app asks for permission when you turn this on.'}
                 </div>
                 {#if pushMessage}
-                  <div class="text-[13px] text-fg-3">{pushMessage}</div>
+                  <div class="text-[12px] text-fg-3">{pushMessage}</div>
                 {/if}
               </div>
               <div class="flex shrink-0 gap-2">
@@ -303,37 +302,37 @@
         <div class="divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
           <div class="flex min-h-14 items-center justify-between gap-4 px-4 py-3 sm:px-6 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
             <div>
-              <div class="text-[13px] text-fg-3">Billion context</div>
-              <div class="text-[13px] text-fg-3">Compress, decompress and search the history through the proxy.</div>
+              <div class="text-[12px] text-fg-3">Billion context</div>
+              <div class="text-[12px] text-fg-3">Compress, decompress and search the history through the proxy.</div>
             </div>
             <Switch label="Billion context" checked={settings.proxy_compression}
               onchange={(proxy_compression) => change({ proxy_compression })} />
           </div>
           <div class="flex min-h-14 items-center justify-between gap-4 px-4 py-3 sm:px-6 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
             <div>
-              <div class="text-[13px] text-fg-3">Inject tools</div>
-              <div class="text-[13px] text-fg-3">Declare compress, decompress, search and status to the model.</div>
+              <div class="text-[12px] text-fg-3">Inject tools</div>
+              <div class="text-[12px] text-fg-3">Declare compress, decompress, search and status to the model.</div>
             </div>
             <Switch label="Inject tools" checked={settings.inject_tool}
               onchange={(inject_tool) => change({ inject_tool })} />
           </div>
           <div class="flex min-h-14 items-center justify-between gap-4 px-4 py-3 sm:px-6 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
             <div>
-              <div class="text-[13px] text-fg-3">Inject nudges</div>
-              <div class="text-[13px] text-fg-3">Ask the model to compress when a band is crossed.</div>
+              <div class="text-[12px] text-fg-3">Inject nudges</div>
+              <div class="text-[12px] text-fg-3">Ask the model to compress when a band is crossed.</div>
             </div>
             <Switch label="Inject nudges" checked={settings.inject_nudge}
               onchange={(inject_nudge) => change({ inject_nudge })} />
           </div>
           <div class="px-4 py-4 sm:px-6">
             <Field class="flex flex-col gap-1.5">
-              <FieldLabel class="text-[13px] font-normal text-fg-2">Protected tools</FieldLabel>
-              <Input class="field font-mono text-[13px]" value={settings.protected_tools.join(', ')} placeholder="comma separated, e.g. read, bash"
+              <FieldLabel class="text-[12px] font-normal text-fg-2">Protected tools</FieldLabel>
+              <Input class="field font-mono text-[12px]" value={settings.protected_tools.join(', ')} placeholder="comma separated, e.g. read, bash"
                 onchange={(event) => change({
                   protected_tools: (event.currentTarget as HTMLInputElement).value
                     .split(',').map((name) => name.trim()).filter(Boolean)
                 })} />
-              <FieldDescription class="text-[13px] text-fg-3">Their results never fold.</FieldDescription>
+              <FieldDescription class="text-[12px] text-fg-3">Their results never fold.</FieldDescription>
             </Field>
           </div>
         </div>
@@ -342,17 +341,17 @@
       <section class="grid gap-3" aria-labelledby="g-web">
         <h2 id="g-web" class="text-[14px] font-semibold text-fg-1">Web search and fetching</h2>
         <div class="divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
-          <p class="px-4 py-3 sm:px-6 text-[13px] text-fg-3">
+          <p class="px-4 py-3 sm:px-6 text-[12px] text-fg-3">
             API keys for search and page reading. Saved to the tool keys file; the tools read it on their
             next call. An empty value removes a key.
           </p>
           {#if toolKeys.length > 0}
-            <ScrollList label="Search API keys" maxHeight="max-h-[280px]">
+            <div>
               <div class="divide-y divide-border">
                 {#each toolKeys as key (key.name)}
                   <div class="flex flex-col gap-2 px-4 py-4 sm:px-6 sm:flex-row sm:items-end">
                     <Field class="min-w-0 flex-1">
-                      <FieldLabel class="flex flex-wrap items-baseline gap-1 text-[13px] font-normal text-fg-3">
+                      <FieldLabel class="flex flex-wrap items-baseline gap-1 text-[12px] font-normal text-fg-3">
                         <span>{labels[key.name] ?? key.name}</span>
                         <span class="font-mono text-fg-4">{key.variable}</span>
                         <span>({key.set ? 'set' : 'not set'})</span>
@@ -363,7 +362,7 @@
                         class="relative mt-1 block"
                         onValueChange={(value) => (drafts = { ...drafts, [key.name]: value })}
                       >
-                        <PasswordInputControl class="field w-full pr-10 max-sm:pr-12 font-mono text-[13px]"
+                        <PasswordInputControl class="field w-full pr-10 max-sm:pr-12 font-mono text-[12px]"
                           placeholder={key.set ? 'Replace saved key' : 'Paste key'} />
                         <PasswordInputToggle
                           aria-label={`Show ${labels[key.name] ?? key.name} key`}
@@ -384,10 +383,10 @@
                   </div>
                 {/each}
               </div>
-            </ScrollList>
+            </div>
           {/if}
           {#if toolError}
-            <p class="px-4 py-3 sm:px-6 text-[13px] text-status-failed">{toolError}</p>
+            <p class="px-4 py-3 sm:px-6 text-[12px] text-status-failed">{toolError}</p>
           {/if}
         </div>
       </section>
@@ -398,14 +397,14 @@
 
       <section class="grid gap-3" aria-labelledby="g-subagents">
         <h2 id="g-subagents" class="text-[14px] font-semibold text-fg-1">Sub-agents</h2>
-        <p class="px-1 text-[13px] text-fg-3">Ordered fallback ladders for reviewers and subagent tiers. Transient errors retry up to twice before escalating to the next rung.</p>
+        <p class="px-1 text-[12px] text-fg-3">Ordered fallback ladders for reviewers and subagent tiers. Transient errors retry up to twice before escalating to the next rung.</p>
         {#snippet ladderEditor(prefix: string, ladder: FallbackLadder, onupdate: (next: FallbackLadder) => void)}
           <div class="flex flex-col gap-2.5">
             {#each ladder as rung, index (rungKey(rung))}
               {@const efforts = models.find((model) => model.id === rung.model)?.efforts ?? []}
               <div class="flex flex-col gap-2 rounded-xl border border-border/70 bg-surface-0/70 p-3">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-[13px] font-medium text-fg-2">
+                  <span class="text-[12px] font-medium text-fg-2">
                     {index === 0 ? 'Rung 1 · Primary' : `Rung ${index + 1} · Fallback`}
                   </span>
                   <div class="flex items-center gap-1">
@@ -436,7 +435,7 @@
                   onchange={(model) => onupdate(updateRung(ladder, index, { model, reasoning_effort: null }))}
                 />
                 {#if efforts.length}
-                  <span class="text-[13px] text-fg-3">Reasoning effort</span>
+                  <span class="text-[12px] text-fg-3">Reasoning effort</span>
                   <div class="seg flex-wrap" role="group" aria-label={`${prefix} rung ${index + 1} reasoning effort`}>
                     {#each [null, ...efforts] as option (option)}
                       <button
@@ -447,7 +446,7 @@
                     {/each}
                   </div>
                 {:else}
-                  <p class="text-[13px] text-fg-3">This model has no configurable reasoning effort.</p>
+                  <p class="text-[12px] text-fg-3">This model has no configurable reasoning effort.</p>
                 {/if}
               </div>
             {/each}
@@ -461,22 +460,22 @@
           {#each subagents as agent (agent.key)}
             <div class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/80 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:p-6">
               <div>
-                <h4 class="text-[13px] font-semibold text-fg-1">{agent.name}</h4>
-                <p class="text-[13px] text-fg-3">{agent.description}</p>
+                <h4 class="text-[12px] font-semibold text-fg-1">{agent.name}</h4>
+                <p class="text-[12px] text-fg-3">{agent.description}</p>
               </div>
               {@render ladderEditor(agent.name, settings[agent.key], (next) => change({ [agent.key]: next }))}
-              <p class="text-[13px] text-fg-3">The edit tool is unavailable. Shell and other tools remain available; this is not a sandbox.</p>
+              <p class="text-[12px] text-fg-3">The edit tool is unavailable. Shell and other tools remain available; this is not a sandbox.</p>
             </div>
           {/each}
         </div>
-        <h4 class="px-1 pt-2 text-[13px] font-semibold text-fg-1">Worker and scout tiers</h4>
-        <p class="px-1 text-[13px] text-fg-3">Presets selected by tier (smol, mid, top) when spawning or steering workers and scouts.</p>
+        <h4 class="px-1 pt-2 text-[12px] font-semibold text-fg-1">Worker and scout tiers</h4>
+        <p class="px-1 text-[12px] text-fg-3">Presets selected by tier (smol, mid, top) when spawning or steering workers and scouts.</p>
         <div class="grid gap-3 sm:grid-cols-2">
           {#each tiers as tier (tier.key)}
             <div class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/80 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:p-6">
               <div>
-                <h4 class="text-[13px] font-semibold text-fg-1">{tier.name}</h4>
-                <p class="text-[13px] text-fg-3">{tier.description}</p>
+                <h4 class="text-[12px] font-semibold text-fg-1">{tier.name}</h4>
+                <p class="text-[12px] text-fg-3">{tier.description}</p>
               </div>
               {@render ladderEditor(tier.name, settings.subagent_tiers[tier.key], (next) =>
                 change({ subagent_tiers: { ...settings.subagent_tiers, [tier.key]: next } })
@@ -484,14 +483,14 @@
             </div>
           {/each}
         </div>
-        <h4 class="px-1 pt-2 text-[13px] font-semibold text-fg-1">Goldfish reviewers</h4>
-        <p class="px-1 text-[13px] text-fg-3">Ladders for goldfish reviewers. Use a model family different from your main model, so reviewers do not share its blind spots. Wick cannot enforce this. An empty ladder uses the matching subagent ladder.</p>
+        <h4 class="px-1 pt-2 text-[12px] font-semibold text-fg-1">Goldfish reviewers</h4>
+        <p class="px-1 text-[12px] text-fg-3">Ladders for goldfish reviewers. Use a model family different from your main model, so reviewers do not share its blind spots. Wick cannot enforce this. An empty ladder uses the matching subagent ladder.</p>
         <div class="grid gap-3 sm:grid-cols-2">
           {#each tiers as tier (tier.key)}
             <div class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/80 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:p-6">
               <div>
-                <h4 class="text-[13px] font-semibold text-fg-1">Goldfish {tier.name.toLowerCase()}</h4>
-                <p class="text-[13px] text-fg-3">{tier.description}</p>
+                <h4 class="text-[12px] font-semibold text-fg-1">Goldfish {tier.name.toLowerCase()}</h4>
+                <p class="text-[12px] text-fg-3">{tier.description}</p>
               </div>
               {@render ladderEditor(`Goldfish ${tier.name.toLowerCase()}`, settings.goldfish_tiers[tier.key], (next) =>
                 change({ goldfish_tiers: { ...settings.goldfish_tiers, [tier.key]: next } })

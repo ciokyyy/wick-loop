@@ -26,6 +26,11 @@ beforeEach(() => {
   pluginStore.loaded = true;
   pluginStore.plugins = [pluginEntry('plugin.skills', true), pluginEntry('plugin.transcribe', true)];
 });
+const originalScrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+afterEach(() => {
+  if (originalScrollIntoView) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScrollIntoView);
+  else delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+});
 describe('Composer attachments', () => {
   it('sends an image-only prompt and clears its preview after success', async () => {
     const onsubmit = vi.fn();
@@ -325,6 +330,28 @@ describe('Composer identity', () => {
     expect(onselectmodel).toHaveBeenCalledWith({ model: 'a', thoughtLevel: 'low' });
     await fireEvent.click(screen.getByRole('option', { name: /Beta/ }));
     expect(onselectmodel).toHaveBeenCalledWith({ model: 'b', thoughtLevel: 'max' });
+  });
+  it('opens the model picker full-screen and marks the current model', async () => {
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView });
+    const models = Array.from({ length: 120 }, (_, i) => ({
+      id: `m-${i}`, provider: 'agy', label: `Model ${i}`, kind: 'chat', efforts: ['high'],
+      image_input: true, context_window: 200000, source: 'agy', stale: false, updated_at: 0
+    }));
+    setup({ modelId: 'm-0', model: 'Model 0', effort: 'high', models });
+    await fireEvent.click(screen.getByRole('button', { name: 'Choose model and reasoning effort' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.getAttribute('data-fullscreen')).toBe('true');
+    expect(dialog.className).toContain('fixed inset-0');
+    expect(dialog.className).not.toContain('sm:rounded-2xl');
+    const viewport = screen.getByTestId('composer-model-list');
+    expect(viewport.className).not.toContain('max-h-');
+    const current = screen.getByRole('option', { name: /^Model 0 ·/ });
+    expect(current.getAttribute('data-active')).toBe('true');
+    expect(current.querySelector('[data-check="true"]')).toBeTruthy();
+    await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Close model picker' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 

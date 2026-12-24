@@ -8,7 +8,6 @@
   import { toast } from '$lib/toast';
   import { api } from '$lib/api';
   import type { PromptInfo } from '$lib/api/types';
-  import ScrollList from './ui/scroll-list.svelte';
   import EmptyState from './EmptyState.svelte';
   let prompts = $state<PromptInfo[]>([]);
   let selected = $state<string | null>(null);
@@ -118,11 +117,11 @@
           </div>
         {:else if prompts.length > 0}
           <div class="min-h-[210px] fade-in">
-            <ScrollList label="Prompt templates" maxHeight="max-h-[210px]" class="min-h-[210px] pt-1">
+            <div class="min-h-[210px] pt-1">
               <div class="flex min-h-0 flex-col gap-1">
                 {#each prompts as prompt (prompt.id)}
                   <button
-                    class="flex min-w-0 max-sm:min-h-11 items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left font-mono text-[13px] text-fg-3 transition-colors duration-[var(--dur-instant)] hover:bg-surface-2 hover:text-fg-1 sm:py-1.5"
+                    class="flex min-w-0 max-sm:min-h-11 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left font-mono text-[12px] text-fg-3 transition-colors duration-[var(--dur-instant)] hover:bg-surface-2 hover:text-fg-1"
                     class:bg-surface-2={selected === prompt.id}
                     class:text-fg-1={selected === prompt.id}
                     onclick={() => void edit(prompt.id)}
@@ -134,7 +133,7 @@
                   </button>
                 {/each}
               </div>
-            </ScrollList>
+            </div>
           </div>
         {/if}
       </CollapsiblePanel>

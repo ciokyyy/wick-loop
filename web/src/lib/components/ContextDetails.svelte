@@ -5,13 +5,6 @@
   import { formatTokens } from '$lib/contextMeter';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import { Meter, MeterIndicator, MeterTrack } from '@ui-sdk/svelte/meter';
-  import {
-    ScrollArea,
-    ScrollAreaContent,
-    ScrollAreaScrollbar,
-    ScrollAreaThumb,
-    ScrollAreaViewport
-  } from '@ui-sdk/svelte/scroll-area';
   import { toast } from '$lib/toast';
   import Archive from '@lucide/svelte/icons/archive';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
@@ -196,13 +189,7 @@
         <p class="mt-2 text-[12px] text-fg-4">No compressed blocks yet.</p>
       {:else}
         <p class="mt-1 text-[11px] text-fg-4">{count(totalSaved)} tokens saved by compression.</p>
-        <ScrollArea type="auto" class="relative mt-2 overflow-hidden">
-          <ScrollAreaViewport
-            role="region"
-            aria-label="Compressed blocks"
-            class="max-h-[220px] w-full overflow-x-hidden overflow-y-auto overscroll-contain pr-1"
-          >
-            <ScrollAreaContent class="min-w-full">
+        <div class="mt-2">
               <ul class="flex flex-col gap-1.5">
                 {#each blocks as block (block.blockId)}
                   <li class="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-surface-well px-2.5 py-2">
@@ -221,15 +208,7 @@
                   </li>
                 {/each}
               </ul>
-            </ScrollAreaContent>
-          </ScrollAreaViewport>
-          <ScrollAreaScrollbar
-            orientation="vertical"
-            class="pointer-events-auto absolute top-1 right-1 bottom-1 z-10 flex w-1.5 touch-none select-none rounded-full bg-white/[0.03] transition-opacity duration-[var(--dur-fast)]"
-          >
-            <ScrollAreaThumb class="relative flex-1 rounded-full bg-white/[0.16] transition-colors hover:bg-white/[0.28]" />
-          </ScrollAreaScrollbar>
-        </ScrollArea>
+        </div>
       {/if}
       {#if foldNote}
         <p class="mt-2 rounded-lg border border-status-needs/30 bg-status-needs/8 px-2.5 py-1.5 text-[11.5px] text-status-needs" role="status">{foldNote}</p>

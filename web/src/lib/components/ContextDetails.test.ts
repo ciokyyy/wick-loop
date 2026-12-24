@@ -82,3 +82,14 @@ it('waits for plugin loading before requesting session usage', async () => {
   await waitFor(() => expect(usage).toHaveBeenCalledWith('s1', 200));
   await waitFor(() => expect(screen.getByTestId('cache-ring')).toBeTruthy());
 });
+
+it('shows compressed blocks without a nested scroll region', async () => {
+  vi.spyOn(api, 'sessionUsage').mockResolvedValue([]);
+  vi.spyOn(api, 'sessionBlocks').mockResolvedValue({
+    blocks: [{ blockId: 'b1', topic: 'Old turn', summary: 'Summary', turnCount: 1, origTokens: 100, summaryTokens: 20, restored: false }],
+    totalSavedTokens: 80
+  } as never);
+  render(ContextDetails, { sessionId: 's1', used: 1000, size: 200000 });
+  expect(await screen.findByText('Old turn')).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'Compressed blocks' })).toBeNull();
+});

@@ -18,6 +18,8 @@ it('groups by scope and opens the Skill the row names', async () => {
   const onopen = vi.fn();
   render(Skills, { projectId: 'p', onopen });
   expect(await screen.findByText('This project (1)')).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'This project' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Global' })).toBeNull();
   expect(screen.getByText('Global (1)')).toBeTruthy();
   await fireEvent.click(screen.getByRole('button', { name: /research/ }));
   expect(onopen).toHaveBeenCalledWith('research');

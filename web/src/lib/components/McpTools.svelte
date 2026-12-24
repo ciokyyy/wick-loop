@@ -13,7 +13,6 @@
   import { pluginStore } from '$lib/plugins/store.svelte';
   import AddMcpServer from './AddMcpServer.svelte';
   import Button from './ui/button.svelte';
-  import ScrollList from './ui/scroll-list.svelte';
   import Search from '@lucide/svelte/icons/search';
   import EmptyState from './EmptyState.svelte';
   import Switch from './ui/switch.svelte';
@@ -198,7 +197,7 @@
   }
 </script>
 
-<div class="flex shrink-0 flex-col px-4 pt-4 pb-6 sm:px-6 sm:pt-6">
+<div class="flex w-full min-w-0 shrink-0 flex-col px-4 pt-4 pb-6 sm:px-6 sm:pt-6">
   <section class="grid w-full max-w-[920px] min-w-0 gap-3">
     <div class="flex flex-wrap items-center gap-2">
       <h2 class="text-[14px] font-semibold text-fg-1">MCP servers</h2>
@@ -229,9 +228,9 @@
       </div>
     {:else if shown.length}
       {#key `${query}|${enabledOnly}`}
-        <div in:fadeAt|global={{ step: 'fast' }}>
-          <ScrollList label="MCP servers" maxHeight="max-h-[300px]">
-            <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card">
+        <div class="min-w-0" in:fadeAt|global={{ step: 'fast' }}>
+          <div class="min-w-0">
+            <ul class="w-full min-w-0 divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card">
               {#each listed as server (`${server.name}:${revision}`)}
                 {@render serverRow(server)}
               {:else}
@@ -240,7 +239,7 @@
               </li>
               {/each}
             </ul>
-          </ScrollList>
+          </div>
         </div>
       {/key}
     {:else if !error}
@@ -265,10 +264,10 @@
     </div>
     <p class="text-[12px] text-fg-3">Toggle built-in bridge tools for this Project.</p>
     {#if builtins.length}
-      <ScrollList label="Built-in tools" maxHeight="max-h-[300px]">
-        <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card">
+          <div class="min-w-0">
+        <ul class="w-full min-w-0 divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card">
           {#each builtins as tool (`${tool.name}:${revision}`)}
-            <li class="flex w-full min-w-0 items-center gap-2 px-3 py-2.5 transition-colors hover:bg-surface-2/50">
+<li class="flex w-full min-w-0 items-center gap-2 px-3 py-2 transition-colors hover:bg-surface-2/50">
               <span class="relative grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-fg-2">
                 <Wrench class="size-4" />
                 <span
@@ -278,7 +277,7 @@
                 ></span>
               </span>
               <span class="min-w-0 flex-1">
-                <span class="block truncate font-mono text-[13px] text-fg-1">{tool.name}</span>
+<span class="block truncate font-mono text-[12px] text-fg-1">{tool.name}</span>
                 <span class="block truncate text-[11px] text-fg-3" title={tool.description}>{tool.description}</span>
               </span>
               {#if !tool.available}
@@ -293,7 +292,7 @@
             </li>
           {/each}
         </ul>
-      </ScrollList>
+          </div>
     {/if}
   </section>
 {/snippet}

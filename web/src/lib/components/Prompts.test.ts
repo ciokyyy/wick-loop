@@ -20,6 +20,7 @@ it('opens a prompt and shows its active text', async () => {
   render(Prompts);
 
   await fireEvent.click(await screen.findByRole('button', { name: /tool\.edit\.description/ }));
+  expect(screen.queryByRole('region', { name: 'Prompt templates' })).toBeNull();
   expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Active edit text');
 });
 

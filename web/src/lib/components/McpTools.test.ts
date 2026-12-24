@@ -62,6 +62,8 @@ it('lists each server with its kind, command or url and scope for the Project', 
   render(McpTools, { project, onupdate: vi.fn() });
 
   expect(await screen.findByText('box')).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'MCP servers' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Built-in tools' })).toBeNull();
   expect(api.listMcpServers).toHaveBeenCalledWith('p1');
   expect(screen.getByText('http · https://box.ts.net/mcp')).toBeTruthy();
   expect(screen.getByText('stdio · node index.js')).toBeTruthy();

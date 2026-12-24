@@ -33,6 +33,7 @@ it('lists FigCraft and every other Craft app in one card, with links and a not-i
   render(CraftApps, { project, onupdate: vi.fn(), onopendesign });
 
   expect(await screen.findByRole('heading', { name: 'Craft apps' })).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'Craft apps' })).toBeNull();
   expect(screen.getByText('PhotoCraft')).toBeTruthy();
   expect(screen.getByText('not installed')).toBeTruthy();
   const editor = screen.getByRole('link', { name: 'Open PhotoCraft' }) as HTMLAnchorElement;
@@ -78,4 +79,17 @@ it('narrows the apps by text and by Enabled only', async () => {
   expect(screen.getByText('PhotoCraft')).toBeTruthy();
   expect(screen.queryByText('FigCraft')).toBeNull();
   expect(screen.getByRole('button', { name: 'Enabled only' }).getAttribute('aria-pressed')).toBe('true');
+});
+
+it('shows an empty state and resets both filters', async () => {
+  const projectOn = { ...project, tools: [{ name: 'photocraft', url: '', enabled: true }] };
+  render(CraftApps, { project: projectOn, onupdate: vi.fn(), onopendesign: vi.fn() });
+  await screen.findByText('PdfCraft');
+  await fireEvent.click(screen.getByRole('button', { name: 'Enabled only' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Search Craft apps' }), { target: { value: 'zzz' } });
+  expect(screen.getByText('No Craft apps match.')).toBeTruthy();
+  await fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+  expect((screen.getByRole('textbox', { name: 'Search Craft apps' }) as HTMLInputElement).value).toBe('');
+  expect(screen.getByRole('button', { name: 'Enabled only' }).getAttribute('aria-pressed')).toBe('false');
+  expect(screen.getByText('FigCraft')).toBeTruthy();
 });

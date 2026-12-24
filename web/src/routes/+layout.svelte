@@ -1024,10 +1024,12 @@
       <SettingsShell scope="global" tab="providers" project={activeProject} />
       <SettingsContent animate={false} direction={viewDirection}><Providers onmodels={(list) => (sessionRuntime.models = list)} /></SettingsContent>
     {:else if view === 'skills'}
-      <PluginGate pluginId="plugin.skills" title="Skills are disabled" description="Enable plugin.skills in Plugins to view skills.">
-        <Skills projectId={activeProject?.id ?? null}
-          onopen={(name) => { if (activeProject) void goto(skillPath(activeProject.id, name)); }} />
-      </PluginGate>
+      <div data-testid="skills-scroll" class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+        <PluginGate pluginId="plugin.skills" title="Skills are disabled" description="Enable plugin.skills in Plugins to view skills.">
+          <Skills projectId={activeProject?.id ?? null}
+            onopen={(name) => { if (activeProject) void goto(skillPath(activeProject.id, name)); }} />
+        </PluginGate>
+      </div>
     {:else if view === 'skill' && activeProject}
       <PluginGate pluginId="plugin.skills" title="Skills are disabled" description="Enable plugin.skills in Plugins to view skills.">
         <SkillDetail name={decodeURIComponent(page.params.name ?? '')} bind:path={skillPathText}

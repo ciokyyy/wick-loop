@@ -8,7 +8,6 @@
   import { fadeAt } from '$lib/motion';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import Icon from './Icon.svelte';
-  import ScrollList from './ui/scroll-list.svelte';
   import EmptyState from './EmptyState.svelte';
   let { projectId = null, onopen = () => {} }: {
     projectId?: string | null;
@@ -64,7 +63,7 @@
     origin = 'all';
   }
 </script>
-<section class="flex min-h-0 w-full flex-1 flex-col gap-3 overflow-auto bg-surface-0 p-4">
+<section class="flex w-full flex-col gap-3 bg-surface-0 p-4">
   {#if error}
     <p class="text-[13px] text-status-failed" role="alert">{error}</p>
   {/if}
@@ -80,7 +79,7 @@
           <span class="skeleton-shimmer ml-1 h-3 w-24 rounded"></span>
           <div class="overflow-hidden rounded-xl border border-border/80 bg-surface-1/85">
             {#each [0, 1, 2] as _}
-              <div class="flex min-h-[60px] items-center gap-3 border-b border-border/70 px-3 py-2.5 last:border-b-0">
+              <div class="flex min-h-[44px] items-center gap-3 border-b border-border/70 px-3 py-2 last:border-b-0">
                 <span class="grid min-w-0 flex-1 gap-1.5">
                   <span class="skeleton-shimmer h-3.5 w-32 rounded"></span>
                   <span class="skeleton-shimmer h-3 w-56 max-w-full rounded"></span>
@@ -143,27 +142,23 @@
             <p class="px-1 pt-1 text-[11px] font-medium text-fg-3">
               {group.label} ({group.list.length})
             </p>
-            <ScrollList
-              label={group.label}
-              maxHeight="max-h-[320px]"
-              class="rounded-xl border border-border/80 bg-surface-1/85 shadow-card"
-            >
+<div class="overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card">
               {#each group.list as skill (skill.path)}
                 <button
-                  class="ui-press flex min-h-[60px] w-full min-w-0 items-center gap-3 border-b border-border/70 px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-surface-2/60"
+                  class="ui-press flex min-h-[44px] w-full min-w-0 items-center gap-3 border-b border-border/70 px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-surface-2/60"
                   onclick={() => onopen(skill.name)}
                 >
                   <span class="grid min-w-0 flex-1 gap-0.5">
-                    <span class="truncate text-[13px] font-semibold text-fg-1">{skill.name}</span>
-                    <span class="truncate text-[12px] text-fg-3">{skill.description}</span>
+                    <span class="truncate text-[12px] font-semibold text-fg-1">{skill.name}</span>
+                    <span class="truncate text-[11px] text-fg-3">{skill.description}</span>
                   </span>
-                  <span class="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-fg-3">
+                  <span class="shrink-0 rounded-full border border-border px-2 py-0.5 text-[10px] text-fg-3">
                     {skill.origin}
                   </span>
                   <Icon name="chevron-right" class="size-4 shrink-0 text-fg-4" />
                 </button>
               {/each}
-            </ScrollList>
+            </div>
           </div>
         {/each}
       </div>

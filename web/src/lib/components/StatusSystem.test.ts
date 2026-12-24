@@ -120,3 +120,10 @@ it('renders external binaries as two-line rows below md', () => {
   expect(rows.textContent).toContain('1.1.0 → 1.2.0');
   expect(screen.getByTestId('binary-table').className).toContain('hidden');
 });
+
+it('scrolls Status with the screen instead of inside cards', () => {
+  renderSystem();
+  expect(screen.queryByRole('region', { name: 'Processes' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Storage' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'External binaries' })).toBeNull();
+});

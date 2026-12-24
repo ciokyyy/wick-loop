@@ -64,6 +64,8 @@ afterEach(() => {
 it('renders built-in and external plugin cards with status badges', async () => {
   await mount();
   expect(screen.getByText('Built-in Plugins')).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'Built-in plugins' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'External plugins' })).toBeNull();
   expect(screen.getByText('External Plugins')).toBeTruthy();
   expect(screen.getByText('Craft apps')).toBeTruthy();
   expect(screen.getByText('plugin.craft')).toBeTruthy();
@@ -89,7 +91,10 @@ it('opens the logs disclosure and reloads and removes externals', async () => {
   const reload = vi.spyOn(api, 'reloadPlugin').mockResolvedValue(external as never);
   const remove = vi.spyOn(api, 'removeExternalPlugin').mockResolvedValue(undefined as never);
   await fireEvent.click(screen.getByRole('button', { name: 'Logs for Demo Plugin' }));
-  expect(await screen.findByText(/booted/)).toBeTruthy();
+  const logText = await screen.findByText(/booted/);
+  expect(logText).toBeTruthy();
+  expect(logText.className).not.toContain('max-h-');
+  expect(logText.className).not.toContain('overflow-auto');
   expect(logs).toHaveBeenCalledWith('demo');
   await fireEvent.click(screen.getByRole('button', { name: 'Reload Demo Plugin' }));
   await waitFor(() => expect(reload).toHaveBeenCalledWith('demo'));

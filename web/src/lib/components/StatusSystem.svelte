@@ -2,7 +2,6 @@
   import type { BinariesStatus, ExternalBinaryState, SystemStatus } from '$lib/api/types';
   import { formatBytes, formatUptime, meterTextTone, ringStrokeColor } from '$lib/status';
   import { Meter, MeterIndicator, MeterTrack } from '@ui-sdk/svelte/meter';
-  import ScrollList from './ui/scroll-list.svelte';
   let {
     data,
     loading = false,
@@ -193,7 +192,7 @@
         {data.runtime.activeSessions} active · {data.runtime.workingSessions} working · {data.runtime.archivedSessions} archived
       </span>
     </div>
-    <ScrollList label="Processes" maxHeight="max-h-[260px]">
+<div>
       <div data-testid="process-rows" class="divide-y divide-border/70 md:hidden">
         {#each data.processes as proc (proc.pid > 0 ? `${proc.pid}-${proc.name}` : proc.name)}
           <div class="flex flex-col gap-1 px-4 py-3">
@@ -216,8 +215,8 @@
           </div>
         {/each}
       </div>
-    </ScrollList>
-    <ScrollList label="Processes" maxHeight="max-h-[260px]" horizontal>
+</div>
+<div>
       <div
         data-testid="process-table"
         class="hidden overflow-x-auto [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_24px),transparent)] md:block md:[mask-image:none]"
@@ -254,7 +253,7 @@
           </tbody>
         </table>
       </div>
-    </ScrollList>
+</div>
   </div>
 
   <div class="flex flex-col gap-4 rounded-2xl border border-border/80 bg-surface-1/85 p-4 sm:p-6 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
@@ -286,7 +285,7 @@
         {/if}
       {/each}
     </div>
-    <ScrollList label="Storage" maxHeight="max-h-[260px]">
+<div>
       <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {#each data.storage.segments as seg (seg.id)}
           <div class="flex items-center gap-2 text-[12px]">
@@ -300,7 +299,7 @@
           </div>
         {/each}
       </div>
-    </ScrollList>
+</div>
     {:else}
     <div class="skeleton-shimmer h-2 w-full rounded-full bg-surface-3"></div>
     <p class="text-[12px] text-fg-3">
@@ -333,7 +332,7 @@
       <p class="px-4 py-2.5 sm:px-6 text-[13px] text-failed-fg">{binariesError}</p>
     {/if}
     {#if binaries}
-      <ScrollList label="External binaries" maxHeight="max-h-[260px]">
+<div>
         <div data-testid="binary-rows" class="divide-y divide-border/70 md:hidden">
           {#each binaries.binaries as bin (bin.id)}
             <div class="flex flex-col gap-1 px-4 py-3">
@@ -357,8 +356,8 @@
             </div>
           {/each}
         </div>
-      </ScrollList>
-      <ScrollList label="External binaries" maxHeight="max-h-[260px]" horizontal>
+</div>
+<div>
         <div data-testid="binary-table" class="hidden overflow-x-auto [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%_-_24px),transparent)] md:block md:[mask-image:none]">
           <table class="w-full border-collapse text-left">
             <thead>
@@ -399,7 +398,7 @@
             </tbody>
           </table>
         </div>
-      </ScrollList>
+</div>
     {:else if binariesLoading}
 <div class="flex items-center gap-2 px-4 py-4 sm:px-6 text-[13px] text-fg-3" role="status" aria-label="Loading installed versions">
         <span class="size-4 animate-spin rounded-full border-2 border-fg-4 border-t-transparent" aria-hidden="true"></span>

@@ -11,7 +11,6 @@
   import { addExternal, fetchLogs, pluginStore, refreshPlugins, reloadPlugin, removeExternal, setDevMode, togglePlugin } from '$lib/plugins/store.svelte';
   import Switch from '$lib/components/ui/switch.svelte';
   import Button from '$lib/components/ui/button.svelte';
-  import ScrollList from '$lib/components/ui/scroll-list.svelte';
   import Search from '@lucide/svelte/icons/search';
   import Puzzle from '@lucide/svelte/icons/puzzle';
   import EmptyState from './EmptyState.svelte';
@@ -303,17 +302,17 @@
       {#if filteredBuiltins.length > 0}
         {#key `${kindFilter}|${statusFilter}|${search}`}
           <div in:fadeAt|global={{ step: 'fast' }}>
-            <ScrollList label="Built-in plugins" maxHeight="max-h-[320px]">
+            <div>
               <div class="flex flex-col gap-3">
                 {#each filteredBuiltins as plugin (plugin.id)}
                   <article
-                    class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/80 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] transition-colors duration-[var(--dur-micro)] hover:border-border-strong sm:p-6"
+                    class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/80 bg-surface-1/85 p-3 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] transition-colors duration-[var(--dur-micro)] hover:border-border-strong sm:p-4"
                   >
                     {@render pluginHeader(plugin)}
                   </article>
                 {/each}
               </div>
-            </ScrollList>
+            </div>
           </div>
         {/key}
       {/if}
@@ -378,7 +377,7 @@
                         {:else if logs.length === 0}
                           <p class="font-mono text-xs text-fg-3">No log lines.</p>
                         {:else}
-                          <pre class="scroll-thin max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-fg-2">{logs.join('\n')}</pre>
+                          <pre class="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-fg-2">{logs.join('\n')}</pre>
                         {/if}
                       </div>
                     {/if}
@@ -396,13 +395,13 @@
       {#if filteredExternals.length > 0}
         {#key `${kindFilter}|${statusFilter}|${search}`}
           <div in:fadeAt|global={{ step: 'fast' }}>
-            <ScrollList label="External plugins" maxHeight="max-h-[260px]">
+            <div>
               <div class="flex flex-col gap-3">
                 {#each filteredExternals as plugin (plugin.id)}
                 {@render externalCard(plugin)}
                 {/each}
               </div>
-            </ScrollList>
+            </div>
           </div>
         {/key}
       {/if}

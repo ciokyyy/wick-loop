@@ -22,7 +22,8 @@
   import { api } from '$lib/api';
   import type { CraftApp, Project } from '../api/types';
   import { fadeAt } from '$lib/motion';
-  import ScrollList from './ui/scroll-list.svelte';
+  import Search from '@lucide/svelte/icons/search';
+  import EmptyState from './EmptyState.svelte';
   import Switch from './ui/switch.svelte';
 
   let { project, onupdate, onopendesign }: {
@@ -119,17 +120,17 @@
     </div>
   {/if}
   {#key `${query}|${enabledOnly}`}
-  <div in:fadeAt|global={{ step: 'fast' }}>
-  <ScrollList label="Craft apps" maxHeight="max-h-[260px]">
-    <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card">
+  <div class="min-w-0" in:fadeAt|global={{ step: 'fast' }}>
+  <div class="min-w-0">
+    <ul class="w-full min-w-0 divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card">
       {#each listed as app (app.name)}
         {@const Mark = mark(app.name)}
-        <li class="flex w-full min-w-0 items-center gap-2 px-3 py-2.5 transition-colors hover:bg-surface-2/50">
+        <li class="flex w-full min-w-0 items-center gap-2 px-3 py-2 transition-colors hover:bg-surface-2/50">
           <span class="grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-fg-2">
             <Mark class="size-4" />
           </span>
           <span class="min-w-0 flex-1">
-            <span class="block truncate text-[13px] text-fg-1">{app.label}</span>
+            <span class="block truncate text-[12px] text-fg-1">{app.label}</span>
             <span class="block truncate text-[10px] text-fg-3">{app.summary}</span>
           </span>
           {#if !app.installed}
@@ -165,10 +166,12 @@
           />
         </li>
       {:else}
-        <li class="px-3 py-2 text-[12px] text-fg-3">No Craft apps match.</li>
+        <li class="list-none">
+          <EmptyState icon={Search} title="No Craft apps match." description="Adjust the search or enabled filter to see more apps." actionLabel="Clear filters" onaction={() => { query = ''; enabledOnly = false; }} />
+        </li>
       {/each}
     </ul>
-  </ScrollList>
+  </div>
   </div>
   {/key}
   <p class="text-[11px] text-fg-4">Craft apps bring an MCP server to new Sessions.</p>

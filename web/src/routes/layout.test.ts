@@ -1228,6 +1228,7 @@ it('shows one workspace skeleton while boot data loads and removes it once loade
   let resolveProjects!: (projects: typeof project[]) => void;
   vi.mocked(api.listProjects).mockReturnValue(new Promise((resolve) => { resolveProjects = resolve; }) as never);
   const view = render(Layout, { children: child });
+
   const stage = view.container.querySelector('main > .ui-mobile-stage') as HTMLElement;
   expect(screen.getByRole('status', { name: 'Loading workspace' })).toBeTruthy();
   expect(stage.children.length).toBe(1);
@@ -1235,4 +1236,15 @@ it('shows one workspace skeleton while boot data loads and removes it once loade
   resolveProjects([project]);
   await waitFor(() => expect(screen.queryByRole('status', { name: 'Loading workspace' })).toBeNull());
   expect(stage.children.length).toBe(1);
+});
+
+it('gives the global Skills screen a screen-level scroll container', async () => {
+  setPage('/skills', '/skills');
+  stubBoot([entry('plugin.skills', true)]);
+  vi.spyOn(api, 'listSkills').mockResolvedValue([] as never);
+  render(Layout, { children: child });
+  const scroller = await screen.findByTestId('skills-scroll');
+  expect(scroller.className).toContain('overflow-y-auto');
+  expect(scroller.closest('main')).toBeTruthy();
+  await waitFor(() => expect(scroller.querySelector('section')).toBeTruthy());
 });

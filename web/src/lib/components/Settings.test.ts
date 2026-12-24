@@ -6,7 +6,7 @@ import { pushSubscribed } from '$lib/notify';
 import { pluginStore } from '$lib/plugins/store.svelte';
 import Settings from './Settings.svelte';
 
-vi.mock('$lib/api', () => ({ api: { listToolKeys: async () => [], listPrompts: async () => [] } }));
+vi.mock('$lib/api', () => ({ api: { listToolKeys: vi.fn(async () => []), listPrompts: vi.fn(async () => []) } }));
 vi.mock('$lib/notify', () => ({
   disablePush: vi.fn(async () => {}),
   pushSubscribed: vi.fn(async () => false),
@@ -205,4 +205,13 @@ it('hides Notifications and skips pushSubscribed when plugin.push is disabled', 
   expect(document.getElementById('g-notifications')).toBeNull();
   expect(view.queryByRole('button', { name: 'Alerts' })).toBeNull();
   expect(pushSubscribed).not.toHaveBeenCalled();
+});
+
+it('renders tool key rows without a nested scroll region', async () => {
+  vi.mocked(api.listToolKeys).mockResolvedValueOnce([{ name: 'brave', set: true, variable: 'BRAVE_API_KEY' }]);
+  const view = render(Settings, { settings: saved, models, onsave: vi.fn() });
+  const variable = await view.findByText('BRAVE_API_KEY');
+  expect(variable).toBeTruthy();
+  expect(variable.closest('[class*="max-h-"]')).toBeNull();
+  expect(view.container.querySelector('[aria-label="Search API keys"]')).toBeNull();
 });

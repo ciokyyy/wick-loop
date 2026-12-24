@@ -16,9 +16,10 @@
   import { formatPluginContextPrefix, type ComposerContextChip } from '$lib/plugins/hostApi';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import { resolveIcon, type ActionSlotItem } from '$lib/plugins/types';
-  import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/svelte/popover';
+  import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/svelte/dialog';
   import { Command, CommandEmpty, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList } from '@ui-sdk/svelte/command';
   import Check from '@lucide/svelte/icons/check';
+  import X from '@lucide/svelte/icons/x';
   import { modelGroups, windowLabel } from '$lib/models';
   import { modelIconId } from '$lib/brands';
   import type { Model, ModelCost } from '$lib/api/types';
@@ -113,6 +114,8 @@
   let modelHighlight = $state<string | null>(null);
   let pickerListWrap = $state<HTMLDivElement | null>(null);
   const pickerGroups = $derived(modelGroups(models, modelSearch));
+  const pickerFullScreen = $derived(models.length >= 100);
+  const pickerPanelClass = $derived(`ui-popup fixed inset-0 z-[60] flex h-full w-full max-w-none flex-col overflow-hidden rounded-none border-0 bg-surface-popover/98 p-0 text-fg-1 shadow-popover backdrop-blur-2xl ${pickerFullScreen ? '' : 'sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[min(84dvh,760px)] sm:w-[min(92vw,720px)] sm:max-w-[720px] sm:rounded-2xl sm:border sm:border-white/[0.14]'}`);
   const pickerActive = $derived(models.find((entry) => entry.id === modelId) ?? models.find((entry) => entry.label === model) ?? null);
   const activeEfforts = $derived(pickerActive?.efforts ?? []);
   const modelPillClass = 'ui-press inline-flex h-10 min-w-0 max-w-[175px] flex-1 items-center gap-1.5 rounded-full border border-white/[0.09] bg-surface-pill py-1 pr-2.5 pl-2 text-[12px] text-fg-2 transition-colors hover:bg-surface-hover-strong hover:text-fg-1 sm:h-8 sm:max-w-none sm:flex-none';
@@ -140,22 +143,18 @@
       textarea?.setSelectionRange(caret, caret);
     });
   });
-
   $effect(() => {
     if (!modelPickerOpen) return;
-    const key = `${modelId}:${modelSearch}:${pickerGroups.length}`;
-    void key;
-    const timer = setTimeout(() => {
-      const wrap = pickerListWrap;
-      const list = wrap?.querySelector<HTMLElement>('[data-testid="composer-model-list"]');
-      const active = wrap?.querySelector<HTMLElement>('[data-active="true"]');
-      if (!list || !active) return;
-      const listRect = list.getBoundingClientRect();
-      const activeRect = active.getBoundingClientRect();
-      if (activeRect.top >= listRect.top && activeRect.bottom <= listRect.bottom) return;
-      list.scrollTop += activeRect.top - listRect.top - (listRect.height - activeRect.height) / 2;
-    }, 280);
-    return () => clearTimeout(timer);
+    void modelId;
+    void modelSearch;
+    let cancelled = false;
+    void tick().then(() => {
+      if (cancelled) return;
+      pickerListWrap?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: 'center' });
+    });
+    return () => {
+      cancelled = true;
+    };
   });
 
   const priceLabel = (cost: ModelCost | null | undefined) =>
@@ -538,45 +537,66 @@
       <div class="flex min-w-0 flex-nowrap items-center justify-between gap-1.5 border-t border-white/[0.06] px-1 pt-2 max-sm:gap-1 max-sm:px-0">
         <div class="flex min-w-0 flex-1 items-center gap-1 sm:flex-none sm:gap-1.5">
           {#if models.length > 0}
-            <Popover bind:open={modelPickerOpen} onOpenChange={(next) => { if (!next) { modelSearch = ''; modelHighlight = null; } }}>
-              <PopoverTrigger class={modelPillClass} aria-label="Choose model and reasoning effort" title="Model and reasoning effort">
-                {@render modelPillContent()}
-              </PopoverTrigger>
-              <PopoverContent
-                side="top"
-                align="start"
-                sideOffset={6}
-                collisionPadding={8}
-                class="ui-popup w-[min(370px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-white/[0.14] bg-surface-popover/98 p-0 text-fg-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_30px_70px_-14px_rgba(0,0,0,0.95)] backdrop-blur-2xl"
+            <button
+              type="button"
+              class={modelPillClass}
+              aria-label="Choose model and reasoning effort"
+              title="Model and reasoning effort"
+              aria-haspopup="dialog"
+              aria-expanded={modelPickerOpen}
+              onclick={() => (modelPickerOpen = true)}
+            >
+              {@render modelPillContent()}
+            </button>
+            <Dialog open={modelPickerOpen} onOpenChange={(next) => { modelPickerOpen = next; if (!next) { modelSearch = ''; modelHighlight = null; } }}>
+              <DialogBackdrop class="ui-backdrop fixed inset-0 z-40 bg-black/55 backdrop-blur-[3px]" />
+              <DialogContent
+                class={pickerPanelClass}
+                data-fullscreen={pickerFullScreen ? 'true' : undefined}
               >
-                <Command bind:value={modelHighlight} bind:query={modelSearch} autoHighlight onAction={(id) => choosePickerModel(id)}>
+                <div class="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] px-3 py-2">
+                  <DialogTitle class="text-[12px] font-semibold text-fg-2">Model picker</DialogTitle>
+                  <button type="button" class="ui-press inline-flex h-8 items-center rounded-lg border border-white/[0.1] px-2 text-[11px] text-fg-2 hover:text-fg-1" aria-label="Close model picker" onclick={() => { modelPickerOpen = false; modelSearch = ''; modelHighlight = null; }}><X class="size-3.5" /></button>
+                </div>
+                <Command
+                  bind:value={modelHighlight}
+                  bind:query={modelSearch}
+                  autoHighlight
+                  onAction={(id) => choosePickerModel(id)}
+                  class="flex min-h-0 flex-1 flex-col rounded-none border-0 bg-transparent"
+                >
                   <CommandInput
                     aria-label="Search models"
                     placeholder="Filter models across providers…"
-                    class="h-11 w-full border-0 border-b border-white/[0.07] bg-transparent px-3 text-[13px] text-fg-1 outline-none placeholder:text-fg-4"
+                    class="h-11 w-full shrink-0 border-0 border-b border-white/[0.07] bg-transparent px-3 text-[12px] text-fg-1 outline-none placeholder:text-fg-4"
                   />
                   <CommandEmpty>
                     <p class="px-3 py-4 text-[13px] text-fg-3">No matching models.</p>
                   </CommandEmpty>
-                  <div bind:this={pickerListWrap}>
-                    <CommandList data-testid="composer-model-list" class="max-h-[min(45dvh,320px)] overflow-y-auto p-1.5">
+                  <div bind:this={pickerListWrap} class="flex min-h-0 flex-1 flex-col">
+                    <CommandList data-testid="composer-model-list" class="min-h-0 flex-1 overflow-y-auto p-1.5">
                     {#each pickerGroups as [heading, items] (heading)}
                       <CommandGroup>
                         <CommandGroupLabel class="px-2 pt-1.5 pb-1 font-mono text-[9.5px] font-semibold tracking-[0.08em] text-fg-faint uppercase">{heading}</CommandGroupLabel>
                         {#each items as entry (entry.id)}
                           <CommandItem
                             data-active={pickerActive?.id === entry.id ? 'true' : undefined}
+                            data-selected={pickerActive?.id === entry.id ? 'true' : undefined}
                             value={entry.id}
                             label={entry.label}
                             keywords={[entry.id, entry.provider, windowLabel(entry)]}
-                            class="flex max-sm:min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-transparent px-2.5 py-2 text-[13px] text-fg-1 outline-none data-highlighted:border-brand/30 data-highlighted:bg-surface-badge {pickerActive?.id === entry.id ? 'border-brand/30 bg-surface-badge' : ''}"
+                            class="flex max-sm:min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-transparent px-2 py-1.5 text-[12px] text-fg-1 outline-none data-highlighted:border-brand/30 data-highlighted:bg-surface-badge {pickerActive?.id === entry.id ? 'border-brand/30 bg-surface-badge' : ''}"
                           >
                             <Brand id={modelIconId(entry)} size={16} />
                             <span class="min-w-0 flex-1">
-                              <span class="block truncate font-display text-[12.5px] font-medium">{entry.label} · {windowLabel(entry)}{entry.stale ? ' · stale' : ''}</span>
+                              <span class="block truncate font-display text-[12px] font-medium">{entry.label} · {windowLabel(entry)}{entry.stale ? ' · stale' : ''}</span>
                               {#if priceLabel(entry.cost)}<span class="mt-0.5 inline-flex rounded-md border border-white/[0.06] bg-white/[0.04] px-1.5 py-px font-mono text-[9.5px] text-fg-4">{priceLabel(entry.cost)}</span>{/if}
                             </span>
-                            {#if pickerActive?.id === entry.id}<Check class="size-3.5 shrink-0 text-accent-local-fg" />{/if}
+                            {#if pickerActive?.id === entry.id}
+                              <span data-check="true" class="grid size-4 shrink-0 place-items-center">
+                                <Check class="size-3.5 text-accent-local-fg" />
+                              </span>
+                            {/if}
                           </CommandItem>
                         {/each}
                       </CommandGroup>
@@ -585,7 +605,7 @@
                   </div>
                 </Command>
                 {#if activeEfforts.length > 0}
-                  <div class="flex items-center justify-between gap-2 border-t border-white/[0.08] bg-surface-footer px-3 py-2.5">
+                  <div class="flex shrink-0 items-center justify-between gap-2 border-t border-white/[0.08] bg-surface-footer px-3 py-2.5">
                     <span class="font-mono text-[10.5px] tracking-[0.06em] text-fg-soft uppercase">Reasoning</span>
                     <div class="inline-flex rounded-lg bg-surface-2 p-0.5 font-mono text-[10.5px]" role="group" aria-label="Reasoning effort">
                       {#each activeEfforts as option (option)}
@@ -599,8 +619,8 @@
                     </div>
                   </div>
                 {/if}
-              </PopoverContent>
-            </Popover>
+              </DialogContent>
+            </Dialog>
           {:else}
             <button
               type="button"
