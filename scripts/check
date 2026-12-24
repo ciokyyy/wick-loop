@@ -103,6 +103,7 @@ run_stage icons scripts/gen-icons --check
 
 echo "==> dumped request bodies diff by path"
 run_stage wire-diff bun scripts/wire-prefix-diff.ts --selftest
+run_stage canary bun scripts/canary --selftest
 wait_stage
 
 web_sources() {

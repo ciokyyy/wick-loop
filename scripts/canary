@@ -1,0 +1,797 @@
+#!/usr/bin/env bun
+
+import { createHash, randomUUID } from "node:crypto";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  readlinkSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+
+export type Verdict = "caught" | "missed" | "invalid";
+export type Mode = "rust" | "web" | "cmd";
+export type RunResult = { code: number; output: string; timedOut: boolean };
+export type Runner = (timeoutMs: number) => Promise<RunResult>;
+
+export type CanaryOptions = {
+  file: string;
+  line: number;
+  withText: string;
+  mode: Mode;
+  target: string;
+  makeRunner: () => Runner;
+  timeoutMs: number;
+  stateBase?: string;
+  checkout?: string;
+};
+
+type BackupMeta = {
+  file: string;
+  mode: number;
+  sha256: string;
+  brokenSha256: string;
+  line: number;
+};
+
+const BUILDERS = new Set(["cargo", "cargo-nextest", "rustc", "mitts", "vitest"]);
+let activeKill: (() => void) | null = null;
+
+function sha256(data: Uint8Array | string): string {
+  return createHash("sha256").update(data).digest("hex");
+}
+
+function stateBaseDir(override?: string): string {
+  if (override) return override;
+  return process.env.WICK_CANARY_STATE ?? join(homedir(), ".local", "state", "wick-canary");
+}
+
+function checkoutOf(file: string, hint?: string): string {
+  if (hint) return resolve(hint);
+  const dir = dirname(resolve(file));
+  const found = Bun.spawnSync(["git", "-C", dir, "rev-parse", "--show-toplevel"]);
+  const top = found.exitCode === 0 ? found.stdout.toString().trim() : "";
+  if (!top) {
+    throw new Error(`cannot find git checkout containing ${resolve(file)} (git rev-parse failed)`);
+  }
+  return top;
+}
+
+function builderRunning(checkout: string): string | null {
+  let entries: string[];
+  try {
+    entries = readdirSync("/proc");
+  } catch {
+    return "/proc unavailable; refusing to run blind";
+  }
+  for (const entry of entries) {
+    if (!/^\d+$/.test(entry) || Number(entry) === process.pid) continue;
+    let comm = "";
+    try {
+      comm = readFileSync(`/proc/${entry}/comm`, "utf8").trim();
+    } catch {
+      continue;
+    }
+    let label = comm;
+    if (!BUILDERS.has(comm)) {
+      if (comm !== "node" && comm !== "bun") continue;
+      let cmdline = "";
+      try {
+        cmdline = readFileSync(`/proc/${entry}/cmdline`, "utf8").replaceAll("\0", " ");
+      } catch {
+        continue;
+      }
+      if (!cmdline.includes("vitest")) continue;
+      label = "vitest";
+    }
+    let cwd = "";
+    try {
+      cwd = readlinkSync(`/proc/${entry}/cwd`);
+    } catch {
+      continue;
+    }
+    if (cwd === checkout || cwd.startsWith(`${checkout}/`)) {
+      return `${label} (pid ${entry}) in ${cwd}`;
+    }
+  }
+  return null;
+}
+
+export function isGreen(result: RunResult): boolean {
+  return !result.timedOut && result.code === 0;
+}
+
+export function classifyRust(result: RunResult): Verdict {
+  if (result.timedOut) return "invalid";
+  if (result.code === 0) return "missed";
+  if (result.code === 100) {
+    const match = result.output.match(/(\d+) failed/);
+    if (match && Number(match[1]) >= 1) return "caught";
+  }
+  return "invalid";
+}
+
+export function classifyWeb(result: RunResult): Verdict {
+  if (result.timedOut) return "invalid";
+  if (result.code === 0) return "missed";
+  const start = result.output.indexOf("{");
+  const end = result.output.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    try {
+      const parsed = JSON.parse(result.output.slice(start, end + 1)) as {
+        numFailedTests?: unknown;
+      };
+      if (typeof parsed.numFailedTests === "number" && parsed.numFailedTests >= 1) {
+        return "caught";
+      }
+    } catch {
+      return "invalid";
+    }
+  }
+  return "invalid";
+}
+
+export function classify(mode: Mode, result: RunResult): Verdict {
+  return mode === "web" ? classifyWeb(result) : classifyRust(result);
+}
+
+function printLine(verdict: Verdict, opts: CanaryOptions, hash12: string): void {
+  console.log(`canary: ${verdict} ${opts.file}:${opts.line} ${opts.target} ${hash12}`);
+}
+
+function exitCode(verdict: Verdict): number {
+  return verdict === "caught" ? 0 : verdict === "missed" ? 1 : 2;
+}
+
+type RestoreContext = {
+  meta: BackupMeta;
+  stateDir: string;
+  original: Buffer;
+};
+
+function attemptRestore(ctx: RestoreContext): boolean {
+  if (!existsSync(ctx.meta.file)) return false;
+  let current: string;
+  try {
+    current = sha256(readFileSync(ctx.meta.file));
+  } catch {
+    return false;
+  }
+  if (current === ctx.meta.sha256) {
+    try {
+      chmodSync(ctx.meta.file, ctx.meta.mode & 0o7777);
+    } catch {
+      console.error(`canary: could not restore mode on ${ctx.meta.file}; backup left in ${ctx.stateDir}`);
+      return false;
+    }
+    rmSync(ctx.stateDir, { recursive: true, force: true });
+    return true;
+  }
+  if (current !== ctx.meta.brokenSha256) return false;
+  try {
+    writeFileSync(ctx.meta.file, ctx.original);
+    chmodSync(ctx.meta.file, ctx.meta.mode & 0o7777);
+  } catch {
+    console.error(`canary: could not restore ${ctx.meta.file}; backup left in ${ctx.stateDir}`);
+    return false;
+  }
+  if (sha256(readFileSync(ctx.meta.file)) !== ctx.meta.sha256) return false;
+  rmSync(ctx.stateDir, { recursive: true, force: true });
+  return true;
+}
+
+export async function runCanary(opts: CanaryOptions): Promise<number> {
+  const absFile = resolve(opts.file);
+  let original: Buffer;
+  try {
+    original = readFileSync(absFile);
+  } catch (error) {
+    console.error(`canary: cannot read ${absFile}: ${String(error)}`);
+    printLine("invalid", opts, "000000000000");
+    return 2;
+  }
+  const originalHash = sha256(original);
+  const hash12 = originalHash.slice(0, 12);
+  let checkout: string;
+  try {
+    checkout = checkoutOf(absFile, opts.checkout);
+  } catch (error) {
+    console.error(`canary: ${String(error)}`);
+    printLine("invalid", opts, hash12);
+    return 2;
+  }
+  const stateDir = join(stateBaseDir(opts.stateBase), sha256(checkout));
+
+  if (existsSync(stateDir) && readdirSync(stateDir).length > 0) {
+    console.error(`canary: leftover backup in ${stateDir}; run: scripts/canary --recover`);
+    printLine("invalid", opts, hash12);
+    return 2;
+  }
+  const builder = builderRunning(checkout);
+  if (builder) {
+    console.error(`canary: builder already running: ${builder}`);
+    printLine("invalid", opts, hash12);
+    return 2;
+  }
+
+  const text = original.toString("utf8");
+  const lines = text.split("\n");
+  const index = opts.line - 1;
+  if (index < 0 || index >= lines.length) {
+    console.error(`canary: line ${opts.line} out of range in ${opts.file}`);
+    printLine("invalid", opts, hash12);
+    return 2;
+  }
+  const brokenLines = [...lines];
+  brokenLines[index] = opts.withText;
+  const broken = brokenLines.join("\n");
+
+  let runner: Runner;
+  try {
+    runner = opts.makeRunner();
+  } catch (error) {
+    console.error(`canary: cannot build test runner: ${String(error)}`);
+    printLine("invalid", opts, hash12);
+    return 2;
+  }
+  const run = async (): Promise<RunResult> => {
+    try {
+      return await runner(opts.timeoutMs);
+    } catch (error) {
+      return { code: -1, output: String(error), timedOut: false };
+    }
+  };
+
+  const before = await run();
+  if (!isGreen(before)) {
+    console.error("canary: test is not green before the break");
+    printLine("invalid", opts, hash12);
+    return 2;
+  }
+
+  const meta: BackupMeta = {
+    file: absFile,
+    mode: statSync(absFile).mode & 0o7777,
+    sha256: originalHash,
+    brokenSha256: sha256(broken),
+    line: opts.line,
+  };
+  mkdirSync(stateDir, { recursive: true });
+  writeFileSync(join(stateDir, "original.bak"), original);
+  writeFileSync(join(stateDir, "meta.json"), JSON.stringify(meta));
+  const ctx: RestoreContext = { meta, stateDir, original };
+
+  let verdict: Verdict = "invalid";
+  let signalled = false;
+  const onSignal = () => {
+    if (signalled) return;
+    signalled = true;
+    activeKill?.();
+    const restored = attemptRestore(ctx);
+    if (!restored) {
+      console.error(`canary: ${absFile} changed under the canary; backup left in ${stateDir}`);
+    }
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
+    process.off("SIGHUP", onSignal);
+    printLine("invalid", opts, hash12);
+    process.exit(2);
+  };
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
+  process.on("SIGHUP", onSignal);
+
+  try {
+    writeFileSync(absFile, broken);
+    const during = await run();
+    if (signalled) return 2;
+    verdict = classify(opts.mode, during);
+  } catch (error) {
+    console.error(`canary: broken run failed: ${String(error)}`);
+    verdict = "invalid";
+  }
+
+  const restored = attemptRestore(ctx);
+  if (!restored) {
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
+    process.off("SIGHUP", onSignal);
+    console.error(`canary: ${absFile} no longer holds the bytes the canary wrote; backup left in ${stateDir}, run: scripts/canary --recover`);
+    printLine("invalid", opts, hash12);
+    return 2;
+  }
+
+  const after = await run();
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+  process.off("SIGHUP", onSignal);
+  if (!isGreen(after)) {
+    console.error("canary: test is not green after restore");
+    printLine("invalid", opts, hash12);
+    return 2;
+  }
+  printLine(verdict, opts, hash12);
+  return exitCode(verdict);
+}
+
+export function recover(stateBase?: string): number {
+  const base = stateBaseDir(stateBase);
+  if (!existsSync(base)) {
+    console.log("canary: nothing to recover");
+    return 0;
+  }
+  let failed = false;
+  for (const entry of readdirSync(base)) {
+    const stateDir = join(base, entry);
+    const metaPath = join(stateDir, "meta.json");
+    const bakPath = join(stateDir, "original.bak");
+    if (!existsSync(metaPath) || !existsSync(bakPath)) {
+      console.error(`canary: incomplete backup in ${stateDir}; left alone`);
+      failed = true;
+      continue;
+    }
+    let meta: BackupMeta;
+    try {
+      meta = JSON.parse(readFileSync(metaPath, "utf8")) as BackupMeta;
+    } catch {
+      console.error(`canary: unreadable backup metadata in ${stateDir}; left alone`);
+      failed = true;
+      continue;
+    }
+    const ctx: RestoreContext = { meta, stateDir, original: readFileSync(bakPath) };
+    if (attemptRestore(ctx)) {
+      console.log(`canary: recovered ${meta.file}:${meta.line}`);
+    } else {
+      console.error(`canary: ${meta.file} changed under the canary; backup left in ${stateDir}`);
+      failed = true;
+    }
+  }
+  return failed ? 2 : 0;
+}
+
+function spawnRunner(argv: string[], cwd: string): Runner {
+  return async (timeoutMs: number) => {
+    const proc = Bun.spawn(["setsid", ...argv], { cwd, stdout: "pipe", stderr: "pipe" });
+    let timedOut = false;
+    const killGroup = () => {
+      try {
+        process.kill(-proc.pid, "SIGKILL");
+      } catch {
+        try {
+          proc.kill();
+        } catch {
+          timedOut = true;
+        }
+      }
+    };
+    activeKill = killGroup;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killGroup();
+    }, timeoutMs);
+    const [out, err] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+    ]);
+    const code = await proc.exited;
+    clearTimeout(timer);
+    activeKill = null;
+    return { code, output: out + err, timedOut };
+  };
+}
+
+function webRunner(argv: string[], cwd: string, report: string): Runner {
+  const run = spawnRunner(argv, cwd);
+  return async (timeoutMs: number) => {
+    rmSync(report, { force: true });
+    const result = await run(timeoutMs);
+    if (existsSync(report)) {
+      const text = readFileSync(report, "utf8");
+      rmSync(report, { force: true });
+      return { ...result, output: `${result.output}\n${text}` };
+    }
+    return result;
+  };
+}
+
+function usage(): void {
+  console.error(
+    [
+      "usage:",
+      "  scripts/canary --file <path> --line <n> --with <text> (--rust <package> <filter> | --web <test file> | --cmd <command>)",
+      "  scripts/canary --recover",
+      "  scripts/canary --selftest",
+      "--with '' blanks the line. Rust runs `cargo nextest run -p <package> <filter>`; web runs",
+      "`bunx vitest run <file> --reporter=json` in web/. --cmd is the selftest seam (shell command).",
+      "Each test run is limited to 300s unless --timeout <seconds> says otherwise.",
+      "State (backups) lives in ~/.local/state/wick-canary/<checkout-hash>/ (WICK_CANARY_STATE overrides).",
+    ].join("\n"),
+  );
+}
+
+type Parsed = {
+  file: string;
+  line: number;
+  withText: string;
+  mode: Mode;
+  target: string;
+  makeRunner: () => Runner;
+  timeoutMs: number;
+};
+
+function parseArgs(args: string[]): Parsed | null {
+  let file: string | null = null;
+  let line = 0;
+  let withText: string | null = null;
+  let mode: Mode | null = null;
+  let target = "";
+  let makeRunner: (() => Runner) | null = null;
+  let timeoutMs = 300_000;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    const next = args[i + 1];
+    if (arg === "--file" && next !== undefined) {
+      file = next;
+      i += 1;
+    } else if (arg === "--line" && next !== undefined) {
+      line = Number(next);
+      i += 1;
+    } else if (arg === "--with" && next !== undefined) {
+      withText = next;
+      i += 1;
+    } else if (arg === "--timeout" && next !== undefined) {
+      timeoutMs = Number(next) * 1000;
+      i += 1;
+    } else if (arg === "--rust" && next !== undefined && args[i + 2] !== undefined) {
+      const pkg = next;
+      const filter = args[i + 2];
+      mode = "rust";
+      target = `rust:${pkg}:${filter}`;
+      makeRunner = () =>
+        spawnRunner(["cargo", "nextest", "run", "-p", pkg, filter], checkoutOf(resolve(file as string)));
+      i += 2;
+    } else if (arg === "--web" && next !== undefined) {
+      const testFile = next;
+      mode = "web";
+      target = `web:${testFile}`;
+      makeRunner = () => {
+        const checkout = checkoutOf(resolve(file as string));
+        const webDir = join(checkout, "web");
+        const cwd = existsSync(webDir) ? webDir : checkout;
+        const shown =
+          cwd === webDir && !isAbsolute(testFile) && testFile.startsWith("web/")
+            ? testFile.slice(4)
+            : testFile;
+        const report = join(tmpdir(), `wick-canary-${randomUUID()}.json`);
+        return webRunner(
+          ["bunx", "vitest", "run", shown, "--reporter=json", "--outputFile", report],
+          cwd,
+          report,
+        );
+      };
+      i += 1;
+    } else if (arg === "--cmd" && next !== undefined) {
+      mode = "cmd";
+      target = "cmd";
+      makeRunner = () => spawnRunner(["sh", "-c", next], checkoutOf(resolve(file as string)));
+      i += 1;
+    } else {
+      return null;
+    }
+  }
+  if (!file || !Number.isInteger(line) || line < 1 || withText === null || !mode || !makeRunner) {
+    return null;
+  }
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) return null;
+  return { file, line, withText, mode, target, makeRunner, timeoutMs };
+}
+
+async function waitFor(predicate: () => boolean, ms: number): Promise<boolean> {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (predicate()) return true;
+    await Bun.sleep(50);
+  }
+  return predicate();
+}
+
+function stubRunner(file: string, behave: (broken: boolean) => RunResult): Runner {
+  return async () => {
+    const broken = readFileSync(file, "utf8").includes("BROKEN");
+    return behave(broken);
+  };
+}
+
+async function selftest(): Promise<number> {
+  const failures: string[] = [];
+  let checks = 0;
+  const expect = (label: string, actual: unknown, wanted: unknown) => {
+    checks += 1;
+    if (actual !== wanted) {
+      failures.push(`${label}: got ${JSON.stringify(actual)}, want ${JSON.stringify(wanted)}`);
+    }
+  };
+  const dir = join(tmpdir(), `wick-canary-test-${randomUUID()}`);
+  mkdirSync(dir, { recursive: true });
+  Bun.spawnSync(["git", "-C", dir, "init", "-q"]);
+  const stateBase = join(dir, "state");
+  const file = join(dir, "target.txt");
+  const original = "const x = 1;\nconst y = 2;\n";
+  const reset = () => {
+    writeFileSync(file, original);
+    rmSync(stateBase, { recursive: true, force: true });
+  };
+  const baseOpts = (): CanaryOptions => ({
+    file,
+    line: 1,
+    withText: "BROKEN",
+    mode: "rust",
+    target: "rust:stub:filter",
+    timeoutMs: 5000,
+    stateBase,
+    checkout: dir,
+    makeRunner: () => stubRunner(file, (broken) =>
+      broken
+        ? { code: 100, output: "Summary: 1 failed", timedOut: false }
+        : { code: 0, output: "ok", timedOut: false },
+    ),
+  });
+
+  reset();
+  expect("caught: exit", await runCanary(baseOpts()), 0);
+  expect("caught: restored", readFileSync(file, "utf8"), original);
+
+  reset();
+  const missed = baseOpts();
+  missed.makeRunner = () => stubRunner(file, () => ({ code: 0, output: "ok", timedOut: false }));
+  expect("missed: exit", await runCanary(missed), 1);
+  expect("missed: restored", readFileSync(file, "utf8"), original);
+
+  reset();
+  const compile = baseOpts();
+  compile.makeRunner = () =>
+    stubRunner(file, (broken) =>
+      broken
+        ? { code: 101, output: "error[E0433]: unresolved", timedOut: false }
+        : { code: 0, output: "ok", timedOut: false },
+    );
+  expect("compile: exit", await runCanary(compile), 2);
+  expect("compile: restored", readFileSync(file, "utf8"), original);
+
+  reset();
+  const timed = baseOpts();
+  timed.makeRunner = () =>
+    stubRunner(file, (broken) =>
+      broken
+        ? { code: 100, output: "1 timed out", timedOut: true }
+        : { code: 0, output: "ok", timedOut: false },
+    );
+  expect("timeout classification: exit", await runCanary(timed), 2);
+
+  reset();
+  const red = baseOpts();
+  red.makeRunner = () => stubRunner(file, () => ({ code: 100, output: "1 failed", timedOut: false }));
+  expect("not green before: exit", await runCanary(red), 2);
+  expect("not green before: untouched", readFileSync(file, "utf8"), original);
+
+  reset();
+  const foreign = baseOpts();
+  foreign.makeRunner = () =>
+    stubRunner(file, (broken) => {
+      if (broken) writeFileSync(file, `${readFileSync(file, "utf8")}foreign\n`);
+      return broken
+        ? { code: 100, output: "1 failed", timedOut: false }
+        : { code: 0, output: "ok", timedOut: false };
+    });
+  expect("foreign edit: exit", await runCanary(foreign), 2);
+  expect("foreign edit: left alone", readFileSync(file, "utf8").includes("foreign"), true);
+  expect("foreign edit: backup kept", existsSync(join(stateBase, sha256(dir))), true);
+  expect("foreign edit: recover refuses to overwrite", recover(stateBase), 2);
+  reset();
+
+  reset();
+  const past = new Date("2001-01-01T00:00:00Z");
+  utimesSync(file, past, past);
+  expect("mtime: exit", await runCanary(baseOpts()), 0);
+  expect("mtime: new", statSync(file).mtimeMs > past.getTime(), true);
+
+  expect(
+    "classify rust: 100 without failed is invalid",
+    classify("rust", { code: 100, output: "3 timed out", timedOut: false }),
+    "invalid",
+  );
+  expect(
+    "classify web: failed count caught",
+    classify("web", { code: 1, output: '{"numFailedTests":2}', timedOut: false }),
+    "caught",
+  );
+  expect(
+    "classify web: exit 0 missed",
+    classify("web", { code: 0, output: '{"numFailedTests":0}', timedOut: false }),
+    "missed",
+  );
+  expect(
+    "classify web: non-zero without failures invalid",
+    classify("web", { code: 1, output: "boom", timedOut: false }),
+    "invalid",
+  );
+
+  const stubPath = join(dir, "stub.sh");
+  const pidPath = join(dir, "stub.pid");
+  const killStub = () => {
+    if (!existsSync(pidPath)) return;
+    try {
+      process.kill(Number(readFileSync(pidPath, "utf8").trim()), "SIGKILL");
+    } catch {
+      // stub already gone
+    }
+  };
+  writeFileSync(
+    stubPath,
+    [
+      "#!/bin/sh",
+      `if grep -q BROKEN "$1"; then`,
+      `  echo $$ > "${pidPath}"`,
+      `  case "$CANARY_STUB_MODE" in`,
+      `    foreign) echo foreign >> "$1"; echo "Summary: 1 failed"; exit 100 ;;`,
+      `    missed) exit 0 ;;`,
+      `    compile) echo "error: broken build" >&2; exit 101 ;;`,
+      `    *) sleep 10; exit 100 ;;`,
+      `  esac`,
+      `fi`,
+      `exit 0`,
+      "",
+    ].join("\n"),
+  );
+  const spawnCanary = (timeoutArg: string, stubMode: string) =>
+    Bun.spawn(
+      [
+        process.execPath,
+        import.meta.path,
+        "--file",
+        file,
+        "--line",
+        "1",
+        "--with",
+        "BROKEN",
+        "--cmd",
+        `sh ${stubPath} ${file}`,
+        "--timeout",
+        timeoutArg,
+      ],
+      {
+        cwd: dir,
+        env: { ...process.env, WICK_CANARY_STATE: stateBase, CANARY_STUB_MODE: stubMode },
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+  const stateDirOf = () => join(stateBase, sha256(dir));
+
+  reset();
+  const termProc = spawnCanary("30", "hang");
+  const termReady = await waitFor(() => existsSync(join(stateDirOf(), "meta.json")), 5000);
+  expect("SIGTERM: backup taken", termReady, true);
+  const termPid = termProc.pid;
+  try {
+    process.kill(termPid, "SIGTERM");
+  } catch {
+    failures.push("SIGTERM: could not signal canary");
+  }
+  expect("SIGTERM: exit", await termProc.exited, 2);
+  expect("SIGTERM: restored", readFileSync(file, "utf8"), original);
+  killStub();
+
+  reset();
+  const killProc = spawnCanary("30", "hang");
+  const killReady = await waitFor(() => existsSync(join(stateDirOf(), "meta.json")), 5000);
+  expect("SIGKILL: backup taken", killReady, true);
+  try {
+    process.kill(killProc.pid, "SIGKILL");
+  } catch {
+    failures.push("SIGKILL: could not signal canary");
+  }
+  await killProc.exited;
+  expect("SIGKILL: broken bytes left", readFileSync(file, "utf8").includes("BROKEN"), true);
+  killStub();
+  expect("SIGKILL: next run refuses", await runCanary(baseOpts()), 2);
+  expect("SIGKILL: refused run left file", readFileSync(file, "utf8").includes("BROKEN"), true);
+  expect("SIGKILL: recover exits 0", recover(stateBase), 0);
+  expect("SIGKILL: recovered bytes", readFileSync(file, "utf8"), original);
+
+  reset();
+  const slowProc = spawnCanary("1", "hang");
+  expect("subprocess timeout: exit", await slowProc.exited, 2);
+  expect("subprocess timeout: restored", readFileSync(file, "utf8"), original);
+  killStub();
+
+
+  reset();
+  chmodSync(file, 0o600);
+  const modeCase = baseOpts();
+  modeCase.makeRunner = () =>
+    stubRunner(file, (broken) => {
+      if (broken) chmodSync(file, 0o644);
+      return broken
+        ? { code: 100, output: "1 failed", timedOut: false }
+        : { code: 0, output: "ok", timedOut: false };
+    });
+  expect("mode: exit", await runCanary(modeCase), 0);
+  expect("mode: restored 0600", statSync(file).mode & 0o777, 0o600);
+
+  reset();
+  const sleepBin = Bun.which("sleep");
+  if (!sleepBin) {
+    failures.push("builder refusal: no sleep binary to fake a builder");
+  } else {
+    const fakeCargo = join(dir, "cargo");
+    Bun.spawnSync(["cp", sleepBin, fakeCargo]);
+    const cargoProc = Bun.spawn([fakeCargo, "30"], { cwd: dir, stdout: "ignore", stderr: "ignore" });
+    await waitFor(() => { try { return readFileSync(`/proc/${cargoProc.pid}/comm`, "utf8").trim() === "cargo"; } catch { return false; } }, 2000);
+    expect("builder refusal (cargo comm): exit", await runCanary(baseOpts()), 2);
+    expect("builder refusal (cargo comm): untouched", readFileSync(file, "utf8"), original);
+    try {
+      process.kill(cargoProc.pid, "SIGKILL");
+    } catch {
+      failures.push("builder refusal: could not kill fake cargo");
+    }
+    await cargoProc.exited;
+
+    const fakeNode = join(dir, "node");
+    Bun.spawnSync(["cp", sleepBin, fakeNode]);
+    const vitestProc = Bun.spawn(
+      ["bash", "-c", `exec -a "node /x/vitest run" ${fakeNode} 30`],
+      { cwd: dir, stdout: "ignore", stderr: "ignore" },
+    );
+    await waitFor(() => { try { return readFileSync(`/proc/${vitestProc.pid}/comm`, "utf8").trim() === "node"; } catch { return false; } }, 2000);
+    expect("builder refusal (vitest under node): exit", await runCanary(baseOpts()), 2);
+    expect("builder refusal (vitest under node): untouched", readFileSync(file, "utf8"), original);
+    try {
+      process.kill(vitestProc.pid, "SIGKILL");
+    } catch {
+      failures.push("builder refusal: could not kill fake vitest");
+    }
+    await vitestProc.exited;
+  }
+  rmSync(dir, { recursive: true, force: true });
+  if (failures.length > 0) {
+    for (const failure of failures) console.error(failure);
+    console.error(`selftest: ${failures.length} failed`);
+    return 1;
+  }
+  console.log(`selftest: ${checks} passed`);
+  return 0;
+}
+
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  if (args.length === 1 && args[0] === "--selftest") {
+    process.exit(await selftest());
+  }
+  if (args.length === 1 && args[0] === "--recover") {
+    process.exit(recover());
+  }
+  const parsed = parseArgs(args);
+  if (!parsed) {
+    usage();
+    process.exit(2);
+  }
+  process.exit(
+    await runCanary({
+      file: parsed.file,
+      line: parsed.line,
+      withText: parsed.withText,
+      mode: parsed.mode,
+      target: parsed.target,
+      makeRunner: parsed.makeRunner,
+      timeoutMs: parsed.timeoutMs,
+    }),
+  );
+}
