@@ -15,6 +15,7 @@
   import FileMinus from '@lucide/svelte/icons/file-minus';
   import GitBranch from '@lucide/svelte/icons/git-branch';
   import EmptyState from './EmptyState.svelte';
+  import Segmented from './ui/segmented.svelte';
 
   let { sessionId, status = '' }: { sessionId: string; status?: string } = $props();
   let source = $state<'session' | 'working_tree'>('session');
@@ -90,20 +91,14 @@
 
 <div class="flex min-w-0 flex-col gap-3 p-3" data-testid="session-files-panel">
   <div class="flex flex-wrap items-center justify-between gap-2">
-    <div class="inline-flex rounded-xl bg-surface-input p-1" role="group" aria-label="File source">
-      {#each sources as item (item.value)}
-        <button
-          type="button"
-          class="ui-press rounded-lg px-3 py-1.5 text-[12px] font-medium transition-colors {source === item.value
-            ? 'bg-surface-badge text-accent-local-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
-            : 'text-fg-soft hover:text-fg-2'}"
-          aria-pressed={source === item.value}
-          onclick={() => (source = item.value)}
-        >
-          {item.label}
-        </button>
-      {/each}
-    </div>
+    <Segmented
+      label="File source"
+      items={sources}
+      value={source}
+      onValueChange={(next) => (source = next as typeof source)}
+      class="rounded-xl border-transparent bg-surface-input shadow-none"
+      itemClass="px-3 py-1.5"
+    />
     {#if data}
       <span class="font-mono text-[10.5px] tracking-wide text-fg-soft uppercase">
         {data.files.length} file{data.files.length === 1 ? '' : 's'}

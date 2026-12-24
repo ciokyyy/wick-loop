@@ -2,22 +2,17 @@
   import { pluginStore } from '$lib/plugins/store.svelte';
   import { rise } from '$lib/motion';
 
-  let { pluginId, title, description, scope = 'global', children }: {
+  let { pluginId, title, description, children }: {
     pluginId: string;
     title: string;
     description: string;
     scope?: 'local' | 'global';
     children?: import('svelte').Snippet;
   } = $props();
-  const palette = $derived(
-    scope === 'local'
-      ? '[--brand:var(--accent-local)] [--ring:var(--accent-local)]'
-      : '[--brand:var(--accent-global)] [--ring:var(--accent-global)]'
-  );
 </script>
 
 {#if !pluginStore.loaded}
-  <div class="flex flex-1 flex-col {palette}" role="status" aria-label="Loading plugin">
+  <div class="flex flex-1 flex-col" role="status" aria-label="Loading plugin">
     <div class="mx-auto flex w-full max-w-[920px] flex-col gap-4 px-4 py-6 sm:px-6" in:rise={{ amount: 6 }}>
       <div class="flex items-center gap-2">
         <div class="live-shimmer h-5 w-32 rounded-md bg-surface-2"></div>
@@ -36,7 +31,7 @@
 {:else if pluginStore.isEnabled(pluginId)}
   {@render children?.()}
 {:else}
-  <div class="flex flex-1 items-center justify-center p-4 {palette}" in:rise={{ amount: 6 }}>
+  <div class="flex flex-1 items-center justify-center p-4" in:rise={{ amount: 6 }}>
     <div class="w-full max-w-[460px]">
       <wick-empty-state {title} {description}></wick-empty-state>
     </div>

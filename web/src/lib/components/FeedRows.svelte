@@ -248,7 +248,7 @@
     <div class="group/grill my-1.5 flex max-w-[85%] flex-col items-end text-right">
       <button
         type="button"
-        class="inline-flex items-center gap-1.5 rounded-full border border-white/[0.11] bg-surface-raised px-3 py-1 text-[12px] leading-5 text-fg-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] transition-colors hover:bg-surface-2 focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none"
+        class="inline-flex items-center gap-1.5 rounded-full border border-white/[0.11] bg-surface-raised px-3 py-1 text-[12px] leading-5 text-fg-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
         aria-expanded={grillOpen.has(item.id)}
         aria-controls={`grill-answers-${item.id}`}
         data-testid="grill-answers-sent"
@@ -334,7 +334,7 @@
   <div class="my-0.5" in:rise|global={{ skip: !arrived.has(item.id) }}>
     <button
       type="button"
-      class="group/row flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2 text-left select-none transition-colors hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]"
+      class="group/row flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2 text-left select-none transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:min-h-[32px]"
       aria-expanded={opened.has(item.id)}
       onclick={() => ontoggle(item.id)}
     >
@@ -414,7 +414,7 @@
     <div class="my-0.5" data-testid="spawn-group" in:fadeAt|global={{ skip: !arrived.has(seg.id) }}>
       <button
         type="button"
-        class="group/row flex min-h-[32px] w-full items-center gap-2.5 rounded-xl px-2 py-0.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none"
+        class="group/row flex min-h-[32px] w-full items-center gap-2.5 rounded-xl px-2 py-0.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
         aria-expanded={opened.has(seg.id)}
         onclick={() => ontoggle(seg.id)}
       >

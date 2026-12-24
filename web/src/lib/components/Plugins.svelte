@@ -4,7 +4,6 @@
   import { Collapsible, CollapsiblePanel } from '@ui-sdk/svelte/collapsible';
   import { Field, FieldLabel } from '@ui-sdk/svelte/field';
   import { Input } from '@ui-sdk/svelte/input';
-  import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/svelte/segmented-control';
   import { toast } from '$lib/toast';
   import { fadeAt } from '$lib/motion';
   import type { PluginStatusDto } from '$lib/api/types';
@@ -14,6 +13,7 @@
   import Search from '@lucide/svelte/icons/search';
   import Puzzle from '@lucide/svelte/icons/puzzle';
   import EmptyState from './EmptyState.svelte';
+  import Segmented from './ui/segmented.svelte';
   import * as AlertDialog from './ui/alert-dialog';
   const BUILTIN: Record<string, { title: string; description: string }> = {
     'plugin.usage': { title: 'Usage', description: 'Provider usage and cost dashboards.' },
@@ -229,7 +229,7 @@
   </div>
 {/snippet}
 
-<section class="flex flex-col gap-6 p-4 [--brand:var(--accent-global)] [--brand-strong:var(--accent-global-strong)] [--ring:var(--accent-global)] sm:gap-7 sm:p-6">
+<section class="flex flex-col gap-6 p-4 sm:gap-7 sm:p-6">
   {#if opError}
     <p class="rounded-2xl border border-status-failed/40 bg-surface-1/90 px-4 py-3 text-[13px] text-status-failed" role="alert">{opError}</p>
   {/if}
@@ -253,42 +253,22 @@
           aria-label="Search plugins"
         />
         <div class="flex flex-wrap items-center gap-2">
-          <SegmentedControl
-            aria-label="Filter plugins by kind"
+          <Segmented
+            label="Filter plugins by kind"
             value={kindFilter}
-            onValueChange={(value) => {
-              if (value) kindFilter = value;
-            }}
-            class="flex h-8 max-sm:h-auto max-sm:min-h-11 items-center gap-0.5 border border-border/70 bg-surface-0/70 p-0.5 sm:flex-none"
-          >
-            <SegmentedControlIndicator class="rounded-md border border-[var(--accent-global)]/40 bg-[var(--accent-global-soft)] shadow-[0_0_12px_rgb(96_165_250/0.18)] transition-[left,width,top,height] duration-[var(--dur-base)] ease-[var(--ease-in-out-quint)]" />
-            {#each KIND_FILTERS as filter (filter.key)}
-              <SegmentedControlItem
-                value={filter.key}
-                class="flex h-full items-center justify-center whitespace-nowrap rounded-md px-2.5 text-[12px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2 max-sm:min-h-11 max-sm:min-w-11"
-              >
-                {filter.label}
-              </SegmentedControlItem>
-            {/each}
-          </SegmentedControl>
-          <SegmentedControl
-            aria-label="Filter plugins by status"
+            items={KIND_FILTERS.map((filter) => ({ value: filter.key, label: filter.label }))}
+            class="h-8 max-sm:h-auto max-sm:min-h-11 border-border/70 bg-surface-0/70 sm:flex-none"
+            itemClass="h-full rounded-md px-2.5 text-[12px] data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2 max-sm:min-h-11 max-sm:min-w-11"
+            onValueChange={(value) => (kindFilter = value)}
+          />
+          <Segmented
+            label="Filter plugins by status"
             value={statusFilter}
-            onValueChange={(value) => {
-              if (value) statusFilter = value;
-            }}
-            class="flex h-8 max-sm:h-auto max-sm:min-h-11 items-center gap-0.5 border border-border/70 bg-surface-0/70 p-0.5 sm:flex-none"
-          >
-            <SegmentedControlIndicator class="rounded-md border border-[var(--accent-global)]/40 bg-[var(--accent-global-soft)] shadow-[0_0_12px_rgb(96_165_250/0.18)] transition-[left,width,top,height] duration-[var(--dur-base)] ease-[var(--ease-in-out-quint)]" />
-            {#each STATUS_FILTERS as filter (filter.key)}
-              <SegmentedControlItem
-                value={filter.key}
-                class="flex h-full items-center justify-center whitespace-nowrap rounded-md px-2.5 text-[12px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2 max-sm:min-h-11 max-sm:min-w-11"
-              >
-                {filter.label}
-              </SegmentedControlItem>
-            {/each}
-          </SegmentedControl>
+            items={STATUS_FILTERS.map((filter) => ({ value: filter.key, label: filter.label }))}
+            class="h-8 max-sm:h-auto max-sm:min-h-11 border-border/70 bg-surface-0/70 sm:flex-none"
+            itemClass="h-full rounded-md px-2.5 text-[12px] data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2 max-sm:min-h-11 max-sm:min-w-11"
+            onValueChange={(value) => (statusFilter = value)}
+          />
         </div>
       </div>
 {/snippet}

@@ -90,7 +90,6 @@
   onValueChange={(next) => {
     if (next === 'system' || next === 'tokens') switchTab(next);
   }}
-  class="[--brand:var(--accent-global)] [--brand-strong:var(--accent-global-strong)] [--ring:var(--accent-global)]"
 >
   <section class="flex flex-col gap-6 p-4 sm:gap-7 sm:p-6">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -99,7 +98,7 @@
           class="relative inline-flex rounded-2xl border border-border/80 bg-surface-1/85 p-1 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]"
         >
           <TabsIndicator
-            class="pointer-events-none absolute top-[var(--active-tab-top)] left-[var(--active-tab-left)] h-[var(--active-tab-height)] w-[var(--active-tab-width)] rounded-lg border border-[var(--accent-global)]/45 bg-[var(--accent-global-soft)] shadow-[0_0_16px_rgb(96_165_250/0.22)] transition-[left,top,width,height] duration-[var(--dur-enter)] ease-[var(--ease-in-out-quint)]"
+            class="pointer-events-none absolute top-[var(--active-tab-top)] left-[var(--active-tab-left)] h-[var(--active-tab-height)] w-[var(--active-tab-width)] rounded-lg border border-border-strong/70 bg-surface-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,top,width,height] duration-[var(--dur-enter)] ease-[var(--ease-in-out-quint)]"
           />
           <TabsTab
             value="system"

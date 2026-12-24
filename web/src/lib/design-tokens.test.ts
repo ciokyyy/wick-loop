@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import css from '../app.css?raw';
 import html from '../app.html?raw';
 import manifest from '../../static/manifest.webmanifest?raw';
+import stylesSource from './design-system/styles.ts?raw';
+import blocksCss from './design-system/blocks.css?raw';
 
 const theme = css.slice(css.indexOf('@theme inline'), css.indexOf(':root'));
 const root = css.slice(css.indexOf(':root'), css.indexOf('@layer base'));
@@ -29,9 +31,11 @@ describe('design tokens', () => {
   });
 
   it('disables a primary button without fading brand into secondary grey', () => {
-    const disabled = rule('\\.btn:disabled');
-    expect(disabled).toMatch(/background: var\(--surface-1\)/);
-    expect(disabled).toMatch(/color: var\(--fg-disabled\)/);
+    for (const selector of ['\\.btn:disabled', '\\.btn\\[data-disabled\\]']) {
+      const disabled = rule(selector);
+      expect(disabled).toMatch(/background: var\(--surface-2\)/);
+      expect(disabled).toMatch(/color: var\(--fg-disabled\)/);
+    }
     expect(root).toMatch(/--fg-disabled:\s*#[0-9a-f]{6}/);
   });
 
@@ -67,11 +71,52 @@ describe('design tokens', () => {
     expect(rule('\\.md')).toMatch(/font-variant-numeric:\s*normal/);
   });
 
-  it('defines the local and global accent foreground tokens', () => {
+  it('uses one accent in every scope', () => {
+    expect(root).toMatch(/--accent-local:\s*#eb5324/i);
+    expect(root).toMatch(/--accent-global:\s*#eb5324/i);
+    expect(root).toMatch(/--accent-local-soft:\s*rgb\(235 83 36 \/ 0\.14\)/i);
+    expect(root).toMatch(/--accent-global-soft:\s*rgb\(235 83 36 \/ 0\.14\)/i);
     expect(root).toMatch(/--accent-local-fg:\s*#eea78c/i);
-    expect(root).toMatch(/--accent-global-strong:\s*#7bb7fb/i);
+    expect(root).toMatch(/--accent-global-fg:\s*#eea78c/i);
+    expect(root).toMatch(/--accent-local-strong:\s*#ff9461/i);
+    expect(root).toMatch(/--accent-global-strong:\s*#ff9461/i);
     expect(aliases).toContainEqual(['accent-local-fg', '--accent-local-fg']);
     expect(aliases).toContainEqual(['accent-global-strong', '--accent-global-strong']);
+  });
+
+  it('keeps focus rings soft and inside control bounds', () => {
+    expect(root).toMatch(/--focus-ring:\s*rgb\(235 83 36 \/ 0\.65\)/);
+    expect(root).toMatch(/--ui-ring:\s*var\(--focus-ring\)/);
+    expect(root).toMatch(/--ui-ring-border:\s*var\(--focus-ring\)/);
+    expect(css).toContain('\n  :focus-visible {\n    outline: 2px solid var(--focus-ring);\n    outline-offset: -2px;\n  }');
+    const ring = rule('\\.ui-focus-ring:focus-visible');
+    expect(ring).toContain('outline: 2px solid var(--focus-ring)');
+    expect(ring).toContain('outline-offset: -2px');
+    expect(ring).not.toContain('box-shadow');
+    expect(css).not.toMatch(/:where\(\[data-slot\]:has\(:focus-visible\)\)/);
+    expect(css).toMatch(/:where\(\[data-slot\]\):focus-visible,\s*:where\(\[data-slot="slider-thumb"\]:has\(:focus-visible\)\)\s*\{[^}]*outline: 2px solid var\(--focus-ring\);[^}]*outline-offset: -2px;/);
+  });
+
+  it('uses one light switch knob in both toggle states', () => {
+    const thumb = rule('\\.switch-thumb');
+    expect(thumb).toMatch(/background: var\(--fg-1\)/);
+    expect(thumb).not.toContain('background-color');
+    expect(thumb).not.toContain('background: var(--brand-fg)');
+    const checked = rule('\\.switch\\[data-checked\\] \\.switch-thumb');
+    expect(checked).toContain('transform: translateX(16px)');
+    expect(checked).not.toContain('background');
+  });
+
+  it('keeps shadow DOM focus rings and disabled controls on the same contract', () => {
+    for (const source of [stylesSource, blocksCss]) {
+      expect(source).toContain('var(--focus-ring, rgb(235 83 36 / 0.65))');
+      expect(source).not.toContain('var(--ui-ring');
+    }
+    expect(stylesSource).toMatch(/:host\(wick-switch\) button span \{[^}]*background: var\(--fg-1/);
+    expect(stylesSource).not.toContain(':host(wick-switch[checked]) button span { transform: translateX(16px); background');
+    expect(stylesSource).toMatch(/:host\(wick-button\) button:disabled \{[^}]*background: var\(--surface-2/);
+    expect(blocksCss).toMatch(/\.wick-block-new:disabled \{[^}]*background: var\(--surface-2/);
+    expect(blocksCss).toMatch(/\.wick-block-composer-send:disabled \{[^}]*background: var\(--surface-2/);
   });
 
   it('keeps raw hex literals out of components and routes', () => {

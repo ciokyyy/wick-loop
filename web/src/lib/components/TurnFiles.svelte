@@ -21,7 +21,7 @@
     /\.svelte$/i.test(path)
       ? 'text-accent-local-fg bg-brand/10'
       : /\.(?:ts|tsx|js|jsx)$/i.test(path)
-        ? 'text-tool-read-fg bg-accent-global/10'
+        ? 'text-tool-read-fg bg-tool-read/10'
         : 'text-fg-neutral bg-white/[0.06]';
 </script>
 

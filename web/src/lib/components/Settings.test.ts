@@ -60,10 +60,10 @@ afterEach(() => {
 it('saves independent reviewer reasoning defaults without mutating saved settings', async () => {
   const onsave = vi.fn();
   const view = render(Settings, { settings: saved, models, onsave });
-  const spec = within(view.getByRole('group', { name: 'Spec reviewer rung 1 reasoning effort', hidden: true }));
-  const standards = within(view.getByRole('group', { name: 'Standards reviewer rung 1 reasoning effort', hidden: true }));
-  await fireEvent.click(spec.getByRole('button', { name: 'low', hidden: true }));
-  await fireEvent.click(standards.getByRole('button', { name: 'high', hidden: true }));
+  const spec = within(view.getByRole('radiogroup', { name: 'Spec reviewer rung 1 reasoning effort', hidden: true }));
+  const standards = within(view.getByRole('radiogroup', { name: 'Standards reviewer rung 1 reasoning effort', hidden: true }));
+  await fireEvent.click(spec.getByRole('radio', { name: 'low', hidden: true }));
+  await fireEvent.click(standards.getByRole('radio', { name: 'high', hidden: true }));
   await fireEvent.click(view.getByRole('button', { name: 'Save changes' }));
   expect(onsave).toHaveBeenCalledWith(expect.objectContaining({
     spec_reviewer: [{ model: 'model', reasoning_effort: 'low' }],
@@ -75,10 +75,10 @@ it('saves independent reviewer reasoning defaults without mutating saved setting
 it('saves intelligence tier presets and resets effort on model change without mutating saved settings', async () => {
   const onsave = vi.fn();
   const view = render(Settings, { settings: saved, models, onsave });
-  const smol = within(view.getByRole('group', { name: 'Smol tier rung 1 reasoning effort', hidden: true }));
-  const top = within(view.getByRole('group', { name: 'Top tier rung 1 reasoning effort', hidden: true }));
-  await fireEvent.click(smol.getByRole('button', { name: 'low', hidden: true }));
-  await fireEvent.click(top.getByRole('button', { name: 'high', hidden: true }));
+  const smol = within(view.getByRole('radiogroup', { name: 'Smol tier rung 1 reasoning effort', hidden: true }));
+  const top = within(view.getByRole('radiogroup', { name: 'Top tier rung 1 reasoning effort', hidden: true }));
+  await fireEvent.click(smol.getByRole('radio', { name: 'low', hidden: true }));
+  await fireEvent.click(top.getByRole('radio', { name: 'high', hidden: true }));
   await fireEvent.click(view.getByRole('button', { name: 'Show smol tier rung 1 model options', hidden: true }));
   await fireEvent.click(view.getByRole('option', { name: /Fast/, hidden: true }));
   await fireEvent.click(view.getByRole('button', { name: 'Save changes' }));
@@ -95,8 +95,8 @@ it('saves intelligence tier presets and resets effort on model change without mu
 it('edits goldfish tier ladders separately and leaves empty ladders empty', async () => {
   const onsave = vi.fn();
   const view = render(Settings, { settings: saved, models, onsave });
-  const top = within(view.getByRole('group', { name: 'Goldfish top tier rung 1 reasoning effort', hidden: true }));
-  await fireEvent.click(top.getByRole('button', { name: 'low', hidden: true }));
+  const top = within(view.getByRole('radiogroup', { name: 'Goldfish top tier rung 1 reasoning effort', hidden: true }));
+  await fireEvent.click(top.getByRole('radio', { name: 'low', hidden: true }));
   await fireEvent.click(view.getByRole('button', { name: 'Add Goldfish smol tier fallback', hidden: true }));
   await fireEvent.click(view.getByRole('button', { name: 'Save changes' }));
   expect(onsave).toHaveBeenCalledWith(expect.objectContaining({
@@ -123,8 +123,8 @@ it('adds, reorders, and removes fallback ladder rungs without mutating saved set
   await fireEvent.click(view.getByRole('button', { name: 'Add Spec reviewer fallback', hidden: true }));
   await fireEvent.click(view.getByRole('button', { name: 'Show spec reviewer rung 2 model options', hidden: true }));
   await fireEvent.click(view.getByRole('option', { name: /Fast/, hidden: true }));
-  const rung2Effort = within(view.getByRole('group', { name: 'Spec reviewer rung 2 reasoning effort', hidden: true }));
-  await fireEvent.click(rung2Effort.getByRole('button', { name: 'low', hidden: true }));
+  const rung2Effort = within(view.getByRole('radiogroup', { name: 'Spec reviewer rung 2 reasoning effort', hidden: true }));
+  await fireEvent.click(rung2Effort.getByRole('radio', { name: 'low', hidden: true }));
 
   await fireEvent.click(view.getByRole('button', { name: 'Move Spec reviewer rung 2 up', hidden: true }));
 
@@ -175,12 +175,12 @@ it('keeps Save actions inline and shows the dirty count without a jump row', asy
   const revert = view.getByRole('button', { name: 'Revert' }) as HTMLButtonElement;
   expect(save.disabled).toBe(true);
   expect(revert.disabled).toBe(true);
-  const presets = within(view.getByRole('group', { name: 'Pressure band presets' }));
-  await fireEvent.click(presets.getByRole('button', { name: '80%' }));
+  const presets = within(view.getByRole('radiogroup', { name: 'Pressure band presets' }));
+  await fireEvent.click(presets.getByRole('radio', { name: '80%' }));
   expect(view.getByText('1 unsaved change')).toBeTruthy();
   expect(save.disabled).toBe(false);
   expect(revert.disabled).toBe(false);
-  expect(presets.getByRole('button', { name: '80%' }).getAttribute('aria-pressed')).toBe('true');
+  expect(presets.getByRole('radio', { name: '80%' }).getAttribute('aria-checked')).toBe('true');
   await fireEvent.click(revert);
   expect(save.disabled).toBe(true);
   expect(onsave).not.toHaveBeenCalled();

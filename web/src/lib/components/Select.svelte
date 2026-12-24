@@ -39,7 +39,7 @@
   {placeholder}
   onValueChange={(next) => { if (next != null) onchange?.(next); }}
 >
-  <SelectTrigger aria-label={label} class={cn('field ui-press flex items-center justify-between gap-2 text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 hover:border-border-strong focus-visible:outline-none focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-accent-local-soft', className)}>
+  <SelectTrigger aria-label={label} class={cn('field ui-press flex items-center justify-between gap-2 text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 hover:border-border-strong focus-visible:border-brand focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)]', className)}>
     {#if trigger}
       {@render trigger(shown)}
     {:else}

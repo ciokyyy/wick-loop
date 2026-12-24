@@ -7,6 +7,7 @@
   import { Resizable, ResizableHandle, ResizablePanel } from '@ui-sdk/svelte/resizable';
   import PluginMount from './PluginMount.svelte';
   import Select from './Select.svelte';
+  import Segmented from './ui/segmented.svelte';
   import ContextDetails from './ContextDetails.svelte';
   import SessionFilesPanel from './SessionFilesPanel.svelte';
   import SpecView from './SpecView.svelte';
@@ -705,24 +706,21 @@
 <div bind:this={splitEl} data-testid="session-split" class="relative flex min-h-0 min-w-0 flex-1 {mobileTabMode ? 'flex-col' : ''}">
   {#if mobileTabMode}
     <div class="flex shrink-0 items-center border-b border-white/[0.07] bg-sidebar p-1.5">
-      <div role="tablist" aria-label="Session and panels" class="flex min-w-0 flex-1 items-center gap-1 rounded-xl bg-surface-input p-1">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={!visibleMobilePanel}
-          class="ui-press inline-flex min-h-11 min-w-0 flex-1 items-center justify-center truncate rounded-lg px-3 py-2 font-display text-[12px] font-semibold transition-colors {!visibleMobilePanel ? 'bg-surface-badge text-accent-local-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]' : 'text-fg-soft hover:text-fg-2'}"
-          onclick={() => (open = false)}
-        >Session</button>
-        {#each mobilePanels as panel (panel.id)}
-          <button
-            type="button"
-            role="tab"
-            aria-selected={visibleMobilePanel?.id === panel.id}
-            class="ui-press inline-flex min-h-11 min-w-0 flex-1 items-center justify-center truncate rounded-lg px-3 py-2 font-display text-[12px] font-semibold transition-colors {visibleMobilePanel?.id === panel.id ? 'bg-surface-badge text-accent-local-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]' : 'text-fg-soft hover:text-fg-2'}"
-            onclick={() => { activeId = panel.id; open = true; }}
-          >{panel.title}</button>
-        {/each}
-      </div>
+      <Segmented
+        label="Session and panels"
+        items={[{ value: 'session', label: 'Session' }, ...mobilePanels.map((panel) => ({ value: panel.id, label: panel.title }))]}
+        value={visibleMobilePanel ? visibleMobilePanel.id : 'session'}
+        onValueChange={(next) => {
+          if (next === 'session') {
+            open = false;
+          } else {
+            activeId = next;
+            open = true;
+          }
+        }}
+        class="min-w-0 flex-1 gap-1 rounded-xl border-0 bg-surface-input p-1 shadow-none"
+        itemClass="min-h-11 min-w-0 flex-1 shrink justify-center truncate rounded-lg px-3 py-2 font-display text-[12px] font-semibold"
+      />
     </div>
     <div
       bind:this={mobileStageEl}

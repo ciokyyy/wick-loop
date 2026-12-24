@@ -2,13 +2,13 @@
   import { api } from '$lib/api';
   import type { SkillSummary } from '$lib/api/types';
   import { Input } from '@ui-sdk/svelte/input';
-  import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/svelte/segmented-control';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import SearchX from '@lucide/svelte/icons/search-x';
   import { fadeAt } from '$lib/motion';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import Icon from './Icon.svelte';
   import EmptyState from './EmptyState.svelte';
+  import Segmented from './ui/segmented.svelte';
   let { projectId = null, onopen = () => {} }: {
     projectId?: string | null;
     onopen?: (name: string) => void;
@@ -101,26 +101,17 @@
           placeholder="Search skills…"
           bind:value={query}
         />
-        <SegmentedControl
-          aria-label="Filter skills by origin"
+        <Segmented
+          label="Filter skills by origin"
           value={origin}
-          onValueChange={(next) => {
-            if (next) origin = next;
-          }}
-          class="flex w-fit max-w-full flex-wrap items-center gap-0.5 rounded-xl border border-border/70 bg-surface-1/80 p-0.5 shadow-card"
-        >
-          <SegmentedControlIndicator
-            class="rounded-lg border border-border-strong/70 bg-surface-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,width,top,height] duration-[var(--dur-base)] ease-[var(--ease-in-out-quint)]"
-          />
-          {#each ['all', ...origins] as key (key)}
-            <SegmentedControlItem
-              value={key}
-              class="flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-lg px-2.5 text-[11px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-3 data-[unchecked]:hover:text-fg-1"
-            >
-              {key === 'all' ? `All (${skills.length})` : key}
-            </SegmentedControlItem>
-          {/each}
-        </SegmentedControl>
+          items={['all', ...origins].map((key) => ({
+            value: key,
+            label: key === 'all' ? `All (${skills.length})` : key
+          }))}
+          class="flex-wrap"
+          itemClass="text-[11px]"
+          onValueChange={(next) => (origin = next)}
+        />
       </div>
     {/if}
 

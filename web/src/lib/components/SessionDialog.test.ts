@@ -15,8 +15,8 @@ describe('Session dialog', () => {
     const onapply = vi.fn();
     render(SessionDialog, { ...props, onapply });
     await fireEvent.click(screen.getByRole('button', { name: /two/ }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'high' })).toBeNull());
-    await fireEvent.click(screen.getByRole('button', { name: 'max' }));
+    await waitFor(() => expect(screen.queryByRole('radio', { name: 'high' })).toBeNull());
+    await fireEvent.click(screen.getByRole('radio', { name: 'max' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(onapply).toHaveBeenCalledWith({ model: 'two', thoughtLevel: 'max' });
   });

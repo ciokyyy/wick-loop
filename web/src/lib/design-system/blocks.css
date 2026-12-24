@@ -29,11 +29,14 @@
   background: var(--brand-strong, #ef6a40);
 }
 .wick-block-new:focus-visible {
-  outline: 2px solid var(--ring, #eb5324);
-  outline-offset: 2px;
+  outline: 2px solid var(--focus-ring, rgb(235 83 36 / 0.65));
+  outline-offset: -2px;
 }
 .wick-block-new:disabled {
-  opacity: 0.55;
+  background: var(--surface-2, #161a27);
+  color: var(--fg-disabled, #6d748d);
+  opacity: 1;
+  box-shadow: none;
   cursor: not-allowed;
 }
 .wick-block-error {
@@ -90,7 +93,7 @@
   color: var(--fg-1, #f3f4f8);
 }
 .wick-block-row:focus-visible {
-  outline: 2px solid var(--ring, #eb5324);
+  outline: 2px solid var(--focus-ring, rgb(235 83 36 / 0.65));
   outline-offset: -2px;
 }
 .wick-block-row-title {
@@ -270,9 +273,9 @@
   color: var(--fg-4, #8d94ad);
 }
 .wick-block-composer-input:focus-visible {
-  outline: none;
+  outline: 2px solid var(--focus-ring, rgb(235 83 36 / 0.65));
+  outline-offset: -2px;
   border-color: var(--brand, #eb5324);
-  box-shadow: 0 0 0 3px var(--accent-local-soft, rgb(235 83 36 / 0.14));
 }
 .wick-block-composer-input:disabled {
   opacity: 0.65;
@@ -293,11 +296,14 @@
   background: var(--brand-strong, #ef6a40);
 }
 .wick-block-composer-send:focus-visible {
-  outline: 2px solid var(--ring, #eb5324);
-  outline-offset: 2px;
+  outline: 2px solid var(--focus-ring, rgb(235 83 36 / 0.65));
+  outline-offset: -2px;
 }
 .wick-block-composer-send:disabled {
-  opacity: 0.5;
+  background: var(--surface-2, #161a27);
+  color: var(--fg-disabled, #6d748d);
+  opacity: 1;
+  box-shadow: none;
   cursor: not-allowed;
 }
 .wick-block-composer-send[data-action="cancel"] {

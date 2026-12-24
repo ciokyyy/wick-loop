@@ -870,7 +870,7 @@
           <span class="min-w-0 flex-1"></span>
           <button
             type="button"
-            class="ui-press inline-flex h-9 items-center gap-1.5 rounded-xl bg-brand px-3 font-display text-[12px] font-semibold text-brand-fg shadow-[0_8px_20px_-10px_rgba(235,83,36,0.9)] transition-colors hover:bg-brand-strong disabled:opacity-50 max-sm:min-h-11"
+            class="ui-press inline-flex h-9 items-center gap-1.5 rounded-xl bg-brand px-3 font-display text-[12px] font-semibold text-brand-fg shadow-[0_8px_20px_-10px_rgba(235,83,36,0.9)] transition-colors hover:bg-brand-strong disabled:bg-surface-2 disabled:text-fg-disabled disabled:shadow-none disabled:opacity-100 max-sm:min-h-11"
             disabled={saving}
             onclick={save}
           >
@@ -908,7 +908,7 @@
             </button>
             <button
               type="button"
-              class="ui-press inline-flex min-h-9 items-center rounded-xl bg-brand px-3 font-display text-[12px] font-semibold text-brand-fg max-sm:min-h-11 disabled:opacity-50"
+              class="ui-press inline-flex min-h-9 items-center rounded-xl bg-brand px-3 font-display text-[12px] font-semibold text-brand-fg max-sm:min-h-11 disabled:bg-surface-2 disabled:text-fg-disabled disabled:shadow-none disabled:opacity-100"
               disabled={saving}
               onclick={overwrite}
             >
@@ -977,7 +977,7 @@
                   {#if ignoreConfirm}
                     <button
                       type="button"
-                      class="ui-press inline-flex min-h-8 items-center rounded-xl bg-brand px-3 text-[12px] font-semibold text-brand-fg transition-colors hover:bg-brand-strong disabled:opacity-50 max-sm:min-h-11"
+                      class="ui-press inline-flex min-h-8 items-center rounded-xl bg-brand px-3 text-[12px] font-semibold text-brand-fg transition-colors hover:bg-brand-strong disabled:bg-surface-2 disabled:text-fg-disabled disabled:shadow-none disabled:opacity-100 max-sm:min-h-11"
                       disabled={ignoreApplying}
                       onclick={() => void applyIgnoreFixEdit()}
                     >

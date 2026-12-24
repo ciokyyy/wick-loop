@@ -13,6 +13,7 @@
   import Icon from './Icon.svelte';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import Tooltip from './ui/tooltip.svelte';
+  import Segmented from './ui/segmented.svelte';
   import { formatPluginContextPrefix, type ComposerContextChip } from '$lib/plugins/hostApi';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import { resolveIcon, type ActionSlotItem } from '$lib/plugins/types';
@@ -607,16 +608,15 @@
                 {#if activeEfforts.length > 0}
                   <div class="flex shrink-0 items-center justify-between gap-2 border-t border-white/[0.08] bg-surface-footer px-3 py-2.5">
                     <span class="font-mono text-[10.5px] tracking-[0.06em] text-fg-soft uppercase">Reasoning</span>
-                    <div class="inline-flex rounded-lg bg-surface-2 p-0.5 font-mono text-[10.5px]" role="group" aria-label="Reasoning effort">
-                      {#each activeEfforts as option (option)}
-                        <button
-                          type="button"
-                          aria-pressed={effort === option}
-                          class="rounded-md px-2 py-0.5 transition-colors {effort === option ? 'bg-brand/20 font-semibold text-accent-local-fg' : 'text-fg-soft hover:text-fg-1'}"
-                          onclick={() => chooseEffort(option)}
-                        >{option}</button>
-                      {/each}
-                    </div>
+                    <Segmented
+                      label="Reasoning effort"
+                      items={activeEfforts.map((option) => ({ value: option, label: option }))}
+                      value={effort}
+                      class="rounded-lg border-transparent bg-surface-2 p-0.5 font-mono text-[10.5px] shadow-none"
+                      indicatorClass="rounded-md border-transparent bg-brand/20 shadow-none"
+                      itemClass="h-auto rounded-md px-2 py-0.5 data-[checked]:font-semibold data-[checked]:text-accent-local-fg data-[unchecked]:text-fg-soft data-[unchecked]:hover:text-fg-1"
+                      onValueChange={(next) => chooseEffort(next)}
+                    />
                   </div>
                 {/if}
               </DialogContent>
@@ -669,7 +669,7 @@
               label={recording ? 'Stop recording' : 'Record voice note'}
               shortcut={recording ? 'Esc' : '⌘M'}
               side="top"
-              class={cn('icon-btn h-10 w-10 max-sm:min-h-10 max-sm:min-w-10 sm:h-8 sm:w-8', recording && 'text-status-failed')}
+              class={cn('icon-btn h-10 w-10 max-sm:min-h-10 max-sm:min-w-10 sm:h-8 sm:w-8 aria-disabled:opacity-40', recording && 'text-status-failed')}
               disabled={disabled || busy}
               onclick={() => void voice.toggle()}
             >
@@ -680,7 +680,7 @@
             label="Attach file"
             shortcut="⌘U"
             side="top"
-            class="icon-btn h-10 w-10 max-sm:min-h-10 max-sm:min-w-10 sm:h-8 sm:w-8"
+            class="icon-btn h-10 w-10 max-sm:min-h-10 max-sm:min-w-10 sm:h-8 sm:w-8 aria-disabled:opacity-40"
             disabled={disabled}
             onclick={() => picker?.click()}
           >
@@ -692,7 +692,7 @@
                 label="Stop"
                 shortcut="Esc"
                 side="top"
-                class="ui-press inline-flex h-10 w-10 items-center justify-center rounded-full border border-status-failed/30 bg-status-failed/15 text-status-failed transition-colors hover:bg-status-failed/25 pop-in sm:h-8 sm:w-8"
+                class="ui-press inline-flex h-10 w-10 items-center justify-center rounded-full border border-status-failed/30 bg-status-failed/15 text-status-failed transition-colors hover:bg-status-failed/25 pop-in sm:h-8 sm:w-8 aria-disabled:opacity-40"
                 disabled={busy}
                 onclick={() => void oncancel()}
               >
@@ -704,7 +704,7 @@
             label={action === 'steer' ? 'Steer' : 'Send'}
             shortcut="↵"
             side="top"
-            class={cn('ui-press inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-brand px-0 font-display text-[12.5px] font-semibold text-brand-fg shadow-[0_8px_22px_-6px_rgba(235,83,36,0.8)] transition-colors group hover:bg-brand-strong sm:h-8 sm:w-auto sm:px-3.5', MOTION_CLASS.press, 'disabled:scale-90 disabled:opacity-40 aria-disabled:scale-90 aria-disabled:opacity-40 max-sm:disabled:scale-100 max-sm:aria-disabled:scale-100')}
+            class={cn('ui-press inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-brand px-0 font-display text-[12.5px] font-semibold text-brand-fg shadow-[0_8px_22px_-6px_rgba(235,83,36,0.8)] transition-colors group hover:bg-brand-strong sm:h-8 sm:w-auto sm:px-3.5', MOTION_CLASS.press, 'disabled:scale-100 disabled:bg-surface-2 disabled:text-fg-disabled disabled:shadow-none aria-disabled:scale-100 aria-disabled:bg-surface-2 aria-disabled:text-fg-disabled aria-disabled:shadow-none aria-disabled:hover:bg-surface-2')}
             disabled={!canSend}
             onclick={() => void submit()}
           >

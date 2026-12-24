@@ -13,7 +13,6 @@
   import { holdToLift } from '$lib/hold';
   import * as AlertDialog from './ui/alert-dialog';
   import { Menu, MenuContent, MenuItem, MenuItemIcon, MenuTrigger } from '@ui-sdk/svelte/menu';
-  import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/svelte/segmented-control';
   import { toast } from '$lib/toast';
   import Copy from '@lucide/svelte/icons/copy';
   import Pencil from '@lucide/svelte/icons/pencil';
@@ -22,6 +21,7 @@
   import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus';
   import SearchX from '@lucide/svelte/icons/search-x';
   import EmptyState from './EmptyState.svelte';
+  import Segmented from './ui/segmented.svelte';
 
   let {
     projects,
@@ -573,25 +573,18 @@
         >⌘K</button>
       {/if}
     </div>
-    <SegmentedControl
-      aria-label="Filter sessions"
+    <Segmented
+      label="Filter sessions"
       value={filter}
-      class={cn('mt-2 flex w-full items-center gap-0.5 rounded-full border border-white/[0.08] bg-surface-1/80 p-0.5', compact ? 'h-7 max-sm:h-auto max-sm:min-h-11' : 'h-8 max-sm:h-auto max-sm:min-h-11')}
+      items={FILTERS.map((pill) => ({ value: pill.key, label: pill.label }))}
+      class={cn('mt-2 w-full rounded-full border-white/[0.08] bg-surface-1/80 shadow-none', compact ? 'h-7 max-sm:h-auto max-sm:min-h-11' : 'h-8 max-sm:h-auto max-sm:min-h-11')}
+      indicatorClass="rounded-full border-white/[0.14] bg-surface-hover-strong duration-[var(--dur-fast)] ease-[var(--ease-smooth)]"
+      itemClass={cn(
+        'h-full flex-1 shrink rounded-md px-1.5 text-[11px] data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2 max-sm:min-h-11',
+        !compact && 'min-h-6 py-1'
+      )}
       onValueChange={(value) => changeFilter(value)}
-    >
-      <SegmentedControlIndicator class="rounded-full border border-white/[0.14] bg-surface-hover-strong shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,width,top,height] duration-[var(--dur-fast)] ease-[var(--ease-smooth)]" />
-      {#each FILTERS as pill (pill.key)}
-        <SegmentedControlItem
-          value={pill.key}
-          class={cn(
-            'flex h-full flex-1 items-center justify-center rounded-md px-1.5 text-[11px] font-medium transition-colors data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2 max-sm:min-h-11',
-            !compact && 'min-h-6 py-1'
-          )}
-        >
-          {pill.label}
-        </SegmentedControlItem>
-      {/each}
-    </SegmentedControl>
+    />
   </div>
   {#if dragging}
     <div

@@ -16,7 +16,7 @@
   } = $props();
   const KICKERS = [
     { label: 'Refactor · Skill', class: 'text-accent-local-strong' },
-    { label: 'Audit · Skill', class: 'text-accent-global' },
+    { label: 'Audit · Skill', class: 'text-accent-local-fg' },
     { label: 'Build · Skill', class: 'text-status-done' }
   ];
   let open = $state(false);

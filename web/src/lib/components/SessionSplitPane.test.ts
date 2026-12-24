@@ -394,21 +394,21 @@ describe('SessionSplitPane', () => {
   it('shows the mobile Session and panel bar for flagged panels when compact', () => {
     const flagged = { ...mobilePlugin, component: RetryRow };
     setup({ open: false, panels: [flagged], activeId: flagged.id }, 390);
-    expect(screen.getByRole('tablist', { name: 'Session and panels' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Session' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('tab', { name: 'Editor' }).getAttribute('aria-selected')).toBe('false');
+    expect(screen.getByRole('radiogroup', { name: 'Session and panels' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Session' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'Editor' }).getAttribute('aria-checked')).toBe('false');
     expect(screen.queryByTestId('right-panel')).toBeNull();
   });
 
   it('hides the mobile bar on desktop', () => {
     const flagged = { ...mobilePlugin, component: RetryRow };
     setup({ open: false, panels: [flagged], activeId: flagged.id }, 1000);
-    expect(screen.queryByRole('tablist', { name: 'Session and panels' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Session and panels' })).toBeNull();
   });
 
   it('hides the mobile bar on compact without a flagged panel', () => {
     setup({ open: false, panels: [panel], activeId: panel.id }, 390);
-    expect(screen.queryByRole('tablist', { name: 'Session and panels' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Session and panels' })).toBeNull();
   });
 
   it('switches sides with a stacked stage while keeping the flagged panel mounted', async () => {
@@ -418,14 +418,14 @@ describe('SessionSplitPane', () => {
     const stage = sessionSide.parentElement!;
     expect(stage.classList.contains('ui-mobile-stage')).toBe(true);
     expect(sessionSide.classList.contains('absolute')).toBe(false);
-    const sessionTab = screen.getByRole('tab', { name: 'Session' });
-    const editorTab = screen.getByRole('tab', { name: 'Editor' });
+    const sessionTab = screen.getByRole('radio', { name: 'Session' });
+    const editorTab = screen.getByRole('radio', { name: 'Editor' });
     await waitFor(() => expect(sessionSide.style.visibility).toBe('visible'));
     expect(sessionSide.inert).toBe(false);
     await fireEvent.click(editorTab);
     await waitFor(() => expect(mount.count()).toBe(1));
     const panelSide = screen.getByTestId('right-panel');
-    expect(editorTab.getAttribute('aria-selected')).toBe('true');
+    expect(editorTab.getAttribute('aria-checked')).toBe('true');
     await waitFor(() => expect(panelSide.style.visibility).toBe('visible'));
     expect(panelSide.classList.contains('absolute')).toBe(false);
     await waitFor(() => expect(sessionSide.style.visibility).toBe('hidden'));
@@ -434,7 +434,7 @@ describe('SessionSplitPane', () => {
     expect(panelSide.inert).toBe(false);
     expect(panelSide.getAttribute('aria-hidden')).toBeNull();
     await fireEvent.click(sessionTab);
-    expect(sessionTab.getAttribute('aria-selected')).toBe('true');
+    expect(sessionTab.getAttribute('aria-checked')).toBe('true');
     await waitFor(() => expect(panelSide.style.visibility).toBe('hidden'));
     expect(panelSide.inert).toBe(true);
     expect(panelSide.getAttribute('aria-hidden')).toBe('true');
@@ -456,11 +456,11 @@ describe('SessionSplitPane', () => {
     setup({ open: false, panels: [mobilePlugin], activeId: mobilePlugin.id, projectId: 'p1', children: feedChildren }, 390);
     const scroller = screen.getByTestId('feed-scroller');
     scroller.scrollTop = 137;
-    await fireEvent.click(screen.getByRole('tab', { name: 'Editor' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'Editor' }));
     await waitFor(() => expect(screen.getByTestId('right-panel').style.visibility).toBe('visible'));
     expect(scroller.scrollTop).toBe(137);
     expect(screen.getByTestId('feed-scroller')).toBe(scroller);
-    await fireEvent.click(screen.getByRole('tab', { name: 'Session' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'Session' }));
     await waitFor(() => expect(screen.getByTestId('right-panel').style.visibility).toBe('hidden'));
     expect(screen.getByTestId('feed-scroller')).toBe(scroller);
     expect(scroller.scrollTop).toBe(137);
@@ -471,16 +471,16 @@ describe('SessionSplitPane', () => {
     const onclose = vi.fn();
     setup({ open: true, panels: [mobilePlugin], activeId: mobilePlugin.id, projectId: 'p1', onclose }, 390);
     await waitFor(() => expect(mount.count()).toBe(1));
-    const sessionTab = screen.getByRole('tab', { name: 'Session' });
-    const editorTab = screen.getByRole('tab', { name: 'Editor' });
+    const sessionTab = screen.getByRole('radio', { name: 'Session' });
+    const editorTab = screen.getByRole('radio', { name: 'Editor' });
     await fireEvent.click(screen.getByTitle('Close panel'));
-    expect(sessionTab.getAttribute('aria-selected')).toBe('true');
+    expect(sessionTab.getAttribute('aria-checked')).toBe('true');
     await waitFor(() => expect(screen.getByTestId('right-panel').style.visibility).toBe('hidden'));
     expect(onclose).toHaveBeenCalledWith('demo-panel');
     await fireEvent.click(editorTab);
     await waitFor(() => expect(screen.getByTestId('right-panel').style.visibility).toBe('visible'));
     await fireEvent.keyDown(window, { key: 'Escape' });
-    await waitFor(() => expect(sessionTab.getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(sessionTab.getAttribute('aria-checked')).toBe('true'));
     await waitFor(() => expect(screen.getByTestId('right-panel').style.visibility).toBe('hidden'));
     expect(onclose).toHaveBeenCalledTimes(2);
     await fireEvent.click(editorTab);
@@ -488,7 +488,7 @@ describe('SessionSplitPane', () => {
     const close = mount.close();
     expect(close).toBeTypeOf('function');
     close?.();
-    await waitFor(() => expect(sessionTab.getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(sessionTab.getAttribute('aria-checked')).toBe('true'));
     await waitFor(() => expect(screen.getByTestId('right-panel').style.visibility).toBe('hidden'));
     expect(onclose).toHaveBeenCalledTimes(3);
   });
@@ -787,7 +787,7 @@ describe('SessionSplitPane', () => {
   it('remounts the plugin when projectId changes', async () => {
     const mount = mockPluginMount();
     const view = setup({ open: false, panels: [mobilePlugin], activeId: mobilePlugin.id, projectId: 'p1' }, 390);
-    await fireEvent.click(screen.getByRole('tab', { name: 'Editor' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'Editor' }));
     await waitFor(() => expect(mount.count()).toBe(1));
     await view.rerender({ open: true, panels: [mobilePlugin], activeId: mobilePlugin.id, projectId: 'p2', children });
     await waitFor(() => expect(mount.count()).toBe(2));
@@ -829,7 +829,7 @@ describe('SessionSplitPane', () => {
     const docs = resolveSlot('session.rightPanel').find((item) => item.id === 'docs');
     expect(docs).toBeTruthy();
     setup({ open: false, panels: [docs!], activeId: docs!.id, sessionId: 's1', projectId: 'p1' }, 390);
-    expect(screen.queryByRole('tablist', { name: 'Session and panels' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Session and panels' })).toBeNull();
   });
   it('registers its back handler with registerback', async () => {
     let handler: (() => void) | null = null;

@@ -31,7 +31,7 @@ it('keeps the greeting central and sends the selected model effort from the bott
   ], onsubmit });
   expect(screen.getByRole('heading', { name: 'What are we building tonight?' })).toBeTruthy();
   await fireEvent.click(screen.getByRole('button', { name: 'Choose model and reasoning effort' }));
-  await fireEvent.click(await screen.findByRole('button', { name: 'max' }));
+  await fireEvent.click(await screen.findByRole('radio', { name: 'max' }));
   await fireEvent.input(screen.getByRole('textbox'), { target: { value: 'hello' } });
   await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
   expect(onsubmit).toHaveBeenCalledWith('hello', [], 'max');

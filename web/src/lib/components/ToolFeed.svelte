@@ -184,7 +184,7 @@
   {@const verb = turnVerb(item)}
   <button
     type="button"
-    class="turn-line group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]"
+    class="turn-line group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:min-h-[32px]"
     aria-expanded={open}
     onclick={() => toggleRow(`turn-${idx}`, false)}
   >
@@ -214,7 +214,7 @@
   <div class="explored-group">
     <button
       type="button"
-      class="group-header group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
+      class="group-header group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:min-h-[32px] {item.running
         ? 'bg-surface-toolbar'
         : ''}"
       aria-expanded={open}
@@ -250,7 +250,7 @@
     <div class="group-child">
       <button
         type="button"
-        class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[28px]"
+        class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:min-h-[28px]"
         aria-expanded={open}
         onclick={() => toggleRow(key, false)}
       >
@@ -286,7 +286,7 @@
     <div class="{item.running ? 'running-row' : 'ran-row'}">
       <button
         type="button"
-        class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
+        class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:min-h-[32px] {item.running
           ? 'bg-surface-toolbar'
           : ''}"
         aria-expanded={open}
@@ -362,7 +362,7 @@
   <div class="edit-row {item.failed ? 'rounded-xl bg-[var(--tool-failed-tint)] p-1.5' : ''}">
     <button
       type="button"
-      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
+      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:min-h-[32px] {item.running
         ? 'bg-surface-toolbar'
         : ''}"
       aria-expanded={open}
@@ -420,7 +420,7 @@
   <div class="thinking-block {cls}">
     <button
       type="button"
-      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]"
+      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:min-h-[32px]"
       aria-expanded={open}
       onclick={() => toggleRow(key, Boolean(item.live) && liveThinking)}
     >
@@ -447,7 +447,7 @@
   <div class="{cls} {item.failed ? 'rounded-xl bg-[var(--tool-failed-tint)] p-1.5' : ''}">
     <button
       type="button"
-      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
+      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:min-h-[32px] {item.running
         ? 'bg-surface-toolbar'
         : ''}"
       aria-expanded={open}
@@ -487,7 +487,7 @@
   >
     <button
       type="button"
-      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px] {item.running
+      class="group/row flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors select-none hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:min-h-[32px] {item.running
         ? 'bg-surface-toolbar'
         : ''}"
       aria-expanded={open}

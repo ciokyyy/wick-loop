@@ -54,7 +54,7 @@
   ] : []);
 
   const segmentColor: Record<string, string> = {
-    accent: 'var(--accent-global)',
+    accent: 'var(--brand)',
     needs: 'var(--status-needs)',
     done: 'var(--status-done)',
     muted: 'var(--fg-4)'

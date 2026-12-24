@@ -19,6 +19,7 @@
   import { modelGroups, windowLabel } from '$lib/models';
   import type { Model, ModelCost } from '$lib/api/types';
   import Brand from './Brand.svelte';
+  import Segmented from './ui/segmented.svelte';
 
   let { models = [], value = $bindable(''), label = 'Model', disabled = false,
     searchable = true, efforts = [], effort = '', oneffort, onchange }: {
@@ -148,16 +149,15 @@
       {#if efforts.length > 0}
         <div class="flex shrink-0 items-center justify-between gap-2 border-t border-white/[0.08] bg-surface-footer px-3 py-2.5">
           <span class="font-mono text-[10.5px] uppercase tracking-[0.06em] text-fg-soft">Reasoning</span>
-          <div class="inline-flex rounded-lg bg-surface-2 p-0.5 font-mono text-[10.5px]" role="group" aria-label="Reasoning effort">
-            {#each efforts as option (option)}
-              <button
-                type="button"
-                aria-pressed={effort === option}
-                class="rounded-md px-2 py-0.5 transition-colors {effort === option ? 'bg-brand/20 font-semibold text-accent-local-fg' : 'text-fg-soft hover:text-fg-1'}"
-                onclick={() => oneffort?.(option)}
-              >{option}</button>
-            {/each}
-          </div>
+          <Segmented
+            label="Reasoning effort"
+            items={efforts.map((option) => ({ value: option, label: option }))}
+            value={effort}
+            class="rounded-lg border-transparent bg-surface-2 p-0.5 font-mono text-[10.5px] shadow-none"
+            indicatorClass="rounded-md border-transparent bg-brand/20 shadow-none"
+            itemClass="h-auto rounded-md px-2 py-0.5 data-[checked]:font-semibold data-[checked]:text-accent-local-fg data-[unchecked]:text-fg-soft data-[unchecked]:hover:text-fg-1"
+            onValueChange={(next) => oneffort?.(next)}
+          />
         </div>
       {/if}
     </DialogContent>

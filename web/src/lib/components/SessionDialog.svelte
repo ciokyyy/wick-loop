@@ -9,6 +9,7 @@
   import Brand from './Brand.svelte';
   import ContextDetails from './ContextDetails.svelte';
   import Button from './ui/button.svelte';
+  import Segmented from './ui/segmented.svelte';
 
   let { open = $bindable(false), tab = $bindable<'model' | 'context'>('model'), models = [],
     model = '', thoughtLevel = '', used = null, size = 0, breakdown = null, disabled = false,
@@ -98,11 +99,13 @@
     {#if efforts.length}
       <div class="flex flex-col gap-1.5">
         <span class="text-[12px] text-fg-3">Reasoning effort</span>
-        <div class="seg w-fit" role="group" aria-label="Reasoning effort">
-          {#each efforts as option (option)}
-            <button type="button" aria-pressed={effort === option} disabled={disabled || busy} onclick={() => (effort = option)}>{option}</button>
-          {/each}
-        </div>
+        <Segmented
+          label="Reasoning effort"
+          items={efforts.map((option) => ({ value: option, label: option }))}
+          value={effort}
+          disabled={disabled || busy}
+          onValueChange={(next) => (effort = next)}
+        />
       </div>
     {:else}
       <p class="text-[12px] text-fg-3">This model has no configurable reasoning effort.</p>
@@ -143,8 +146,8 @@
     <DialogDescription class="sr-only">Choose a model and reasoning effort, or inspect the context sent through the proxy.</DialogDescription>
     <div class="px-3">
       <div class="flex gap-5 border-b border-border" role="tablist" aria-label="Session details">
-        <button class="-mb-px border-b-2 border-transparent pt-1 pb-2 max-sm:min-h-11 text-[13px] text-fg-3 aria-selected:border-fg-1 aria-selected:font-semibold aria-selected:text-fg-1" role="tab" tabindex={tab === 'context' ? 0 : -1} onkeydown={navigateTab} aria-selected={tab === 'context'} aria-controls="session-context-panel" id="session-context-tab" onclick={() => (tab = 'context')}>Context</button>
-        <button class="-mb-px border-b-2 border-transparent pt-1 pb-2 max-sm:min-h-11 text-[13px] text-fg-3 aria-selected:border-fg-1 aria-selected:font-semibold aria-selected:text-fg-1" role="tab" tabindex={tab === 'model' ? 0 : -1} onkeydown={navigateTab} aria-selected={tab === 'model'} aria-controls="session-model-panel" id="session-model-tab" onclick={() => (tab = 'model')}>Model</button>
+        <button class="-mb-px border-b-2 border-transparent pt-1 pb-2 max-sm:min-h-11 text-[13px] text-fg-3 aria-selected:border-brand aria-selected:font-semibold aria-selected:text-fg-1" role="tab" tabindex={tab === 'context' ? 0 : -1} onkeydown={navigateTab} aria-selected={tab === 'context'} aria-controls="session-context-panel" id="session-context-tab" onclick={() => (tab = 'context')}>Context</button>
+        <button class="-mb-px border-b-2 border-transparent pt-1 pb-2 max-sm:min-h-11 text-[13px] text-fg-3 aria-selected:border-brand aria-selected:font-semibold aria-selected:text-fg-1" role="tab" tabindex={tab === 'model' ? 0 : -1} onkeydown={navigateTab} aria-selected={tab === 'model'} aria-controls="session-model-panel" id="session-model-tab" onclick={() => (tab = 'model')}>Model</button>
       </div>
     </div>
     <div class="ui-mobile-stage min-h-0 flex-1 grid-cols-1 grid-rows-1 [&>*]:col-start-1 [&>*]:row-start-1">

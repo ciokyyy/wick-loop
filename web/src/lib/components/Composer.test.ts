@@ -296,7 +296,11 @@ describe('Composer working edge', () => {
   it('keeps the send button shrunk until there is something to send', async () => {
     setup();
     const send = screen.getByRole('button', { name: 'Send' });
-    expect(send.className).toContain('disabled:scale-90');
+    expect(send.className).toContain('disabled:bg-surface-2');
+    expect(send.className).toContain('disabled:text-fg-disabled');
+    expect(send.className).toContain('disabled:shadow-none');
+    expect(send.className).not.toContain('disabled:scale-90');
+    expect(send.className).not.toContain('disabled:opacity-40');
     await fireEvent.input(screen.getByLabelText('Message'), { target: { value: 'hello' } });
     expect((send as HTMLButtonElement).disabled).toBe(false);
     expect(send.className).toContain('ui-press');
@@ -326,7 +330,7 @@ describe('Composer identity', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Choose model and reasoning effort' }));
     expect(screen.getByRole('combobox', { name: 'Search models' })).toBeTruthy();
     expect(screen.getByText('$3/$15 per M')).toBeTruthy();
-    await fireEvent.click(screen.getByRole('button', { name: 'low' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'low' }));
     expect(onselectmodel).toHaveBeenCalledWith({ model: 'a', thoughtLevel: 'low' });
     await fireEvent.click(screen.getByRole('option', { name: /Beta/ }));
     expect(onselectmodel).toHaveBeenCalledWith({ model: 'b', thoughtLevel: 'max' });

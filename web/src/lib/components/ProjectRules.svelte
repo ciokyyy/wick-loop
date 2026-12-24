@@ -4,6 +4,7 @@
   import { Textarea } from '@ui-sdk/svelte/textarea';
   import { toast } from '$lib/toast';
   import Button from './ui/button.svelte';
+  import Segmented from './ui/segmented.svelte';
   import type { Project } from '$lib/api/types';
 
   let { project }: { project: Project } = $props();
@@ -79,18 +80,12 @@
         {scope === 'global' ? 'Every project' : `${project.root}/RULES.md`}
       </span>
     </div>
-    <div
-      aria-label="Rules scope"
-      class="flex w-fit gap-1 rounded-xl border border-border/80 bg-surface-1/80 p-1 shadow-card"
-      role="group">
-      {#each SCOPES as item}
-        <button
-          aria-pressed={scope === item.id}
-          class="btn ui-press {scope === item.id ? 'btn-pri' : ''}"
-          onclick={() => (scope = item.id)}
-          type="button">{item.label}</button>
-      {/each}
-    </div>
+    <Segmented
+      label="Rules scope"
+      value={scope}
+      items={SCOPES.map((item) => ({ value: item.id, label: item.label }))}
+      onValueChange={(next) => (scope = next as Scope)}
+    />
     <Field class="flex min-w-0 flex-col overflow-hidden rounded-xl border border-code-border bg-code-bg shadow-[inset_0_1px_3px_rgb(0_0_0/0.35)] focus-within:border-fg-3">
       <div class="flex flex-col gap-0.5 border-b border-border/70 bg-surface-1/60 px-3 py-2">
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -138,7 +133,7 @@
       </span>
       <div class="h-1 w-28 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
         <div
-          class={tooLong ? 'h-full rounded-full bg-status-failed' : 'h-full rounded-full bg-[var(--accent-local)]'}
+          class={tooLong ? 'h-full rounded-full bg-status-failed' : 'h-full rounded-full bg-brand'}
           style:width={`${pct}%`}
         ></div>
       </div>

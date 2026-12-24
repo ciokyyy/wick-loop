@@ -69,7 +69,7 @@ it('switches to the global scope and saves through the global endpoint', async (
   vi.mocked(api.putRules).mockResolvedValue({ text: 'edited' });
   render(ProjectRules, { project });
   await screen.findByDisplayValue('mine');
-  await fireEvent.click(screen.getByRole('button', { name: 'Global' }));
+  await fireEvent.click(screen.getByRole('radio', { name: 'Global' }));
   const area = (await screen.findByLabelText('Global rules')) as HTMLTextAreaElement;
   await vi.waitFor(() => expect(area.value).toBe('everyone'));
   await fireEvent.input(area, { target: { value: 'edited' } });
@@ -83,12 +83,12 @@ it('clears the draft when the global rules fail to load and reloads on switch ba
   vi.mocked(api.getRules).mockRejectedValue(new Error('409 This daemon has no config root'));
   render(ProjectRules, { project });
   await screen.findByDisplayValue('mine');
-  await fireEvent.click(screen.getByRole('button', { name: 'Global' }));
+  await fireEvent.click(screen.getByRole('radio', { name: 'Global' }));
   expect(await screen.findByText('409 This daemon has no config root')).toBeTruthy();
   const global = screen.getByLabelText('Global rules') as HTMLTextAreaElement;
   expect(global.value).toBe('');
   expect((screen.getByRole('button', { name: 'Save rules' }) as HTMLButtonElement).disabled).toBe(true);
-  await fireEvent.click(screen.getByRole('button', { name: 'This project' }));
+  await fireEvent.click(screen.getByRole('radio', { name: 'This project' }));
   const area = screen.getByLabelText('Project rules') as HTMLTextAreaElement;
   await vi.waitFor(() => expect(area.value).toBe('mine'));
 });
@@ -104,8 +104,8 @@ it('ignores a slow response from a scope that is no longer shown', async () => {
   );
   render(ProjectRules, { project });
   await screen.findByDisplayValue('mine');
-  await fireEvent.click(screen.getByRole('button', { name: 'Global' }));
-  await fireEvent.click(screen.getByRole('button', { name: 'This project' }));
+  await fireEvent.click(screen.getByRole('radio', { name: 'Global' }));
+  await fireEvent.click(screen.getByRole('radio', { name: 'This project' }));
   const area = screen.getByLabelText('Project rules') as HTMLTextAreaElement;
   await vi.waitFor(() => expect(area.value).toBe('mine'));
   release({ text: 'late global text' });

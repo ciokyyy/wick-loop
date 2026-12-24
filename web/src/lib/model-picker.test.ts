@@ -152,6 +152,6 @@ it('exposes a reasoning effort footer when efforts are supplied', async () => {
     oneffort
   });
   await fireEvent.click(view.getByRole('button', { name: 'Show model options' }));
-  await fireEvent.click(view.getByRole('button', { name: 'max' }));
+  await fireEvent.click(view.getByRole('radio', { name: 'max' }));
   expect(oneffort).toHaveBeenCalledWith('max');
 });

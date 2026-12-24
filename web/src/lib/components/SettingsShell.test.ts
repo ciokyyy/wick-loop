@@ -21,7 +21,10 @@ it('wears the Local scope, its tabs and a Global host twin', () => {
   expect(scope.textContent).toContain('Local · Pi');
   const active = scope.querySelector('a[aria-current="page"]');
   expect(active?.textContent?.trim()).toBe('Local · Pi');
-  expect(active?.className).toContain('ring-[var(--accent-local)]');
+  expect(active?.className).toContain('bg-surface-3');
+  expect(active?.className).toContain('border-border-strong/70');
+  expect(active?.className).not.toContain('shadow-[0_0_16px');
+  expect(active?.querySelector('span[aria-hidden="true"]')?.className).toContain('bg-brand');
   expect(scope.querySelector('a[href="/settings"]')?.getAttribute('aria-current')).toBeNull();
   expect(screen.queryByLabelText('Back to Sessions')).toBeNull();
 });
@@ -69,14 +72,17 @@ it('switches to the Global scope with the same grammar and its own routes', () =
   const scope = screen.getByRole('group', { name: 'Settings scope' });
   expect(scope.querySelectorAll('a')).toHaveLength(1);
   expect(scope.querySelector('a')?.textContent?.trim()).toBe('Global host');
-  expect(scope.querySelector('a')?.className).toContain('ring-[var(--accent-global)]');
+  expect(scope.querySelector('a')?.className).toContain('bg-surface-3');
+  expect(scope.querySelector('a')?.className).not.toContain('accent-global');
+  expect(scope.querySelector('a span[aria-hidden="true"]')?.className).toContain('bg-brand');
   expect(screen.queryByLabelText('Back to Sessions')).toBeNull();
 });
 
-it('uses 44px tabs and the Local orange underline in Project scope', () => {
+it('uses 44px tabs and one neutral underline in both scopes', () => {
   const view = render(SettingsShell, { scope: 'project', project, tab: 'general' });
   expect(screen.getByRole('tab', { name: 'General' }).className).toContain('min-h-11');
-  expect(view.container.querySelector('.tab-bar')?.className).toContain('bg-[var(--accent-local)]');
+  expect(view.container.querySelector('.tab-bar')?.className).toContain('bg-brand');
+  expect(view.container.querySelector('.tab-bar')?.className).not.toContain('shadow-[0_0_12px');
 });
 
 it('reacts to tab slot additions, hides and replacements', () => {

@@ -180,7 +180,7 @@
         </p>
         <button
           type="button"
-          class="ui-press inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand/15 px-2.5 py-1 text-[11px] font-medium text-accent-local-fg transition-colors hover:bg-brand/20 disabled:opacity-50"
+          class="ui-press inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand/15 px-2.5 py-1 text-[11px] font-medium text-accent-local-fg transition-colors hover:bg-brand/20 disabled:border-border disabled:bg-surface-2 disabled:text-fg-disabled disabled:opacity-100"
           disabled={folding}
           onclick={() => void foldNow()}
         >{folding ? 'Folding…' : 'Fold now'}</button>

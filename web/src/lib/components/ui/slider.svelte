@@ -6,6 +6,7 @@
     SliderThumb,
     SliderTrack
   } from '@ui-sdk/svelte/slider';
+  import Segmented from './segmented.svelte';
 
   let {
     value,
@@ -59,24 +60,21 @@
         <SliderThumb
           index={0}
           aria-label={label}
-          class="slider-thumb h-4 w-4 rounded-full border border-border-strong bg-fg-1 shadow-card transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface-0"
+          class="slider-thumb h-4 w-4 rounded-full border border-border-strong bg-fg-1 shadow-card transition-shadow focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
         />
       </SliderTrack>
     </SliderControl>
   </Slider>
   {#if hint}<p class="text-xs text-fg-3">{hint}</p>{/if}
   {#if presets.length}
-    <div class="seg w-fit" role="group" aria-label={`${label} presets`}>
-      {#each presets as preset (preset)}
-        <button
-          type="button"
-          aria-pressed={shown === preset}
-          onclick={() => {
-            dragging = null;
-            onchange?.(preset);
-          }}
-        >{format(preset)}</button>
-      {/each}
-    </div>
+    <Segmented
+      label={`${label} presets`}
+      items={presets.map((preset) => ({ value: String(preset), label: format(preset) }))}
+      value={String(shown)}
+      onValueChange={(next) => {
+        dragging = null;
+        onchange?.(Number(next));
+      }}
+    />
   {/if}
 </div>

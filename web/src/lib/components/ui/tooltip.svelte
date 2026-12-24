@@ -30,7 +30,7 @@
 <TooltipPrimitive>
   <TooltipTrigger
     type="button"
-    class={cn('ui-focus-ring h-auto border-0 bg-transparent px-0 py-0 shadow-none aria-disabled:opacity-40', className)}
+    class={cn('ui-focus-ring h-auto border-0 bg-transparent px-0 py-0 shadow-none', className)}
     aria-label={label}
     aria-pressed={pressed}
     aria-current={current ? 'page' : undefined}

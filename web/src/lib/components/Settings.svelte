@@ -17,6 +17,7 @@
   import Button from './ui/button.svelte';
   import Slider from './ui/slider.svelte';
   import Switch from './ui/switch.svelte';
+  import Segmented from './ui/segmented.svelte';
 
   let {
     settings: saved,
@@ -172,7 +173,7 @@
   }
 </script>
 
-<div class="flex flex-col gap-6 p-4 [--brand:var(--accent-global)] [--brand-strong:var(--accent-global-strong)] [--ring:var(--accent-global)] sm:gap-7 sm:p-6">
+<div class="flex flex-col gap-6 p-4 sm:gap-7 sm:p-6">
       <section class="grid gap-3" aria-labelledby="g-new">
         <h2 id="g-new" class="text-[14px] font-semibold text-fg-1">New sessions</h2>
         <div class="divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-surface-1/85 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
@@ -185,14 +186,12 @@
               <div class="text-[12px] text-fg-3">Ponytail level</div>
               <div class="text-[12px] text-fg-3">Starting level for new Sessions.</div>
             </div>
-            <div class="seg" role="group" aria-label="Ponytail level">
-              {#each levels as level (level)}
-                <button
-                  aria-pressed={settings.ponytail_default_level === level}
-                  onclick={() => change({ ponytail_default_level: level })}
-                >{level}</button>
-              {/each}
-            </div>
+            <Segmented
+              label="Ponytail level"
+              items={levels.map((level) => ({ value: level, label: level }))}
+              value={settings.ponytail_default_level}
+              onValueChange={(next) => change({ ponytail_default_level: next })}
+            />
           </div>
         </div>
       </section>
@@ -436,15 +435,17 @@
                 />
                 {#if efforts.length}
                   <span class="text-[12px] text-fg-3">Reasoning effort</span>
-                  <div class="seg flex-wrap" role="group" aria-label={`${prefix} rung ${index + 1} reasoning effort`}>
-                    {#each [null, ...efforts] as option (option)}
-                      <button
-                        type="button"
-                        aria-pressed={rung.reasoning_effort === option}
-                        onclick={() => onupdate(updateRung(ladder, index, { reasoning_effort: option }))}
-                      >{option ?? 'Default'}</button>
-                    {/each}
-                  </div>
+                  <Segmented
+                    label={`${prefix} rung ${index + 1} reasoning effort`}
+                    class="flex-wrap"
+                    items={[null, ...efforts].map((option) => ({
+                      value: option ?? '__default__',
+                      label: option ?? 'Default'
+                    }))}
+                    value={rung.reasoning_effort ?? '__default__'}
+                    onValueChange={(next) =>
+                      onupdate(updateRung(ladder, index, { reasoning_effort: next === '__default__' ? null : next }))}
+                  />
                 {:else}
                   <p class="text-[12px] text-fg-3">This model has no configurable reasoning effort.</p>
                 {/if}

@@ -366,6 +366,10 @@ describe('DocsPanel editing and uploads', () => {
     await Promise.all([fireEvent.click(save), fireEvent.click(save)]);
     expect(mocks.createDoc).toHaveBeenCalledTimes(1);
     expect(save.disabled).toBe(true);
+    expect(save.className).toContain('disabled:bg-surface-2');
+    expect(save.className).toContain('disabled:text-fg-disabled');
+    expect(save.className).toContain('disabled:shadow-none');
+    expect(save.className).not.toContain('disabled:opacity-50');
     expect((screen.getByRole('button', { name: 'Fix' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole('button', { name: 'Attach image' })).toBeNull();
     resolveCreated({

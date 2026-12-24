@@ -34,7 +34,7 @@ it('switches to working tree and handles non-git repos', async () => {
   );
   render(SessionFilesPanel, { sessionId: 's1' });
   await waitFor(() => expect(screen.getByText('src/app.ts')).toBeTruthy());
-  await fireEvent.click(screen.getByRole('button', { name: 'Working tree' }));
+  await fireEvent.click(screen.getByRole('radio', { name: 'Working tree' }));
   await waitFor(() => expect(screen.getByText('Not a git repository')).toBeTruthy());
   expect(spy).toHaveBeenLastCalledWith('s1', 'working_tree');
 });
