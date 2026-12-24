@@ -66,7 +66,7 @@
   }
 </script>
 
-<AlertDialog.Root bind:open>
+<AlertDialog.Root bind:open nested>
   <AlertDialog.Content>
     <AlertDialog.Header>
       <AlertDialog.Title>Choose folder</AlertDialog.Title>

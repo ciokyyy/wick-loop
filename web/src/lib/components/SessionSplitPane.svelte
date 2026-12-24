@@ -15,6 +15,7 @@
   import SessionHub from './SessionHub.svelte';
   import { Drawer, DrawerBackdrop, DrawerContent } from '@ui-sdk/svelte/drawer';
   import { animateDrawerPush, blockOutgoingLayer, cssTiming, fadeAt, isReducedMotion, readTranslateX, restoreIncomingLayer, viewSwap } from '$lib/motion';
+  import { pushOverlay } from '$lib/overlayStack.svelte';
 
   let {
     open = $bindable(false),
@@ -182,6 +183,11 @@
   const compactSheetOpen = $derived(
     Boolean(open && activeTab && compact && (!mobileTabMode || activeTab.panel?.mobile !== 'tab'))
   );
+
+  $effect(() => {
+    if (!compactSheetOpen) return;
+    return pushOverlay(closePanel);
+  });
   const mobileTargetKey = $derived(mobileTabMode ? (visibleMobilePanel?.id ?? 'session') : '');
 
   function findMobilePane(stage: HTMLElement, key: string) {
@@ -635,6 +641,15 @@
       ><span class="text-[15px] leading-none">×</span></button>
     </header>
   {/if}
+  {#if panel.frameless}
+    <button
+      type="button"
+      title="Close panel"
+      aria-label="Close panel"
+      class="ui-press absolute top-2 right-2 z-10 inline-flex h-8 max-sm:h-11 items-center gap-1 rounded-[10px] border border-overlay-border bg-overlay-button px-2.5 text-[12px] font-medium text-fg-1 shadow-lg transition-colors hover:bg-overlay-button-hover"
+      onclick={closePanel}
+    ><span class="text-[15px] leading-none" aria-hidden="true">×</span> Close</button>
+  {/if}
   <div class="min-h-0 flex-1 {panel.frameless ? 'overflow-hidden' : 'overflow-auto'}">
     {@render panelBody(panel, panelGeneration(panel), apiOptionsFor(panelPluginId(panel)))}
   </div>
@@ -642,6 +657,21 @@
 
 {#snippet panelContent()}
   {#if activeTab}
+    {#if compact && activeTab.panel?.frameless}
+      <button
+        type="button"
+        title="Close panel"
+        aria-label="Close panel"
+        class="ui-press absolute top-2 right-2 z-10 inline-flex h-8 max-sm:h-11 items-center gap-1 rounded-[10px] border border-overlay-border bg-overlay-button px-2.5 text-[12px] font-medium text-fg-1 shadow-lg transition-colors hover:bg-overlay-button-hover"
+        onclick={closePanel}
+      ><span class="text-[15px] leading-none" aria-hidden="true">×</span> Close</button>
+    {/if}
+    {#if activeTab.id === HUB && compact}
+    <header class="flex h-12 shrink-0 items-center gap-1.5 border-b border-white/[0.07] bg-sidebar px-2.5">
+      <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-fg-1">Menu</span>
+      <button type="button" title="Close panel" aria-label="Close panel" class="ui-press inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-fg-soft transition-colors hover:bg-surface-hover hover:text-fg-1" onclick={closePanel}><span class="text-[15px] leading-none">×</span></button>
+    </header>
+    {/if}
     {#if activeTab.id !== HUB && !activeTab.panel?.frameless}
     <header class="flex h-12 shrink-0 items-center gap-2 border-b border-white/[0.07] bg-sidebar px-2.5">
       {#if coreMode}
@@ -742,7 +772,7 @@
             data-testid="right-panel"
             data-mobile-panel={panel.id}
             data-mobile-pane={panel.id}
-            class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col border-l border-white/[0.08] bg-sidebar"
+            class="relative col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col border-l border-white/[0.08] bg-sidebar"
             style="visibility: hidden"
             inert={visibleMobilePanel?.id !== panel.id}
             aria-hidden={visibleMobilePanel?.id !== panel.id ? 'true' : undefined}
@@ -823,7 +853,7 @@
     <DrawerContent
       data-testid="right-panel"
       aria-label={activeTitle}
-      class="ui-drawer-right after:hidden flex h-full max-h-none w-full max-w-none flex-col gap-0 border-0 border-l border-white/[0.08] bg-sidebar p-0 shadow-2xl backdrop-blur-xl safe-pb safe-pr"
+      class="ui-drawer-right relative after:hidden flex h-full max-h-none w-full max-w-none flex-col gap-0 border-0 border-l border-white/[0.08] bg-sidebar p-0 shadow-2xl backdrop-blur-xl safe-pb safe-pr"
       style="width:{viewportWidth <= 640 ? '100%' : Math.min(width, viewportWidth) + 'px'}"
     >
       {@render panelContent()}

@@ -17,7 +17,8 @@
   import { formatPluginContextPrefix, type ComposerContextChip } from '$lib/plugins/hostApi';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import { resolveIcon, type ActionSlotItem } from '$lib/plugins/types';
-  import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/svelte/dialog';
+  import { DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/svelte/dialog';
+  import { Root as Dialog } from '$lib/components/ui/dialog';
   import { Command, CommandEmpty, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList } from '@ui-sdk/svelte/command';
   import Check from '@lucide/svelte/icons/check';
   import X from '@lucide/svelte/icons/x';

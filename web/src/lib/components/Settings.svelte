@@ -52,7 +52,7 @@
 
   const levels = ['off', 'lite', 'full', 'ultra'];
   const percent = (n: number) => `${n}%`;
-  const tokens = (n: number) => (n === 0 ? 'auto' : `${n.toLocaleString()} tokens`);
+  const tokens = (n: number) => (n === 0 ? 'auto' : `${n.toLocaleString('en-US')} tokens`);
   const count = (n: number) => (n === 0 ? 'off' : String(n));
 
   const titleModels: Model[] = $derived([

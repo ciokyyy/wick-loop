@@ -130,8 +130,8 @@ describe('DocsPanel', () => {
     ];
     mocks.docs.mockResolvedValue(entries);
     setup();
-    expect(await screen.findByRole('heading', { name: 'Docs' })).toBeTruthy();
     expect(await screen.findByText('7 docs')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Docs' })).toBeNull();
     for (const section of ['Specs', 'Issues', 'ADRs', 'Guides', 'Repo Docs']) {
       expect(screen.getByRole('region', { name: section })).toBeTruthy();
     }

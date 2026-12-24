@@ -98,6 +98,7 @@ it('packs CPU, memory and disk into a three-column gauge strip on phones', () =>
   expect(within(strip).getAllByTestId('gauge-mini')).toHaveLength(3);
   expect(strip.textContent).toContain('CPU');
   expect(strip.textContent).toContain('35%');
+  expect(within(strip).getByText('Memory').className).not.toContain('truncate');
 });
 
 it('renders processes as two-line rows below md and keeps the table for md+', () => {

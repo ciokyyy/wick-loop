@@ -8,15 +8,19 @@ afterEach(() => vi.restoreAllMocks());
 it('diffs the newest backup against the current SKILL.md', async () => {
   vi.spyOn(api, 'skillDetail').mockResolvedValue({
     name: 'web-ui', description: '', project: true, origin: 'agent', path: '/p/.agents/skills/web-ui/SKILL.md',
-    text: 'name: web-ui\nrun bun\n', files: [{ path: 'references/tokens.md', text: null }]
+    text: '---\nname: web-ui\ndescription: UI\n---\n# Web UI\nrun bun\n', files: [{ path: 'references/tokens.md', text: null }]
   });
   vi.spyOn(api, 'skillHistory').mockResolvedValue({
     backups: [{ at: 1739524320, file: 'SKILL.md', text: 'name: web-ui\nrun bun run check\n' }],
     usage: []
   });
   const onback = vi.fn();
-  render(SkillDetail, { name: 'web-ui', onback });
+  const view = render(SkillDetail, { name: 'web-ui', onback });
   expect(await screen.findByText('- run bun run check')).toBeTruthy();
+  const body = view.container.querySelector('.md');
+  expect(body?.textContent).toContain('Web UI');
+  expect(body?.textContent).not.toContain('name: web-ui');
+  expect(body?.textContent).not.toContain('---');
   expect(screen.getByText('+ run bun')).toBeTruthy();
   expect(screen.getByText('Files (1)')).toBeTruthy();
   await fireEvent.click(screen.getByRole('button', { name: 'All skills' }));

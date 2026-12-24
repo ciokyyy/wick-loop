@@ -22,7 +22,7 @@
     ['compression', 'Compression', 'var(--context-compression)'],
     ['conversation', 'Conversation', 'var(--context-conversation)']
   ] as const;
-  const count = (value: number) => Math.round(value).toLocaleString();
+  const count = (value: number) => Math.round(value).toLocaleString('en-US');
   const share = (key: (typeof categories)[number][0]) => {
     const total = breakdown?.estimatedTokens ?? 0;
     const value = breakdown?.[key] ?? 0;

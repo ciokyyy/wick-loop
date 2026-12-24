@@ -11,7 +11,8 @@
     CommandList,
     createCommandController
   } from '@ui-sdk/svelte/command';
-  import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/svelte/dialog';
+  import { DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/svelte/dialog';
+  import { Root as Dialog } from '$lib/components/ui/dialog';
   import CornerDownLeft from '@lucide/svelte/icons/corner-down-left';
   import MessageSquare from '@lucide/svelte/icons/message-square';
   import Search from '@lucide/svelte/icons/search';
@@ -143,13 +144,6 @@
       controller={palette}
       onAction={onAction}
       class="flex min-h-0 w-full max-w-none flex-col rounded-none border-0 bg-transparent"
-      onkeydown={(event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          event.stopPropagation();
-          onclose();
-        }
-      }}
     >
       <div class="flex h-12 shrink-0 items-center gap-2.5 border-b border-white/[0.07] px-4">
         <Search class="size-4 shrink-0 text-brand" />

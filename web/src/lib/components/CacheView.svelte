@@ -45,7 +45,7 @@
   const session = $derived(sessionHit(loaded));
   const points = $derived(trendPoints(loaded));
   const recent = $derived(loaded.slice(-RECENT).reverse());
-  const count = (value: number) => value.toLocaleString();
+  const count = (value: number) => value.toLocaleString('en-US');
   const priced = $derived(loaded.some((row) => typeof row.savedUsd === 'number'));
   const savedUsd = $derived(loaded.reduce((sum, row) => sum + (row.savedUsd ?? 0), 0));
 </script>
@@ -150,7 +150,7 @@
               </div>
             {/each}
           </ScrollList>
-          <div class="border-t border-white/[0.07] px-3 py-2 font-mono text-[10.5px] text-fg-4">Total saved {blocks.totalSavedTokens.toLocaleString()} tokens</div>
+          <div class="border-t border-white/[0.07] px-3 py-2 font-mono text-[10.5px] text-fg-4">Total saved {blocks.totalSavedTokens.toLocaleString('en-US')} tokens</div>
         </div>
       {:else}
 <EmptyState icon={Boxes} title="No compressed blocks in this Session yet." description="Compressed history appears here after the proxy folds turns." />

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/svelte/dialog';
+  import { DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/svelte/dialog';
+  import { Root as Dialog } from '$lib/components/ui/dialog';
   import Check from '@lucide/svelte/icons/check';
   import X from '@lucide/svelte/icons/x';
   import { fadeAt, slideDown } from '$lib/motion';
@@ -35,6 +36,7 @@
   $effect(() => {
     if (!efforts.includes(effort)) effort = efforts[0] ?? '';
   });
+
 
   function navigateTab(event: KeyboardEvent) {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;

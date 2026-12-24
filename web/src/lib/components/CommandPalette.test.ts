@@ -67,7 +67,7 @@ it('moves the highlight with the arrow keys', async () => {
 it('closes on Escape', async () => {
   const { onclose } = setup();
   await fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
-  expect(onclose).toHaveBeenCalled();
+  expect(onclose).toHaveBeenCalledTimes(1);
 });
 
 it('runs the first command after filtering by its name', async () => {

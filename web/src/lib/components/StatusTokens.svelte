@@ -325,7 +325,7 @@
         {formatCompactTokens(data.summary.totalTokens)}
       </div>
       <div class="mt-0.5 text-[12px] text-fg-3 tabular-nums">
-        {data.summary.totalCalls.toLocaleString()} calls
+        {data.summary.totalCalls.toLocaleString('en-US')} calls
       </div>
     </div>
 
@@ -759,7 +759,7 @@
                   </span>
                 </td>
                 <td class="whitespace-nowrap px-3 py-2 text-right text-fg-2 tabular-nums">
-                  {item.calls.toLocaleString()}
+                  {item.calls.toLocaleString('en-US')}
                 </td>
                 <td class="whitespace-nowrap px-3 py-2 text-right text-fg-2 tabular-nums">
                   {formatCompactTokens(item.inputTokens)}
@@ -799,7 +799,7 @@
               <td class="py-2 pl-3.5 pr-3" colspan="2">
                 Filtered total ({groupedRows.length} {groupedRows.length === 1 ? 'group' : 'groups'})
               </td>
-              <td class="px-3 py-2 text-right">{totals.calls.toLocaleString()}</td>
+              <td class="px-3 py-2 text-right">{totals.calls.toLocaleString('en-US')}</td>
               <td class="px-3 py-2 text-right">{formatCompactTokens(totals.inputTokens)}</td>
               <td class="px-3 py-2 text-right">{formatCompactTokens(totals.outputTokens)}</td>
               <td class="px-3 py-2 text-right">
@@ -859,7 +859,7 @@
               </span>
             </div>
             <span class="shrink-0 text-[12px] text-fg-3 tabular-nums">
-              {sink.calls.toLocaleString()} {sink.calls === 1 ? 'call' : 'calls'}
+              {sink.calls.toLocaleString('en-US')} {sink.calls === 1 ? 'call' : 'calls'}
             </span>
             <div class="hidden h-1.5 w-28 overflow-hidden rounded-full bg-surface-3 sm:block">
               <div

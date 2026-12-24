@@ -693,11 +693,7 @@
       <div class="mx-auto flex max-w-[760px] flex-col gap-3">
         <header class="flex items-center justify-between gap-2">
           <div class="flex min-w-0 items-center gap-2.5">
-            <span class="grid size-9 shrink-0 place-items-center rounded-xl border border-brand/25 bg-brand/10 text-accent-local-fg">
-              <FileText class="size-[17px]" />
-            </span>
             <div class="min-w-0">
-              <h2 class="truncate font-display text-[16px] font-semibold tracking-[-0.01em]">Docs</h2>
               <p class="font-mono text-[9.5px] tracking-[0.1em] text-fg-soft uppercase">
                 {docs.length} {docs.length === 1 ? 'doc' : 'docs'}
               </p>

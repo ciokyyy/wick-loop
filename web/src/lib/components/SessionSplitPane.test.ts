@@ -521,12 +521,22 @@ describe('SessionSplitPane', () => {
     await waitFor(() => expect(screen.queryByTestId('right-panel')).toBeNull());
   });
 
-  it('does not draw the desktop Close pill over a compact frameless panel', async () => {
+  it('shows a visible close action over a compact frameless panel', async () => {
     const mount = mockPluginMount();
     setup({ panels: [framelessPlugin], activeId: framelessPlugin.id, sessionId: 's1', projectId: 'p1' }, 800);
-    expect(screen.getByTestId('right-panel').querySelector('header')).toBeNull();
-    expect(screen.queryByTitle('Close panel')).toBeNull();
+    expect(screen.getByTitle('Close panel')).toBeTruthy();
     await waitFor(() => expect(mount.count()).toBe(1));
+  });
+
+  it('shows a visible close action on a frameless mobile-tab panel', async () => {
+    mockPluginMount();
+    const panel = { ...framelessPlugin, mobile: 'tab' as const };
+    setup({ panels: [panel], activeId: panel.id, sessionId: 's1', projectId: 'p1' }, 390);
+    await fireEvent.click(screen.getByRole('radio', { name: 'Editor' }));
+    const close = screen.getByTitle('Close panel');
+    expect(close).toBeTruthy();
+    await fireEvent.click(close);
+    await waitFor(() => expect(screen.getByTestId('right-panel').style.visibility).toBe('hidden'));
   });
 
   it('pushes desktop right panel and main content via WAAPI and settles layout', async () => {

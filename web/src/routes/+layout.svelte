@@ -77,6 +77,7 @@
   let autoCollapsedOpen = $state(false);
   let paletteOpen = $state(false);
   let findOpen = $state(false);
+  let findToggleEl = $state<HTMLElement | null>(null);
   let findJump = $state<{ id: string; n: number } | null>(null);
   let jumpSeq = 0;
   let newOpen = $state(false);
@@ -935,6 +936,7 @@
             {/if}
           </div>
           {#if current}
+            <div class="contents" bind:this={findToggleEl}>
             <Tooltip
               label="Find in session"
               shortcut="⌘F"
@@ -946,6 +948,7 @@
             >
               <Search class="size-4" />
             </Tooltip>
+            </div>
           {/if}
         {/if}
         {#if activeProject && view !== 'project'}
@@ -1128,7 +1131,7 @@
 {/if}
 
 {#if view === 'session' && current && findOpen}
-  <SessionFind items={sessionRuntime.feed.items} onselect={jumpTo} onclose={() => (findOpen = false)} />
+  <SessionFind items={sessionRuntime.feed.items} onselect={jumpTo} onclose={() => (findOpen = false)} triggerEl={findToggleEl} />
 {/if}
 {#if (view === 'session' || view === 'appSession') && sessionCurrent}
   {#key selected}

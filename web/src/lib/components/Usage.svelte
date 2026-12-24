@@ -56,7 +56,7 @@
 
 
 <section class="flex flex-col gap-6 p-4 sm:gap-7 sm:p-6">
-    <div class="flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface-1/85 px-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:px-6">
+    <div class="flex min-h-11 items-center py-2 justify-between gap-3 rounded-2xl border border-border/80 bg-surface-1/85 px-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:px-6">
       {#if loading && providers.length === 0}
         <span class="skeleton-shimmer h-3.5 w-48 rounded" aria-hidden="true"></span>
       {:else}

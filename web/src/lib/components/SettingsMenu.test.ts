@@ -65,6 +65,7 @@ it('renders the shared workspace shell, sections, and no session-only rows', asy
   expect(within(nav).queryByText('Menu')).toBeNull();
   expect(within(nav).queryByRole('button', { name: 'Back' })).toBeNull();
   expect(within(nav).getByText('emberloop-rs')).toBeTruthy();
+  expect(nav.querySelector('span[aria-hidden="true"].bg-brand')?.textContent).toBe('E');
   expect(within(nav).getByText('Project workspace')).toBeTruthy();
   expect(within(nav).getByRole('button', { name: 'Jump to a page or setting' }).textContent).toContain('⌘K');
   for (const heading of ['Project', 'Pages', 'Settings & options', 'Commands']) {
@@ -164,8 +165,17 @@ it('toggles the sheet closed from the gear button and Escape', async () => {
 it('closes the sheet from its backdrop', async () => {
   render(SettingsMenu, props);
   await openMenu();
-  const backdrop = screen.getByRole('button', { name: 'Close settings menu' });
+  const backdrop = screen.getAllByRole('button', { name: 'Close settings menu' })[0];
   expect(backdrop.className).toContain('fixed inset-0');
   await fireEvent.click(backdrop);
+  await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull());
+});
+
+it('shows a visible close button inside the mobile sheet', async () => {
+  render(SettingsMenu, props);
+  await openMenu();
+  const inside = screen.getAllByRole('button', { name: 'Close settings menu' }).at(-1);
+  expect(inside?.parentElement?.className).toContain('sm:hidden');
+  await fireEvent.click(inside!);
   await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull());
 });

@@ -65,7 +65,6 @@
 
 <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4">
 <div class="mx-auto flex max-w-[760px] flex-col gap-4">
-<h2 class="font-display text-[17px] font-semibold tracking-[-0.01em]">{detail ? `Spec ${detail.spec}` : 'Spec'}</h2>
 {#if failure}
   <div class="rounded-xl border border-status-failed/40 bg-status-failed/10 p-4 text-[13px] text-failed-fg shadow-card" role="alert">{failure}</div>
 {/if}

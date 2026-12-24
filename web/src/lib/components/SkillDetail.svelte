@@ -7,6 +7,7 @@
   import { toast } from '$lib/toast';
   import Icon from './Icon.svelte';
   import ScrollList from './ui/scroll-list.svelte';
+  import { renderMarkdown } from '$lib/markdown';
 
   let { name, path = $bindable(''), onback }: {
     name: string;
@@ -33,6 +34,7 @@
   });
 
   const when = (secs: number) => new Date(secs * 1000).toLocaleString();
+  const markdownBody = (text: string) => text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
 
   type Entry = { at: number; file: string; lines: { kind: 'same' | 'add' | 'del'; text: string }[] | null };
 
@@ -77,24 +79,21 @@
     </span>
     {#if skill}
       <span class="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-fg-3">{skill.origin}</span>
+      <button
+        type="button"
+        class="ui-press inline-flex shrink-0 items-center gap-1 rounded-md border border-border/70 bg-surface-1/70 px-2 py-1 text-[11px] max-sm:min-h-11 text-fg-3 transition-colors hover:text-fg-1"
+        aria-label="Copy skill content"
+        onclick={copy}
+      >
+        <Copy class="size-3" />
+        Copy
+      </button>
     {/if}
   </div>
 
   {#if skill}
-    <div class="overflow-hidden rounded-xl border border-code-border bg-code-bg shadow-[inset_0_1px_3px_rgb(0_0_0/0.35)]">
-      <div class="flex items-center gap-2 border-b border-code-border/80 px-3 py-1.5">
-        <span class="min-w-0 flex-1 truncate font-mono text-[11px] text-fg-4">SKILL.md</span>
-        <button
-          type="button"
-          class="ui-press inline-flex items-center gap-1 rounded-md border border-border/70 bg-surface-1/70 px-2 py-0.5 text-[11px] text-fg-3 transition-colors hover:text-fg-1"
-          aria-label="Copy skill content"
-          onclick={copy}
-        >
-          <Copy class="size-3" />
-          Copy
-        </button>
-      </div>
-      <pre class="overflow-x-auto whitespace-pre-wrap p-3 font-mono text-[12px] leading-relaxed text-fg-2">{skill.text}</pre>
+    <div class="shrink-0 overflow-hidden rounded-xl border border-code-border bg-code-bg shadow-[inset_0_1px_3px_rgb(0_0_0/0.35)]">
+      <div class="md p-4">{@html renderMarkdown(markdownBody(skill.text))}</div>
     </div>
 
     <div class="grid gap-1">

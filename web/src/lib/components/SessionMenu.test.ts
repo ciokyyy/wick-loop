@@ -27,11 +27,14 @@ it('opens the menu after a long press and copies the link or the reference block
 
   await fireEvent.click(screen.getByText('Copy link'));
   expect(writeText).toHaveBeenCalledWith(link);
+  expect(screen.queryByText('Copy link')).toBeNull();
 
+  await fireEvent.contextMenu(container.querySelector('div.min-w-0')!);
   await fireEvent.click(screen.getByText('Copy session reference'));
   expect(writeText).toHaveBeenLastCalledWith(
     `Session: Cache work\nProject: wick-loop (/project)\nURL: ${link}`
   );
+  expect(screen.queryByText('Copy link')).toBeNull();
 });
 
 it('opens the menu on a right click without a hold', async () => {

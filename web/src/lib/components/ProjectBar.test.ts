@@ -57,7 +57,7 @@ it('opens the Settings sheet with the shared project sections and rows', async (
   const open = () => fireEvent.click(screen.getByLabelText('Settings'));
   await open();
   const nav = screen.getByRole('navigation', { name: 'Menu' });
-  expect(within(nav).getByText('P')).toBeTruthy();
+  expect(within(nav).getAllByText('P')).toHaveLength(2);
   expect(within(nav).getByText('Project workspace')).toBeTruthy();
   expect(within(nav).getByRole('button', { name: 'Jump to a page or setting' })).toBeTruthy();
   expect(within(nav).queryByText('Project · P')).toBeNull();

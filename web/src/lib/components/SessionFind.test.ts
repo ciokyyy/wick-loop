@@ -49,4 +49,12 @@ describe('SessionFind', () => {
     await fireEvent.keyDown(field, { key: 'Escape' });
     expect(onclose).toHaveBeenCalledTimes(1);
   });
+
+  it('closes on an outside pointerdown but not inside the panel', async () => {
+    const { onclose, view } = setup();
+    await fireEvent.pointerDown(view.getByTestId('session-find'));
+    expect(onclose).not.toHaveBeenCalled();
+    await fireEvent.pointerDown(document.body);
+    expect(onclose).toHaveBeenCalledTimes(1);
+  });
 });

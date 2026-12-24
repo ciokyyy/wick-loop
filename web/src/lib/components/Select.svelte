@@ -11,6 +11,7 @@
   import CheckIcon from '@lucide/svelte/icons/check';
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
   import { cn } from '$lib/utils';
+  import { pushOverlay } from '$lib/overlayStack.svelte';
 
   type Option = { value: string; label: string; divider?: boolean };
   let { value = '', options, label, placeholder = '', disabled = false, class: className, contentClass, onchange, trigger, item }: {
@@ -27,6 +28,12 @@
   } = $props();
 
   let open = $state(false);
+  $effect(() => {
+    if (!open) return;
+    return pushOverlay(() => {
+      open = false;
+    }, { nested: true });
+  });
   const shown = $derived(options.find((option) => option.value === value)?.label ?? placeholder);
   const items = $derived(options.map(({ value: optionValue, label: optionLabel }) => ({ value: optionValue, label: optionLabel })));
 </script>

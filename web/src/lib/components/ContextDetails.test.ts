@@ -93,3 +93,9 @@ it('shows compressed blocks without a nested scroll region', async () => {
   expect(await screen.findByText('Old turn')).toBeTruthy();
   expect(screen.queryByRole('region', { name: 'Compressed blocks' })).toBeNull();
 });
+
+it('formats token counts with en-US separators', () => {
+  const view = render(ContextDetails, { used: 92626, size: 200000 });
+  expect(view.container.textContent).toContain('92,626');
+  expect(view.container.textContent).not.toContain('92.626');
+});

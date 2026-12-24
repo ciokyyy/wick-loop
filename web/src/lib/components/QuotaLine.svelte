@@ -15,6 +15,8 @@
   } = $props();
 
   let expanded = $state(false);
+  let popoverOpen = $state(false);
+
   let now = $state(Date.now());
   const activeProvider = $derived(provider);
   const usageEnabled = $derived(pluginStore.loaded && pluginStore.isEnabled('plugin.usage'));
@@ -98,7 +100,7 @@
       {/if}
     </div>
   {:else}
-    <Popover.Root>
+    <Popover.Root bind:open={popoverOpen}>
       <Popover.Trigger
         class="group flex h-8 w-full shrink-0 items-center gap-2 rounded-full border border-white/[0.08] bg-surface-input px-2.5 text-[11px] text-fg-3 transition-colors hover:border-white/[0.14] hover:bg-surface-raised hover:text-fg-2"
         aria-label="Quota windows"

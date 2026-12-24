@@ -2,7 +2,8 @@
   import { untrack } from 'svelte';
   import { api } from '$lib/api';
   import type { Model, Project } from '$lib/api/types';
-  import { Dialog, DialogBackdrop, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/svelte/dialog';
+  import { DialogBackdrop, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/svelte/dialog';
+  import { Root as Dialog } from '$lib/components/ui/dialog';
   import { Field, FieldControl, FieldDescription, FieldGroup, FieldLabel } from '@ui-sdk/svelte/field';
   import Button from './ui/button.svelte';
   import FolderPicker from './FolderPicker.svelte';

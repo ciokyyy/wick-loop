@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PluginStatusDto } from '$lib/api/types';
+import CommandPalette from './CommandPalette.svelte';
 import { pluginStore } from '$lib/plugins/store.svelte';
 import Composer from './Composer.svelte';
 import { insertIntoComposer, takeComposerInsert } from '$lib/composerInsert.svelte';
@@ -356,6 +357,16 @@ describe('Composer identity', () => {
     await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Close model picker' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('closes the model picker when another overlay opens', async () => {
+    setup({
+      modelId: 'm-0', model: 'Model 0', effort: 'high',
+      models: [{ id: 'm-0', provider: 'agy', label: 'Model 0', kind: 'chat', efforts: ['high'], image_input: true, context_window: 200000, source: 'agy', stale: false, updated_at: 0 }]
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Choose model and reasoning effort' }));
+    expect(screen.getByTestId('composer-model-list')).toBeTruthy();
+    render(CommandPalette, { props: { open: true, onclose: vi.fn(), onsession: vi.fn() } });
+    await vi.waitFor(() => expect(screen.queryByTestId('composer-model-list')).toBeNull());
   });
 });
 

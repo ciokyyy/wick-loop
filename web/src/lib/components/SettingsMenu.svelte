@@ -9,12 +9,15 @@
   import FileText from '@lucide/svelte/icons/file-text';
   import Layout from '@lucide/svelte/icons/layout';
   import Plug from '@lucide/svelte/icons/plug';
-  import PanelRight from '@lucide/svelte/icons/panel-right';
+  import Puzzle from '@lucide/svelte/icons/puzzle';
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Search from '@lucide/svelte/icons/search';
   import SettingsIcon from '@lucide/svelte/icons/settings';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import Wrench from '@lucide/svelte/icons/wrench';
+  import X from '@lucide/svelte/icons/x';
   import { pluginStore } from '$lib/plugins/store.svelte';
+  import { pushOverlay } from '$lib/overlayStack.svelte';
   import SidebarApps from './SidebarApps.svelte';
 
   type NavRow = {
@@ -83,7 +86,7 @@
   const pageRows = $derived<NavRow[]>([
     { id: 'prompts', title: 'Prompts', icon: Sparkles, active: active === 'prompts', onselect: () => onprompts() },
     { id: 'skills', title: 'Skills', icon: Code, active: active === 'skills', onselect: () => onskills() },
-    { id: 'plugins', title: 'Plugins', icon: Plug, active: active === 'plugins', onselect: () => onplugins() }
+    { id: 'plugins', title: 'Plugins', icon: Puzzle, active: active === 'plugins', onselect: () => onplugins() }
   ]);
 
   const settingsRows = $derived.by(() => {
@@ -103,9 +106,18 @@
   const commandRows = $derived<NavRow[]>([
     { id: 'commands', title: 'Commands', icon: Search, active: active === 'commands', onselect: () => onpalette?.() }
   ]);
+  let asideEl = $state<HTMLElement | null>(null);
+  let triggerEl = $state<HTMLElement | null>(null);
+  const workspaceInitial = $derived((projectName || 'W').charAt(0).toUpperCase());
+
+  $effect(() => {
+    if (!open) return;
+    return pushOverlay(() => {
+      open = false;
+    }, { root: () => asideEl, trigger: () => triggerEl });
+  });
 </script>
-<svelte:window onkeydown={(event) => { if (event.key === 'Escape') open = false; }} />
-<button
+<button bind:this={triggerEl}
   type="button"
   aria-label="Settings"
   aria-expanded={open}
@@ -115,7 +127,7 @@
   )}
   onclick={() => (open = !open)}
 >
-  <PanelRight class="size-4" />
+  <SlidersHorizontal class="size-4" />
 </button>
 {#if open}
   <button
@@ -130,18 +142,22 @@
     class="fixed right-0 bottom-0 z-40 flex w-full flex-col border-l border-white/[0.08] bg-sidebar shadow-2xl backdrop-blur-xl sm:w-[420px] safe-pb safe-pr"
     style="top: var(--app-header-height, 54px)"
     aria-label="Settings menu"
+    bind:this={asideEl}
     use:toBody
     in:sheetSlide|global={{ side: 'right', step: 'enter' }}
     out:sheetSlide|global={{ side: 'right', step: 'exit' }}
   >
     <nav aria-label="Menu" class="flex h-full min-h-0 flex-1 flex-col bg-sidebar">
+      <div class="flex shrink-0 items-center justify-end px-3 pt-2 sm:hidden">
+        <button type="button" aria-label="Close settings menu" class="ui-press inline-grid size-11 place-items-center rounded-lg text-fg-2 transition-colors hover:bg-surface-hover hover:text-fg-1" onclick={() => (open = false)}><X class="size-4" /></button>
+      </div>
       <div class="min-h-0 flex-1 overflow-y-auto px-3 pt-2.5 pb-2">
         <button
           type="button"
           class="ui-press flex min-h-11 w-full items-center gap-2.5 rounded-2xl border border-brand/25 bg-surface-selected px-2.5 text-left transition-colors hover:border-brand/40"
           onclick={() => go(() => onproject?.())}
         >
-          <span class="grid size-7 shrink-0 place-items-center rounded-lg bg-brand font-display text-[13px] font-bold text-brand-fg" aria-hidden="true">W</span>
+          <span class="grid size-7 shrink-0 place-items-center rounded-lg bg-brand font-display text-[13px] font-bold text-brand-fg" aria-hidden="true">{workspaceInitial}</span>
           <span class="min-w-0 flex-1">
             <span class="block truncate font-display text-[12.5px] font-semibold text-fg-1">{projectName || 'Project'}</span>
             <span class="block font-mono text-[9px] font-medium tracking-[0.08em] text-fg-4 uppercase">Project workspace</span>

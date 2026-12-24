@@ -4,6 +4,7 @@
   import { resolveIcon } from '$lib/plugins/icons';
   import { appPath, appSettingsPath } from '$lib/apps/paths';
   import Menu from '@lucide/svelte/icons/menu';
+  import { pushOverlay } from '$lib/overlayStack.svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import PanelRight from '@lucide/svelte/icons/panel-right';
   import Tooltip from './ui/tooltip.svelte';
@@ -35,6 +36,12 @@
   } = $props();
 
   let mobileOpen = $state(false);
+  $effect(() => {
+    if (!mobileOpen) return;
+    return pushOverlay(() => {
+      mobileOpen = false;
+    });
+  });
   const pluginId = $derived(plugin?.id ?? project.appPluginId ?? '');
   const appManifest = $derived(plugin?.manifest?.app ?? null);
   const title = $derived(appManifest?.title ?? project.name);

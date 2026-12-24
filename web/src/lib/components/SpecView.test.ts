@@ -45,6 +45,7 @@ describe('spec page', () => {
     expect(second?.textContent).toContain('01');
     expect(screen.getByText('Which name does it take?')).toBeTruthy();
     expect(screen.getByTestId('log-tail').textContent).toBe('line a\nline b');
+    expect(screen.queryByRole('heading', { name: /Spec demo/ })).toBeNull();
     expect(screen.queryByTestId('log-tail')?.innerHTML ?? '').not.toContain('<');
   });
 

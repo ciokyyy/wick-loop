@@ -63,6 +63,7 @@
   let mutating = $state<Record<string, boolean>>({});
   let pendingRemove = $state<PluginStatusDto | null>(null);
   let removeOpen = $state(false);
+
   const isApp = (plugin: PluginStatusDto) => Boolean(plugin.manifest?.app || plugin.appProjectId);
   function askRemove(plugin: PluginStatusDto) {
     if (isApp(plugin)) {

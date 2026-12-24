@@ -36,12 +36,17 @@
   let search = $state('');
   let highlight = $state<string | null>(null);
 
+
   function pick(value: string) {
     if (!value) return;
     open = false;
     search = '';
     if (value === ADD) onnewproject();
     else if (value !== projectId) onselectproject(value);
+  }
+  function toBody(node: HTMLElement) {
+    document.body.appendChild(node);
+    return { destroy: () => node.remove() };
   }
 </script>
 
@@ -61,6 +66,9 @@
     <span class="min-w-0 flex-1 truncate text-[13.5px] font-semibold tracking-[-0.01em] text-fg-1">{current?.name ?? 'Select a Project'}</span>
     <ChevronsUpDown class="size-3.5 shrink-0 text-fg-4" />
   </PopoverTrigger>
+  {#if open}
+    <button type="button" aria-label="Close project picker" class="fixed inset-0 z-40 border-0 bg-black/55 p-0" use:toBody onclick={() => (open = false)}></button>
+  {/if}
   <PopoverContent side="bottom" align="start" sideOffset={6}
     class="w-[min(320px,calc(100vw-1.5rem))] gap-0 overflow-hidden rounded-2xl border border-white/[0.14] bg-surface-popover/98 p-0 text-fg-1 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl">
     <Command bind:value={highlight} bind:query={search} autoHighlight onAction={(value) => pick(String(value))}>
@@ -71,7 +79,7 @@
       <div class="flex items-center justify-between px-3 pt-2.5 pb-1">
         <span class="text-[10px] font-semibold tracking-[0.1em] text-fg-4 uppercase">Workspaces ({projects.length})</span>
       </div>
-      <CommandList class="max-h-[min(52dvh,340px)] overflow-y-auto p-1.5">
+      <CommandList class="max-h-[min(52dvh,340px)] overflow-y-auto p-1.5 pb-3">
         {#each ordered as project (project.id)}
           {@const live = liveCount(project.id)}
           <CommandItem

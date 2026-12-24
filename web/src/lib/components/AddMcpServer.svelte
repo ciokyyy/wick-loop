@@ -2,7 +2,8 @@
   import { untrack } from 'svelte';
   import { api } from '$lib/api';
   import type { McpServer, McpServerRequest, Project } from '$lib/api/types';
-  import { Dialog, DialogBackdrop, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/svelte/dialog';
+  import { DialogBackdrop, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/svelte/dialog';
+  import { Root as Dialog } from '$lib/components/ui/dialog';
   import { Field, FieldLabel } from '@ui-sdk/svelte/field';
   import { Input } from '@ui-sdk/svelte/input';
   import { Textarea } from '@ui-sdk/svelte/textarea';
@@ -33,6 +34,7 @@
   let result = $state('');
   let failed = $state(false);
   let error = $state('');
+
 
   $effect(() => {
     if (!open) return;

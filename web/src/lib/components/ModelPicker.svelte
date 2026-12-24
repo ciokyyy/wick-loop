@@ -14,7 +14,8 @@
     CommandItem,
     CommandList
   } from '@ui-sdk/svelte/command';
-  import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/svelte/dialog';
+  import { DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/svelte/dialog';
+  import { Root as Dialog } from '$lib/components/ui/dialog';
   import { modelIconId } from '$lib/brands';
   import { modelGroups, windowLabel } from '$lib/models';
   import type { Model, ModelCost } from '$lib/api/types';
@@ -89,7 +90,7 @@
       <ChevronDown class="size-4 shrink-0 text-fg-3" />
     </span>
   </button>
-  <Dialog open={open} onOpenChange={(next) => { open = next; if (!next) { search = ''; highlight = null; } }}>
+  <Dialog nested open={open} onOpenChange={(next) => { open = next; if (!next) { search = ''; highlight = null; } }}>
     <DialogBackdrop class="ui-backdrop fixed inset-0 z-40 bg-black/55 backdrop-blur-[3px]" />
     <DialogContent
       class={panelClass}

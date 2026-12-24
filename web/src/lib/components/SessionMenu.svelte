@@ -14,7 +14,7 @@
   import FileText from '@lucide/svelte/icons/file-text';
   import Link from '@lucide/svelte/icons/link';
   import { pluginStore } from '$lib/plugins/store.svelte';
-
+  import { pushOverlay } from '$lib/overlayStack.svelte';
   let {
     session,
     project,
@@ -28,6 +28,13 @@
   } = $props();
 
   let open = $state(false);
+
+  $effect(() => {
+    if (!open) return;
+    return pushOverlay(() => {
+      open = false;
+    });
+  });
 
   const row =
     'flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] text-fg-2 transition-colors data-[highlighted]:bg-surface-hover-strong data-[highlighted]:text-fg-1';
@@ -88,7 +95,6 @@
       value="copy-link"
       label="Copy link"
       class={row}
-      closeOnSelect={false}
       onSelect={() => void copy(link, 'Copied link')}
     >
       <MenuItemIcon><Link class="size-4 shrink-0" /></MenuItemIcon>
@@ -98,7 +104,6 @@
       value="copy-reference"
       label="Copy session reference"
       class={row}
-      closeOnSelect={false}
       onSelect={() => void copy(reference, 'Copied reference')}
     >
       <MenuItemIcon><Copy class="size-4 shrink-0" /></MenuItemIcon>

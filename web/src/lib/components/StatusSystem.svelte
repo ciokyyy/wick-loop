@@ -155,9 +155,9 @@
           </svg>
         </div>
         <div class="min-w-0 flex-1">
-          <div class="flex items-baseline justify-between gap-2 md:block">
-            <div class="truncate text-[12px] font-semibold text-fg-1 md:text-[13px]">{card.label}</div>
-            <div class="text-[15px] font-semibold tabular-nums {meterTextTone(card.percent)} md:hidden">
+          <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 md:block">
+            <div class="min-w-0 whitespace-nowrap text-[11px] font-semibold text-fg-1 md:text-[13px]">{card.label}</div>
+            <div class="shrink-0 text-[15px] font-semibold tabular-nums {meterTextTone(card.percent)} md:hidden">
               {Math.round(card.percent)}%
             </div>
           </div>

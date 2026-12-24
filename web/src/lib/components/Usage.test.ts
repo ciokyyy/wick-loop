@@ -83,6 +83,7 @@ it('keeps the Refresh label on the initial skeleton and fades provider cards in'
   const view = render(Usage);
   expect(screen.getByRole('status', { name: 'Loading usage' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Refresh' }).parentElement?.className).toContain('py-2');
   expect(screen.queryByRole('button', { name: 'Refreshing…' })).toBeNull();
   resolveUsage({ windows: [{ label: '5-hour', usedPercent: 42, resetsAt: null }], balance: null, error: null });
   expect(await screen.findByText('42% used')).toBeTruthy();

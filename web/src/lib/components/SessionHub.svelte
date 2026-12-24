@@ -11,6 +11,7 @@
   import MessageSquare from '@lucide/svelte/icons/message-square';
   import Plus from '@lucide/svelte/icons/plus';
   import Plug from '@lucide/svelte/icons/plug';
+  import Puzzle from '@lucide/svelte/icons/puzzle';
   import Search from '@lucide/svelte/icons/search';
   import SettingsIcon from '@lucide/svelte/icons/settings';
   import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -126,7 +127,7 @@
   const pageRows = $derived<NavRow[]>([
     { id: 'prompts', title: 'Prompts', icon: Sparkles, onselect: () => onnavigate?.('prompts') },
     { id: 'skills', title: 'Skills', icon: Code, onselect: () => onnavigate?.('skills') },
-    { id: 'plugins', title: 'Plugins', icon: Plug, onselect: () => onnavigate?.('plugins') }
+    { id: 'plugins', title: 'Plugins', icon: Puzzle, onselect: () => onnavigate?.('plugins') }
   ]);
   const settingsRows = $derived.by(() => {
     const rows: NavRow[] = [
@@ -152,13 +153,13 @@
   onoutrostart={blockOutgoingLayer}
   onintrostart={restoreIncomingLayer}
 >
-  <div class="min-h-0 flex-1 overflow-y-auto px-3 pt-2.5 pb-2">
+  <div class="min-h-0 flex-1 overflow-y-auto px-3 pt-2.5 pb-4">
     <button
       type="button"
       class="ui-press flex min-h-11 w-full items-center gap-2.5 rounded-2xl border border-brand/25 bg-surface-selected px-2.5 text-left transition-colors hover:border-brand/40"
       onclick={() => onproject?.()}
     >
-      <span class="grid size-7 shrink-0 place-items-center rounded-lg bg-brand font-display text-[13px] font-bold text-brand-fg" aria-hidden="true">W</span>
+      <span class="grid size-7 shrink-0 place-items-center rounded-lg bg-brand font-display text-[13px] font-bold text-brand-fg" aria-hidden="true">{(projectName || 'W').charAt(0).toUpperCase()}</span>
       <span class="min-w-0 flex-1">
         <span class="block truncate font-display text-[12.5px] font-semibold text-fg-1">{projectName || 'Project'}</span>
         <span class="block font-mono text-[9px] font-medium tracking-[0.08em] text-fg-4 uppercase">Project workspace</span>
@@ -219,7 +220,7 @@
     </section>
   </div>
 
-  <div class="shrink-0 px-3 pt-2 pb-3">
+  <div class="shrink-0 border-t border-white/[0.07] bg-sidebar px-3 pt-2 pb-3">
     <button
       type="button"
       class="ui-press flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 font-display text-[13px] font-semibold text-brand-fg shadow-[0_8px_20px_-10px_rgba(235,83,36,0.9)] transition-colors hover:bg-brand-strong"

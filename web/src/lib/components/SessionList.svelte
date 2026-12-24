@@ -308,6 +308,7 @@
   let dragging = $state<Session | null>(null);
   let trashEl: HTMLElement | undefined = $state();
   let pending = $state<Session | null>(null);
+
   let overTrash = $state(false);
   const menuItem = 'flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-[13px] text-fg-2 outline-none select-none data-[highlighted]:bg-surface-hover-strong data-[highlighted]:text-fg-1';
 
@@ -802,7 +803,7 @@
                               onclick={requestMore}
                             >Load more</button>
                             {#if totalCount !== null && totalCount !== undefined && totalCount > 0}
-                              <span class="tabular-nums">Showing {shown} of {totalCount.toLocaleString()}</span>
+                              <span class="tabular-nums">Showing {shown} of {totalCount.toLocaleString('en-US')}</span>
                             {/if}
                           {/if}
                         </div>

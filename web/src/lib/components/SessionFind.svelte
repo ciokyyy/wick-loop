@@ -7,11 +7,13 @@
   import type { FeedItem } from '$lib/feed';
   import { MOTION_CLASS, popPanel } from '$lib/motion';
   import { findHits, promptTurns } from '$lib/sessionFind';
+  import { pushOverlay } from '$lib/overlayStack.svelte';
 
-  let { items, onselect, onclose }: {
+  let { items, onselect, onclose, triggerEl = null }: {
     items: FeedItem[];
     onselect: (id: string) => void;
     onclose: () => void;
+    triggerEl?: HTMLElement | null;
   } = $props();
 
   let query = $state('');
@@ -24,6 +26,10 @@
     query;
     cursor = -1;
   });
+
+  let panelEl = $state<HTMLElement | null>(null);
+
+  $effect(() => pushOverlay(onclose, { root: () => panelEl, trigger: () => triggerEl }));
 
   function pick(index: number) {
     const hit = hits[index];
@@ -56,13 +62,8 @@
   };
 </script>
 
-<svelte:window
-  onkeydown={(event) => {
-    if (event.key === 'Escape') onclose();
-  }}
-/>
 
-<div class="fixed top-[62px] right-4 z-30 w-[min(460px,calc(100vw-2rem))] sm:top-[68px] sm:right-8" data-testid="session-find" transition:popPanel>
+<div class="fixed top-[62px] right-4 z-30 w-[min(460px,calc(100vw-2rem))] sm:top-[68px] sm:right-8" bind:this={panelEl} data-testid="session-find" transition:popPanel>
   <div class="overflow-hidden rounded-2xl border border-brand/35 bg-surface-search/95 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl">
     <div class="flex h-11 items-center gap-2 px-3">
       <Search class="size-4 shrink-0 text-accent-local-fg" />
