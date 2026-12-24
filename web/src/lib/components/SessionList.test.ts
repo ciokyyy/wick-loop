@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import SessionList from './SessionList.svelte';
+import type { SessionStatus } from '$lib/api/types';
 import { pluginStore } from '$lib/plugins/store.svelte';
 
 const base = {
@@ -11,28 +12,20 @@ const base = {
   ondelete: vi.fn()
 };
 
-it('colors by harness, not the Claude model name served by Antigravity', () => {
+it('shows model, time and status as metadata without a harness color bar', () => {
+  const now = Date.now();
   render(SessionList, {
     ...base,
     projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
     projectId: 'p',
-    sessions: [{ id: 's', projectId: 'p', title: 'Test', model: 'claude-sonnet', createdAt: 0, updatedAt: 0 }],
-
+    sessions: [{ id: 's', projectId: 'p', title: 'Test', model: 'claude-sonnet', createdAt: 0, updatedAt: now }]
   });
-  expect(screen.getByTitle('Antigravity · Idle').style.background).toBe('var(--harness-agy)');
+  expect(screen.queryByTitle(/Antigravity|pi-rs/)).toBeNull();
+  const meta = screen.getByTestId('session-meta');
+  expect(meta.querySelector('[data-meta="model"]')?.textContent).toBe('claude-sonnet');
+  expect(meta.querySelector('[data-meta="time"]')?.textContent).toBe('now');
+  expect(meta.querySelector('[data-meta="status"]')?.textContent).toContain('Idle');
 });
-
-it('gives pi-rs its own color, away from Claude clay', () => {
-  render(SessionList, {
-    ...base,
-    projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
-    projectId: 'p',
-    sessions: [{ id: 's', projectId: 'p', title: 'Test', model: 'openai/gpt-5', createdAt: 0, updatedAt: 0 }],
-
-  });
-  expect(screen.getByTitle('pi-rs · Idle').style.background).toBe('var(--harness-pi)');
-});
-
 it('groups sessions by project, omitting projects with no sessions', () => {
   const now = Date.now();
   render(SessionList, {
@@ -50,9 +43,9 @@ it('groups sessions by project, omitting projects with no sessions', () => {
 
   });
   const headers = screen.getAllByTestId('project-header').map((el) => el.textContent?.trim());
-  expect(headers).toContain('Pi Project');
-  expect(headers).toContain('Other Project');
-  expect(headers).not.toContain('Empty Project');
+  expect(headers).toContain('Project · Pi Project');
+  expect(headers).toContain('Project · Other Project');
+  expect(headers).not.toContain('Project · Empty Project');
   expect(screen.getByText('In Pi')).toBeTruthy();
   expect(screen.getByText('In Other')).toBeTruthy();
 });
@@ -76,7 +69,7 @@ it('bands: working first, then the last 10 minutes, then the current Project', (
 
   });
   const text = document.body.textContent ?? '';
-  expect(screen.getAllByTestId('section-header').map((el) => el.textContent?.trim())).toEqual(['Active', 'Recent']);
+  expect(screen.getAllByTestId('section-header').map((el) => el.textContent?.trim())).toEqual(['Active · 1', 'Recent · 1']);
   expect(text.indexOf('Running Other')).toBeLessThan(text.indexOf('Fresh Other'));
   expect(text.indexOf('Fresh Other')).toBeLessThan(text.indexOf('Old Pi'));
   expect(screen.queryByText('Old Other')).toBeNull();
@@ -204,7 +197,7 @@ it('keeps a working subagent with its parent and siblings, foldable and remember
   };
   const view = render(SessionList, props);
   const text = view.container.textContent ?? '';
-  expect(view.getAllByTestId('section-header').map((el) => el.textContent?.trim())).toEqual(['Active']);
+  expect(view.getAllByTestId('section-header').map((el) => el.textContent?.trim())).toEqual(['Active · 1']);
   expect(text.indexOf('Parent')).toBeLessThan(text.indexOf('Worker'));
   expect(text.indexOf('Worker')).toBeLessThan(text.indexOf('Scout'));
 
@@ -233,13 +226,13 @@ it('bands a family by its freshest member, not its parent, so it never splits', 
 
   });
   expect(view.getAllByTestId('section-header').map((el) => el.textContent?.trim())).toEqual([
-    'Recent'
+    'Recent · 1'
   ]);
   expect(view.getByText('Stale parent')).toBeTruthy();
   expect(view.getByText('Fresh child')).toBeTruthy();
 });
 
-it('marks a goldfish row with a badge and leaves other subagents unmarked', () => {
+it('does not repeat Goldfish in the badge when the title already names it', () => {
   const now = Date.now();
   const session = { projectId: 'p', model: 'gemini', createdAt: 1, updatedAt: now };
   const view = render(SessionList, {
@@ -250,12 +243,14 @@ it('marks a goldfish row with a badge and leaves other subagents unmarked', () =
     sessions: [
       { ...session, id: 'main', title: 'Main' },
       { ...session, id: 'g1', title: 'Goldfish (elephant)', parentId: 'main', reviewerRole: 'goldfish' },
+      { ...session, id: 'g2', title: 'Reviewer', parentId: 'main', reviewerRole: 'goldfish' },
       { ...session, id: 's1', title: 'Scout', parentId: 'main', reviewerRole: 'scout' }
     ]
   });
-  expect(view.getAllByText('Goldfish')).toHaveLength(1);
+  const badges = view.getAllByText('Goldfish');
+  expect(badges).toHaveLength(1);
+  expect(badges[0].closest('.row')?.textContent).toContain('Reviewer');
 });
-
 it('shows the build line under the Session that builds a spec, not inside its button', () => {
   const now = Date.now();
   pluginStore.loaded = true;
@@ -341,8 +336,10 @@ it('shows how long ago a Session ran and on which model, and names a failed one'
     statuses: { s: 'failed' },
     sessions: [{ id: 's', projectId: 'p', title: 'Broke', model: 'opus', createdAt: 0, updatedAt: Date.now() - 2 * 60 * 60 * 1000 }]
   });
-  expect(screen.getByText('opus · 2h ago')).toBeTruthy();
-  expect(screen.getByText('Failed')).toBeTruthy();
+  const meta = screen.getByTestId('session-meta');
+  expect(meta.querySelector('[data-meta="model"]')?.textContent).toBe('opus');
+  expect(meta.querySelector('[data-meta="time"]')?.textContent).toBe('2h ago');
+  expect(meta.querySelector('[data-meta="status"]')?.textContent).toContain('Failed');
 });
 
 const sidebar = {
@@ -468,7 +465,9 @@ it('shows the model name without its provider prefix', () => {
       { id: 's', projectId: 'p', title: 'Slug', model: 'opencode-go/deepseek-v4.1-flash', createdAt: 0, updatedAt: Date.now() }
     ]
   });
-  expect(view.getByText('deepseek-v4.1-flash · now')).toBeTruthy();
+  const meta = view.getByTestId('session-meta');
+  expect(meta.querySelector('[data-meta="model"]')?.textContent).toBe('deepseek-v4.1-flash');
+  expect(meta.querySelector('[data-meta="time"]')?.textContent).toBe('now');
   expect(view.queryByText(/opencode-go/)).toBeNull();
 });
 
@@ -493,7 +492,11 @@ it('renders phone Sessions as calm cards with a visible actions trigger', () => 
   expect(card.className).toContain('rounded-xl bg-surface-1/60');
   expect(card.className).toContain('active:scale-[0.98]');
   expect(screen.getByRole('button', { name: 'Session actions' }).className).toContain('size-8');
-  expect(view.getByText('x · now')).toBeTruthy();
+  const trigger = screen.getByRole('button', { name: 'Session actions' });
+  expect(trigger.className).toContain('[@media(hover:none)]:opacity-100');
+  const meta = view.getByTestId('session-meta');
+  expect(meta.querySelector('[data-meta="model"]')?.textContent).toBe('x');
+  expect(meta.querySelector('[data-meta="time"]')?.textContent).toBe('now');
 });
 
 it('marks a subagent card with a hairline indent on phones', () => {
@@ -581,7 +584,7 @@ it('offers a Load more button and reports the loaded count', async () => {
   expect(onloadmore).toHaveBeenCalledTimes(1);
 });
 
-it('notifies server-backed filter changes and debounces search', async () => {
+it('notifies server-backed filter changes once and debounces search', async () => {
   const onfilterchange = vi.fn();
   const view = render(SessionList, {
     ...sidebar,
@@ -590,9 +593,13 @@ it('notifies server-backed filter changes and debounces search', async () => {
   });
   expect(onfilterchange).not.toHaveBeenCalled();
   await fireEvent.click(view.getByRole('radio', { name: 'Active' }));
+  expect(onfilterchange).toHaveBeenCalledTimes(1);
   expect(onfilterchange).toHaveBeenLastCalledWith({ q: '', activeOnly: true });
+  await new Promise((resolve) => setTimeout(resolve, 220));
+  expect(onfilterchange).toHaveBeenCalledTimes(1);
   await fireEvent.input(view.getByLabelText('Search sessions'), { target: { value: 'older' } });
   await waitFor(() => expect(onfilterchange).toHaveBeenLastCalledWith({ q: 'older', activeOnly: true }));
+  expect(onfilterchange).toHaveBeenCalledTimes(2);
 });
 
 type RowAnimateCall = {
@@ -609,6 +616,7 @@ const setFlipTokens = () => {
   root.setProperty('--ease-smooth', 'cubic-bezier(0.22, 1, 0.36, 1)');
 };
 afterEach(() => {
+  sessionStorage.clear();
   for (const name of motionTokens) document.documentElement.style.removeProperty(name);
 });
 const installFlipGeometry = () => {
@@ -785,4 +793,191 @@ it('resets the selected status filter when clearing an empty result', async () =
   await fireEvent.click(view.getByRole('button', { name: 'Clear filters' }));
   expect(view.getByRole('radio', { name: 'All' }).getAttribute('aria-checked')).toBe('true');
   expect(view.getByText('Old one')).toBeTruthy();
+});
+
+it('distinguishes duplicate titles with short ids and metadata', () => {
+  const now = Date.now();
+  const view = render(SessionList, {
+    ...base,
+    projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+    projectId: 'p',
+    sessions: [
+      { id: 'same-1111', projectId: 'p', title: 'Same title', model: 'opus', createdAt: 0, updatedAt: now },
+      { id: 'same-2222', projectId: 'p', title: 'Same title', model: 'sonnet', createdAt: 0, updatedAt: now - 60_000 }
+    ]
+  });
+  expect(view.getAllByText('Same title')).toHaveLength(2);
+  expect(view.getAllByTestId('session-duplicate-id').map((el) => el.textContent?.trim())).toEqual(['#1111', '#2222']);
+  const models = view.getAllByTestId('session-meta').map((el) => el.querySelector('[data-meta="model"]')?.textContent);
+  expect(models).toEqual(['opus', 'sonnet']);
+});
+
+it('filters Active locally even before server filter results arrive', async () => {
+  const onfilterchange = vi.fn();
+  const now = Date.now();
+  const view = render(SessionList, {
+    ...sidebar,
+    statuses: { work: 'working' },
+    sessions: [
+      { id: 'work', projectId: 'p', title: 'Working one', model: 'x', createdAt: 0, updatedAt: now },
+      { id: 'idle', projectId: 'p', title: 'Idle one', model: 'x', createdAt: 0, updatedAt: now - 1 }
+    ],
+    onfilterchange
+  });
+  await fireEvent.click(view.getByRole('radio', { name: 'Active' }));
+  expect(view.getByText('Working one')).toBeTruthy();
+  expect(view.queryByText('Idle one')).toBeNull();
+  expect(view.getByTestId('section-header').textContent).toContain('Active · 1');
+  expect(onfilterchange).toHaveBeenLastCalledWith({ q: '', activeOnly: true });
+});
+
+it('offers a clear button for the search query', async () => {
+  const view = render(SessionList, {
+    ...sidebar,
+    sessions: [{ id: 'a', projectId: 'p', title: 'One', model: 'x', createdAt: 0, updatedAt: Date.now() }]
+  });
+  const search = view.getByLabelText('Search sessions');
+  expect(view.queryByRole('button', { name: 'Clear search' })).toBeNull();
+  await fireEvent.input(search, { target: { value: 'zzz' } });
+  await fireEvent.click(view.getByRole('button', { name: 'Clear search' }));
+  expect((search as HTMLInputElement).value).toBe('');
+  expect(view.getByText('One')).toBeTruthy();
+});
+
+it('reveals laptop row actions on hover or focus instead of showing them on every card', () => {
+  const view = render(SessionList, {
+    ...base,
+    projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+    projectId: 'p',
+    sessions: [{ id: 's', projectId: 'p', title: 'Card', model: 'x', createdAt: 0, updatedAt: Date.now() }]
+  });
+  const trigger = view.getByRole('button', { name: 'Session actions' });
+  expect(trigger.className).toContain('opacity-0');
+  expect(trigger.className).toContain('group-hover:opacity-100');
+  expect(trigger.className).toContain('focus-visible:opacity-100');
+  expect(trigger.className).toContain('[@media(hover:none)]:opacity-100');
+});
+
+it('restores filter, query and scroll position when returning to the list', async () => {
+  const key = 'wick-loop:session-list:compact:p';
+  sessionStorage.setItem(key, JSON.stringify({ filter: 'active', query: 'Working', scrollTop: 420 }));
+  const writes: number[] = [];
+  const originalSetItem = sessionStorage.setItem.bind(sessionStorage);
+  const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k, value) {
+    if (k === key) writes.push((JSON.parse(String(value)) as { scrollTop: number }).scrollTop);
+    originalSetItem(k, value);
+  });
+  const now = Date.now();
+  const view = render(SessionList, {
+    ...sidebar,
+    statuses: { work: 'working', other: 'working' },
+    sessions: [
+      { id: 'work', projectId: 'p', title: 'Working one', model: 'x', createdAt: 0, updatedAt: now },
+      { id: 'other', projectId: 'p', title: 'Other work', model: 'x', createdAt: 0, updatedAt: now - 1 },
+      { id: 'idle', projectId: 'p', title: 'Idle one', model: 'x', createdAt: 0, updatedAt: now - 2 }
+    ]
+  });
+  expect(view.getByRole('radio', { name: 'Active' }).getAttribute('aria-checked')).toBe('true');
+  expect((view.getByLabelText('Search sessions') as HTMLInputElement).value).toBe('Working');
+  expect(view.getByText('Working one')).toBeTruthy();
+  expect(view.queryByText('Other work')).toBeNull();
+  expect(view.queryByText('Idle one')).toBeNull();
+  const viewport = view.container.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+  await waitFor(() => expect(writes.length).toBeGreaterThan(0));
+  expect(writes[0]).toBe(420);
+  await waitFor(() => expect(viewport.scrollTop).toBe(420));
+  await waitFor(() => {
+    const saved = JSON.parse(sessionStorage.getItem(key)!) as { filter: string; query: string; scrollTop: number };
+    expect(saved).toEqual({ filter: 'active', query: 'Working', scrollTop: 420 });
+  });
+  spy.mockRestore();
+});
+
+it('persists filter, query and scroll after interactions', async () => {
+  const key = 'wick-loop:session-list:compact:p';
+  const now = Date.now();
+  const view = render(SessionList, {
+    ...sidebar,
+    statuses: { work: 'working' },
+    sessions: [
+      { id: 'work', projectId: 'p', title: 'Working one', model: 'x', createdAt: 0, updatedAt: now },
+      { id: 'idle', projectId: 'p', title: 'Idle one', model: 'x', createdAt: 0, updatedAt: now - 1 }
+    ]
+  });
+  await waitFor(() => expect(sessionStorage.getItem(key)).not.toBeNull());
+  await fireEvent.click(view.getByRole('radio', { name: 'Active' }));
+  await waitFor(() => expect(JSON.parse(sessionStorage.getItem(key)!).filter).toBe('active'));
+  await fireEvent.input(view.getByLabelText('Search sessions'), { target: { value: 'Working' } });
+  await waitFor(() => expect(JSON.parse(sessionStorage.getItem(key)!).query).toBe('Working'));
+  const viewport = view.container.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+  viewport.scrollTop = 180;
+  await fireEvent.scroll(viewport);
+  await waitFor(() => expect(JSON.parse(sessionStorage.getItem(key)!).scrollTop).toBe(180));
+});
+
+it('keeps saved scroll while loading and restores it once sessions render', async () => {
+  const key = 'wick-loop:session-list:compact:p';
+  const saved = JSON.stringify({ filter: '7d', query: 'Working', scrollTop: 420 });
+  sessionStorage.setItem(key, saved);
+  const now = Date.now();
+  const props = {
+    ...sidebar,
+    statuses: { work: 'working' } as Record<string, SessionStatus>,
+    sessions: [
+      { id: 'work', projectId: 'p', title: 'Working one', model: 'x', createdAt: 0, updatedAt: now },
+      { id: 'idle', projectId: 'p', title: 'Idle one', model: 'x', createdAt: 0, updatedAt: now - 1 }
+    ]
+  };
+  const view = render(SessionList, { ...props, loading: true, sessions: [] });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(JSON.parse(sessionStorage.getItem(key)!).scrollTop).toBe(420);
+  expect(JSON.parse(sessionStorage.getItem(key)!).query).toBe('Working');
+  await view.rerender({ ...props, loading: false });
+  expect(view.getByRole('radio', { name: '7d' }).getAttribute('aria-checked')).toBe('true');
+  expect((view.getByLabelText('Search sessions') as HTMLInputElement).value).toBe('Working');
+  expect(view.getByText('Working one')).toBeTruthy();
+  const viewport = view.container.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+  await waitFor(() => expect(viewport.scrollTop).toBe(420));
+});
+
+it('restores saved state when projectId resolves after mount', async () => {
+  const key = 'wick-loop:session-list:compact:p';
+  sessionStorage.setItem(key, JSON.stringify({ filter: 'active', query: 'Working', scrollTop: 420 }));
+  const now = Date.now();
+  const props = {
+    ...sidebar,
+    projectId: null,
+    statuses: { work: 'working' } as Record<string, SessionStatus>,
+    sessions: [
+      { id: 'work', projectId: 'p', title: 'Working one', model: 'x', createdAt: 0, updatedAt: now },
+      { id: 'idle', projectId: 'p', title: 'Idle one', model: 'x', createdAt: 0, updatedAt: now - 1 }
+    ]
+  };
+  const view = render(SessionList, { ...props, loading: true });
+  await view.rerender({ ...props, projectId: 'p', loading: true });
+  await view.rerender({ ...props, projectId: 'p', loading: false });
+  expect(view.getByRole('radio', { name: 'Active' }).getAttribute('aria-checked')).toBe('true');
+  expect((view.getByLabelText('Search sessions') as HTMLInputElement).value).toBe('Working');
+  expect(view.getByText('Working one')).toBeTruthy();
+  expect(view.queryByText('Idle one')).toBeNull();
+  const viewport = view.container.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+  await waitFor(() => expect(viewport.scrollTop).toBe(420));
+});
+
+it('restores and emits a saved query even when no loaded session matches', async () => {
+  const key = 'wick-loop:session-list:compact:p';
+  sessionStorage.setItem(key, JSON.stringify({ filter: 'all', query: 'NoSuchThing', scrollTop: 120 }));
+  const onfilterchange = vi.fn();
+  const now = Date.now();
+  const view = render(SessionList, {
+    ...sidebar,
+    onfilterchange,
+    sessions: [
+      { id: 'a', projectId: 'p', title: 'One', model: 'x', createdAt: 0, updatedAt: now }
+    ]
+  });
+  expect((view.getByLabelText('Search sessions') as HTMLInputElement).value).toBe('NoSuchThing');
+  expect(view.getByText('No Sessions match')).toBeTruthy();
+  await waitFor(() => expect(onfilterchange).toHaveBeenCalledWith({ q: 'NoSuchThing' }));
+  expect(onfilterchange).toHaveBeenCalledTimes(1);
 });

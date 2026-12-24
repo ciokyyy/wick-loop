@@ -190,7 +190,7 @@ it('loadMoreSessions paginates using root count and ignores duplicate or exhaust
   expect(listSessionsPage).toHaveBeenCalledTimes(2);
 });
 
-it('handleSessionFilterChange resets offset and queries with filter', async () => {
+it('handleSessionFilterChange resets offset and keeps activeOnly on the local query filter', async () => {
   const listSessionsPage = vi.spyOn(api, 'listSessionsPage').mockResolvedValue({
     sessions: [makeSession('s-match', 'p1')],
     total: 1,
@@ -203,7 +203,6 @@ it('handleSessionFilterChange resets offset and queries with filter', async () =
   expect(listSessionsPage).toHaveBeenCalledWith({
     projectId: 'p1',
     q: 'match',
-    activeOnly: true,
     limit: 10,
     offset: 0
   });

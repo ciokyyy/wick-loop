@@ -444,16 +444,6 @@
     background: var(--surface-3);
   }
 
-  .marquee {
-    animation: marquee-x var(--marquee-dur, 6s) ease-in-out infinite alternate;
-    animation-play-state: paused;
-  }
-
-  .row:hover .marquee,
-  .sel .marquee {
-    animation-play-state: running;
-  }
-
   .icon-btn {
     display: inline-grid;
     place-items: center;
@@ -1199,20 +1189,6 @@
   color: var(--fg-4);
   opacity: 0.7;
   user-select: none;
-}
-@keyframes marquee-x {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(var(--marquee-shift, 0px));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .marquee {
-    animation: none;
-  }
 }
 
 .running-dot {

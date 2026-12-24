@@ -156,7 +156,6 @@ function sessionPageQuery(
     ...(projectId ? { projectId } : {}),
     ...(filter.q ? { q: filter.q } : {}),
     ...(filter.sinceMs !== undefined ? { sinceMs: filter.sinceMs } : {}),
-    ...(filter.activeOnly !== undefined ? { activeOnly: filter.activeOnly } : {}),
     limit,
     offset
   };

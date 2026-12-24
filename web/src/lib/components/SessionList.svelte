@@ -1,10 +1,9 @@
 <script lang="ts">
   import type { BuildSummary, Model, Project, Session, SessionStatus } from '$lib/api/types';
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { get } from 'svelte/store';
   import { createVirtualizer } from '@tanstack/svelte-virtual';
   import { ScrollArea, ScrollAreaContent, ScrollAreaScrollbar, ScrollAreaThumb, ScrollAreaViewport } from '@ui-sdk/svelte/scroll-area';
-  import { marqueeShift } from '$lib/marquee';
   import { arrive, fadeAt, flipAnimation, flipReady } from '$lib/motion';
   import { cn } from '$lib/utils';
   import BuildLine from './BuildLine.svelte';
@@ -18,6 +17,7 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import X from '@lucide/svelte/icons/x';
   import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus';
   import SearchX from '@lucide/svelte/icons/search-x';
   import EmptyState from './EmptyState.svelte';
@@ -90,12 +90,6 @@
   const works = (session: Session) =>
     statusOf(session.id) === 'working' ||
     descendants(session.id, sessions).some((child) => statusOf(child.id) === 'working');
-  const harnessOf = (model: string) =>
-    models.find((entry) => entry.id === model)?.source ?? (model.includes('/') ? 'pi' : 'agy');
-  const harnessName = (harness: string) =>
-    harness === 'claude' ? 'Claude' : harness === 'pi' ? 'pi-rs' : 'Antigravity';
-  const harnessColor = (harness: string) =>
-    harness === 'claude' ? 'var(--harness-claude)' : harness === 'pi' ? 'var(--harness-pi)' : 'var(--harness-agy)';
   const modelName = (model: string) =>
     models.find((entry) => entry.id === model)?.label ?? model.split('/').pop() ?? model;
   type Family = {
@@ -113,6 +107,7 @@
   type Band = {
     key: string;
     label: string | null;
+    count: number;
     groups: ProjectGroup[];
   };
   type TimeFilter = 'all' | 'active' | '10m' | 'today' | '7d';
@@ -125,8 +120,64 @@
   ];
   const RECENT_MS = 10 * 60 * 1000;
   const DAY = 24 * 60 * 60 * 1000;
-  let query = $state('');
-  let filter = $state<TimeFilter>('all');
+  const storageKey = (pid: string | null | undefined = projectId) =>
+    `wick-loop:session-list:${compact ? 'compact' : 'full'}:${pid ?? 'all'}`;
+  type SavedListState = { filter?: TimeFilter; query?: string; scrollTop?: number };
+  function readSavedState(pid: string | null | undefined = projectId): SavedListState {
+    try {
+      const raw = JSON.parse(sessionStorage.getItem(storageKey(pid)) ?? 'null') as SavedListState | null;
+      return raw && typeof raw === 'object' ? raw : {};
+    } catch {
+      return {};
+    }
+  }
+  const savedFilter = (state: SavedListState): TimeFilter =>
+    FILTERS.some((pill) => pill.key === state.filter) ? (state.filter as TimeFilter) : 'all';
+  const savedQuery = (state: SavedListState): string =>
+    typeof state.query === 'string' ? state.query : '';
+  const savedPosition = (state: SavedListState): number =>
+    typeof state.scrollTop === 'number' && state.scrollTop >= 0 ? state.scrollTop : 0;
+  const initialSaved = readSavedState();
+  let query = $state(savedQuery(initialSaved));
+  let filter = $state<TimeFilter>(savedFilter(initialSaved));
+  let savedScroll = $state(savedPosition(initialSaved));
+  let activeKey = $state(storageKey());
+  let interacted = false;
+  let restored = $state(false);
+  let scrollPending = $state(untrack(() => savedScroll > 0));
+  let restoreToken = 0;
+  let scrollToken = 0;
+  let queryTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastEmitted = '';
+  let lastQuery = untrack(() => query.trim());
+  function markInteracted() {
+    interacted = true;
+    restored = true;
+    scrollPending = false;
+    restoreToken++;
+  }
+  function saveState(scrollTop: number) {
+    if (!restored || loading) return;
+    try {
+      sessionStorage.setItem(storageKey(), JSON.stringify({ filter, query, scrollTop }));
+    } catch {
+      return;
+    }
+  }
+  $effect(() => {
+    const key = storageKey();
+    if (key === activeKey) return;
+    activeKey = key;
+    if (interacted) return;
+    const next = readSavedState();
+    filter = savedFilter(next);
+    query = savedQuery(next);
+    savedScroll = savedPosition(next);
+    scrollPending = savedScroll > 0;
+    restored = false;
+    lastQuery = query.trim();
+    lastEmitted = '';
+  });
   function fresh(updatedAt: number, key: TimeFilter): boolean {
     const now = Date.now();
     if (key === '10m') return now - updatedAt < RECENT_MS;
@@ -172,7 +223,6 @@
       .map((group) => ({
         project: group.project,
         families: group.families.filter((family) => {
-          if (onfilterchange) return true;
           if (filter === 'active' && !family.working) return false;
           if (filter !== 'all' && filter !== 'active' && !fresh(family.updatedAt, filter)) return false;
           if (!needle) return true;
@@ -202,10 +252,8 @@
   const bands = $derived.by(() => {
     const now = Date.now();
     const claimed = new Set<string>();
-    const take = (key: string, label: string | null, claim: (family: Family) => boolean): Band => ({
-      key,
-      label,
-      groups: ordered
+    const take = (key: string, label: string | null, claim: (family: Family) => boolean): Band => {
+      const groups = ordered
         .map((group) => ({
           project: group.project,
           families: group.families.filter((family) => {
@@ -214,14 +262,33 @@
             return true;
           })
         }))
-        .filter((group) => group.families.length > 0)
-    });
+        .filter((group) => group.families.length > 0);
+      return {
+        key,
+        label,
+        count: groups.reduce((total, group) => total + group.families.length, 0),
+        groups
+      };
+    };
     return [
       take('active', 'Active', (family) => family.working),
       take('recent', 'Recent', (family) => now - family.updatedAt < RECENT_MS),
       take('current', null, (family) => !projectId || family.parent.projectId === projectId)
     ].filter((band) => band.groups.length > 0);
   });
+
+  const titleCounts = $derived.by(() => {
+    const counts = new Map<string, number>();
+    for (const session of sessions) {
+      const key = session.title.trim().toLowerCase();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  });
+  const duplicateTitle = (session: Session) =>
+    (titleCounts.get(session.title.trim().toLowerCase()) ?? 0) > 1;
+  const showGoldfishBadge = (session: Session) =>
+    session.reviewerRole === 'goldfish' && !/goldfish/i.test(session.title);
 
   const rowsOf = (family: Family, open: boolean): Row[] =>
     open
@@ -234,21 +301,6 @@
           }))
         ]
       : [{ session: family.parent, parent: true }];
-
-  function marquee(node: HTMLElement) {
-    const box = node.parentElement;
-    if (!box || typeof ResizeObserver === 'undefined') return;
-    const measure = () => {
-      const fit = marqueeShift(box.clientWidth, node.scrollWidth);
-      node.classList.toggle('marquee', fit !== null);
-      node.style.setProperty('--marquee-shift', `${fit?.shift ?? 0}px`);
-      node.style.setProperty('--marquee-dur', `${fit?.seconds ?? 6}s`);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(box);
-    return { destroy: () => observer.disconnect() };
-  }
 
   let editing = $state<string | null>(null);
   let draft = $state('');
@@ -351,17 +403,19 @@
     return d === 1 ? 'yesterday' : `${d}d ago`;
   };
   type VirtualRow =
-    | { kind: 'band'; key: string; label: string }
+    | { kind: 'band'; key: string; label: string; count: number }
     | { kind: 'project'; key: string; project: Project; labeled: boolean }
     | { kind: 'session'; key: string; row: Row; family: Family; open: boolean }
     | { kind: 'loader'; key: string };
 
   let viewportEl: HTMLDivElement | undefined = $state();
+  let searchInput: HTMLInputElement | undefined = $state();
 
   const flatRows = $derived.by<VirtualRow[]>(() => {
     const out: VirtualRow[] = [];
     for (const band of bands) {
-      if (band.label) out.push({ kind: 'band', key: `band:${band.key}`, label: band.label });
+      if (band.label)
+        out.push({ kind: 'band', key: `band:${band.key}`, label: band.label, count: band.count });
       for (const group of band.groups) {
         out.push({
           kind: 'project',
@@ -495,6 +549,36 @@
     });
     return () => cancelAnimationFrame(frame);
   });
+  $effect(() => {
+    void activeKey;
+    if (!viewportEl || restored || loading) return;
+    const token = ++restoreToken;
+    void tick().then(() => {
+      if (token !== restoreToken || restored) return;
+      const el = viewportEl;
+      if (!el) return;
+      restored = true;
+      saveState(savedScroll);
+      if (onfilterchange && (filter !== 'all' || query.trim())) emitFilter();
+    });
+    return () => {
+      if (restoreToken === token) restoreToken++;
+    };
+  });
+  $effect(() => {
+    if (!restored || loading || !scrollPending || !viewportEl || shown <= 0) return;
+    const token = ++scrollToken;
+    void tick().then(() => {
+      if (token !== scrollToken || !scrollPending || !viewportEl) return;
+      viewportEl.scrollTop = savedScroll;
+      viewportEl.dispatchEvent(new Event('scroll'));
+      scrollPending = false;
+      saveState(viewportEl.scrollTop);
+    });
+    return () => {
+      if (scrollToken === token) scrollToken++;
+    };
+  });
   function handleScroll(event: Event) {
     skipRowEnter = true;
     clearTimeout(enterTimer);
@@ -503,12 +587,12 @@
       skipRowEnter = false;
     }, 120);
     const el = event.currentTarget as HTMLElement;
-    if (!el || el.scrollTop <= 0) return;
+    if (!el) return;
+    saveState(el.scrollTop);
+    if (el.scrollTop <= 0) return;
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 180) requestMore();
   }
 
-  let queryTimer: ReturnType<typeof setTimeout> | undefined;
-  let filterInitialized = false;
   function emitFilter() {
     if (!onfilterchange) return;
     const next: { q: string; sinceMs?: number; activeOnly?: boolean } = { q: query.trim() };
@@ -519,15 +603,24 @@
       midnight.setHours(0, 0, 0, 0);
       next.sinceMs = midnight.getTime();
     } else if (filter === '7d') next.sinceMs = Date.now() - 7 * DAY;
+    const signature = `${filter}\0${next.q}`;
+    if (signature === lastEmitted) return;
+    lastEmitted = signature;
     onfilterchange(next);
   }
   $effect(() => {
+    void activeKey;
+    void filter;
     void query;
+    void restored;
+    void loading;
+    if (restored && !loading) saveState(viewportEl?.scrollTop ?? savedScroll);
+  });
+  $effect(() => {
+    const trimmed = query.trim();
+    if (trimmed === lastQuery) return;
+    lastQuery = trimmed;
     if (!onfilterchange) return;
-    if (!filterInitialized) {
-      filterInitialized = true;
-      return;
-    }
     clearTimeout(queryTimer);
     queryTimer = setTimeout(() => {
       queryTimer = undefined;
@@ -540,16 +633,27 @@
   });
   function changeFilter(value: string | null | undefined) {
     if (!value) return;
+    markInteracted();
     filter = value as TimeFilter;
     clearTimeout(queryTimer);
     queryTimer = undefined;
+    if (viewportEl) viewportEl.scrollTop = 0;
+    savedScroll = 0;
+    scrollPending = false;
+    saveState(0);
     emitFilter();
   }
   function clearFilters() {
+    markInteracted();
     query = '';
+    lastQuery = '';
     filter = 'all';
     clearTimeout(queryTimer);
     queryTimer = undefined;
+    if (viewportEl) viewportEl.scrollTop = 0;
+    savedScroll = 0;
+    scrollPending = false;
+    saveState(0);
     emitFilter();
   }
 </script>
@@ -558,11 +662,37 @@
     <div class="relative">
       <svg viewBox="0 0 24 24" class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 fill-none stroke-current stroke-2 text-fg-4" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
       <input
-        class={cn('ui-focus-ring w-full rounded-full border border-white/[0.08] bg-surface-1 pl-8 text-[13px] text-fg-1 placeholder:text-fg-4 focus:border-brand/45', compact ? 'h-8 max-sm:h-11 pr-12' : 'h-9 max-sm:min-h-11 pr-3')}
+        bind:this={searchInput}
+        class={cn(
+          'ui-focus-ring w-full rounded-full border border-white/[0.08] bg-surface-1 pl-8 text-[13px] text-fg-1 placeholder:text-fg-4 focus:border-brand/45',
+          compact ? 'h-8 max-sm:h-11' : 'h-9 max-sm:min-h-11',
+          compact && onpalette ? (query ? 'pr-[4.5rem]' : 'pr-12') : query ? 'pr-9' : 'pr-3'
+        )}
         placeholder="Search sessions"
         aria-label="Search sessions"
-        bind:value={query}
+        value={query}
+        oninput={(event) => {
+          markInteracted();
+          query = event.currentTarget.value;
+        }}
       />
+      {#if query}
+        <button
+          type="button"
+          class={cn(
+            'ui-focus-ring absolute top-1/2 grid size-6 max-sm:size-11 -translate-y-1/2 place-items-center rounded-full border-0 bg-transparent p-0 text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1',
+            compact && onpalette ? 'right-8' : 'right-1'
+          )}
+          aria-label="Clear search"
+          onclick={() => {
+            markInteracted();
+            query = '';
+            searchInput?.focus();
+          }}
+        >
+          <X class="size-3.5" />
+        </button>
+      {/if}
       {#if compact && onpalette}
         <button
           type="button"
@@ -578,9 +708,9 @@
       value={filter}
       items={FILTERS.map((pill) => ({ value: pill.key, label: pill.label }))}
       class={cn('mt-2 w-full rounded-full border-white/[0.08] bg-surface-1/80 shadow-none', compact ? 'h-7 max-sm:h-auto max-sm:min-h-11' : 'h-8 max-sm:h-auto max-sm:min-h-11')}
-      indicatorClass="rounded-full border-white/[0.14] bg-surface-hover-strong duration-[var(--dur-fast)] ease-[var(--ease-smooth)]"
+      indicatorClass="rounded-full border-border-strong/80 bg-surface-3 shadow-[0_1px_2px_rgb(0_0_0/0.35)] duration-[var(--dur-fast)] ease-[var(--ease-smooth)]"
       itemClass={cn(
-        'h-full flex-1 shrink rounded-md px-1.5 text-[11px] data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2 max-sm:min-h-11',
+        'h-full flex-1 shrink rounded-md px-1.5 text-[11px] data-[checked]:font-semibold data-[checked]:text-fg-1 data-[unchecked]:text-fg-4 data-[unchecked]:hover:text-fg-2 max-sm:min-h-11',
         !compact && 'min-h-6 py-1'
       )}
       onValueChange={(value) => changeFilter(value)}
@@ -651,13 +781,13 @@
                       in:arrive|global={{ skip: skipRowEnter }}
                     >
                       {#if entry.kind === 'band'}
-                        <div data-testid="section-header" class="pt-4 pb-1 font-mono text-[10px] font-medium tracking-[0.09em] text-fg-4 uppercase">{entry.label}</div>
+                        <div data-testid="section-header" class="pt-4 pb-1 font-mono text-[10px] font-medium tracking-[0.09em] text-fg-4 uppercase">{entry.label} · {entry.count}</div>
                       {:else if entry.kind === 'project'}
                         <div
                           data-testid="project-header"
                           class={entry.labeled ? 'pb-1 text-[12px] font-medium text-fg-3' : 'pt-2 pb-1 text-[12px] font-medium text-fg-3'}
                         >
-                          {entry.project.name}
+                          Project · {entry.project.name}
                         </div>
                       {:else if entry.kind === 'session'}
                         {@render sessionRow(entry.row, entry.family, entry.open)}
@@ -733,8 +863,8 @@
   <Menu>
     <MenuTrigger
       class={cn(
-        'ui-focus-ring ml-1 grid shrink-0 place-items-center border-0 bg-transparent p-0 text-fg-3 shadow-none transition-opacity hover:bg-surface-2 hover:text-fg-1 focus-visible:opacity-100 aria-expanded:bg-surface-2 aria-expanded:text-fg-1 aria-expanded:opacity-100',
-        compact ? 'size-6 max-sm:size-11 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100' : 'size-8 max-sm:size-11'
+        'ui-focus-ring ml-1 grid shrink-0 place-items-center border-0 bg-transparent p-0 text-fg-3 opacity-0 shadow-none transition-opacity group-hover:opacity-100 hover:bg-surface-2 hover:text-fg-1 focus-visible:opacity-100 aria-expanded:bg-surface-2 aria-expanded:text-fg-1 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100',
+        compact ? 'size-6 max-sm:size-11' : 'size-8 max-sm:size-11'
       )}
       aria-label="Session actions"
     >
@@ -801,7 +931,6 @@
   {/if}
 {/snippet}
 {#snippet renameRow(session: Session)}
-  <span class="mr-3 h-7 w-[3px] shrink-0 rounded-full" style:background={harnessColor(harnessOf(session.model))}></span>
   <input
     class="min-w-0 flex-1 bg-transparent text-[14px] outline-none"
     aria-label="Session title"
@@ -816,7 +945,6 @@
 {/snippet}
 
 {#snippet sessionButton(session: Session, status: SessionStatus)}
-  {@const harness = harnessOf(session.model)}
   <button
     class="flex h-full min-w-0 flex-1 items-center gap-3 text-left max-sm:min-h-11"
     aria-current={session.id === selectedId ? 'true' : undefined}
@@ -827,34 +955,42 @@
     }}
     onkeydown={(event) => onRowKey(event, session)}
   >
-    <span
-      class={cn('h-7 w-[3px] shrink-0 rounded-full', status === 'working' && 'pulse')}
-      style:background={harnessColor(harness)}
-      title={`${harnessName(harness)} · ${statusWord[status]}`}
-    ></span>
-    <span class="grid min-w-0 flex-1">
-      <span class="overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,#000_calc(100%-22px),transparent)]">
-        <span class="inline-block text-[14px] font-medium tracking-[-0.01em] text-fg-1" use:marquee>{session.title}</span>
+    <span class="grid min-w-0 flex-1 gap-0.5">
+      <span class="flex min-w-0 items-center gap-1.5">
+        <span class="min-w-0 truncate text-[14px] font-medium tracking-[-0.01em] text-fg-1" title={session.title}>{session.title}</span>
+        {#if duplicateTitle(session)}
+          <span data-testid="session-duplicate-id" class="shrink-0 rounded bg-surface-2 px-1 font-mono text-[10px] text-fg-4" title={session.id}>#{session.id.slice(-4)}</span>
+        {/if}
       </span>
-      <span class="truncate text-[12px] text-fg-3">{modelName(session.model)} · {ago(session.updatedAt)}</span>
+      <span class="flex min-w-0 items-center gap-1.5 text-[12px] text-fg-3" data-testid="session-meta">
+        <span class="min-w-0 truncate" data-meta="model">{modelName(session.model)}</span>
+        <span class="shrink-0 text-fg-4" aria-hidden="true">·</span>
+        <span class="shrink-0 tabular-nums" data-meta="time" title={new Date(session.updatedAt).toLocaleString()}>{ago(session.updatedAt)}</span>
+        <span class="shrink-0 text-fg-4" aria-hidden="true">·</span>
+        {@render sessionStatus(status)}
+      </span>
     </span>
-    {#if session.reviewerRole === 'goldfish'}
+    {#if showGoldfishBadge(session)}
       <span class="shrink-0 rounded-md bg-surface-2 px-1.5 text-[10px] font-medium text-fg-3">Goldfish</span>
     {/if}
-    {@render sessionStatus(status)}
   </button>
 {/snippet}
 
 {#snippet sessionStatus(status: SessionStatus)}
-  {#if status === 'working'}
-    <span class="flex shrink-0 items-center gap-2 text-[12px] text-status-working">
-      <span class="running-dot h-2 w-2 rounded-full bg-[var(--status-working)]" aria-label="Working"></span><span class={compact ? 'sr-only' : 'hidden sm:inline'}>Working</span>
-    </span>
-  {:else if status === 'failed'}
-    <span class="flex shrink-0 items-center gap-2 text-[12px] text-status-failed">
-      <span class="h-2 w-2 rounded-full bg-[var(--status-failed)]" aria-hidden="true"></span><span class={compact ? 'sr-only' : 'hidden sm:inline'}>Failed</span>
-    </span>
-  {/if}
+  <span
+    class={cn(
+      'inline-flex shrink-0 items-center gap-1',
+      status === 'working' ? 'text-status-working' : status === 'failed' ? 'text-status-failed' : 'text-fg-3'
+    )}
+    data-meta="status"
+  >
+    {#if status === 'working'}
+      <span class="running-dot h-1.5 w-1.5 rounded-full bg-[var(--status-working)]" aria-label="Working"></span>
+    {:else if status === 'failed'}
+      <span class="h-1.5 w-1.5 rounded-full bg-[var(--status-failed)]" aria-hidden="true"></span>
+    {/if}
+    <span>{statusWord[status]}</span>
+  </span>
 {/snippet}
 
 {#snippet familyToggle(family: Family, open: boolean)}
