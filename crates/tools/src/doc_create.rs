@@ -384,12 +384,17 @@ mod tests {
         let adr_text = fs::read_to_string(root.join(".wick/docs/adr/0001-use-rust.md")).unwrap();
         for needle in [
             "# Use Rust",
+            "Write 1-3 sentences: the context, the decision, and why.",
+        ] {
+            assert!(adr_text.contains(needle), "missing {needle}");
+        }
+        for absent in [
             "- Status: Proposed",
             "## Context",
             "## Decision",
             "## Consequences",
         ] {
-            assert!(adr_text.contains(needle), "missing {needle}");
+            assert!(!adr_text.contains(absent), "unexpected {absent}");
         }
         let next_adr = create(&tb, json!({"template": "adr", "slug": "second"})).unwrap();
         assert_eq!(

@@ -141,11 +141,18 @@ pub fn template_meta(template: DocTemplate) -> TemplateMeta {
         DocTemplate::Issue => TemplateMeta {
             id: "issue",
             required_headings: &["Problem", "Acceptance", "Notes"],
-            allowed_components: &["CodeDiff", "Board", "Callout", "DataTable", "MetricGrid"],
+            allowed_components: &[
+                "CodeDiff",
+                "Board",
+                "Callout",
+                "DataTable",
+                "MetricGrid",
+                "Grill",
+            ],
         },
         DocTemplate::Adr => TemplateMeta {
             id: "adr",
-            required_headings: &["Context", "Decision", "Consequences"],
+            required_headings: &[],
             allowed_components: &["Callout", "DataTable"],
         },
         DocTemplate::Guide => TemplateMeta {
@@ -192,9 +199,7 @@ pub fn render_template(template: DocTemplate, title: &str, local: bool) -> Strin
             if local {
                 fm.set_local(true);
             }
-            format!(
-                "\n# {heading}\n\n- Status: Proposed\n\n## Context\n\n## Decision\n\n## Consequences\n"
-            )
+            format!("\n# {heading}\n\nWrite 1-3 sentences: the context, the decision, and why.\n")
         }
         DocTemplate::Guide => {
             fm.set_title(heading);
@@ -1362,11 +1367,33 @@ mod tests {
             DocTemplate::Guide,
         ] {
             let meta = template_meta(tpl);
-            assert!(!meta.required_headings.is_empty());
             assert!(!meta.allowed_components.is_empty());
+            if tpl == DocTemplate::Issue {
+                assert_eq!(
+                    meta.allowed_components,
+                    [
+                        "CodeDiff",
+                        "Board",
+                        "Callout",
+                        "DataTable",
+                        "MetricGrid",
+                        "Grill"
+                    ]
+                );
+            }
             let doc = render_template(tpl, "Test Title", false);
-            for heading in meta.required_headings {
-                assert!(doc.contains(&format!("## {heading}")));
+            if tpl == DocTemplate::Adr {
+                assert!(meta.required_headings.is_empty());
+                assert!(doc.contains(
+                    "# Test Title\n\nWrite 1-3 sentences: the context, the decision, and why.\n"
+                ));
+                assert!(!doc.contains("## Context"));
+                assert!(!doc.contains("- Status:"));
+            } else {
+                assert!(!meta.required_headings.is_empty());
+                for heading in meta.required_headings {
+                    assert!(doc.contains(&format!("## {heading}")));
+                }
             }
             assert!(!doc.contains("local:"));
         }

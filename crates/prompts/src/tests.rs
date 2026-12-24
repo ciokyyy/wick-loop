@@ -205,9 +205,14 @@ fn doc_create_guidance_covers_templates_and_docs_components() {
         "ActionBar",
         "CodeDiff",
         "Board",
+        "Grill",
     ] {
         assert!(openui.contains(component), "openui lacks {component}");
     }
+    assert!(
+        openui.contains("issue CodeDiff, Board, Callout, DataTable, MetricGrid, Grill;"),
+        "{openui}"
+    );
 }
 
 fn backticked(text: &str) -> Vec<&str> {
