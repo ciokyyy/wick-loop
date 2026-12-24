@@ -1363,7 +1363,6 @@ mod tests {
             DocTemplate::Decisions,
             DocTemplate::Design,
             DocTemplate::Issue,
-            DocTemplate::Adr,
             DocTemplate::Guide,
         ] {
             let meta = template_meta(tpl);
@@ -1382,18 +1381,9 @@ mod tests {
                 );
             }
             let doc = render_template(tpl, "Test Title", false);
-            if tpl == DocTemplate::Adr {
-                assert!(meta.required_headings.is_empty());
-                assert!(doc.contains(
-                    "# Test Title\n\nWrite 1-3 sentences: the context, the decision, and why.\n"
-                ));
-                assert!(!doc.contains("## Context"));
-                assert!(!doc.contains("- Status:"));
-            } else {
-                assert!(!meta.required_headings.is_empty());
-                for heading in meta.required_headings {
-                    assert!(doc.contains(&format!("## {heading}")));
-                }
+            assert!(!meta.required_headings.is_empty());
+            for heading in meta.required_headings {
+                assert!(doc.contains(&format!("## {heading}")));
             }
             assert!(!doc.contains("local:"));
         }
@@ -1403,6 +1393,20 @@ mod tests {
 
         let (fm, _) = Frontmatter::parse("---\ntype: note\ntitle: Build Log\n---\n");
         assert!(is_note_doc(&fm, ".wick/docs/specs/foo/build-log.md"));
+    }
+
+    #[test]
+    fn adr_template_exposes_expected_metadata() {
+        let meta = template_meta(DocTemplate::Adr);
+        assert!(!meta.allowed_components.is_empty());
+        let doc = render_template(DocTemplate::Adr, "Test Title", false);
+        assert!(meta.required_headings.is_empty());
+        assert!(doc.contains(
+            "# Test Title\n\nWrite 1-3 sentences: the context, the decision, and why.\n"
+        ));
+        assert!(!doc.contains("## Context"));
+        assert!(!doc.contains("- Status:"));
+        assert!(!doc.contains("local:"));
     }
 
     #[test]
