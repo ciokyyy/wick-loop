@@ -229,7 +229,7 @@ fn unix_now() -> u64 {
         .as_millis() as u64
 }
 
-fn load_snapshot(path: &Path) -> Vec<ModelEntry> {
+pub fn load_snapshot(path: &Path) -> Vec<ModelEntry> {
     std::fs::read_to_string(path)
         .ok()
         .and_then(|raw| serde_json::from_str(&raw).ok())

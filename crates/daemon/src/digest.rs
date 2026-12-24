@@ -9,9 +9,12 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use anyhow::{Context, Result};
+use api::models::ModelCostDto;
+use api::usage::record_from;
 use serde_json::Value;
 use store::{DataRoot, Project, SessionMeta};
 use wick_core::events::{EventKind, SessionEvent};
+use wick_core::toolset;
 
 use crate::Config;
 
@@ -19,6 +22,15 @@ const MAX_PROMPT_CHARS: usize = 400;
 const MAX_INPUT_CHARS: usize = 200;
 const MAX_ERROR_CHARS: usize = 200;
 const DEFAULT_LIMIT: usize = 20;
+const BREAKDOWN: [&str; 7] = [
+    "system",
+    "toolDefinitions",
+    "toolCalls",
+    "toolResults",
+    "compression",
+    "conversation",
+    "images",
+];
 
 pub struct DigestArgs {
     pub since: Option<u64>,
@@ -88,10 +100,16 @@ pub fn digest(roots: &Roots, args: &DigestArgs) -> Result<Digest> {
     let root = DataRoot::new(roots.data_root.clone());
     let projects = load_projects(&root);
     let metas = load_metas(&root);
+    let prices: HashMap<String, ModelCostDto> =
+        api::models::load_snapshot(&root.model_catalogue_file())
+            .into_iter()
+            .filter_map(|entry| entry.cost.map(|cost| (entry.id, cost)))
+            .collect();
     let (sessions, total) = select(&root, &metas, args, since, limit);
     let through = sessions.last().map_or(since, |(meta, _)| meta.updated_at);
     let window = (since, through);
     let redactor = Redactor::new(roots.env_file.as_deref());
+    let mut totals = Totals::default();
     let mut rendered = Vec::new();
     let mut dirs = Vec::new();
     for (meta, lines) in &sessions {
@@ -101,12 +119,24 @@ pub fn digest(roots: &Roots, args: &DigestArgs) -> Result<Digest> {
         rendered.push((
             meta.id.clone(),
             redactor.apply(&render_session(
-                &root, meta, lines, &projects, &children, &metas,
+                &root,
+                meta,
+                lines,
+                &projects,
+                &children,
+                &metas,
+                &prices,
+                &mut totals,
             )),
         ));
     }
     let skills = skill_rows(&roots.global, &projects, &dirs, window);
-    let index = redactor.apply(&render_index(&skills, window, (sessions.len(), total)));
+    let index = redactor.apply(&render_index(
+        &skills,
+        window,
+        (sessions.len(), total),
+        &totals,
+    ));
     let shown = sessions.len();
     let out = args
         .out
@@ -184,7 +214,32 @@ fn load_projects(root: &DataRoot) -> HashMap<String, PathBuf> {
         .map(|project| (project.id, project.root))
         .collect()
 }
+fn bare_tool_name(name: &str) -> &str {
+    name.strip_prefix("mcp__wick__")
+        .or_else(|| name.strip_prefix("mcp__el__"))
+        .unwrap_or(name)
+}
 
+fn counted(
+    root: &DataRoot,
+    meta: &SessionMeta,
+    lines: &[String],
+    prices: &HashMap<String, ModelCostDto>,
+    totals: &mut Totals,
+) -> (Facts, Option<f64>) {
+    let facts = facts(lines);
+    let cost = cost_of(prices, &meta.model, &facts.usage);
+    totals.add(&facts, cost, true);
+    for name in nested_calls(&root.session_dir(&meta.id)) {
+        *totals
+            .tools
+            .entry(bare_tool_name(&name).to_string())
+            .or_default() += 1;
+    }
+    (facts, cost)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn render_session(
     root: &DataRoot,
     meta: &SessionMeta,
@@ -192,6 +247,8 @@ fn render_session(
     projects: &HashMap<String, PathBuf>,
     children: &[&SessionMeta],
     metas: &[SessionMeta],
+    prices: &HashMap<String, ModelCostDto>,
+    totals: &mut Totals,
 ) -> String {
     let mut out = String::new();
     out.push_str(&format!("# Session {}\n\n", meta.id));
@@ -204,7 +261,8 @@ fn render_session(
     out.push_str(&format!("- model: {}\n", meta.model));
     out.push_str(&format!("- created: {}\n", meta.created_at));
     out.push_str(&format!("- updated: {}\n\n", meta.updated_at));
-    out.push_str(&render_facts(&facts(lines)));
+    let (session_facts, cost) = counted(root, meta, lines, prices, totals);
+    out.push_str(&render_facts(&session_facts, cost));
     for child in children {
         let role = child
             .reviewer
@@ -214,13 +272,25 @@ fn render_session(
             "\n## Subagent {} ({role})\n\n- updated: {}\n\n",
             child.id, child.updated_at
         ));
-        out.push_str(&render_facts(&facts(&store::session_event_lines(
-            root, &child.id,
-        ))));
+        let child_lines = store::session_event_lines(root, &child.id);
+        let (child_facts, child_cost) = counted(root, child, &child_lines, prices, totals);
+        out.push_str(&render_facts(&child_facts, child_cost));
         out.push_str(&format!(
             "- children: {}\n",
             children_of(metas, &child.id).len()
         ));
+    }
+    let direct: Vec<&str> = children.iter().map(|child| child.id.as_str()).collect();
+    let mut queue: Vec<&SessionMeta> = children.to_vec();
+    while let Some(current) = queue.pop() {
+        for descendant in children_of(metas, &current.id) {
+            if direct.contains(&descendant.id.as_str()) {
+                continue;
+            }
+            let descendant_lines = store::session_event_lines(root, &descendant.id);
+            counted(root, descendant, &descendant_lines, prices, totals);
+            queue.push(descendant);
+        }
     }
     out
 }
@@ -233,7 +303,7 @@ fn title(meta: &SessionMeta) -> &str {
     }
 }
 
-fn render_facts(facts: &Facts) -> String {
+fn render_facts(facts: &Facts, cost: Option<f64>) -> String {
     let mut out = String::from("## Prompts and steers\n\n");
     if let Some(prompt) = &facts.first_prompt {
         out.push_str(&format!("- prompt: {prompt}\n"));
@@ -270,12 +340,33 @@ fn render_facts(facts: &Facts) -> String {
     }
     let usage = &facts.usage;
     out.push_str(&format!(
-        "\n## Usage\n\n- calls: {}\n- input tokens: {}\n- output tokens: {}\n- cached tokens: {}\n- cache creation tokens: {}\n\n## Compression\n\n- events: {}\n",
+        "\n## Usage\n\n- calls: {}\n- input tokens: {}\n- output tokens: {}\n- cached tokens: {}\n- cache creation tokens: {}\n",
         usage.calls,
         usage.input,
         usage.output,
         usage.cached,
-        usage.cache_creation,
+        usage.cache_creation
+    ));
+    out.push_str(&format!(
+        "- model time: {} ms ({} of {} requests timed)\n",
+        usage.model_ms, usage.timed, usage.calls
+    ));
+    match cost {
+        Some(cost) => out.push_str(&format!(
+            "- cost: ${cost:.4} at the Session's current model\n"
+        )),
+        None => out.push_str("- cost: unpriced at the Session's current model\n"),
+    }
+    if let Some(floor) = facts.first_floor {
+        out.push_str(&format!(
+            "- first-request floor: {floor} tokens (system + tool definitions)\n"
+        ));
+    }
+    if let Some(line) = shares_line(&facts.breakdown) {
+        out.push_str(&line);
+    }
+    out.push_str(&format!(
+        "\n## Compression\n\n- events: {}\n",
         facts.compressions
     ));
     out
@@ -289,12 +380,17 @@ struct Facts {
     errors: Vec<String>,
     usage: Usage,
     compressions: usize,
+    breakdown: [u64; 7],
+    first_floor: Option<u64>,
 }
 
 #[derive(Default)]
 struct Usage {
     calls: u64,
+    timed: u64,
+    model_ms: u64,
     input: u64,
+    fresh: u64,
     output: u64,
     cached: u64,
     cache_creation: u64,
@@ -304,13 +400,14 @@ struct ToolCall {
     seq: u64,
     name: String,
     input: String,
+    finished: bool,
     exit: Option<i32>,
     error: Option<String>,
 }
 
 fn facts(lines: &[String]) -> Facts {
     let mut facts = Facts::default();
-    let mut pending: HashMap<String, usize> = HashMap::new();
+    let mut by_id: HashMap<String, usize> = HashMap::new();
     for line in lines {
         let Ok(event) = serde_json::from_str::<SessionEvent>(line) else {
             continue;
@@ -329,41 +426,55 @@ fn facts(lines: &[String]) -> Facts {
             }
             EventKind::ToolStarted => {
                 let id = text(&event.data, "id").unwrap_or_default();
-                let name = text(&event.data, "name").unwrap_or_else(|| "tool".to_string());
                 let input = event
                     .data
                     .get("input")
                     .map(|value| cap(&value.to_string(), MAX_INPUT_CHARS))
                     .unwrap_or_default();
-                pending.insert(id, facts.tools.len());
+                if !id.is_empty() {
+                    if let Some(at) = by_id.get(&id).copied() {
+                        let call = &mut facts.tools[at];
+                        match text(&event.data, "name") {
+                            Some(name) if call.name == "tool" => call.name = name,
+                            _ => {}
+                        }
+                        if call.input.is_empty() {
+                            call.input = input;
+                        }
+                        continue;
+                    }
+                }
+                let name = text(&event.data, "name").unwrap_or_else(|| "tool".to_string());
+                if !id.is_empty() {
+                    by_id.insert(id, facts.tools.len());
+                }
                 facts.tools.push(ToolCall {
                     seq: event.seq,
                     name,
                     input,
+                    finished: false,
                     exit: None,
                     error: None,
                 });
             }
             EventKind::ToolFinished => {
                 let id = text(&event.data, "id").unwrap_or_default();
+                if id.is_empty() {
+                    continue;
+                }
                 let output = text(&event.data, "output").unwrap_or_default();
-                let Some(at) = pending.remove(&id) else {
+                let Some(at) = by_id.get(&id).copied() else {
                     continue;
                 };
                 let call = &mut facts.tools[at];
                 if let Some(input) = event.data.get("input") {
                     call.input = cap(&input.to_string(), MAX_INPUT_CHARS);
                 }
+                call.finished = true;
                 call.exit = exit_status(&output);
                 call.error = first_error_line(&output);
             }
-            EventKind::Usage => {
-                facts.usage.calls += 1;
-                facts.usage.input += number(&event.data, "inputTokens");
-                facts.usage.output += number(&event.data, "outputTokens");
-                facts.usage.cached += number(&event.data, "cachedTokens");
-                facts.usage.cache_creation += number(&event.data, "cacheCreationTokens");
-            }
+            EventKind::Usage => add_usage(&mut facts, &event),
             EventKind::Compression => facts.compressions += 1,
             EventKind::Error => {
                 if let Some(message) = text(&event.data, "message") {
@@ -374,6 +485,34 @@ fn facts(lines: &[String]) -> Facts {
         }
     }
     facts
+}
+
+fn add_usage(facts: &mut Facts, event: &SessionEvent) {
+    facts.usage.calls += 1;
+    if let Some(record) = record_from(event) {
+        facts.usage.fresh += record.fresh_input_tokens;
+    }
+    facts.usage.input += number(&event.data, "inputTokens");
+    facts.usage.output += number(&event.data, "outputTokens");
+    facts.usage.cached += number(&event.data, "cachedTokens");
+    facts.usage.cache_creation += number(&event.data, "cacheCreationTokens");
+    if let Some(ms) = event.data.get("durationMs").and_then(|value| {
+        value
+            .as_u64()
+            .or_else(|| value.as_f64().map(|ms| ms.round() as u64))
+    }) {
+        facts.usage.model_ms += ms;
+        facts.usage.timed += 1;
+    }
+    if let Some(breakdown) = event.data.get("breakdown") {
+        for (slot, key) in BREAKDOWN.iter().enumerate() {
+            facts.breakdown[slot] += number(breakdown, key);
+        }
+        if facts.first_floor.is_none() {
+            facts.first_floor =
+                Some(number(breakdown, "system") + number(breakdown, "toolDefinitions"));
+        }
+    }
 }
 
 fn text(data: &Value, key: &str) -> Option<String> {
@@ -431,12 +570,147 @@ fn first_error_line(output: &str) -> Option<String> {
         .map(|line| cap(line, MAX_ERROR_CHARS))
 }
 
-fn render_index(rows: &[SkillRow], window: (u64, u64), shown: (usize, usize)) -> String {
+fn cost_of(prices: &HashMap<String, ModelCostDto>, model: &str, usage: &Usage) -> Option<f64> {
+    let price = prices.get(model)?;
+    price
+        .cost_and_savings(
+            usage.fresh,
+            usage.cached,
+            usage.cache_creation,
+            usage.output,
+        )
+        .map(|(cost, _saved)| cost)
+}
+
+fn shares_line(totals: &[u64; 7]) -> Option<String> {
+    let total: u64 = totals.iter().sum();
+    if total == 0 {
+        return None;
+    }
+    let parts: Vec<String> = BREAKDOWN
+        .iter()
+        .zip(totals.iter())
+        .map(|(name, value)| format!("{name} {:.1}%", *value as f64 * 100.0 / total as f64))
+        .collect();
+    Some(format!("- shares: {}\n", parts.join(", ")))
+}
+
+fn nested_calls(dir: &Path) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(dir.join("exec")) else {
+        return Vec::new();
+    };
+    let mut names = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let file = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("");
+        if !file.ends_with(".children.json") {
+            continue;
+        }
+        let Ok(raw) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(list) = serde_json::from_str::<Vec<Value>>(&raw) else {
+            continue;
+        };
+        for item in &list {
+            if let Some(name) = text(item, "name") {
+                names.push(name);
+            }
+        }
+    }
+    names
+}
+
+#[derive(Default)]
+struct Totals {
+    fresh: u64,
+    cached: u64,
+    cache_creation: u64,
+    output: u64,
+    model_ms: u64,
+    timed: u64,
+    calls: u64,
+    cost: f64,
+    unpriced: usize,
+    breakdown: [u64; 7],
+    tools: HashMap<String, u64>,
+}
+
+impl Totals {
+    fn add(&mut self, facts: &Facts, cost: Option<f64>, unpriced_counts: bool) {
+        self.fresh += facts.usage.fresh;
+        self.cached += facts.usage.cached;
+        self.cache_creation += facts.usage.cache_creation;
+        self.output += facts.usage.output;
+        self.model_ms += facts.usage.model_ms;
+        self.timed += facts.usage.timed;
+        self.calls += facts.usage.calls;
+        for (slot, value) in facts.breakdown.iter().enumerate() {
+            self.breakdown[slot] += *value;
+        }
+        for call in &facts.tools {
+            if call.finished {
+                let name = bare_tool_name(&call.name);
+                *self.tools.entry(name.to_string()).or_default() += 1;
+            }
+        }
+        if let Some(cost) = cost {
+            self.cost += cost;
+        } else if unpriced_counts {
+            self.unpriced += 1;
+        }
+    }
+}
+
+fn render_index(
+    rows: &[SkillRow],
+    window: (u64, u64),
+    shown: (usize, usize),
+    totals: &Totals,
+) -> String {
     let (since, through) = window;
     let mut out = format!(
-        "# Digest\n\nwindow: since={since} through={through} shown {} of {}\n\n## Skill stats\n\n",
+        "# Digest\n\nwindow: since={since} through={through} shown {} of {}\n\n## Totals\n\n",
         shown.0, shown.1
     );
+    out.push_str(&format!(
+        "- uncached input tokens: {}\n- cached input tokens: {}\n- cache creation tokens: {}\n- output tokens: {}\n- model time: {} ms ({} of {} requests timed)\n- cost: ${:.4}\n- unpriced sessions: {}\n",
+        totals.fresh,
+        totals.cached,
+        totals.cache_creation,
+        totals.output,
+        totals.model_ms,
+        totals.timed,
+        totals.calls,
+        totals.cost,
+        totals.unpriced
+    ));
+    if let Some(line) = shares_line(&totals.breakdown) {
+        out.push_str(&line);
+    }
+    out.push_str("\n### Calls per tool\n\n");
+    if totals.tools.is_empty() {
+        out.push_str("- none\n");
+    }
+    let mut called: Vec<(&String, &u64)> = totals.tools.iter().collect();
+    called.sort_by(|a, b| a.0.cmp(b.0));
+    for (name, count) in called {
+        out.push_str(&format!("- {name}: {count}\n"));
+    }
+    let never: Vec<&str> = toolset::ALL
+        .iter()
+        .map(|entry| entry.name)
+        .filter(|name| !totals.tools.contains_key(*name))
+        .collect();
+    if never.is_empty() {
+        out.push_str("- never called: none\n");
+    } else {
+        out.push_str(&format!("- never called: {}\n", never.join(", ")));
+    }
+    out.push_str("\n## Skill stats\n\n");
     if rows.is_empty() {
         out.push_str("- no skill roots in the window\n");
     } else {
