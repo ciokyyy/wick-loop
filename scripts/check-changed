@@ -44,7 +44,7 @@ if [ -r /proc/meminfo ]; then
     [ "$jobs" -lt 1 ] && jobs=1
     [ "$jobs" -gt "$cores" ] && jobs=$cores
 fi
-export CARGO_BUILD_JOBS="$jobs"
+export MITTS_JOBS="$jobs"
 export jobs
 
 changed="$(
@@ -182,12 +182,12 @@ started=$(date +%s%N)
 if [ "$has_openapi" -eq 1 ]; then
     echo "==> openapi"
     if [ "$dry_run" -eq 1 ]; then
-        echo "  + cargo run -p api --bin dump_openapi"
+        echo "  + mitts run -p api --bin dump_openapi"
         echo "  + (cd web && cp -p src/lib/api/schema.d.ts ../target/schema.d.ts.before && bun run generate:api && cmp -s ../target/schema.d.ts.before src/lib/api/schema.d.ts && touch -r ../target/schema.d.ts.before src/lib/api/schema.d.ts)"
         echo "  + git diff --exit-code -- openapi.json web/src/lib/api/schema.d.ts"
     else
         mkdir -p target
-        cargo run -p api --bin dump_openapi
+        mitts run -p api --bin dump_openapi
         (
             cd web
             cp -p src/lib/api/schema.d.ts ../target/schema.d.ts.before
@@ -218,7 +218,7 @@ if [ "$has_rust" -eq 1 ]; then
             pkg_args+=(-p "$package")
         fi
     done <<< "$packages"
-    run cargo fmt --check
+    run mitts fmt --check
 fi
 
 if [ "$has_comments" -eq 1 ]; then
@@ -227,7 +227,7 @@ if [ "$has_comments" -eq 1 ]; then
 fi
 
 if [ "$has_rust" -eq 1 ]; then
-    run cargo clippy "${pkg_args[@]}" --all-targets -- -D warnings
+    run mitts clippy "${pkg_args[@]}" --all-targets -- -D warnings
 fi
 
 if [ "$has_web" -eq 1 ]; then

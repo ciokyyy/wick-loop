@@ -23,7 +23,7 @@ Execute-only is permanent; there is no per-Project toggle.
 view = tools.read('src/main.rs')
 print(view.path, view.total_lines, view.tag)
 view.edit([(3, 3, 'fn main() {}')])   # also: tools.edit(path=view.path, tag=view.tag, ops=[...])
-job = tools.bash('cargo build', background=True)
+job = tools.bash('mitts build', background=True)
 print(job.bg_id)
 print(tools.sh('git status --short', raw=True))
 ```

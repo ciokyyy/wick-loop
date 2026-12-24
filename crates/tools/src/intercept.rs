@@ -421,7 +421,7 @@ fn validate_scout_argv(words: &[String]) -> Result<(), String> {
         "fd" => validate_scout_fd(args),
         "find" => validate_scout_find(args),
         "git" => validate_scout_git(args),
-        "cargo" => validate_scout_cargo(args),
+        "cargo" | "mitts" => validate_scout_cargo(args),
         "rtk" => validate_scout_rtk(args),
         other => Err(format!(
             "command `{other}` is not allowed in read-only scout bash; use execute with Python for other read-only inspection"

@@ -60,7 +60,7 @@ Harnesses run with empty built-in system prompts while the proxy injects Session
 ```bash
 git clone https://github.com/ciokyyy/wick-loop.git && cd wick-loop
 (cd web && bun install --frozen-lockfile && bun run build)
-cargo build --release -p wick && ./target/release/wick
+mitts build --release -p wick --target-dir target && ./target/release/wick
 ```
 
 `wick` embeds `web/build` at compile time via `rust-embed`, so the frontend builds first (a sidecar `--web-dir` or `<exe dir>/web` overrides the embedded bundle at runtime). Success produces `target/release/wick`. The daemon binds `127.0.0.1:3000` quietly; open <http://127.0.0.1:3000> in your browser (or check `curl http://127.0.0.1:3000/health` returns `ok`), then configure provider keys or OAuth login in **Providers**. Full guides live at <https://wick.cioky.dev/docs/> (published from `docs/guide`).
@@ -491,7 +491,7 @@ scripts/release --force-web  # rebuild web/ even when web inputs are unchanged
 Run the daemon against an isolated scratch root while developing:
 
 ```bash
-cargo run -p wick -- --data-root /tmp/wick-dev
+mitts run -p wick -- --data-root /tmp/wick-dev
 ```
 
 Run the repository verification suite before opening a PR or shipping:

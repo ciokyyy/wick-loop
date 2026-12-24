@@ -19,11 +19,12 @@ Verified against `mitts --help` on this host:
 - Native mitts commands: `build`, `check`, `test`, `clippy`, `fmt`, `run`,
   `bench`, `doc`, `rustdoc`, `coverage`, `llvm-cov`, `gc`, `clean`, `tree`,
   `update`, `metadata`, `package`, `publish`.
-- `mitts deny`, `mitts machete` and `mitts nextest` dispatch to the
-  cargo-deny, cargo-machete and cargo-nextest plugins (their help shows
-  `cargo-deny` / `machete` / `cargo nextest` usage), so use the mitts form.
+- `mitts machete` dispatches to cargo-machete and works. `mitts deny` and
+  `mitts nextest` also dispatch to their plugins but are broken on mitts
+  0.5.9: deny gets empty `cargo metadata` JSON, nextest rejects the mitts
+  metadata shape. Use `cargo deny` / `cargo nextest` until mitts is fixed.
 - No mitts equivalent: `audit` (`mitts audit` answers "no such command").
-  Fallback: `cargo audit` where installed, or `mitts deny check advisories`,
+  Fallback: `cargo audit` where installed, or `cargo deny check advisories`,
   which covers the same advisory database. Release tooling likewise has no
   mitts form in `mitts --help`: `cargo release` (version bumps/tags) and
   cargo-dist (binary distribution below) stay cargo plugin invocations.
@@ -56,9 +57,9 @@ Add these to `lib.rs`/`main.rs` before release:
 
 ## Supply-chain checks
 
-- [`cargo audit`](https://github.com/rustsec/rustsec) (no mitts equivalent; fallback `mitts deny check advisories`) in CI flags
+- [`cargo audit`](https://github.com/rustsec/rustsec) (no mitts equivalent; fallback `cargo deny check advisories`) in CI flags
   dependencies with known advisories.
-- [`mitts deny`](https://github.com/EmbarkStudios/cargo-deny) (the cargo-deny plugin, via mitts) additionally
+- [`cargo deny`](https://github.com/EmbarkStudios/cargo-deny) (mitts dispatch broken on 0.5.9, see above) additionally
   enforces license and source policies on the dependency tree — useful for
   catching a copyleft dependency slipping into a permissively licensed
   project.

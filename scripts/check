@@ -16,7 +16,7 @@ if [ -r /proc/meminfo ]; then
     [ "$jobs" -lt 1 ] && jobs=1
     [ "$jobs" -gt "$cores" ] && jobs=$cores
 fi
-export CARGO_BUILD_JOBS="$jobs"
+export MITTS_JOBS="$jobs"
 export jobs
 echo "==> concurrency: $jobs build jobs and test workers"
 
@@ -70,20 +70,21 @@ report_failures() {
 }
 
 echo "==> fmt, deny, machete and comment budget"
-run_stage fmt cargo fmt --check
+run_stage fmt mitts fmt --check
+# mitts deny/nextest dispatch is broken on mitts 0.5.9 (plugins get incompatible `cargo metadata` JSON: deny EOF, nextest invalid type null); cargo until fixed.
 run_stage deny cargo deny check
-run_stage machete cargo machete
+run_stage machete mitts machete
 run_stage comments scripts/check-comments
 wait_stage
 
 echo "==> clippy"
-run_stage clippy cargo clippy --workspace --all-targets -- -D warnings
+run_stage clippy mitts clippy --workspace --all-targets -- -D warnings
 wait_stage
 
 echo "==> openapi"
 run_stage openapi bash -c '
 set -e
-cargo run -p api --bin dump_openapi
+mitts run -p api --bin dump_openapi
 cd web
 cp -p src/lib/api/schema.d.ts ../target/schema.d.ts.before
 bun run generate:api
@@ -183,7 +184,7 @@ echo "==> nextest"
 run_stage nextest bash -o pipefail -c 'cargo nextest run --workspace --test-threads "$jobs" 2>&1 | tee target/nextest-tests.log'
 wait_stage
 echo "==> doc tests"
-run_stage doc cargo test --doc
+run_stage doc mitts test --doc
 wait_stage
 
 echo "==> the slowest tests"

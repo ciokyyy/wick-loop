@@ -45,7 +45,7 @@ Two things that catch people out:
 To run the daemon locally:
 
 ```bash
-cargo run -p wick -- --data-root /tmp/wick-dev
+mitts run -p wick -- --data-root /tmp/wick-dev
 ```
 
 It serves <http://127.0.0.1:3000>.

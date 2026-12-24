@@ -69,7 +69,7 @@ build_web() {
 
 total_began=$(now_ms)
 web_ms=0
-cargo_ms=0
+mitts_ms=0
 
 if [ "$web_only" = 1 ]; then
     if [ ! -e "$data_root/current" ]; then
@@ -116,7 +116,7 @@ if [ "$web_only" = 1 ]; then
     web_ms=$(( $(now_ms) - web_began ))
     total_ms=$(( $(now_ms) - total_began ))
     echo "web-only $short_hash -> $data_root/current/web"
-    echo "timings: web $(fmt_s "$web_ms") cargo $(fmt_s 0) total $(fmt_s "$total_ms")"
+    echo "timings: web $(fmt_s "$web_ms") mitts $(fmt_s 0) total $(fmt_s "$total_ms")"
     exit 0
 fi
 
@@ -142,16 +142,16 @@ else
     echo "web unchanged (${web_hash:0:12}); skipped"
 fi
 
-cargo_began=$(now_ms)
+mitts_began=$(now_ms)
 if [ "$publish" = 1 ] || [ "$full" = 1 ]; then
-    WICK_BUILD_VERSION="$version" cargo build --release -p wick
+    WICK_BUILD_VERSION="$version" mitts build --release -p wick --target-dir target
 else
-    WICK_BUILD_VERSION="$version" cargo build --profile release-fast -p wick
+    WICK_BUILD_VERSION="$version" mitts build --profile release-fast -p wick --target-dir target
     mkdir -p target/release
     cp -f target/release-fast/wick target/release/wick.tmp
     mv -f target/release/wick.tmp target/release/wick
 fi
-cargo_ms=$(( $(now_ms) - cargo_began ))
+mitts_ms=$(( $(now_ms) - mitts_began ))
 
 reported=$(target/release/wick --version | awk '{print $NF}')
 if [ "$reported" != "$version" ]; then
@@ -169,7 +169,7 @@ printf '{"version":"%s","targets":{"%s":{"url":"%s","sha256":"%s"}}}\n' \
     "$version" "$triple" "$url" "$sum" > "$dist/latest.json"
 total_ms=$(( $(now_ms) - total_began ))
 echo "release $version ($triple) written to $dist"
-echo "timings: web $(fmt_s "$web_ms") cargo $(fmt_s "$cargo_ms") total $(fmt_s "$total_ms")"
+echo "timings: web $(fmt_s "$web_ms") mitts $(fmt_s "$mitts_ms") total $(fmt_s "$total_ms")"
 
 if [ "$publish" = 1 ]; then
     gh release create "v$version" "$dist/$asset" "$dist/latest.json" \

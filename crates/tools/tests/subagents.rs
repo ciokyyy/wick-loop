@@ -232,6 +232,11 @@ async fn scouts_lose_edit_and_write_and_enforce_readonly_bash_allowlist() {
     assert!(
         tools::intercept::scout_blocked("cargo check -p tools && cargo tree -p tools").is_none()
     );
+    assert!(tools::intercept::scout_blocked(
+        "mitts check -p tools && mitts tree -p tools && mitts metadata --no-deps"
+    )
+    .is_none());
+    assert!(tools::intercept::scout_blocked("mitts test -p tools").is_some());
     assert!(
         tools::intercept::scout_blocked("grep \"a;b\" notes.txt && ls *.txt 2>&1 && ls $PWD")
             .is_none()
