@@ -45,3 +45,5 @@ pub const REVIEWER_SPEC: &str = include_str!("../prompts/reviewer.spec.md");
 pub const REVIEWER_STANDARDS: &str = include_str!("../prompts/reviewer.standards.md");
 pub const REVIEWER_DESIGN: &str = include_str!("../prompts/reviewer.design.md");
 pub const MODEL_DEEPSEEK: &str = include_str!("../prompts/model.deepseek.md");
+pub const MODEL_MUSE_EMBER: &str = include_str!("../prompts/model.muse-ember.md");
+pub const NUDGE_MODEL_MUSE_EMBER: &str = include_str!("../prompts/nudge.model.muse-ember.md");

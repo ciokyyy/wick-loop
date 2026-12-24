@@ -249,6 +249,8 @@ fn backticked_identifiers_in_model_text_name_a_real_tool_or_argument() {
         NUDGE_TIER3,
         NUDGE_MODEL_DEEPSEEK,
         MODEL_DEEPSEEK,
+        NUDGE_MODEL_MUSE_EMBER,
+        MODEL_MUSE_EMBER,
     ];
     for id in texts {
         for span in backticked(default_text(id)) {
@@ -752,6 +754,21 @@ fn deepseek_model_overlay_states_yes_or_no_execute_and_edit_rules() {
     ] {
         assert!(text.contains(needle), "missing {needle:?}: {text}");
     }
+}
+
+#[test]
+fn muse_ember_overlays_match_its_model_id_and_not_deepseek() {
+    let pins = PinnedPrompts::pin(&PromptStore::new(tempdir().unwrap().path()), &vars()).unwrap();
+    let model = "opencode-go/muse-ember-1.1";
+    assert!(pins.model_overlay(model).is_some_and(
+        |t| t.contains("Model notes (Muse Ember)") && t.contains("never `Path.write_text()`")
+    ));
+    assert!(pins
+        .nudge_overlay(model)
+        .is_some_and(|t| t.contains("under 4,000 characters")));
+    assert!(pins
+        .model_overlay("opencode-go/deepseek-v4.1-flash")
+        .is_some_and(|t| !t.contains("Muse Ember")));
 }
 
 #[test]

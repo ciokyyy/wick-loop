@@ -60,8 +60,10 @@ pub const NUDGE_EMERGENCY: &str = "nudge.emergency";
 pub const NUDGE_TIER2: &str = "nudge.tier2";
 pub const NUDGE_TIER3: &str = "nudge.tier3";
 pub const NUDGE_MODEL_DEEPSEEK: &str = "nudge.model.deepseek";
+pub const NUDGE_MODEL_MUSE_EMBER: &str = "nudge.model.muse-ember";
 pub const NUDGE_MODEL_PREFIX: &str = "nudge.model.";
 pub const MODEL_DEEPSEEK: &str = "model.deepseek";
+pub const MODEL_MUSE_EMBER: &str = "model.muse-ember";
 pub const MODEL_PREFIX: &str = "model.";
 
 pub const PROMPT_IDS: &[&str] = &[
@@ -104,6 +106,8 @@ pub const PROMPT_IDS: &[&str] = &[
     NUDGE_TIER3,
     NUDGE_MODEL_DEEPSEEK,
     MODEL_DEEPSEEK,
+    NUDGE_MODEL_MUSE_EMBER,
+    MODEL_MUSE_EMBER,
 ];
 
 pub const ALLOWED_PLACEHOLDERS: &[&str] = &[
@@ -173,6 +177,8 @@ pub fn default_text(id: &str) -> &'static str {
         NUDGE_TIER3 => defaults::NUDGE_TIER3,
         NUDGE_MODEL_DEEPSEEK => defaults::NUDGE_MODEL_DEEPSEEK,
         MODEL_DEEPSEEK => defaults::MODEL_DEEPSEEK,
+        NUDGE_MODEL_MUSE_EMBER => defaults::NUDGE_MODEL_MUSE_EMBER,
+        MODEL_MUSE_EMBER => defaults::MODEL_MUSE_EMBER,
         _ => "",
     }
 }
