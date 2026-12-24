@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeedItem, FeedState } from '$lib/feed';
 import { api } from '$lib/api';
 import { toast } from '$lib/toast';
+import type { ComponentProps } from 'svelte';
+import type { OpenUIAction } from '$lib/openui/ActionBar.svelte';
 import Feed from './Feed.svelte';
 import feedSource from './Feed.svelte?raw';
 import rowsSource from './FeedRows.svelte?raw';
@@ -10,6 +12,8 @@ import rowsSource from './FeedRows.svelte?raw';
 const root = document.documentElement.style;
 const state = (items: FeedItem[], status: FeedState['status'] = 'idle') => ({ items, status }) as unknown as FeedState;
 const msg = (id: string): FeedItem => ({ id, kind: 'assistant', text: id }) as FeedItem;
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+type Expect<T extends true> = T;
 let animate: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
@@ -527,6 +531,15 @@ describe('OpenUI blocks in assistant turns', () => {
     const view = render(Feed, { feed: state([{ id: 'a', kind: 'assistant', text } as FeedItem]), onaction });
     await fireEvent.click(view.getByRole('button', { name: 'Run tests' }));
     expect(onaction).toHaveBeenCalledWith('Run the full test suite');
+  });
+
+  it('types onaction with the OpenUI action result contract', async () => {
+    type FeedOnAction = NonNullable<ComponentProps<typeof Feed>['onaction']>;
+    type Contract = Expect<Equal<FeedOnAction, OpenUIAction>>;
+    const contract: Contract = true;
+    const onaction: FeedOnAction = async (prompt) => ({ ok: false, message: prompt });
+    expect(contract).toBe(true);
+    expect(await onaction('blocked')).toEqual({ ok: false, message: 'blocked' });
   });
 
   it('sends an action prompt without a redundant success toast', async () => {

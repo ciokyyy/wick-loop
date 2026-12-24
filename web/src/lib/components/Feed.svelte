@@ -5,6 +5,7 @@
   import { createVirtualizer } from '@tanstack/svelte-virtual';
   import type { FeedState } from '$lib/feed';
   import { createSpring, isReducedMotion, springConfig, viewSwap } from '$lib/motion';
+  import type { OpenUIAction } from '$lib/openui/ActionBar.svelte';
   import { createGrillPairing, grillKey } from '$lib/openui/grill';
   import { parseOpenUI } from '$lib/openui/library';
   import FeedRows, {
@@ -34,7 +35,7 @@
     liveThinking?: boolean;
     findJump?: { id: string; n: number } | null;
     onloadmore?: (() => Promise<void>) | null;
-    onaction?: ((prompt: string) => void | Promise<void>) | null;
+    onaction?: OpenUIAction | null;
   } = $props();
   let scroller: HTMLDivElement;
   let stick = $state(true);
