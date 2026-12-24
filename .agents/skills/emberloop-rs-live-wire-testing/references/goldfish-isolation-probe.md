@@ -3,9 +3,9 @@
 A goldfish must see its persona and the proxy policy only. This probe plants a marker in every instruction file a harness could load, spawns a goldfish, and checks the marker never reaches the model. Run it per harness after any change to a harness launch, `isolate_goldfish`, or the goldfish read jail.
 
 Offline checks that already guard the wire (run first, no model needed):
-- `cargo test -p proxy --lib goldfish`: exact tool allowlist and persona-plus-policy system prompt on every wire shape.
-- `cargo test -p harness-claude instruction_files_never_reach_the_model`: Claude launch env and empty cwd.
-- `cargo test -p tools --test tools goldfish`: read jail.
+- `mitts test -p proxy --lib goldfish`: exact tool allowlist and persona-plus-policy system prompt on every wire shape.
+- `mitts test -p harness-claude instruction_files_never_reach_the_model`: Claude launch env and empty cwd.
+- `mitts test -p tools --test tools goldfish`: read jail.
 
 ## Procedure (live)
 1. Pick a marker, e.g. `GOLDFISH-LEAK-<random>`. Never reuse a real one.

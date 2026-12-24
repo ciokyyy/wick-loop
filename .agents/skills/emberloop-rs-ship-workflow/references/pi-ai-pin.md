@@ -16,16 +16,16 @@
 - `git checkout -B fix/<topic>-<tag> upstream-<tag>`
 - `git cherry-pick <existing-patch-commit>`. Resolve only the version context in `Cargo.toml`/`Cargo.lock`.
 - `git diff upstream-<tag> HEAD -- Cargo.toml Cargo.lock` must show only the intended dependency and `rust-version` bump.
-- `cargo check -p pi-ai` in the fork before pushing.
+- `mitts check -p pi-ai` in the fork before pushing.
 
 ## Publish and repin
 
 - Push the branch with the credential rule from `SKILL.md`: `git -c credential.helper='!gh auth git-credential' push -u origin fix/<topic>-<tag>`.
 - Read the full SHA from the remote: `git ls-remote https://github.com/ciokyyy/pi-rust refs/heads/fix/<topic>-<tag>`. Never construct or guess a full SHA from a short one.
 - Set that SHA as the `pi-ai` rev in `crates/daemon/Cargo.toml`.
-- Run `cargo update -p pi-ai`; it moves `pi-ai`, `pi-schema` and `pi-telemetry` to the new rev in `Cargo.lock`.
+- Run `mitts update -p pi-ai`; it moves `pi-ai`, `pi-schema` and `pi-telemetry` to the new rev in `Cargo.lock`.
 - Update the `pi-ai` sentence in `crates/daemon/AGENTS.md` with the new upstream version and full commit.
-- Run `cargo check --workspace --all-targets`, then `scripts/check`; commit the pin, lock and doc together.
+- Run `mitts check --workspace --all-targets`, then `scripts/check`; commit the pin, lock and doc together.
 
 ## Pitfalls
 

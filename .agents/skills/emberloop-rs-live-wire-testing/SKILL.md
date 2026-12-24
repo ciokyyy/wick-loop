@@ -48,5 +48,5 @@ metadata:
 - After any change to a harness launch, `wire::isolate_goldfish` or the goldfish read jail, run the marker probe in `references/goldfish-isolation-probe.md`.
 
 ## Driver
-- Spike in `crates/proxy/tests/translate_spike.rs`: offline round-trip tests, plus an `#[ignore]` `cli` test (`TR_FROM`/`TR_TO` in chat|anthropic|responses, `TR_IN`, `TR_OUT`). Build with `cargo test -p proxy --test translate_spike --no-run`, run the newest `target/debug/deps/translate_spike-*` binary with `--ignored cli` from a Python loop.
+- Spike in `crates/proxy/tests/translate_spike.rs`: offline round-trip tests, plus an `#[ignore]` `cli` test (`TR_FROM`/`TR_TO` in chat|anthropic|responses, `TR_IN`, `TR_OUT`). Build with `mitts test -p proxy --test translate_spike --no-run`, then run the newest `translate_spike-*` binary that mitts run produced, with `--ignored cli`, from a Python loop.
 - Live loop: native turn on model A with a tiny `add` tool, append the assistant message and tool result, translate, send to model B, check the answer.

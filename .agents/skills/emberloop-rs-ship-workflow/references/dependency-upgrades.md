@@ -4,13 +4,13 @@ Use when the user asks to update all Cargo and web dependencies, not when bumpin
 
 ## Cargo
 
-1. Run `cargo update` first, then inspect the root `Cargo.toml` exact pins (`agent-client-protocol`, `rmcp`) and the `pi-ai` git rev in `crates/daemon/Cargo.toml`. Exact pins do not move on `cargo update`.
-2. Bump majors deliberately, then fix code against the compiler. Use `cargo update --verbose` and `cargo tree -i <crate>` to see what holds a crate back; do not weaken a pin to silence a constraint.
+1. Run `mitts update` first, then inspect the root `Cargo.toml` exact pins (`agent-client-protocol`, `rmcp`) and the `pi-ai` git rev in `crates/daemon/Cargo.toml`. Exact pins do not move on `mitts update`.
+2. Bump majors deliberately, then fix code against the compiler. Use `mitts update --verbose` and `mitts tree -i <crate>` to see what holds a crate back; do not weaken a pin to silence a constraint.
 3. Known cross-major edits:
    - reqwest 0.13 renamed feature `rustls-tls` to `rustls`; `query` and `form` are opt-in.
    - hmac 0.13 needs `KeyInit` in scope for `new_from_slice`.
    - sha2 0.11 digests no longer implement `LowerHex`; format with `hex::encode(Sha256::digest(...))`.
-4. Run `cargo check --workspace --all-targets` before tests. Report crates still held back by dependents instead of forcing them.
+4. Run `mitts check --workspace --all-targets` before tests. Report crates still held back by dependents instead of forcing them.
 
 ## Web
 

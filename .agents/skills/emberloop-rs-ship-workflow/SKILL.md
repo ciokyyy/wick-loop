@@ -10,7 +10,7 @@ metadata:
 Steps, in order. Read a step's reference before the step, not after.
 
 1. Read the AGENTS.md chain for every crate you touch before editing.
-2. Iterate with focused tests or `scripts/check-changed` (`--base <ref>`, `--dry-run` for diff-aware Rust/Web/OpenAPI/icons/wire-diff/comments), then run full `scripts/check` with `background: true` and one wait. It must pass unchanged; never weaken it. Its `generated` stage needs the regenerated `openapi.json` and `schema.d.ts` staged, and staging is enough: ask before committing. Detail: `references/checks-and-tests.md`.
+2. Iterate mitts-first with focused tests (`mitts test -p <crate> ...`, never bare cargo: shared artifact cache, isolated target) or `scripts/check-changed` (`--base <ref>`, `--dry-run` for diff-aware Rust/Web/OpenAPI/icons/wire-diff/comments), then run full `scripts/check` with `background: true` and one wait. It must pass unchanged; never weaken it. Its `generated` stage needs the regenerated `openapi.json` and `schema.d.ts` staged, and staging is enough: ask before committing. Detail: `references/checks-and-tests.md`.
 3. Build with `WICK_HOME=<data root> HOME=<real home> scripts/release`:
    - Default local build uses the fast `release-fast` profile (~13s warm version bump; only leaf crate `crates/wick` rebuilds) and skips `web/` when `target/web-build.sha` or `target/web-inputs.sha` is current (`--force-web` overrides).
    - For UI-only changes when the running daemon already supports sidecar `web/`, run `WICK_HOME=<data root> HOME=<real home> scripts/release --web-only` to build `web/` and atomically swap `<data root>/current/web` with zero Rust compile and no daemon restart (skip step 4 and go straight to step 5).

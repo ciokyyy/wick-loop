@@ -49,7 +49,7 @@ To keep an agent from probing the host for Tailscale or open ports, add a Global
 # Rules
 
 - Reply in the user's language.
-- Run `cargo clippy` before saying a task is done.
+- Run `mitts clippy` before saying a task is done.
 - Never edit files under `web/build/`.
 ```
 

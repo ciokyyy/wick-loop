@@ -1,7 +1,32 @@
 # Rust Release Practices
 
-Use `cargo` for everything: building, testing (`cargo test`), formatting
-(`cargo fmt`), linting (`cargo clippy`), and documentation (`cargo doc`).
+Use `mitts` for everything local: building (`mitts build`), testing
+(`mitts test`), formatting (`mitts fmt`), linting (`mitts clippy`), checking
+(`mitts check`), running (`mitts run`), benchmarks (`mitts bench`),
+documentation (`mitts doc`), and coverage (`mitts coverage` / `mitts llvm-cov`).
+
+Why mitts, not cargo, on this host: mitts (`~/.cargo/bin/mitts`) uses a
+shared artifact cache (CAS) and an isolated target per workspace instead of
+one ever-growing workspace `target/`. That is a disk-space, RAM and speed
+win: the shared cache deduplicates artifacts across workspaces (a cargo
+`target/` observed at 51GB filled this VPS's disk and swap-thrashed it),
+warm rebuilds restore from cache instead of recompiling, and `mitts gc`
+prunes the cache under quotas (`--max-bytes`, `--max-age-secs`). Bare cargo
+only where mitts has no equivalent (see the fallback list below).
+
+Verified against `mitts --help` on this host:
+
+- Native mitts commands: `build`, `check`, `test`, `clippy`, `fmt`, `run`,
+  `bench`, `doc`, `rustdoc`, `coverage`, `llvm-cov`, `gc`, `clean`, `tree`,
+  `update`, `metadata`, `package`, `publish`.
+- `mitts deny`, `mitts machete` and `mitts nextest` dispatch to the
+  cargo-deny, cargo-machete and cargo-nextest plugins (their help shows
+  `cargo-deny` / `machete` / `cargo nextest` usage), so use the mitts form.
+- No mitts equivalent: `audit` (`mitts audit` answers "no such command").
+  Fallback: `cargo audit` where installed, or `mitts deny check advisories`,
+  which covers the same advisory database. Release tooling likewise has no
+  mitts form in `mitts --help`: `cargo release` (version bumps/tags) and
+  cargo-dist (binary distribution below) stay cargo plugin invocations.
 
 ## Toolchain and edition
 
@@ -31,9 +56,9 @@ Add these to `lib.rs`/`main.rs` before release:
 
 ## Supply-chain checks
 
-- [`cargo audit`](https://github.com/rustsec/rustsec) in CI flags
+- [`cargo audit`](https://github.com/rustsec/rustsec) (no mitts equivalent; fallback `mitts deny check advisories`) in CI flags
   dependencies with known advisories.
-- [`cargo deny`](https://github.com/EmbarkStudios/cargo-deny) additionally
+- [`mitts deny`](https://github.com/EmbarkStudios/cargo-deny) (the cargo-deny plugin, via mitts) additionally
   enforces license and source policies on the dependency tree — useful for
   catching a copyleft dependency slipping into a permissively licensed
   project.

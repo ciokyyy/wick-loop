@@ -7,7 +7,7 @@ metadata:
 
 # Authoring a bundled emberloop-rs tool
 
-One tool lives in five places. Miss one and the tool is invisible, unreachable from `execute`, or fails `cargo test -p tools` on the exact advertised list.
+One tool lives in five places. Miss one and the tool is invisible, unreachable from `execute`, or fails `mitts test -p tools` on the exact advertised list.
 
 ## Procedure
 
@@ -21,7 +21,7 @@ One tool lives in five places. Miss one and the tool is invisible, unreachable f
 3. **Keep the prompt inside the contract.** `crates/tools/tests/contract.rs` builds its tool list from `ToolConfig::new`, where `session_url` is `None`, so conditional tools are absent from the advertised set. In a tool prompt, put backticks only around schema property names, enum values and advertised tool names; a backticked unadvertised tool fails the contract test. A module name is not a tool either: write the python module `tools` plain, because a backticked `tools` fails that same test. Every top-level schema parameter must appear in backticks in the prompt.
 4. **Update the exact advertised list.** `mcp_serves_tools_and_errors` in `crates/tools/tests/tools.rs` asserts the full name vector in declaration order; add the new name where `tool_specs()` declares it.
 5. **Test at two levels.** One Toolbox-level test and one `McpServer::call` test covering the happy path, each documented error string, and any state the tool writes. A persisted or retried call needs a second call proving the state is re-read, not cached. A tool whose MCP result can carry a non-text block (an image) needs a third: assert the serialized `content` array from the `execute` entry point, because the script path answers text only (see `references/execute-bridge-content.md`). A cold-start, RPC-timeout or cooldown path needs its own fake-server knobs: a startup delay, a post-connect delay, a call log and a start log written before the deliberate crash. Prove a cooldown by counting starts or calls across two calls (exactly one), not by the fallback text, and keep the fake delay at least a second past the budget so parallel test load cannot erase the margin.
-6. **Verify.** `rustfmt --edition 2021` on the files you touched, then `cargo clippy -p prompts -p tools --all-targets -- -D warnings && cargo test -p prompts -p tools`, then the repo gate (`./scripts/check`). Never run `cargo fmt` at any scope (`-p`, `--all`): it reformats unrelated uncommitted hunks, and in a shared checkout that means rewriting another agent's work.
+6. **Verify.** `rustfmt --edition 2021` on the files you touched, then `mitts clippy -p prompts -p tools --all-targets -- -D warnings && mitts test -p prompts -p tools`, then the repo gate (`./scripts/check`). Never run `mitts fmt` at any scope (`-p`, `--all`): it reformats unrelated uncommitted hunks, and in a shared checkout that means rewriting another agent's work.
 
 ## Changing a contract value on an existing tool
 

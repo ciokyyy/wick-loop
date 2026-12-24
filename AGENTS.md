@@ -17,6 +17,8 @@ Web tooling is bun: `bun`, `bunx` and `bun.lock` everywhere, never npm or anothe
 
 ## Check
 
+Agents use `mitts`, never bare `cargo`, for every direct Rust invocation on this host (`mitts build|check|test|clippy|fmt|run|bench|doc|coverage|llvm-cov`, and `mitts deny|machete|nextest`, which dispatch to the cargo plugins; `mitts audit` has no equivalent — use `mitts deny check advisories`). mitts shares one artifact cache and an isolated target instead of a workspace `target/` that grows without bound (observed 51GB here): less disk, less RAM, faster warm builds; prune it with `mitts gc`. `scripts/check` remains the gate unchanged — its stages still invoke cargo internally until phase 2 moves them to mitts; this rule governs direct agent invocations, not the script's internals yet.
+
 One command, `scripts/check`, is the repo check and must pass before any change is done. `.github/workflows/ci.yml` runs the same stages on a fresh checkout, except the Fallow complexity check and the time budgets (both are development-host checks). It runs:
 
 - `cargo fmt --check`, `cargo deny check`, `cargo machete` and `scripts/check-comments` in parallel, then `cargo clippy --workspace --all-targets -- -D warnings` with the `[workspace.lints]` table (including `cognitive_complexity`, its threshold in `clippy.toml`); `scripts/check-comments` holds each Rust, web and script file to its whole-line `//` comment budget in `scripts/comment-budget.tsv` (absent file: 0). A comment that is a tautology, excuse or stale is deleted; a decision goes to `.wick/docs/adr/NNNN-<slug>.md`, see `vendor/ember/ember-comments/SKILL.md`. After deleting comments run `scripts/check-comments --update`, which only lowers budgets;
