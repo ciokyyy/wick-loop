@@ -68,7 +68,9 @@
   async function saved() {
     await reload();
     try {
-      const fresh = (await api.listProjects()).find((it) => it.id === project.id);
+      const fresh = (project.kind === 'app' ? await api.listApps() : await api.listProjects()).find(
+        (it) => it.id === project.id
+      );
       if (fresh) onupdate(fresh);
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
@@ -102,7 +104,7 @@
     error = '';
     try {
       await api.removeMcpServer(server.name);
-      await reload();
+      await saved();
       toast.success('MCP server removed');
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);

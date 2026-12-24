@@ -12,6 +12,7 @@ vi.mock('$lib/api', () => ({
     getProjectBuiltins: vi.fn(),
     updateProject: vi.fn(),
     listProjects: vi.fn(),
+    listApps: vi.fn(),
     addMcpServer: vi.fn(),
     removeMcpServer: vi.fn(),
     mcpLogin: vi.fn(),
@@ -240,6 +241,24 @@ it('reads the Project again after a server is added', async () => {
   await vi.waitFor(() => expect(onupdate).toHaveBeenCalledWith(fresh));
 });
 
+it('reads an App Project again after a server is added', async () => {
+  const onupdate = vi.fn();
+  vi.mocked(api.addMcpServer).mockResolvedValue(undefined);
+  const appProject = { ...project, id: 'app1', kind: 'app' as const };
+  const fresh = { ...appProject, tools: [{ name: 'demo', url: '', enabled: true }] };
+  vi.mocked(api.listProjects).mockResolvedValue([]);
+  vi.mocked(api.listApps).mockResolvedValue([fresh]);
+  render(McpTools, { project: appProject, onupdate });
+
+  await fireEvent.click(await screen.findByRole('button', { name: 'Add MCP server' }));
+  await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'demo' } });
+  await fireEvent.input(screen.getByLabelText('Command'), { target: { value: 'npx' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Add server' }));
+
+  await vi.waitFor(() => expect(api.listApps).toHaveBeenCalled());
+  await vi.waitFor(() => expect(onupdate).toHaveBeenCalledWith(fresh));
+});
+
 it('opens a server for editing', async () => {
   render(McpTools, { project, onupdate: vi.fn() });
 
@@ -248,15 +267,20 @@ it('opens a server for editing', async () => {
   expect(await screen.findByText('Edit shell')).toBeTruthy();
 });
 
-it('removes a server and lists them again', async () => {
+it('removes a server and refreshes the Project', async () => {
+  const onupdate = vi.fn();
   vi.mocked(api.removeMcpServer).mockResolvedValue(undefined);
-  render(McpTools, { project, onupdate: vi.fn() });
+  const listed = { ...project, tools: [{ name: 'shell', url: '', enabled: false }] };
+  const fresh = { ...project, tools: [] };
+  vi.mocked(api.listProjects).mockResolvedValue([fresh]);
+  render(McpTools, { project: listed, onupdate });
   const calls = vi.mocked(api.listMcpServers).mock.calls.length;
 
   await fireEvent.click(await screen.findByRole('button', { name: 'Remove shell' }));
 
   await vi.waitFor(() => expect(api.removeMcpServer).toHaveBeenCalledWith('shell'));
   await vi.waitFor(() => expect(vi.mocked(api.listMcpServers).mock.calls.length).toBe(calls + 1));
+  await vi.waitFor(() => expect(onupdate).toHaveBeenCalledWith(fresh));
 });
 
 it('shows a failed remove', async () => {
