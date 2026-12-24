@@ -26,10 +26,17 @@ struct ReadUrlArgs {
 pub fn is_url_target(raw: &str) -> bool {
     let lower = raw.trim().to_ascii_lowercase();
     lower.starts_with("http://")
-        || lower.starts_with("https://")
         || lower.starts_with("www.")
         || lower.starts_with("http:/")
         || lower.starts_with("https:/")
+}
+
+fn is_docs_rs(url: &str) -> bool {
+    let after_scheme = url.split("://").nth(1).unwrap_or(url);
+    let authority = after_scheme.split('/').next().unwrap_or("");
+    let host = authority.rsplit('@').next().unwrap_or("");
+    let host = host.split(':').next().unwrap_or("");
+    host == "docs.rs" || host.ends_with(".docs.rs")
 }
 
 pub async fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<ToolOutput> {
@@ -60,6 +67,7 @@ pub async fn read_url(
         .map_err(|e| ToolError::msg(format!("http client: {e}")))?;
     let options = Options {
         raw: raw_mode,
+        sites: !is_docs_rs(&normalized),
         render: omp_web::render::Options {
             images: false,
             ..Default::default()
@@ -450,5 +458,15 @@ mod tests {
         assert!(is_url_target("www.example.com"));
         assert!(is_url_target("https:/example.com"));
         assert!(!is_url_target("src/lib.rs"));
+    }
+
+    #[test]
+    fn docs_rs_host_skips_site_handlers() {
+        assert!(is_docs_rs(
+            "https://docs.rs/whatsapp-rust/0.9.0/whatsapp_rust/messaging/struct.MessageInfo.html"
+        ));
+        assert!(is_docs_rs("https://docs.rs:443/crate/"));
+        assert!(!is_docs_rs("https://example.com/docs.rs/page"));
+        assert!(!is_docs_rs("https://notdocs.rs/"));
     }
 }

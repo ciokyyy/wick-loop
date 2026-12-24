@@ -59,6 +59,14 @@ fn insert(config: &mut Value, config_root: &Path) -> Option<bool> {
         serde_json::json!(config_root.join("figcraft/server")),
     );
     let mut changed = *entry != before;
+    for name in std::iter::once("figcraft").chain(tools::craft::APPS.iter().map(|app| app.name)) {
+        if let Some(entry) = servers.get_mut(name).and_then(Value::as_object_mut) {
+            if !entry.contains_key("gated") {
+                entry.insert("gated".into(), serde_json::json!(true));
+                changed = true;
+            }
+        }
+    }
     for app in tools::craft::APPS {
         if !servers.contains_key(app.name) {
             servers.insert(app.name.to_string(), tools::craft::default_entry(app));
@@ -161,6 +169,22 @@ mod tests {
             first,
             "a second run writes nothing"
         );
+    }
+
+    #[test]
+    fn ensure_retrofits_gated_onto_old_entries_but_keeps_an_explicit_false() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("mcp.json");
+        std::fs::write(
+            &file,
+            r#"{"mcpServers":{"figcraft":{"command":"figcraft-cli"},"effectcraft":{"command":"effectcraft-cli","gated":false}}}"#,
+        )
+        .unwrap();
+
+        assert!(ensure(dir.path()));
+        let config: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(config["mcpServers"]["figcraft"]["gated"], true);
+        assert_eq!(config["mcpServers"]["effectcraft"]["gated"], false);
     }
 
     #[test]

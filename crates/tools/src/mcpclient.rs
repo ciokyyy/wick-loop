@@ -29,6 +29,7 @@ pub mod oauth;
 mod sse;
 
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_CONNECTED: usize = 4;
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(120);
 /// A url server that failed to connect is left alone this long, so a model that
 /// keeps asking for its tools does not handshake on every request.
@@ -277,6 +278,7 @@ pub struct McpRegistry {
     /// One connect lock per server, so concurrent callers spawn one child, not two.
     locks: BTreeMap<String, Arc<Mutex<()>>>,
     pending: std::sync::Mutex<Vec<tokio::task::AbortHandle>>,
+    warmed: std::sync::Mutex<std::collections::BTreeSet<String>>,
     host: Option<HostLink>,
 }
 
@@ -304,6 +306,7 @@ impl McpRegistry {
             connected: Arc::new(RwLock::new(BTreeMap::new())),
             locks: BTreeMap::new(),
             pending: std::sync::Mutex::new(Vec::new()),
+            warmed: std::sync::Mutex::new(std::collections::BTreeSet::new()),
             project_env: BTreeMap::new(),
         };
         if let Some(file) = file {
@@ -386,6 +389,62 @@ impl McpRegistry {
         let drain = self.drain(self.spawn_lists(), &mut ready);
         let _ = tokio::time::timeout(deadline, drain).await;
         self.collect(ready)
+    }
+
+    pub async fn tools_lazy(&self, deadline: Duration) -> Vec<McpTool> {
+        if self.loaded().is_err() {
+            return Vec::new();
+        }
+        let pre_connected: Vec<String> = self.connected.read().await.keys().cloned().collect();
+        {
+            let mut warmed = self
+                .warmed
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            for server in &self.servers {
+                if server.error.is_none()
+                    && self.cached(server).is_none()
+                    && !pre_connected.contains(&server.name)
+                {
+                    warmed.insert(server.name.clone());
+                }
+            }
+        }
+        let mut ready = self.empty();
+        let drain = self.drain(self.spawn_lists(), &mut ready);
+        let _ = tokio::time::timeout(deadline, drain).await;
+        self.release_warmed().await;
+        self.collect(ready)
+    }
+
+    async fn release(&self, name: &str) {
+        let mut connected = self.connected.write().await;
+        if connected
+            .get(name)
+            .is_some_and(|ready| Arc::strong_count(ready) == 1)
+        {
+            connected.remove(name);
+        }
+    }
+
+    async fn release_warmed(&self) {
+        let warmed: Vec<String> = self
+            .warmed
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .iter()
+            .cloned()
+            .collect();
+        for name in &warmed {
+            if !self.persistent(name) {
+                self.release(name).await;
+            }
+        }
+        let connected = self.connected.read().await;
+        self.warmed
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .retain(|name| connected.contains_key(name));
     }
 
     fn empty(&self) -> Vec<Option<Vec<Tool>>> {
@@ -594,6 +653,21 @@ impl McpRegistry {
         before - connected.len()
     }
 
+    async fn evict_for_new(&self) {
+        let mut connected = self.connected.write().await;
+        while connected.len() >= MAX_CONNECTED {
+            let victim = connected
+                .iter()
+                .filter(|(name, ready)| Arc::strong_count(ready) == 1 && !self.persistent(name))
+                .min_by_key(|(_, ready)| {
+                    *ready.used.lock().unwrap_or_else(|error| error.into_inner())
+                })
+                .map(|(name, _)| name.clone());
+            let Some(victim) = victim else { break };
+            connected.remove(&victim);
+        }
+    }
+
     pub async fn connected_count(&self) -> usize {
         self.connected.read().await.len()
     }
@@ -625,6 +699,7 @@ impl McpRegistry {
             connected: Arc::new(RwLock::new(BTreeMap::new())),
             locks: BTreeMap::new(),
             pending: std::sync::Mutex::new(Vec::new()),
+            warmed: std::sync::Mutex::new(std::collections::BTreeSet::new()),
             host: None,
             project_env: BTreeMap::new(),
         };
@@ -859,7 +934,10 @@ impl McpRegistry {
             .get(name)
             .cloned()
             .ok_or_else(|| ToolError::msg(format!("unknown tool {name:?}")))?;
-        connect_server(
+        if ready(&self.connected, name).await.is_none() {
+            self.evict_for_new().await;
+        }
+        let ready = connect_server(
             self.root.clone(),
             Arc::clone(server),
             Arc::clone(&self.connected),
@@ -868,7 +946,12 @@ impl McpRegistry {
             self.records.as_deref(),
             self.project_env.clone(),
         )
-        .await
+        .await?;
+        self.warmed
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(name);
+        Ok(ready)
     }
 }
 
@@ -1544,6 +1627,22 @@ mod tests {
         let now = Instant::now() + Duration::from_secs(660);
         assert_eq!(registry.stop_idle(now, Duration::from_secs(600)).await, 0);
         assert_eq!(registry.connected_count().await, 1);
+    }
+
+    #[tokio::test]
+    async fn a_lazy_listing_connects_then_releases_the_connection() {
+        let server = http_server().await;
+        let fixture = fixture(json!({"jobs": {"url": server.url}}));
+        let registry = registry(&fixture);
+        let tools = registry.tools_lazy(Duration::from_secs(10)).await;
+        assert_eq!(tools.len(), 1, "the warmed server lists its tool");
+        assert_eq!(
+            registry.connected_count().await,
+            0,
+            "a listing never keeps a server connected"
+        );
+        let tools = registry.tools_lazy(Duration::from_secs(10)).await;
+        assert_eq!(tools.len(), 1, "the cached listing needs no server");
     }
 
     #[tokio::test]

@@ -88,6 +88,10 @@ impl ToolPolicy {
         self.mcp.get(name).copied().unwrap_or(!gated)
     }
 
+    pub fn disable_mcp(&mut self, name: &str) {
+        self.mcp.insert(name.to_string(), false);
+    }
+
     pub fn is_builtin_enabled(&self, name: &str) -> bool {
         !self.builtins_off.contains(name)
     }
@@ -168,6 +172,16 @@ mod tests {
         assert!(policy.is_mcp_enabled("a", true));
         assert!(!policy.is_mcp_enabled("b", false));
         assert!(policy.blocks_builtin("bash"));
+    }
+
+    #[test]
+    fn disable_mcp_turns_a_server_off() {
+        let mut policy = ToolPolicy::from_names(["figcraft"], [], []);
+        assert!(policy.is_mcp_enabled("figcraft", true));
+        policy.disable_mcp("figcraft");
+        assert!(!policy.is_mcp_enabled("figcraft", true));
+        assert_eq!(policy.enabled_mcp().count(), 0);
+        assert_eq!(policy.disabled_mcp().collect::<Vec<_>>(), ["figcraft"]);
     }
 
     #[test]

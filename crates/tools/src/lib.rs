@@ -450,12 +450,12 @@ impl Toolbox {
         self.mcp.tools().await
     }
 
-    /// Like `mcp_tools`, but gives up waiting after a few seconds so a slow start (cold
-    /// `npx`) never stalls a script: the start goes on and the server is `unlisted`.
+    /// Like `mcp_tools`, but bounded: servers are connected only to list
+    /// their tools, then released; a straggler stays unlisted.
     pub async fn mcp_tools_soon(&self) -> McpListing {
         let tools = self
             .mcp
-            .tools_within(std::time::Duration::from_millis(1500))
+            .tools_lazy(std::time::Duration::from_millis(1500))
             .await;
         McpListing {
             tools,

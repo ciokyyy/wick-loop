@@ -68,6 +68,12 @@ impl SessionLaunch {
         self.plugin_skills = roots;
         self
     }
+
+    pub fn without_mcp(mut self, name: &str) -> Self {
+        self.policy.disable_mcp(name);
+        self
+    }
+
     pub fn wiring(&self) -> HarnessWiring {
         let mut env = vec![
             ("WICK_SESSION_URL".into(), self.session_url.clone()),

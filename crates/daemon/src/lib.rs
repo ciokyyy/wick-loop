@@ -11,6 +11,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use api::plugins::PluginController;
 use api::AppState;
 use axum::body::Body;
 use axum::http::{header, StatusCode, Uri};
@@ -854,7 +855,7 @@ impl Daemon {
             .unwrap_or(true);
         let base_url = format!("http://{}:{}", self.config.host, self.config.port);
         let proxy_token = self.token_for(session_id);
-        Ok(Some(SessionLaunch::build(LaunchParams {
+        let mut launch = SessionLaunch::build(LaunchParams {
             data_root: &self.data_root,
             project: &project,
             meta: &meta,
@@ -864,7 +865,11 @@ impl Daemon {
             base_url: &base_url,
             proxy_token: &proxy_token,
             supervision: self.plugins().service_flags().supervision,
-        })))
+        });
+        if !self.plugins().is_enabled("plugin.craft").await {
+            launch = launch.without_mcp("figcraft");
+        }
+        Ok(Some(launch))
     }
 
     pub async fn toolbox_for(&self, session_id: &str) -> anyhow::Result<Option<Toolbox>> {
@@ -886,12 +891,16 @@ impl Daemon {
     }
 
     pub async fn serve(self) -> anyhow::Result<()> {
-        let _figcraft = match figcraft::start(&self.config.config_root).await {
-            Ok(child) => Some(child),
-            Err(error) => {
-                tracing::warn!(%error, "FigCraft unavailable");
-                None
+        let _figcraft = if self.plugins().is_enabled("plugin.craft").await {
+            match figcraft::start(&self.config.config_root).await {
+                Ok(child) => Some(child),
+                Err(error) => {
+                    tracing::warn!(%error, "FigCraft unavailable");
+                    None
+                }
             }
+        } else {
+            None
         };
         let app = self.router();
         let listener = listen(&self.config).await?;
@@ -1018,6 +1027,7 @@ pub async fn run_mcp(
     config.plugin_skills = plugin_skills;
     let toolbox = Toolbox::new(config)?;
     toolbox.flush_notices().await?;
+    spawn_rss_watchdog();
     Arc::new(McpServer::new(Arc::new(toolbox)).with_descriptions(descriptions))
         .serve_stdio()
         .await
@@ -1029,10 +1039,15 @@ pub fn mcp_tool_config(
     spill: PathBuf,
     config_root: &std::path::Path,
     global_skills: Option<PathBuf>,
-    tool_policy: Option<wick_core::tool_policy::ToolPolicy>,
+    mut tool_policy: Option<wick_core::tool_policy::ToolPolicy>,
 ) -> ToolConfig {
     let session_url = std::env::var("WICK_SESSION_URL").ok();
     let mcp_host_url = session_url.as_ref().map(|url| format!("{url}/mcp"));
+    if plugins::figcraft_disabled(config_root) {
+        if let Some(policy) = tool_policy.as_mut() {
+            policy.disable_mcp("figcraft");
+        }
+    }
     ToolConfig {
         env_file: Some(config_root.join("env")),
         tool_keys_file: Some(config_root.join("tool-keys.json")),
@@ -1060,6 +1075,110 @@ pub fn mcp_tool_config(
             Err(_) => Default::default(),
         },
         ..ToolConfig::new(root, spill)
+    }
+}
+
+#[allow(clippy::disallowed_methods)]
+fn spawn_rss_watchdog() {
+    let cap_mb: u64 = std::env::var("WICK_MCP_RSS_CAP_MB")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(2048);
+    if cap_mb == 0 {
+        return;
+    }
+    tokio::spawn(async move {
+        let cap_kb = cap_mb * 1024;
+        loop {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            let me = std::process::id();
+            let kb = tree_rss_kb(me);
+            if kb > cap_kb {
+                eprintln!(
+                    "wick mcp RSS guard: {kb} KB exceeds {cap_kb} KB cap; killing server tree"
+                );
+                for pid in descendant_pids(me) {
+                    let _ = std::process::Command::new("kill")
+                        .args(["-9", &pid.to_string()])
+                        .status();
+                }
+                std::process::exit(1);
+            }
+        }
+    });
+}
+
+fn process_table() -> Vec<(u32, u32, u64)> {
+    let mut rows = Vec::new();
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return rows;
+    };
+    for entry in entries.flatten() {
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        let Ok(status) = std::fs::read_to_string(entry.path().join("status")) else {
+            continue;
+        };
+        let mut ppid = 0u32;
+        let mut rss_kb = 0u64;
+        for line in status.lines() {
+            if let Some(value) = line.strip_prefix("PPid:") {
+                ppid = value.trim().parse().unwrap_or(0);
+            } else if let Some(value) = line.strip_prefix("VmRSS:") {
+                rss_kb = value
+                    .split_whitespace()
+                    .next()
+                    .and_then(|value| value.parse().ok())
+                    .unwrap_or(0);
+            }
+        }
+        rows.push((pid, ppid, rss_kb));
+    }
+    rows
+}
+
+fn descendant_pids(root: u32) -> Vec<u32> {
+    let table = process_table();
+    let mut out = Vec::new();
+    let mut frontier = vec![root];
+    while let Some(pid) = frontier.pop() {
+        for (child, ppid, _) in &table {
+            if *ppid == pid && !out.contains(child) {
+                out.push(*child);
+                frontier.push(*child);
+            }
+        }
+    }
+    out
+}
+
+fn tree_rss_kb(root: u32) -> u64 {
+    let table = process_table();
+    let rss_of = |pid: u32| {
+        table
+            .iter()
+            .find(|(child, _, _)| *child == pid)
+            .map_or(0, |(_, _, rss)| *rss)
+    };
+    descendant_pids(root)
+        .iter()
+        .fold(rss_of(root), |total, pid| total + rss_of(*pid))
+}
+
+#[cfg(test)]
+mod rss_guard_tests {
+    use super::tree_rss_kb;
+
+    #[test]
+    fn tree_rss_counts_this_process() {
+        if std::path::Path::new("/proc/self/status").exists() {
+            assert!(tree_rss_kb(std::process::id()) > 0);
+        }
     }
 }
 

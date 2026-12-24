@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -15,6 +15,35 @@ use wick_core::events::{EventBus, EventKind, SessionEvent};
 
 use crate::ext_plugins::{self, ExternalPluginHost, PluginsFile};
 use crate::harnesses::{self, AgyHarnessPlugin, ClaudeHarnessPlugin, PiHarnessPlugin};
+
+fn canonical_plugin_id(name: &str) -> &str {
+    if name == "figcraft" {
+        "plugin.craft"
+    } else {
+        name
+    }
+}
+
+fn disabled_entry_matches(entry: &str, id: &str) -> bool {
+    canonical_plugin_id(entry) == canonical_plugin_id(id)
+}
+
+fn disabled_matches(disabled: &[String], id: &str) -> bool {
+    disabled
+        .iter()
+        .any(|entry| disabled_entry_matches(entry, id))
+}
+
+pub(crate) fn figcraft_disabled(config_root: &Path) -> bool {
+    let path = config_root.join("plugins.json");
+    match ext_plugins::load_plugins_file(&path) {
+        Ok(file) => disabled_matches(&file.disabled, "plugin.craft"),
+        Err(error) => {
+            tracing::warn!(%error, path = %path.display(), "plugins.json unreadable; treating craft as enabled");
+            false
+        }
+    }
+}
 
 struct ViewPlugin(&'static str);
 
@@ -166,7 +195,7 @@ impl PluginManager {
         let mut generations = HashMap::new();
         for builtin in &builtins {
             generations.insert(builtin.id.to_string(), 0);
-            if !file.disabled.iter().any(|id| id == builtin.id) {
+            if !disabled_matches(&file.disabled, builtin.id) {
                 let scope = ctx.scope();
                 apply(builtin, &scope)?;
                 active.insert(builtin.id.to_string(), scope);
@@ -222,7 +251,7 @@ impl PluginManager {
     fn status(&self, inner: &Inner, id: &str) -> Option<PluginStatusDto> {
         let builtin = inner.builtins.iter().find(|b| b.id == id)?;
         let file = self.shared_file();
-        let enabled = !file.disabled.iter().any(|disabled| disabled == builtin.id);
+        let enabled = !disabled_matches(&file.disabled, builtin.id);
         let generation = inner.generations.get(builtin.id).copied().unwrap_or(0);
         Some(PluginStatusDto {
             id: builtin.id.to_string(),
@@ -259,7 +288,7 @@ impl PluginManager {
             return Err(PluginApiError::NotFound(format!("plugin '{id}' not found")));
         };
         let mut file = self.shared_file();
-        let current = !file.disabled.iter().any(|disabled| disabled == builtin.id);
+        let current = !disabled_matches(&file.disabled, builtin.id);
         if current == enabled {
             drop(file);
             return Ok((
@@ -270,7 +299,8 @@ impl PluginManager {
         }
         let mut next = file.clone();
         if enabled {
-            next.disabled.retain(|disabled| disabled != builtin.id);
+            next.disabled
+                .retain(|disabled| !disabled_entry_matches(disabled, builtin.id));
             let scope = self.ctx.scope();
             apply(&builtin, &scope).map_err(|error| PluginApiError::Internal(error.to_string()))?;
             if let Err(error) = ext_plugins::save_plugins_file(&self.config_path, &next) {
@@ -409,9 +439,9 @@ impl PluginController for PluginManager {
             let inner = self.lock();
             inner.builtins.iter().any(|builtin| builtin.id == id)
         };
-        if is_builtin || id == api::plugins::LEGACY_DESIGN_ID {
+        if is_builtin || id == "figcraft" || id == api::plugins::LEGACY_DESIGN_ID {
             let file = self.shared_file();
-            return !file.disabled.iter().any(|disabled| disabled == id);
+            return !disabled_matches(&file.disabled, id);
         }
         self.external.is_enabled(id)
     }
@@ -427,7 +457,7 @@ impl PluginController for PluginManager {
         }
         if let Some(id) = harnesses::builtin_harness_id_for(Some(model)) {
             let file = self.shared_file();
-            if file.disabled.iter().any(|disabled| disabled == id) {
+            if disabled_matches(&file.disabled, id) {
                 return Err(format!("model '{model}' requires disabled plugin '{id}'"));
             }
         }
@@ -447,5 +477,28 @@ impl PluginController for PluginManager {
 
     fn skill_roots(&self) -> Vec<PathBuf> {
         self.external.skill_roots()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn figcraft_alias_disables_the_craft_plugin() {
+        let disabled = vec!["figcraft".to_string()];
+        assert!(disabled_matches(&disabled, "plugin.craft"));
+        assert!(disabled_matches(&disabled, "figcraft"));
+        assert!(
+            !disabled_matches(&disabled, api::plugins::LEGACY_DESIGN_ID),
+            "the alias turns the craft plugin off, not the legacy design switch"
+        );
+        assert!(!disabled_matches(&disabled, "plugin.usage"));
+        let stale = vec![api::plugins::LEGACY_DESIGN_ID.to_string()];
+        assert!(disabled_matches(&stale, api::plugins::LEGACY_DESIGN_ID));
+        assert!(
+            !disabled_matches(&stale, "plugin.craft"),
+            "a stale design entry leaves the craft plugin on"
+        );
     }
 }
