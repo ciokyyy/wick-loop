@@ -294,7 +294,6 @@ export function templateDiagnostics(text: string, template?: DocTemplate | null,
   const meta = TEMPLATE_META[template];
   const body = splitFront(text).body;
   const headings = bodyHeadings(body);
-  // A loose Issue is a User bug report: no acceptance or notes until a fix lands.
   const required = template === 'issue' && looseIssue ? ['Problem'] : meta.required;
   const diagnostics: TemplateDiagnostic[] = required
     .filter((name) => !headings.has(name))
