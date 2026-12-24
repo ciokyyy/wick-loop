@@ -60,6 +60,7 @@
   import { renderMarkdown } from '$lib/markdown';
   import {
     arrive,
+    collapse,
     fadeAt,
     launch,
     popPanel,
@@ -346,7 +347,7 @@
         <span class="shrink-0 text-xs text-fg-4 tabular-nums">{item.meta}</span>
       {/if}
       <span
-        class="shrink-0 text-[13px] leading-none text-fg-4 transition-transform duration-100 {opened.has(item.id)
+        class="shrink-0 text-[13px] leading-none text-fg-4 transition-transform duration-[var(--dur-micro)] {opened.has(item.id)
           ? 'rotate-90 opacity-100'
           : 'opacity-40 group-hover/row:opacity-100'}"
         aria-hidden="true"
@@ -354,6 +355,7 @@
     </button>
     {#if opened.has(item.id)}
       <div
+        transition:collapse|global
         class="expanded-box min-w-0 max-w-full overflow-x-auto [overflow-wrap:anywhere] bg-code-bg border border-code-border rounded-lg p-2.5 my-1 font-mono text-[12px] text-fg-1 whitespace-pre-wrap"
       >{item.body || item.text || '(no details)'}</div>
     {/if}
@@ -421,14 +423,14 @@
         </span>
         <span class="min-w-0 flex-1 truncate text-[13px] text-fg-2">{seg.items.length} sub-agents opened</span>
         <span
-          class="shrink-0 text-[13px] leading-none text-fg-3 transition-transform duration-100 {opened.has(seg.id)
+          class="shrink-0 text-[13px] leading-none text-fg-3 transition-transform duration-[var(--dur-micro)] {opened.has(seg.id)
             ? 'rotate-90 opacity-100'
             : 'opacity-50 group-hover/row:opacity-100'}"
           aria-hidden="true"
         >›</span>
       </button>
       {#if opened.has(seg.id)}
-        <ul class="my-0.5 ml-2 space-y-0.5 border-l border-white/[0.1] pl-3">
+        <ul class="my-0.5 ml-2 space-y-0.5 border-l border-white/[0.1] pl-3" transition:collapse|global>
           {#each seg.items as child (child.id)}
             <li class="flex min-w-0 items-center gap-2 py-0.5 text-[12px] text-fg-3">
               <span class="h-[4px] w-[4px] shrink-0 rounded-full bg-fg-4" aria-hidden="true"></span>

@@ -1083,7 +1083,7 @@ it('swaps route views horizontally and marks the departing layer inert and uncli
   await waitFor(() => expect(held.some((a) => a.target === incoming)).toBe(true));
   const anim = held.find((a) => a.target === incoming)!;
   expect(JSON.stringify(anim.keyframes)).toContain('translateX(14.00px)');
-  expect(Number(anim.options.duration)).toBe(180);
+  expect(Number(anim.options.duration)).toBe(240);
   const exit = held.find((a) => a.target === first && Number(a.options.duration) === 170);
   expect(exit).toBeTruthy();
   expect(first.inert).toBe(true);
@@ -1207,7 +1207,7 @@ it('animates global settings routes only on the route stage', async () => {
   const incoming = Array.from(stage.children).find((el) => el !== first) as HTMLElement;
   await waitFor(() => expect(held.some((a) => a.target === incoming)).toBe(true));
   expect(JSON.stringify(held.find((a) => a.target === incoming)!.keyframes)).toContain('translateX(14.00px)');
-  expect(held.filter((a) => Number(a.options.duration) === 180).length).toBe(1);
+  expect(held.filter((a) => Number(a.options.duration) === 240).length).toBe(1);
   expect(held.some((a) => a.target !== incoming && incoming.contains(a.target))).toBe(false);
   finishHeld(held);
 });

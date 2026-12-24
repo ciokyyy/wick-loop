@@ -5,7 +5,7 @@
   import { createVirtualizer } from '@tanstack/svelte-virtual';
   import { ScrollArea, ScrollAreaContent, ScrollAreaScrollbar, ScrollAreaThumb, ScrollAreaViewport } from '@ui-sdk/svelte/scroll-area';
   import { marqueeShift } from '$lib/marquee';
-  import { arrive, flipAnimation, flipReady } from '$lib/motion';
+  import { arrive, fadeAt, flipAnimation, flipReady } from '$lib/motion';
   import { cn } from '$lib/utils';
   import BuildLine from './BuildLine.svelte';
   import { pluginStore } from '$lib/plugins/store.svelte';
@@ -564,7 +564,7 @@
       class={cn('mt-2 flex w-full items-center gap-0.5 rounded-full border border-white/[0.08] bg-surface-1/80 p-0.5', compact ? 'h-7 max-sm:h-auto max-sm:min-h-11' : 'h-8 max-sm:h-auto max-sm:min-h-11')}
       onValueChange={(value) => changeFilter(value)}
     >
-      <SegmentedControlIndicator class="rounded-full border border-white/[0.14] bg-surface-hover-strong shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,width,top,height] duration-200 ease-[var(--ease-smooth)]" />
+      <SegmentedControlIndicator class="rounded-full border border-white/[0.14] bg-surface-hover-strong shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] transition-[left,width,top,height] duration-[var(--dur-fast)] ease-[var(--ease-smooth)]" />
       {#each FILTERS as pill (pill.key)}
         <SegmentedControlItem
           value={pill.key}
@@ -601,7 +601,8 @@
         <div {...props} bind:this={viewportEl}>{@render children?.(state)}</div>
       {/snippet}
       <ScrollAreaContent class="min-w-full">
-        <div class={cn(compact ? 'px-2 pb-2' : 'px-3.5 pb-3 sm:px-6')}>
+        {#key filter}
+        <div class={cn(compact ? 'px-2 pb-2' : 'px-3.5 pb-3 sm:px-6')} in:fadeAt|global={{ step: 'fast' }}>
           <div style="height: {totalSize}px; position: relative; width: 100%">
             {#each virtualRows as item (item.key)}
               {@const entry = flatRows[item.index]}
@@ -663,11 +664,12 @@
             </p>
           {/if}
         </div>
+        {/key}
       </ScrollAreaContent>
     </ScrollAreaViewport>
     <ScrollAreaScrollbar
       orientation="vertical"
-      class="pointer-events-auto absolute top-1 right-1 bottom-1 z-10 flex w-1.5 touch-none select-none rounded-full bg-white/[0.03] transition-opacity duration-200"
+      class="pointer-events-auto absolute top-1 right-1 bottom-1 z-10 flex w-1.5 touch-none select-none rounded-full bg-white/[0.03] transition-opacity duration-[var(--dur-fast)]"
     >
       <ScrollAreaThumb class="relative flex-1 rounded-full bg-white/[0.16] transition-colors hover:bg-white/[0.28]" />
     </ScrollAreaScrollbar>
@@ -728,7 +730,7 @@
       'row group relative flex items-center',
       compact
         ? 'h-[52px] rounded-lg px-3'
-        : 'min-h-14 rounded-xl bg-surface-1/60 border border-border/50 px-3 py-2.5 transition-[transform,background-color,border-color] duration-150 active:scale-[0.985]',
+        : 'min-h-14 rounded-xl bg-surface-1/60 border border-border/50 px-3 py-2.5 transition-[transform,background-color,border-color] duration-[var(--dur-fast)] ease-[var(--ease-spring-tactile)] active:scale-[0.98]',
         !row.parent &&
         'ml-6 before:absolute before:-left-[11px] before:w-px before:bg-border after:absolute after:top-1/2 after:-left-[11px] after:h-px after:w-3 after:bg-border',
       compact && !row.parent && (row.last ? 'before:-top-1.5 before:bottom-1/2' : 'before:-top-1.5 before:bottom-0'),

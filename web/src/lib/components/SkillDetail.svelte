@@ -108,7 +108,7 @@
                 <span class="min-w-0 flex-1 truncate">{file.path}</span>
                 <Icon
                   name="chevron-down"
-                  class="size-4 shrink-0 text-fg-4 transition-transform duration-200 group-data-[open]:rotate-180"
+                  class="size-4 shrink-0 text-fg-4 transition-transform duration-[var(--dur-fast)] group-data-[open]:rotate-180"
                 />
               </CollapsibleTrigger>
               <CollapsiblePanel>
@@ -128,7 +128,7 @@
           <span class="min-w-0 flex-1">Backups ({history?.backups.length ?? 0})</span>
           <Icon
             name="chevron-down"
-            class="size-4 shrink-0 text-fg-4 transition-transform duration-200 group-data-[open]:rotate-180"
+            class="size-4 shrink-0 text-fg-4 transition-transform duration-[var(--dur-fast)] group-data-[open]:rotate-180"
           />
         </CollapsibleTrigger>
         <CollapsiblePanel>
@@ -166,7 +166,7 @@
             <span class="min-w-0 flex-1">Usage log ({history.usage.length})</span>
             <Icon
               name="chevron-down"
-              class="size-4 shrink-0 text-fg-4 transition-transform duration-200 group-data-[open]:rotate-180"
+              class="size-4 shrink-0 text-fg-4 transition-transform duration-[var(--dur-fast)] group-data-[open]:rotate-180"
             />
           </CollapsibleTrigger>
           <CollapsiblePanel>

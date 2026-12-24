@@ -158,7 +158,7 @@ describe('SessionSplitPane', () => {
     await waitFor(() => expect(held.some((a) => a.target === incoming)).toBe(true));
     const enter = held.find((a) => a.target === incoming)!;
     expect(JSON.stringify(enter.keyframes)).toContain('translateX(14.00px)');
-    expect(Number(enter.options.duration)).toBe(180);
+    expect(Number(enter.options.duration)).toBe(240);
     expect(held.some((a) => a.target === first && Number(a.options.duration) === 170)).toBe(true);
     expect(first.inert).toBe(true);
     expect(first.style.pointerEvents).toBe('none');
@@ -217,7 +217,7 @@ describe('SessionSplitPane', () => {
     await waitFor(() => expect(held.some((a) => a.target === incoming)).toBe(true));
     const enter = held.find((a) => a.target === incoming)!;
     expect(JSON.stringify(enter.keyframes)).toContain('translateX(14.00px)');
-    expect(Number(enter.options.duration)).toBe(180);
+    expect(Number(enter.options.duration)).toBe(240);
     expect(first.inert).toBe(true);
     expect(first.style.pointerEvents).toBe('none');
     finishHeld(held);

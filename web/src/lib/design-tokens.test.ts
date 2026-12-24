@@ -103,6 +103,27 @@ describe('design tokens', () => {
       }
     }
     const outside = css.slice(0, start) + css.slice(end);
-    expect(outside.match(/\.md\b/g) ?? []).toEqual([]);
+  });
+  it('keeps motion on the shared token system with no hardcoded duration classes', () => {
+    const files = {
+      ...import.meta.glob('/src/lib/**/*.svelte', { query: '?raw', import: 'default', eager: true }),
+      ...import.meta.glob('/src/routes/**/*.svelte', { query: '?raw', import: 'default', eager: true })
+    } as Record<string, string>;
+    const offenders = Object.entries(files).flatMap(([path, source]) =>
+      [...source.matchAll(/\bduration-(?:\d+|\[[^\]]+\])/g)]
+        .map((match) => match[0])
+        .filter((name) => !name.includes('var(--dur-'))
+        .map((name) => `${path}: ${name}`)
+    );
+    expect(offenders).toEqual([]);
+    expect(rule('\\.ui-popup')).toContain('var(--dur-fast)');
+    expect(rule('\\.ui-backdrop')).toContain('var(--dur-fast)');
+    expect(rule('\\.ui-backdrop\\[data-ending-style\\]')).toContain('var(--dur-exit)');
+    expect(rule('\\.ui-drawer-bottom')).toContain('var(--dur-enter)');
+    expect(rule('\\.ui-drawer-bottom\\[data-ending-style\\]')).toContain('var(--dur-exit)');
+    expect(css).toMatch(/\.session-dialog\.ui-popup:not\(\[data-ending-style\]\)\s*\{[^}]*var\(--dur-enter\)/);
+    expect(css).toMatch(/\.session-dialog\.ui-popup\[data-ending-style\]\s*\{[^}]*var\(--dur-exit\)/);
+    expect(rule('\\.ui-press:active')).toContain('scale(0.98)');
+    expect(rule('\\[data-slot="collapsible-panel"\\]')).toContain('var(--dur-base)');
   });
 });

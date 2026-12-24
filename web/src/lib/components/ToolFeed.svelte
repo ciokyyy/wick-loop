@@ -172,7 +172,7 @@
 
 {#snippet chev(open: boolean)}
   <span
-    class="shrink-0 text-[13px] leading-none text-fg-faint transition-transform duration-100 {open
+    class="shrink-0 text-[13px] leading-none text-fg-faint transition-transform duration-[var(--dur-micro)] {open
       ? 'rotate-90 opacity-100'
       : 'opacity-50 group-hover/row:opacity-100'}"
     aria-hidden="true"
@@ -198,7 +198,7 @@
   </button>
 
   {#if open}
-    <div class="my-1 space-y-0.5 px-2.5">
+    <div class="my-1 space-y-0.5 px-2.5" transition:collapse|global>
       {#each compactFeed({ runs }, { ...options, collapsed: false }) as child, cIdx (cIdx)}
         <div class="py-0.5 text-xs text-fg-3">
           {child.title || child.label || child.command || child.path || child.firstSentence || ''}

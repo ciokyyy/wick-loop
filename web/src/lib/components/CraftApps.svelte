@@ -21,7 +21,7 @@
   import { toast } from '$lib/toast';
   import { api } from '$lib/api';
   import type { CraftApp, Project } from '../api/types';
-  import { rise } from '$lib/motion';
+  import { fadeAt } from '$lib/motion';
   import ScrollList from './ui/scroll-list.svelte';
   import Switch from './ui/switch.svelte';
 
@@ -118,8 +118,10 @@
       >
     </div>
   {/if}
+  {#key `${query}|${enabledOnly}`}
+  <div in:fadeAt|global={{ step: 'fast' }}>
   <ScrollList label="Craft apps" maxHeight="max-h-[260px]">
-    <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card" in:rise={{ amount: 5 }}>
+    <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card">
       {#each listed as app (app.name)}
         {@const Mark = mark(app.name)}
         <li class="flex w-full min-w-0 items-center gap-2 px-3 py-2.5 transition-colors hover:bg-surface-2/50">
@@ -167,6 +169,8 @@
       {/each}
     </ul>
   </ScrollList>
+  </div>
+  {/key}
   <p class="text-[11px] text-fg-4">Craft apps bring an MCP server to new Sessions.</p>
   {#if error}<p role="alert" class="text-[12px] text-status-failed">{error}</p>{/if}
 </section>

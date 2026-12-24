@@ -211,7 +211,7 @@
   --shadow-popover: 0 1px 0 0 rgb(255 255 255 / 0.08) inset, 0 24px 64px -16px rgb(0 0 0 / 0.82), 0 2px 8px -2px rgb(0 0 0 / 0.6);
   --shadow-dock: 0 1px 0 0 rgb(255 255 255 / 0.08) inset, 0 2px 6px 0 rgb(0 0 0 / 0.36), 0 18px 42px -20px rgb(0 0 0 / 0.74);
 
-  --default-transition-duration: var(--dur-base);
+  --default-transition-duration: var(--dur-micro);
   --default-transition-timing-function: var(--ease-out-expo);
 }
 
@@ -397,7 +397,7 @@
   input,
   textarea {
     transition-property: color, background-color, border-color, box-shadow, opacity;
-    transition-duration: var(--dur-base);
+    transition-duration: var(--dur-micro);
     transition-timing-function: var(--ease-out-expo);
   }
 }
@@ -462,6 +462,9 @@
     color: var(--fg-2);
     border: 0;
     background: transparent;
+    transition:
+      background-color var(--dur-micro) var(--ease-fluid),
+      transform var(--dur-fast) var(--ease-spring-tactile);
   }
 
   .icon-btn:hover:not(:disabled) {
@@ -469,7 +472,7 @@
   }
 
   .icon-btn:active:not(:disabled) {
-    transform: scale(0.93);
+    transform: scale(0.98);
   }
 
   .icon-btn:disabled {
@@ -679,7 +682,7 @@
     height: 100%;
     border-radius: 999px;
     background: var(--status-working);
-    transition: width var(--dur-emphasis) var(--ease-smooth);
+    transition: width var(--dur-base) var(--ease-smooth);
   }
 
   .trow {
@@ -951,7 +954,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    transition: background-color 120ms var(--ease-smooth);
+    transition: background-color var(--dur-micro) var(--ease-smooth);
   }
 
   .md-files-group > summary:hover,
@@ -999,7 +1002,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    transition: background-color 120ms var(--ease-smooth);
+    transition: background-color var(--dur-micro) var(--ease-smooth);
   }
 
   .md-file-icon {
@@ -1312,10 +1315,11 @@
 }
 /* Tactile press on pills, pop-in for the Stop button. */
 .press {
-  transition: transform var(--dur-micro) var(--ease-out-expo);
+  transition: transform var(--dur-fast) var(--ease-spring-tactile);
 }
 .press:active {
-  transform: scale(0.95);
+  transition-duration: var(--dur-micro);
+  transform: scale(0.98);
 }
 .pop-in {
   animation: pop-in var(--dur-base) var(--ease-out-expo);
@@ -1381,7 +1385,7 @@ body {
 .copied::after {
   content: '✓';
   color: var(--status-done);
-  animation: check-pop 120ms var(--ease-out-expo);
+  animation: check-pop var(--dur-micro) var(--ease-out-expo);
 }
 @keyframes check-pop {
   from {
@@ -1389,10 +1393,11 @@ body {
   }
 }
 .copy-morph {
-  transition: color var(--dur-fast) var(--ease-out-expo), transform var(--dur-fast) var(--ease-out-expo);
+  transition: color var(--dur-micro) var(--ease-fluid), transform var(--dur-fast) var(--ease-spring-tactile);
 }
 .copy-morph:active {
-  transform: scale(0.94);
+  transition-duration: var(--dur-micro);
+  transform: scale(0.98);
 }
 .copy-morph.copied {
   color: var(--status-done);
@@ -1401,7 +1406,7 @@ body {
   transform: translateY(2px);
 }
 .pop-panel {
-  animation: pop-panel 180ms var(--ease-out-expo);
+  animation: pop-panel var(--dur-fast) var(--ease-out-expo);
 }
 @keyframes pop-panel {
   from {
@@ -1573,8 +1578,8 @@ body {
 .ui-popup {
   transform-origin: var(--transform-origin, center);
   transition:
-    transform 240ms var(--ease-spring-tactile),
-    opacity 240ms var(--ease-fluid);
+    transform var(--dur-fast) var(--ease-spring-tactile),
+    opacity var(--dur-fast) var(--ease-fluid);
 }
 .ui-popup[data-starting-style],
 .ui-popup[data-ending-style] {
@@ -1588,7 +1593,7 @@ body {
 
 .ui-backdrop {
   opacity: 1;
-  transition: opacity 180ms var(--ease-fluid);
+  transition: opacity var(--dur-fast) var(--ease-fluid);
 }
 .ui-backdrop[data-starting-style],
 .ui-backdrop[data-ending-style] {
@@ -1601,7 +1606,7 @@ body {
 
 .ui-drawer-bottom {
   transition:
-    transform var(--dur-emphasis) var(--ease-out-expo),
+    transform var(--dur-enter) var(--ease-out-expo),
     opacity var(--dur-base) var(--ease-out-expo);
 }
 .ui-drawer-bottom[data-starting-style],
@@ -1611,7 +1616,7 @@ body {
 }
 .ui-drawer-right {
   transition:
-    transform var(--dur-emphasis) var(--ease-out-expo),
+    transform var(--dur-enter) var(--ease-out-expo),
     opacity var(--dur-base) var(--ease-out-expo);
 }
 .ui-drawer-right[data-starting-style],
@@ -1620,7 +1625,7 @@ body {
   transform: translateX(100%);
 }
 .ui-drawer-bottom[data-ending-style] {
-  transition-duration: 160ms;
+  transition-duration: var(--dur-exit);
   transition-timing-function: var(--ease-exit);
 }
 .ui-drawer-right[data-ending-style] {
@@ -1636,14 +1641,14 @@ body {
 
 .ui-press {
   transition:
-    transform 280ms var(--ease-spring-tactile),
-    background-color 180ms var(--ease-fluid),
-    border-color 180ms var(--ease-fluid),
-    box-shadow 200ms var(--ease-fluid);
+    transform var(--dur-fast) var(--ease-spring-tactile),
+    background-color var(--dur-micro) var(--ease-fluid),
+    border-color var(--dur-micro) var(--ease-fluid),
+    box-shadow var(--dur-fast) var(--ease-fluid);
 }
 .ui-press:active {
-  transform: scale(0.96);
-  transition-duration: 70ms;
+  transform: scale(0.98);
+  transition-duration: var(--dur-micro);
 }
 
 .ui-focus-ring:focus-visible {
@@ -1722,7 +1727,7 @@ body {
   translate: var(--toast-swipe-x, 0px) calc(var(--y) + var(--toast-swipe-y, 0px));
   scale: calc(1 - var(--toast-index) * 0.05);
   transition-property: translate, scale, opacity, height;
-  transition-duration: var(--dur-emphasis);
+  transition-duration: var(--dur-base);
   transition-timing-function: var(--ease-out-expo);
   user-select: none;
   pointer-events: auto;
@@ -1853,9 +1858,9 @@ body {
   height: var(--collapsible-panel-height);
   overflow: hidden;
   transition:
-    height 300ms var(--ease-fluid),
-    opacity 240ms var(--ease-fluid),
-    transform 300ms var(--ease-fluid);
+    height var(--dur-base) var(--ease-fluid),
+    opacity var(--dur-base) var(--ease-fluid),
+    transform var(--dur-base) var(--ease-fluid);
 }
 [data-slot="collapsible-panel"]:is([data-starting-style], [data-ending-style]) {
   height: 0;
@@ -1884,6 +1889,10 @@ body {
   }
 }
 @media (max-width: 639px) {
+  .session-dialog.ui-popup:not([data-ending-style]) {
+    transition-duration: var(--dur-enter);
+    transition-timing-function: var(--ease-out-expo);
+  }
   .session-dialog.ui-popup:is([data-starting-style], [data-ending-style]) {
     opacity: 0;
     transform: translateY(100%);
@@ -1891,7 +1900,7 @@ body {
     filter: none;
   }
   .session-dialog.ui-popup[data-ending-style] {
-    transition-duration: var(--dur-fast);
+    transition-duration: var(--dur-exit);
     transition-timing-function: var(--ease-exit);
   }
 }

@@ -6,6 +6,7 @@
   import { Input } from '@ui-sdk/svelte/input';
   import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/svelte/segmented-control';
   import { toast } from '$lib/toast';
+  import { fadeAt } from '$lib/motion';
   import type { PluginStatusDto } from '$lib/api/types';
   import { addExternal, fetchLogs, pluginStore, refreshPlugins, reloadPlugin, removeExternal, setDevMode, togglePlugin } from '$lib/plugins/store.svelte';
   import Switch from '$lib/components/ui/switch.svelte';
@@ -297,17 +298,21 @@
         <span class="chip text-fg-3">{filteredBuiltins.length}</span>
       </div>
       {#if filteredBuiltins.length > 0}
-        <ScrollList label="Built-in plugins" maxHeight="max-h-[320px]">
-          <div class="flex flex-col gap-3">
-            {#each filteredBuiltins as plugin (plugin.id)}
-              <article
-                class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/80 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] transition-colors duration-[var(--dur-fast)] hover:border-border-strong sm:p-6"
-              >
-                {@render pluginHeader(plugin)}
-              </article>
-            {/each}
+        {#key `${kindFilter}|${statusFilter}|${search}`}
+          <div in:fadeAt|global={{ step: 'fast' }}>
+            <ScrollList label="Built-in plugins" maxHeight="max-h-[320px]">
+              <div class="flex flex-col gap-3">
+                {#each filteredBuiltins as plugin (plugin.id)}
+                  <article
+                    class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/80 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] transition-colors duration-[var(--dur-micro)] hover:border-border-strong sm:p-6"
+                  >
+                    {@render pluginHeader(plugin)}
+                  </article>
+                {/each}
+              </div>
+            </ScrollList>
           </div>
-        </ScrollList>
+        {/key}
       {/if}
       {#if builtins.length === 0}
         <p class="text-[13px] text-fg-4">{pluginStore.loading ? 'Loading plugins...' : 'No built-in plugins.'}</p>
@@ -319,7 +324,7 @@
 
 {#snippet externalCard(plugin: PluginStatusDto)}
               <article
-                class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/80 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] transition-colors duration-[var(--dur-fast)] hover:border-border-strong sm:p-6"
+                class="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/80 bg-surface-1/85 p-4 shadow-card shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] transition-colors duration-[var(--dur-micro)] hover:border-border-strong sm:p-6"
               >
                 {@render pluginHeader(plugin)}
                 <div class="flex flex-wrap items-center gap-2">
@@ -379,13 +384,17 @@
         <span class="chip text-fg-3">{filteredExternals.length}</span>
       </div>
       {#if filteredExternals.length > 0}
-        <ScrollList label="External plugins" maxHeight="max-h-[260px]">
-          <div class="flex flex-col gap-3">
-            {#each filteredExternals as plugin (plugin.id)}
-            {@render externalCard(plugin)}
-            {/each}
+        {#key `${kindFilter}|${statusFilter}|${search}`}
+          <div in:fadeAt|global={{ step: 'fast' }}>
+            <ScrollList label="External plugins" maxHeight="max-h-[260px]">
+              <div class="flex flex-col gap-3">
+                {#each filteredExternals as plugin (plugin.id)}
+                {@render externalCard(plugin)}
+                {/each}
+              </div>
+            </ScrollList>
           </div>
-        </ScrollList>
+        {/key}
       {/if}
       {#if externals.length === 0}
         <p class="text-[13px] text-fg-4">No external plugins installed.</p>

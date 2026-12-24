@@ -51,7 +51,7 @@
   ></div>
   <ScrollAreaScrollbar
     orientation="vertical"
-    class="pointer-events-auto absolute top-1 right-1 bottom-1 z-10 flex w-1.5 touch-none select-none rounded-full bg-white/[0.03] transition-opacity duration-200"
+    class="pointer-events-auto absolute top-1 right-1 bottom-1 z-10 flex w-1.5 touch-none select-none rounded-full bg-white/[0.03] transition-opacity duration-[var(--dur-fast)]"
   >
     <ScrollAreaThumb
       class="relative flex-1 rounded-full bg-white/[0.16] transition-colors hover:bg-white/[0.28]"
@@ -60,7 +60,7 @@
   {#if horizontal}
     <ScrollAreaScrollbar
       orientation="horizontal"
-      class="pointer-events-auto absolute right-1 bottom-1 left-1 z-10 flex h-1.5 touch-none select-none rounded-full bg-white/[0.03] transition-opacity duration-200"
+      class="pointer-events-auto absolute right-1 bottom-1 left-1 z-10 flex h-1.5 touch-none select-none rounded-full bg-white/[0.03] transition-opacity duration-[var(--dur-fast)]"
     >
       <ScrollAreaThumb
         class="relative rounded-full bg-white/[0.16] transition-colors hover:bg-white/[0.28]"

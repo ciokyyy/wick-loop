@@ -9,7 +9,7 @@
 
 <div
   class="col-start-1 row-start-1 flex min-h-0 flex-1 flex-col overflow-y-auto"
-  in:viewSwap|global={animate ? { axis: 'x', direction, step: 'fast' } : { skip: true }}
+  in:viewSwap|global={animate ? { axis: 'x', direction, step: 'standard' } : { skip: true }}
   out:fadeAt|global={animate ? { step: 'exit' } : { skip: true }}
   onoutrostart={block}
   onintrostart={restore}

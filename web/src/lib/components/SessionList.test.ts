@@ -483,7 +483,7 @@ it('renders phone Sessions as calm cards with a visible actions trigger', () => 
   });
   const card = view.container.querySelector('.row')!;
   expect(card.className).toContain('rounded-xl bg-surface-1/60');
-  expect(card.className).toContain('active:scale-[0.985]');
+  expect(card.className).toContain('active:scale-[0.98]');
   expect(screen.getByRole('button', { name: 'Session actions' }).className).toContain('size-8');
   expect(view.getByText('x · now')).toBeTruthy();
 });
@@ -717,4 +717,28 @@ it('suppresses row enter animations on initial mount and while scrolling', async
   await Promise.resolve();
   await Promise.resolve();
   expect(rowAnimateCalls().slice(before).some((call) => call.target === newRow)).toBe(false);
+});
+it('fades in filtered rows when a sidebar filter changes', async () => {
+  setFlipTokens();
+  installFlipGeometry();
+  const now = Date.now();
+  const view = render(SessionList, {
+    ...base,
+    projects: [{ id: 'p', name: 'P', root: '/p', tools: [] }],
+    projectId: 'p',
+    statuses: { a: 'working' },
+    sessions: [
+      { id: 'a', projectId: 'p', title: 'Working row', model: 'x', createdAt: 0, updatedAt: now - 1000 },
+      { id: 'b', projectId: 'p', title: 'Idle row', model: 'x', createdAt: 0, updatedAt: now - 2000 }
+    ]
+  });
+  await waitFor(() => expect(view.getByText('Idle row')).toBeTruthy());
+  await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+  const before = rowAnimateCalls().length;
+  await fireEvent.click(view.getByRole('radio', { name: 'Active' }));
+  expect(view.getByText('Working row')).toBeTruthy();
+  expect(view.queryByText('Idle row')).toBeNull();
+  await waitFor(() =>
+    expect(rowAnimateCalls().slice(before).some((call) => (call.target as HTMLElement).dataset?.rowKind === 'session')).toBe(true)
+  );
 });

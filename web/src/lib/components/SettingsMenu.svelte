@@ -131,7 +131,7 @@
     style="top: var(--app-header-height, 54px)"
     aria-label="Settings menu"
     use:toBody
-    in:sheetSlide|global={{ side: 'right', step: 'standard' }}
+    in:sheetSlide|global={{ side: 'right', step: 'enter' }}
     out:sheetSlide|global={{ side: 'right', step: 'exit' }}
   >
     <nav aria-label="Menu" class="flex h-full min-h-0 flex-1 flex-col bg-sidebar">

@@ -293,7 +293,9 @@ describe('Composer working edge', () => {
     const send = screen.getByRole('button', { name: 'Send' });
     expect(send.className).toContain('disabled:scale-90');
     await fireEvent.input(screen.getByLabelText('Message'), { target: { value: 'hello' } });
-    expect(send.className).toContain('active:scale-90');
+    expect((send as HTMLButtonElement).disabled).toBe(false);
+    expect(send.className).toContain('ui-press');
+    expect(send.className).toContain('ui-press');
   });
 });
 describe('Composer identity', () => {

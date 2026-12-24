@@ -189,7 +189,7 @@
 <style>
   @media (max-width: 639px) {
     .sheet {
-      animation: sheet-up var(--dur-standard) var(--ease-smooth);
+      animation: sheet-up var(--dur-enter) var(--ease-smooth);
     }
   }
 

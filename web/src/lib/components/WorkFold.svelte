@@ -36,7 +36,7 @@
   const rowClass =
     'group/row flex min-h-[44px] w-full items-center gap-2 overflow-hidden rounded-xl px-2.5 py-1.5 text-left select-none transition-colors hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-border focus-visible:outline-none sm:min-h-[32px]';
   const cardClass = $derived(
-    `w-full overflow-hidden rounded-2xl border bg-surface-card shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-colors duration-200 ${
+    `w-full overflow-hidden rounded-2xl border bg-surface-card shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-colors duration-[var(--dur-micro)] ${
       live && !line.failed
         ? 'border-brand/35'
         : failed
@@ -166,7 +166,7 @@
             : 'text-accent-local-fg'}"
         >{elapsed}</span>
         <ChevronUp
-          class="h-3.5 w-3.5 shrink-0 text-fg-4 transition-transform duration-250 ease-[var(--ease-fluid)] {open
+          class="h-3.5 w-3.5 shrink-0 text-fg-4 transition-transform duration-[var(--dur-base)] ease-[var(--ease-fluid)] {open
             ? 'rotate-180'
             : ''}"
           aria-hidden="true"
@@ -193,7 +193,7 @@
           >
         </span>
         <ChevronUp
-          class="h-3.5 w-3.5 shrink-0 text-fg-4 transition-transform duration-250 ease-[var(--ease-fluid)] {open
+          class="h-3.5 w-3.5 shrink-0 text-fg-4 transition-transform duration-[var(--dur-base)] ease-[var(--ease-fluid)] {open
             ? 'rotate-180'
             : ''}"
           aria-hidden="true"

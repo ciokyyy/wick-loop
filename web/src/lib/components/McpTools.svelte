@@ -9,7 +9,7 @@
   import { toast } from '$lib/toast';
   import { api } from '$lib/api';
   import type { BuiltinTool, McpServer, Project } from '$lib/api/types';
-  import { rise } from '$lib/motion';
+  import { fadeAt } from '$lib/motion';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import AddMcpServer from './AddMcpServer.svelte';
   import Button from './ui/button.svelte';
@@ -223,15 +223,19 @@
     {#if loading}
       <p class="text-[12px] text-fg-3">Loading…</p>
     {:else if shown.length}
-      <ScrollList label="MCP servers" maxHeight="max-h-[300px]">
-        <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card" in:rise={{ amount: 5 }}>
-          {#each listed as server (`${server.name}:${revision}`)}
-            {@render serverRow(server)}
-          {:else}
-            <li class="px-3 py-2 text-[12px] text-fg-3">No MCP servers match these filters.</li>
-          {/each}
-        </ul>
-      </ScrollList>
+      {#key `${query}|${enabledOnly}`}
+        <div in:fadeAt|global={{ step: 'fast' }}>
+          <ScrollList label="MCP servers" maxHeight="max-h-[300px]">
+            <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border/80 bg-surface-1/85 shadow-card">
+              {#each listed as server (`${server.name}:${revision}`)}
+                {@render serverRow(server)}
+              {:else}
+                <li class="px-3 py-2 text-[12px] text-fg-3">No MCP servers match these filters.</li>
+              {/each}
+            </ul>
+          </ScrollList>
+        </div>
+      {/key}
     {:else if !error}
       <p class="text-[12px] text-fg-3">No MCP servers are configured.</p>
     {/if}

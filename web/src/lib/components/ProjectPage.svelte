@@ -54,7 +54,7 @@
       {#if tab === 'sessions'}
         <div
           class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-          in:viewSwap|global={{ axis: 'x', direction: tabDirection, step: 'fast' }}
+          in:viewSwap|global={{ axis: 'x', direction: tabDirection, step: 'standard' }}
           out:fadeAt|global={{ step: 'exit' }}
           onoutrostart={blockOutgoingLayer}
           onintrostart={restoreIncomingLayer}

@@ -73,12 +73,12 @@ const readDuration = (step: Step) => {
 export function motionParams(step: Step = 'standard') {
   const ms = readDuration(step);
   const duration = prefersReducedMotion() || !(ms > 0) ? 0 : ms;
-  const curve = token('--ease-out-expo') || token('--ease-smooth');
+  const curve = token(step === 'exit' ? '--ease-exit' : '--ease-out-expo') || token('--ease-smooth');
   return { duration, easing: cubicBezier(curve) };
 }
 
 export function slide(_node: Element | null, options: SlideOptions = {}): TransitionConfig {
-  const { axis = 'y', amount = 8, step = 'emphasis', delay = 0 } = options;
+  const { axis = 'y', amount = 8, step = 'enter', delay = 0 } = options;
   const { duration, easing } = motionParams(step);
   return {
     duration,
@@ -139,10 +139,11 @@ export function openuiReveal(
   options: { skip?: boolean; delay?: number } = {},
 ): TransitionConfig {
   if (options.skip || prefersReducedMotion()) return { duration: 0 };
+  const { duration, easing } = motionParams('enter');
   return {
-    duration: 320,
+    duration,
     delay: options.delay ?? 0,
-    easing: expoOut(),
+    easing,
     css: (t) =>
       `opacity:${t};transform:translateY(${((1 - t) * 8).toFixed(2)}px);`
   };
@@ -261,7 +262,7 @@ type OverlayOptions = { step?: Step; skip?: boolean };
 export function popPanel(_node: Element | null, options: OverlayOptions = {}): TransitionConfig {
   if (options.skip) return { duration: 0 };
   if (isReducedMotion()) return { duration: 0, css: (t) => `opacity: ${t};` };
-  const { duration, easing } = motionParams(options.step ?? 'standard');
+  const { duration, easing } = motionParams(options.step ?? 'fast');
   return {
     duration,
     easing,
@@ -274,7 +275,7 @@ type ViewSwapOptions = OverlayOptions & { axis?: 'x' | 'y'; direction?: 1 | -1 }
 export function viewSwap(_node: Element | null, options: ViewSwapOptions = {}): TransitionConfig {
   if (options.skip) return { duration: 0 };
   if (isReducedMotion()) return { duration: 0, css: (t) => `opacity: ${t};` };
-  const { duration, easing } = motionParams(options.step ?? 'enter');
+  const { duration, easing } = motionParams(options.step ?? 'standard');
   const axis = options.axis ?? 'y';
   const direction = options.direction ?? 1;
   return {
@@ -303,10 +304,10 @@ export function sheetSlide(
 ): TransitionConfig {
   if (options.skip) return { duration: 0 };
   if (isReducedMotion()) return { duration: 0, css: (t) => `opacity: ${t};` };
-  const duration = options.step ? motionParams(options.step).duration : 320;
+  const { duration, easing } = motionParams(options.step ?? 'enter');
   return {
     duration,
-    easing: expoOut(),
+    easing,
     css: (t) => {
       const pct = ((1 - t) * 100).toFixed(2);
       const transform = t >= 1 ? 'none' : options.side === 'right' ? `translateX(${pct}%)` : `translateY(${pct}%)`;

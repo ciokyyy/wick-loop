@@ -123,7 +123,7 @@ it('slides tab panels horizontally and blocks the departing panel', async () => 
   await waitFor(() => expect(stage!.children.length).toBe(2));
   const incoming = held.find((a) => JSON.stringify(a.keyframes).includes('translateX(14.00px)'));
   expect(incoming).toBeTruthy();
-  expect(Number(incoming!.options.duration)).toBe(180);
+  expect(Number(incoming!.options.duration)).toBe(240);
   expect(held.some((a) => a.target === stage!.firstElementChild && Number(a.options.duration) === 170)).toBe(true);
   const outgoing = stage!.firstElementChild as HTMLElement;
   expect(outgoing.inert).toBe(true);

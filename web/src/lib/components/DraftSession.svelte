@@ -92,7 +92,7 @@
           <button
             type="button"
             aria-label={starter.label}
-            class="group flex min-h-[112px] flex-col items-start gap-1 rounded-2xl border border-white/[0.08] bg-surface-card p-4 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-brand/35 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_14px_34px_-18px_rgba(235,83,36,0.45)]"
+            class="group flex min-h-[112px] flex-col items-start gap-1 rounded-2xl border border-white/[0.08] bg-surface-card p-4 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-[transform,border-color,box-shadow] duration-[var(--dur-fast)] hover:-translate-y-0.5 hover:border-brand/35 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_14px_34px_-18px_rgba(235,83,36,0.45)]"
             onclick={() => { seed = starter.text; }}
           >
             <span class="font-mono text-[10px] tracking-[0.08em] uppercase {starter.kicker.class}">{starter.kicker.label}</span>

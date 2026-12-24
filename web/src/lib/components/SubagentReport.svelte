@@ -114,7 +114,7 @@
               class="ui-focus-ring flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-1 text-[11px] text-fg-3 select-none hover:bg-surface-2 hover:text-fg-2"
             >
               Full report
-              <ChevronDown class="size-3.5 transition-transform duration-150 {openKeys[entry.key] ? 'rotate-180' : ''}" />
+              <ChevronDown class="size-3.5 transition-transform duration-[var(--dur-fast)] {openKeys[entry.key] ? 'rotate-180' : ''}" />
             </button>
           {/if}
         </div>

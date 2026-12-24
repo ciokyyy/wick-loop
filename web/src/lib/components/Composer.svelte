@@ -423,7 +423,7 @@
               <img
                 src={item.url}
                 alt={item.file.name}
-                class="h-16 w-16 object-cover transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none"
+                class="h-16 w-16 object-cover transition-transform duration-[var(--dur-fast)] group-hover:scale-105 motion-reduce:transition-none"
               />
             </div>
             <button
@@ -684,7 +684,7 @@
             label={action === 'steer' ? 'Steer' : 'Send'}
             shortcut="↵"
             side="top"
-            class={cn('ui-press inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-brand px-0 font-display text-[12.5px] font-semibold text-brand-fg shadow-[0_8px_22px_-6px_rgba(235,83,36,0.8)] transition-colors group hover:bg-brand-strong sm:h-8 sm:w-auto sm:px-3.5', MOTION_CLASS.press, 'active:scale-90 disabled:scale-90 disabled:opacity-40 aria-disabled:scale-90 aria-disabled:opacity-40 max-sm:disabled:scale-100 max-sm:aria-disabled:scale-100')}
+            class={cn('ui-press inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-brand px-0 font-display text-[12.5px] font-semibold text-brand-fg shadow-[0_8px_22px_-6px_rgba(235,83,36,0.8)] transition-colors group hover:bg-brand-strong sm:h-8 sm:w-auto sm:px-3.5', MOTION_CLASS.press, 'disabled:scale-90 disabled:opacity-40 aria-disabled:scale-90 aria-disabled:opacity-40 max-sm:disabled:scale-100 max-sm:aria-disabled:scale-100')}
             disabled={!canSend}
             onclick={() => void submit()}
           >

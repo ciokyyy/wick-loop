@@ -55,7 +55,7 @@
         </div>
         <div class="h-2 overflow-hidden rounded-full bg-[#1C2132]">
           <div
-            class="h-full rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none"
+        class="h-full rounded-full transition-[width] duration-[var(--dur-base)] ease-out motion-reduce:transition-none"
             style="width: {widthPercent(item)}%; background: {FILLS[index % FILLS.length]};"
           ></div>
         </div>

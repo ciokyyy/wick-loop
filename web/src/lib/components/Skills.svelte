@@ -3,7 +3,7 @@
   import type { SkillSummary } from '$lib/api/types';
   import { Input } from '@ui-sdk/svelte/input';
   import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/svelte/segmented-control';
-  import { rise } from '$lib/motion';
+  import { fadeAt } from '$lib/motion';
   import { pluginStore } from '$lib/plugins/store.svelte';
   import Icon from './Icon.svelte';
   import ScrollList from './ui/scroll-list.svelte';
@@ -82,7 +82,8 @@
     </div>
   {/if}
 
-  <div class="grid gap-3" in:rise={{ amount: 5 }}>
+  {#key `${origin}|${query}`}
+  <div class="grid gap-3" in:fadeAt|global={{ step: 'fast' }}>
     {#each [{ label: 'This project', list: scope }, { label: 'Global', list: shared }] as group (group.label)}
       <div class="grid gap-1.5">
         <p class="px-1 pt-1 text-[11px] font-medium text-fg-3">
@@ -116,4 +117,5 @@
       </div>
     {/each}
   </div>
+  {/key}
 </section>

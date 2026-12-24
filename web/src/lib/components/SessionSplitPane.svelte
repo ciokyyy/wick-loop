@@ -684,7 +684,7 @@
       {#key activeTab.id}
         <div
           class="col-start-1 row-start-1 min-h-0 min-w-0 flex-1 {activeTab.id === HUB || activeTab.panel?.frameless ? 'overflow-hidden' : 'overflow-auto'}"
-          in:viewSwap|global={isReducedMotion() ? { skip: true } : { axis: 'x', direction: tabDirection, step: 'fast' }}
+          in:viewSwap|global={isReducedMotion() ? { skip: true } : { axis: 'x', direction: tabDirection, step: 'standard' }}
           out:fadeAt|global={isReducedMotion() ? { skip: true } : { step: 'exit' }}
           onoutrostart={blockOutgoingLayer}
           onintrostart={restoreIncomingLayer}

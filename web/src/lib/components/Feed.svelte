@@ -233,7 +233,7 @@
         {@const seg = segs[row.index]}
         {#if seg}
           <div
-            class="flex min-w-0 flex-col rounded-xl pb-0.5 transition-colors duration-300"
+            class="flex min-w-0 flex-col rounded-xl pb-0.5 transition-colors duration-[var(--dur-base)]"
             class:bg-surface-2={!!flash && segHas(flash, seg)}
             data-index={row.index}
             data-flash={flash && segHas(flash, seg) ? 'true' : undefined}
@@ -268,7 +268,7 @@
 
 
   {#if !stick}
-    <div class="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center" transition:viewSwap>
+    <div class="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center" transition:viewSwap|global={{ skip: hydrating }}>
       <button
         type="button"
         class="jump-pill pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-1/85 px-3 py-1 text-[12px] font-medium text-fg-2 shadow-popover backdrop-blur-md hover:bg-surface-2"

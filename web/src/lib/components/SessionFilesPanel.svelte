@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api } from '$lib/api';
   import type { SessionFileEntry, SessionFiles } from '$lib/api/types';
-  import { slide } from '$lib/motion';
+  import { collapse } from '$lib/motion';
   import {
     ScrollArea,
     ScrollAreaContent,
@@ -160,7 +160,7 @@
                   aria-expanded={open}
                   onclick={() => toggle(entry.path)}
                 >
-                  <ChevronRight class="size-3.5 shrink-0 text-fg-soft transition-transform duration-150 {open ? 'rotate-90' : ''}" />
+                  <ChevronRight class="size-3.5 shrink-0 text-fg-soft transition-transform duration-[var(--dur-fast)] {open ? 'rotate-90' : ''}" />
                   <EntryIcon class="size-3.5 shrink-0 text-fg-soft" />
                   <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-fg-1" title={entry.path}>
                     {entry.path}
@@ -170,7 +170,7 @@
                   <span class="shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold {tone.cls}">{tone.label}</span>
                 </button>
                 {#if open}
-                  <div class="border-t border-white/[0.07] bg-sidebar" transition:slide>
+                  <div class="border-t border-white/[0.07] bg-sidebar" transition:collapse|global>
                     {#if entry.diff}
                       <ScrollArea type="auto" class="relative overflow-hidden">
                         <ScrollAreaViewport
@@ -186,7 +186,7 @@
                         </ScrollAreaViewport>
                         <ScrollAreaScrollbar
                           orientation="vertical"
-                          class="pointer-events-auto absolute top-1 right-1 bottom-1 z-10 flex w-1.5 touch-none select-none rounded-full bg-white/[0.03] transition-opacity duration-200"
+                          class="pointer-events-auto absolute top-1 right-1 bottom-1 z-10 flex w-1.5 touch-none select-none rounded-full bg-white/[0.03] transition-opacity duration-[var(--dur-fast)]"
                         >
                           <ScrollAreaThumb class="relative flex-1 rounded-full bg-white/[0.16] transition-colors hover:bg-white/[0.28]" />
                         </ScrollAreaScrollbar>
@@ -208,7 +208,7 @@
       </ScrollAreaViewport>
       <ScrollAreaScrollbar
         orientation="vertical"
-        class="pointer-events-auto absolute top-1 right-1 bottom-1 z-10 flex w-1.5 touch-none select-none rounded-full bg-white/[0.03] transition-opacity duration-200"
+        class="pointer-events-auto absolute top-1 right-1 bottom-1 z-10 flex w-1.5 touch-none select-none rounded-full bg-white/[0.03] transition-opacity duration-[var(--dur-fast)]"
       >
         <ScrollAreaThumb class="relative flex-1 rounded-full bg-white/[0.16] transition-colors hover:bg-white/[0.28]" />
       </ScrollAreaScrollbar>

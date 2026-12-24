@@ -16,6 +16,7 @@ const setTokens = () => {
   root.setProperty('--dur-enter', '280ms');
   root.setProperty('--dur-exit', '170ms');
   root.setProperty('--ease-out-expo', 'cubic-bezier(0.22, 1, 0.36, 1)');
+  root.setProperty('--ease-exit', '0.7, 0, 0.84, 0');
   root.setProperty('--ease-smooth', 'cubic-bezier(0.22, 1, 0.36, 1)');
 };
 const reducedMotion = () =>
@@ -36,6 +37,9 @@ describe('motionParams', () => {
     expect(motionParams('exit').duration).toBe(170);
     expect(motionParams('standard').duration).toBe(240);
     expect(motionParams('emphasis').duration).toBe(340);
+    expect(motionParams('exit').easing(0.5)).toBeLessThan(0.5);
+    expect(motionParams('standard').easing(0.5)).toBeGreaterThan(0.5);
+    expect(fadeAt(document.createElement('div'), { step: 'exit' }).easing?.(0.5)).toBeLessThan(0.5);
     const { easing } = motionParams();
     expect([easing(0), easing(1)]).toEqual([0, 1]);
     expect(easing(0.5)).toBeGreaterThan(0.5);
@@ -72,10 +76,10 @@ describe('motionParams', () => {
 });
 
 describe('transitions', () => {
-  it('slide travels on the emphasis step, on either axis', () => {
+  it('slide travels on the enter step, on either axis', () => {
     setTokens();
     const t = slide(null);
-    expect(t.duration).toBe(340);
+    expect(t.duration).toBe(280);
     expect(css(t, 0)).toContain('translateY(8px)');
     expect(css(t, 1)).toContain('translateY(0px)');
     expect(css(slide(null, { axis: 'x', amount: 12 }), 0)).toContain('translateX(12px)');
@@ -102,10 +106,10 @@ describe('transitions', () => {
     }
   });
 
-  it('openuiReveal rises 8px in 320ms without a blur and collapses under reduced motion', () => {
+  it('openuiReveal rises 8px in 280ms without a blur and collapses under reduced motion', () => {
     setTokens();
     const t = openuiReveal(null);
-    expect(t.duration).toBe(320);
+    expect(t.duration).toBe(280);
     expect(css(t, 0)).toContain('opacity:0');
     expect(css(t, 0)).toContain('translateY(8.00px)');
     expect(css(t, 0)).not.toContain('blur');
@@ -211,12 +215,12 @@ describe('unified motion helpers', () => {
   it('popPanel and viewSwap use fluid motion and opacity-only reduced cues', () => {
     setTokens();
     const panel = popPanel(null);
-    expect(panel.duration).toBe(240);
+    expect(panel.duration).toBe(180);
     expect(css(panel, 0)).toContain('translateY(-4.00px)');
     expect(css(panel, 0)).toContain('scale(0.970)');
     expect(popPanel(null, { skip: true }).duration).toBe(0);
     const swap = viewSwap(null);
-    expect(swap.duration).toBe(280);
+    expect(swap.duration).toBe(240);
     expect(css(swap, 0)).toContain('translateY(6.00px)');
     expect(css(swap, 0)).not.toContain('blur');
     reducedMotion();
@@ -231,7 +235,7 @@ describe('unified motion helpers', () => {
   it('viewSwap slides horizontally in both directions and accepts the exit step', () => {
     setTokens();
     const forward = viewSwap(null, { axis: 'x', direction: 1 });
-    expect(forward.duration).toBe(280);
+    expect(forward.duration).toBe(240);
     expect(css(forward, 0)).toContain('opacity: 0');
     expect(css(forward, 0)).toContain('translateX(14.00px)');
     expect(css(forward, 0)).not.toContain('blur');
@@ -244,7 +248,7 @@ describe('unified motion helpers', () => {
   it('sheetSlide travels from the chosen edge with expo easing', () => {
     setTokens();
     const bottom = sheetSlide(null);
-    expect(bottom.duration).toBe(320);
+    expect(bottom.duration).toBe(280);
     expect(css(bottom, 0)).toContain('translateY(100.00%)');
     expect(css(bottom, 0.5)).toContain('translateY(50.00%)');
     expect(css(bottom, 1)).toContain('none');

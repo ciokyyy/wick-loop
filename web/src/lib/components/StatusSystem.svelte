@@ -151,7 +151,7 @@
               stroke-linecap="round"
               stroke-dasharray={C}
               stroke-dashoffset={C * (1 - card.percent / 100)}
-              style="transition: stroke-dashoffset 500ms var(--ease-out-expo), stroke 300ms ease"
+              style="transition: stroke-dashoffset var(--dur-base) var(--ease-out-expo), stroke var(--dur-fast) var(--ease-out-expo)"
             />
           </svg>
         </div>
@@ -172,7 +172,7 @@
           >
             <MeterTrack class="h-1 w-full overflow-hidden rounded-full bg-surface-3">
               <MeterIndicator
-                class="h-full rounded-full transition-[width] duration-500 ease-[var(--ease-out-expo)]"
+            class="h-full rounded-full transition-[width] duration-[var(--dur-base)] ease-[var(--ease-out-expo)]"
                 style="background: {ringStrokeColor(card.percent)}"
               />
             </MeterTrack>

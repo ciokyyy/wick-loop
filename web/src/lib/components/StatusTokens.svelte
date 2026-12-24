@@ -862,7 +862,7 @@
             </span>
             <div class="hidden h-1.5 w-28 overflow-hidden rounded-full bg-surface-3 sm:block">
               <div
-                class="h-full rounded-full bg-status-needs transition-[width] duration-500"
+                    class="h-full rounded-full bg-status-needs transition-[width] duration-[var(--dur-base)]"
                 style:width="{Math.max(2, Math.min(100, sink.sharePercent))}%"
               ></div>
             </div>
