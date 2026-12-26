@@ -61,6 +61,12 @@ async function selftest(): Promise<void> {
   ok(approx(costOf({ fresh: 100, cached: 40, cacheCreation: 10, output: 25 }, { inputPerM: 1, outputPerM: 2, cacheReadPerM: 0.1, cacheWritePerM: 0 }), 0.000154), "costOf priced");
   ok(costOf({ fresh: 1, cached: 0, cacheCreation: 0, output: 0 }, null) === null, "costOf unpriced null");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wick-bench-selftest-"));
+    const evDir = path.join(tmp, "ev-data", "sessions", "ses_main", "events");
+    fs.mkdirSync(evDir, { recursive: true });
+    fs.writeFileSync(path.join(evDir, "000000.jsonl"), JSON.stringify({ v: 1, seq: 1, sessionId: "ses_main", kind: "steerDelivered", at: 1, data: { kind: "steer", text: "hi" } }) + "\n");
+    ok(readEvents(path.join(tmp, "ev-data"), "ses_main").nudgeSeen === false, "unrelated steer does not count as nudge");
+    fs.appendFileSync(path.join(evDir, "000000.jsonl"), JSON.stringify({ v: 1, seq: 2, sessionId: "ses_main", kind: "compression", at: 2, data: { action: "nudge", kind: "first" } }) + "\n");
+    ok(readEvents(path.join(tmp, "ev-data"), "ses_main").nudgeSeen === true, "compression nudge event counts");
   try {
     const tasksRoot = path.join(tmp, "tasks");
     const fxDir = path.join(tasksRoot, "fx");
@@ -612,7 +618,7 @@ function readEvents(dataRoot: string, mainId: string): EventTotals {
         let ev: { seq?: number; sessionId?: string; kind?: string; data?: Record<string, unknown> };
         try { ev = JSON.parse(line); } catch { continue; }
         const data = ev.data ?? {};
-        if (ev.kind === "steerDelivered") totals.nudgeSeen = true;
+        if (ev.kind === "compression" && ev.sessionId === mainId && data.action === "nudge") totals.nudgeSeen = true;
         if (ev.kind === "assistantChunk" && ev.sessionId === mainId && typeof data.text === "string") chunks.push({ seq: Number(ev.seq ?? 0), text: data.text });
         if (ev.kind === "usage") {
           const n = (k: string) => Number(data[k] ?? 0) || 0;

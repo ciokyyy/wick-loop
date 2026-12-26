@@ -26,14 +26,31 @@ HC02 spec re-review blocker fix: runOneInner now clears data/, config/, work/ at
 
 HC03 task list (all verify: untouched fails, reference passes):
 
-- long-rename (tasks): fixture; limit 30 min; long; check proves 0 `legacyParse` hits in src/index.ts/docs, exactly 48 `function parseRecord` definitions, and parseRecordNN in all 48 docs/api.md rows.
-- repo-question-digest (tasks): commit c047d533ebe0; limit 10 min; check proves the answer names `store::session_has_event_lines` as the has-events filter for `wick digest --limit`.
-- repo-question-harness (tasks): commit c047d533ebe0; limit 10 min; check proves the answer names `builtin_harness_id_for` as the function that picks the harness process for a new Session.
-- shop-tax-threshold (tasks): fixture; limit 10 min; check proves `subtotal >= TAX_THRESHOLD` in cart.ts (reference also updates invoice.ts/README wording).
+- long-pricing-rules (tasks): fixture (48 modules, prose rule + wrong feeNN each); limit 30 min; long; check runs hidden boundaries-check.ts proving feeNN matches the prose rule at 7 boundary cases per module.
+- repo-question-digest (tasks): commit c047d533ebe0; limit 10 min; setup removes .wick/docs; check proves the answer names `session_has_event_lines` and states oldest-first order (`ascending|oldest|least recently updated`).
+- repo-question-harness (tasks): commit c047d533ebe0; limit 10 min; setup removes .wick/docs; check proves the answer names `builtin_harness_id_for`, the `claude/` prefix, `opencode-go` or `openai-codex`, and the `agy` fallback.
+- shop-tax-threshold (tasks): fixture; limit 10 min; check runs hidden shop-check.ts proving totalWithTax/buildInvoice behaviour at 99.99/100/100.01 and that README/invoice no longer say "over $100".
 - web-feed-attachment (tasks): commit 000fcf8968a6; limit 20 min; check copies feed.test.ts into web/src/lib and proves the vitest repro suite passes.
 - web-grill-progress (tasks): commit dbe9afab827c; limit 20 min; check copies OpenUIBlock.test.ts into web/src/lib/openui and proves the vitest repro suite passes.
 - web-mcp-app-projects (tasks): commit c6d90078cf90; limit 20 min; check copies McpTools.test.ts into web/src/lib/components and proves the vitest repro suite passes.
 - web-panel-back (tasks): commit ac3843f2; limit 20 min; check copies SessionSplitPane.test.ts into web/src/lib/components and proves the vitest repro suite passes.
-- fixture-lint-heading (held-back): fixture; limit 10 min; check proves `heading-skip` is reported for bad.md and good.md exits 0.
-- web-docs-accept (held-back): commit (web fix); limit 20 min; check copies DocsPanel.test.ts into web/src/lib/components and proves the vitest repro suite passes.
-HC03 reviewer fixes: build-log check descriptions rewritten as what-check-proves statements (spec blocker). repo-question-digest reference.txt reworded per spec nit ('prompt events' -> event lines with non-empty-source clarification); check.sh line 3 still requires the word "prompt", so the clarified text keeps it in a historical clause. Verify re-run exit 0, all 10 pass.
+- fixture-lint-heading (held-back): fixture; limit 10 min; check runs the agent lint.mjs on hidden files from the task dir, proving #->### and #->#### jumps rejected and a good file (#/##/###/#) accepted.
+- web-docs-accept (held-back): commit (web fix); limit 20 min; prompt states the three required refusal messages verbatim; check copies DocsPanel.test.ts into web/src/lib/components and proves the repro suite passes.
+HC03 reviewer fixes: build-log check descriptions rewritten as what-check-proves statements (spec blocker). repo-question-digest reference.txt reworded per spec nit ('prompt events' -> event lines with non-empty-source clarification); check.sh line 3 word "prompt" requirement was removed by parent fix 3 below. Verify re-run exit 0, all 10 pass.
+
+## Parent six fixes (D4, 2026-12-26)
+1. web-docs-accept: prompt now states the three required messages verbatim ("Spec is required.", "Add a spec first" for image upload into a new doc, "Frontmatter is required before accepting."); hidden test unchanged.
+2. long-rename replaced by long-pricing-rules: 48 modules, prose rule authoritative, feeNN wrong in 3 sampled ways per module; check runs behaviour via hidden boundaries-check.ts (336 cases); fixture 9,121 lines / 223,366 bytes.
+3. repo-question-digest: prompt asks has-events function name, order, kept end, and no-event-lines fate, saying "event lines"; check greps session_has_event_lines + (ascending|oldest|least recently updated); truncate/prompt greps dropped; reference.txt cleaned.
+4. shop-tax-threshold: hidden shop-check.ts runs totalWithTax/buildInvoice at 99.99/100/100.01 plus a light "over $100" wording grep. fixture-lint-heading: check runs agent lint.mjs on hidden files from the task dir (#->###, deep #->#### rejected; good file with level decrease accepted).
+5. Both repo questions: setup removes .wick/docs before the agent starts. repo-question-harness check also requires opencode-go|openai-codex.
+6. bench.ts nudgeSeen counts only kind:"compression" events with data.action:"nudge" (proxy fold-nudge trace, crates/proxy/src/turn.rs publish_prepare_events); steerDelivered no longer counts. Selftest: steerDelivered-only -> false, compression nudge -> true (72 passed).
+
+Alt-solution proofs (a correct solution written differently from the reference passes each changed check):
+- long-pricing-rules: table-driven fee bodies (tier rows + findIndex instead of if-chains) on a scratch copy -> boundaries-check exit 0 ("pricing behaviour ok").
+- shop-tax-threshold: for-loop subtotal + early return in cart.ts, "orders of $100 or more" wording -> shop-check exit 0; "over $100" grep clean.
+- fixture-lint-heading: regex + prev-level lint.mjs -> hidden-bad=1, hidden-deep=1, hidden-good=0.
+- repo-question-digest: alt answer.txt naming session_has_event_lines with "oldest first" wording -> name/order greps pass, "prompt" absent.
+- repo-question-harness: alt answer.txt naming openai-codex (not opencode-go) -> all required words present.
+- web-docs-accept: check itself unchanged (only the prompt gained the required strings, which the hidden test asserts); reference passes via verify.
+Verify re-run after six fixes: `bun scripts/bench.ts verify` EXIT 0, all 10 untouchedFail=true referencePass=true (/tmp/hc03-verify4.log). Two fix iterations: boundaries-check.ts import paths/booleans, then check.sh copy target ./src/.
