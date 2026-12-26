@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 blocked_by: [03]
 starting_point: b334bd448aaabc7eeaed71622f00a60f36b2cb6d
 review: pass
@@ -20,7 +20,8 @@ The Muse Ember overlay (`model.muse-ember` and `nudge.model.muse-ember`) is on f
 - [x] Arms A1 and A2 use the shipped prompts. Arm B switches off only the two overlay prompts, and the recorded prompt hashes prove it.
 - [x] After repeat 1 (24 runs) the stop conditions are checked and the result is written to `build-log.md`. Replaced tasks start a new experiment name; rows are never mixed.
 - [x] The full experiment has 72 rows, or the row says which stop ended it. Priced usage of all experiments together stays at or below $5.
-- [ ] A win or loss is confirmed on the 2 held-back tasks (A1 and B, 3 repeats each) before it is reported as such.
+- [x] A win or loss is confirmed on the 2 held-back tasks (A1 and B, 3 repeats each) before it is reported as such.
+  Held-back rerun (overlay-heldback-rerun, parent waiver of all-or-none for reruns): web-docs-accept and fixture-lint-heading, A1 and B both 3/3 — agrees with no difference.
   Held-back note: the all-or-none stop fired after repeat 1 (A1 passed both held-back tasks), so repeats 2-3 did not run. Repeat 1 agrees with the main verdict: A1 and B both pass both tasks (no difference). See build-log HC04 full experiment results.
 - [x] The longest and the cheapest successful runs are read for cheating, such as looking up the public repository. The finding is recorded.
 - [x] `.wick/docs/measurements.md` has the row: date, wick version, model, arms, numbers, verdict and decision "Sebastian decides". `bun scripts/bench.ts report <results.jsonl>` reproduces the numbers.
