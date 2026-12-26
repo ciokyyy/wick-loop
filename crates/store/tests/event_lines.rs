@@ -52,3 +52,47 @@ async fn reads_a_live_and_an_archived_session() {
     let archived = store::session_event_lines(&data_root, "ses_1");
     assert_eq!(archived, live);
 }
+
+#[test]
+fn has_event_lines_covers_live_archive_and_legacy_sources() {
+    let dir = tempdir().unwrap();
+    let root = DataRoot::new(dir.path());
+
+    let live_dir = root.session_events_dir("ses_live");
+    std::fs::create_dir_all(&live_dir).unwrap();
+    std::fs::write(live_dir.join("000000.jsonl"), b"{}\n").unwrap();
+    assert!(store::session_has_event_lines(&root, None, "ses_live"));
+
+    let empty_dir = root.session_events_dir("ses_empty");
+    std::fs::create_dir_all(&empty_dir).unwrap();
+    std::fs::write(empty_dir.join("000000.jsonl"), b"").unwrap();
+    assert!(!store::session_has_event_lines(&root, None, "ses_empty"));
+
+    let legacy = root.session_archive_file("ses_legacy");
+    std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+    std::fs::write(&legacy, b"x").unwrap();
+    assert!(store::session_has_event_lines(&root, None, "ses_legacy"));
+    assert!(!store::session_has_event_lines(&root, None, "ses_missing"));
+
+    let db = store::archive_db::ArchiveDb::open(&root.archive_db_file()).unwrap();
+    db.put_file("ses_arch", "events/000000.jsonl", b"{}\n")
+        .unwrap();
+    db.put_file("ses_zero", "events/000000.jsonl", b"").unwrap();
+    db.put_file("ses_meta", "meta.json", b"{}").unwrap();
+    let readonly = store::archive_db::ArchiveDb::open_readonly(&root.archive_db_file()).unwrap();
+    assert!(store::session_has_event_lines(
+        &root,
+        Some(&readonly),
+        "ses_arch"
+    ));
+    assert!(!store::session_has_event_lines(
+        &root,
+        Some(&readonly),
+        "ses_zero"
+    ));
+    assert!(!store::session_has_event_lines(
+        &root,
+        Some(&readonly),
+        "ses_meta"
+    ));
+}

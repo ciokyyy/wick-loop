@@ -113,3 +113,19 @@ async fn an_indexed_event_log_records_each_append_but_not_chunks() {
     assert_eq!(hits.len(), 1, "{hits:?}");
     assert_eq!(hits[0].kind, "compression");
 }
+
+#[test]
+fn has_event_file_requires_events_name_and_nonempty_blob() {
+    let dir = tempdir().unwrap();
+    let db = ArchiveDb::open(&dir.path().join("archive.db")).unwrap();
+    db.put_file("ses_1", "events/000000.jsonl", b"{}\n")
+        .unwrap();
+    db.put_file("ses_2", "events/000000.jsonl", b"").unwrap();
+    db.put_file("ses_3", "spill/a.log", b"data").unwrap();
+    db.put_file("ses_4", "events/notes.txt", b"data").unwrap();
+    assert!(db.has_event_file("ses_1").unwrap());
+    assert!(!db.has_event_file("ses_2").unwrap());
+    assert!(!db.has_event_file("ses_3").unwrap());
+    assert!(!db.has_event_file("ses_4").unwrap());
+    assert!(!db.has_event_file("ses_missing").unwrap());
+}

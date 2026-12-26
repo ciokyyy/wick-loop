@@ -106,13 +106,14 @@ pub fn digest(roots: &Roots, args: &DigestArgs) -> Result<Digest> {
             .filter_map(|entry| entry.cost.map(|cost| (entry.id, cost)))
             .collect();
     let (sessions, total) = select(&root, &metas, args, since, limit);
-    let through = sessions.last().map_or(since, |(meta, _)| meta.updated_at);
+    let through = sessions.last().map_or(since, |meta| meta.updated_at);
     let window = (since, through);
     let redactor = Redactor::new(roots.env_file.as_deref());
     let mut totals = Totals::default();
     let mut rendered = Vec::new();
     let mut dirs = Vec::new();
-    for (meta, lines) in &sessions {
+    for meta in &sessions {
+        let lines = store::session_event_lines(&root, &meta.id);
         let children = children_of(&metas, &meta.id);
         dirs.push(root.session_dir(&meta.id));
         dirs.extend(children.iter().map(|child| root.session_dir(&child.id)));
@@ -121,7 +122,7 @@ pub fn digest(roots: &Roots, args: &DigestArgs) -> Result<Digest> {
             redactor.apply(&render_session(
                 &root,
                 meta,
-                lines,
+                &lines,
                 &projects,
                 &children,
                 &metas,
@@ -153,26 +154,29 @@ pub fn digest(roots: &Roots, args: &DigestArgs) -> Result<Digest> {
     })
 }
 
-/// The selected Sessions with their event lines, oldest first, and the match count.
+/// Event lines load in digest() one Session at a time, after the limit applies.
 fn select(
     root: &DataRoot,
     metas: &[SessionMeta],
     args: &DigestArgs,
     since: u64,
     limit: usize,
-) -> (Vec<(SessionMeta, Vec<String>)>, usize) {
+) -> (Vec<SessionMeta>, usize) {
     let explicit = args.session.is_some();
-    let mut found: Vec<(SessionMeta, Vec<String>)> = metas
+    let db_file = root.archive_db_file();
+    let db = db_file
+        .exists()
+        .then(|| store::archive_db::ArchiveDb::open_readonly(&db_file).ok())
+        .flatten();
+    let mut found: Vec<SessionMeta> = metas
         .iter()
         .filter(|meta| args.session.as_ref().is_none_or(|id| &meta.id == id))
         .filter(|meta| explicit || meta.reviewer.is_none())
         .filter(|meta| explicit || meta.updated_at > since)
-        .filter_map(|meta| {
-            let lines = store::session_event_lines(root, &meta.id);
-            (explicit || !lines.is_empty()).then(|| (meta.clone(), lines))
-        })
+        .filter(|meta| explicit || store::session_has_event_lines(root, db.as_ref(), &meta.id))
+        .cloned()
         .collect();
-    found.sort_by_key(|(meta, _)| (meta.updated_at, meta.id.clone()));
+    found.sort_by_key(|meta| (meta.updated_at, meta.id.clone()));
     let total = found.len();
     if !explicit {
         found.truncate(limit);

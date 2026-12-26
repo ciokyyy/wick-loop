@@ -549,3 +549,85 @@ async fn a_request_without_duration_ms_is_not_timed() {
         report.index
     );
 }
+
+#[tokio::test]
+async fn digest_does_not_read_event_files_outside_the_limit() {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let project = tmp.path().join("proj");
+    fs::create_dir_all(&project).unwrap();
+    fs::create_dir_all(&data).unwrap();
+    fs::write(
+        data.join("projects.json"),
+        json!([{"id": "p1", "name": "P", "root": project}]).to_string(),
+    )
+    .unwrap();
+    let global = tmp.path().join("global");
+    fs::create_dir_all(&global).unwrap();
+    let now = now_ms();
+    let root = DataRoot::new(data.clone());
+    let sessions = SessionsStore::load(root.clone()).await.unwrap();
+    for (id, updated) in [
+        ("ses_1", now - 4000),
+        ("ses_2", now - 3000),
+        ("ses_3", now - 2000),
+        ("ses_fifo", now - 1000),
+    ] {
+        sessions.insert(meta(id, updated, None)).await.unwrap();
+    }
+    for id in ["ses_1", "ses_2", "ses_3"] {
+        append(
+            &root,
+            id,
+            vec![(EventKind::Prompt, json!({"text": "work"}))],
+        )
+        .await;
+    }
+    let fifo_dir = root.session_events_dir("ses_fifo");
+    fs::create_dir_all(&fifo_dir).unwrap();
+    let fifo = fifo_dir.join("000000.jsonl");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap();
+    assert!(made.success(), "mkfifo failed");
+
+    let (tx, rx) = mpsc::channel();
+    let thread_roots = Roots {
+        data_root: data.clone(),
+        global: global.clone(),
+        env_file: None,
+    };
+    std::thread::spawn(move || {
+        let _ = tx.send(
+            digest(
+                &thread_roots,
+                &DigestArgs {
+                    since: None,
+                    limit: Some(2),
+                    session: None,
+                    out: None,
+                },
+            )
+            .map(|report| {
+                (
+                    report.line,
+                    report
+                        .sessions
+                        .into_iter()
+                        .map(|(id, _)| id)
+                        .collect::<Vec<_>>(),
+                )
+            }),
+        );
+    });
+    let (line, ids) = rx
+        .recv_timeout(Duration::from_secs(15))
+        .expect("digest did not return: it reads event files outside the limit")
+        .unwrap();
+    assert!(line.contains("shown 2 of 3"), "{line}");
+    assert_eq!(ids, vec!["ses_1".to_string(), "ses_2".to_string()]);
+}

@@ -66,6 +66,15 @@ impl ArchiveDb {
         })
     }
 
+    pub fn open_readonly(path: &Path) -> Result<Self, ArchiveDbError> {
+        let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        conn.busy_timeout(std::time::Duration::from_secs(10))?;
+        conn.pragma_update(None, "mmap_size", 0)?;
+        Ok(Self {
+            conn: Mutex::new(conn),
+        })
+    }
+
     fn conn(&self) -> Result<MutexGuard<'_, Connection>, ArchiveDbError> {
         self.conn.lock().map_err(|_| ArchiveDbError::Poisoned)
     }
@@ -127,6 +136,18 @@ impl ArchiveDb {
             .conn()?
             .query_row(
                 "SELECT 1 FROM file WHERE session_id = ?1 LIMIT 1",
+                [session],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
+    }
+
+    pub fn has_event_file(&self, session: &str) -> Result<bool, ArchiveDbError> {
+        Ok(self
+            .conn()?
+            .query_row(
+                "SELECT 1 FROM file JOIN blob USING(hash) WHERE file.session_id = ?1 AND substr(file.name, 1, 7) = 'events/' AND substr(file.name, -6) = '.jsonl' AND blob.raw > 0 LIMIT 1",
                 [session],
                 |_| Ok(()),
             )

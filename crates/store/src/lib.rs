@@ -13,7 +13,7 @@ pub mod tool_keys;
 pub use archive::{ArchivalConfig, ArchivalError, ArchivalSweeper, SweepReport};
 pub use coalesce::{CoalescedWriter, EventCoalescer};
 pub use data_root::DataRoot;
-pub use event_log::{session_event_lines, EventLog};
+pub use event_log::{session_event_lines, session_has_event_lines, EventLog};
 pub use plugin_secrets::PluginSecretsStore;
 pub use projects::{
     valid_tool_name, Project, ProjectKind, ProjectTool, ProjectToolKind, ProjectsStore, ToolPolicy,

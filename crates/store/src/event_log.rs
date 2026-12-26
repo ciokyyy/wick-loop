@@ -463,6 +463,35 @@ async fn last_segment_state(dir: &Path, segments: &[Segment]) -> Result<(u64, u6
     Ok((max_seq, bytes))
 }
 
+pub fn session_has_event_lines(
+    root: &crate::DataRoot,
+    db: Option<&ArchiveDb>,
+    session_id: &str,
+) -> bool {
+    let events_dir = root.session_events_dir(session_id);
+    if events_dir.is_dir() {
+        let live = std::fs::read_dir(&events_dir)
+            .ok()
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|entry| {
+                entry.path().extension().and_then(|ext| ext.to_str()) == Some("jsonl")
+                    && entry
+                        .metadata()
+                        .is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+            });
+        if live {
+            return true;
+        }
+    }
+    if db.is_some_and(|db| db.has_event_file(session_id).unwrap_or(false)) {
+        return true;
+    }
+    let archive = root.session_archive_file(session_id);
+    std::fs::metadata(&archive).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+}
+
 pub fn session_event_lines(root: &crate::DataRoot, session_id: &str) -> Vec<String> {
     let events_dir = root.session_events_dir(session_id);
     if events_dir.is_dir() {
@@ -488,7 +517,7 @@ pub fn session_event_lines(root: &crate::DataRoot, session_id: &str) -> Vec<Stri
     let db_file = root.archive_db_file();
     if let Some(db) = db_file
         .exists()
-        .then(|| ArchiveDb::open(&db_file).ok())
+        .then(|| ArchiveDb::open_readonly(&db_file).ok())
         .flatten()
     {
         let names = db.file_names(session_id).unwrap_or_default();
