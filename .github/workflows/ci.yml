@@ -57,6 +57,9 @@ jobs:
       - name: Canary selftest
         run: bun scripts/canary --selftest
 
+      - name: Bench selftest
+        run: bun scripts/bench.ts --selftest
+
       # The daemon embeds web/build at compile time, so the bundle comes first.
       - name: Web bundle
         working-directory: web

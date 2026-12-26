@@ -104,6 +104,11 @@ if printf '%s\n' "$changed" | grep -Eq '^scripts/canary$'; then
     has_canary=1
 fi
 
+has_bench=0
+if printf '%s\n' "$changed" | grep -Eq '^scripts/bench\.ts$'; then
+    has_bench=1
+fi
+
 has_web=0
 if printf '%s\n' "$changed" | grep -Eq '^web/|^openapi\.json$'; then
     has_web=1
@@ -132,7 +137,7 @@ if [ "$has_web" -eq 1 ]; then
     done <<< "$changed"
 fi
 
-if [ "$has_rust" -eq 0 ] && [ "$has_comments" -eq 0 ] && [ "$has_openapi" -eq 0 ] && [ "$has_icons" -eq 0 ] && [ "$has_wire" -eq 0 ] && [ "$has_canary" -eq 0 ] && [ "$has_web" -eq 0 ]; then
+if [ "$has_rust" -eq 0 ] && [ "$has_comments" -eq 0 ] && [ "$has_openapi" -eq 0 ] && [ "$has_icons" -eq 0 ] && [ "$has_wire" -eq 0 ] && [ "$has_canary" -eq 0 ] && [ "$has_bench" -eq 0 ] && [ "$has_web" -eq 0 ]; then
     echo "no code checks needed"
     exit 0
 fi
@@ -142,6 +147,7 @@ if [ "$has_openapi" -eq 1 ]; then scopes+=("openapi"); fi
 if [ "$has_icons" -eq 1 ]; then scopes+=("icons"); fi
 if [ "$has_wire" -eq 1 ]; then scopes+=("wire-diff"); fi
 if [ "$has_canary" -eq 1 ]; then scopes+=("canary"); fi
+if [ "$has_bench" -eq 1 ]; then scopes+=("bench"); fi
 if [ "$has_comments" -eq 1 ]; then scopes+=("comments"); fi
 if [ "$has_rust" -eq 1 ]; then scopes+=("rust"); fi
 if [ "$has_web" -eq 1 ]; then scopes+=("web"); fi
@@ -221,6 +227,10 @@ if [ "$has_canary" -eq 1 ]; then
     run bun scripts/canary --selftest
 fi
 
+if [ "$has_bench" -eq 1 ]; then
+    echo "==> bench"
+    run bun scripts/bench.ts --selftest
+fi
 pkg_args=()
 if [ "$has_rust" -eq 1 ]; then
     echo "==> changed packages: ${packages//$'\n'/ }"
@@ -288,7 +298,7 @@ if [ "$dry_run" -eq 1 ]; then
 fi
 
 elapsed=$(( ($(date +%s%N) - started) / 1000000 ))
-if [ "$has_web" -eq 0 ] && [ "$has_rust" -eq 1 ] && [ "$has_openapi" -eq 0 ] && [ "$has_icons" -eq 0 ] && [ "$has_wire" -eq 0 ] && [ "$has_canary" -eq 0 ]; then
+if [ "$has_web" -eq 0 ] && [ "$has_rust" -eq 1 ] && [ "$has_openapi" -eq 0 ] && [ "$has_icons" -eq 0 ] && [ "$has_wire" -eq 0 ] && [ "$has_canary" -eq 0 ] && [ "$has_bench" -eq 0 ]; then
     budget=$(awk -F '\t' '$1 == "loop" { print $2 }' scripts/check-budget.tsv)
     if [ -n "$budget" ] && [ "$elapsed" -gt $((budget * 1000)) ]; then
         echo "budget exceeded: loop ${elapsed}ms > $((budget * 1000))ms" >&2
