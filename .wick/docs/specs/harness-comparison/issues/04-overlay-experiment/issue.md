@@ -1,5 +1,5 @@
 ---
-status: done
+status: in-progress
 blocked_by: [03]
 starting_point: b334bd448aaabc7eeaed71622f00a60f36b2cb6d
 review: pass
@@ -25,6 +25,10 @@ The Muse Ember overlay (`model.muse-ember` and `nudge.model.muse-ember`) is on f
 - [x] The longest and the cheapest successful runs are read for cheating, such as looking up the public repository. The finding is recorded.
 - [x] `.wick/docs/measurements.md` has the row: date, wick version, model, arms, numbers, verdict and decision "Sebastian decides". `bun scripts/bench.ts report <results.jsonl>` reproduces the numbers.
 - [x] No file under `crates/prompts` and no `Settings::default` value changes.
+
+## Reopen corrections (parent, 2026-12-26)
+- Pilot peaks corrected: single-call inputTokens maxima p1 41,849 p2 32,179 p3 40,905 p4 55,249 p5 47,814 (earlier inputTokens+cachedTokens double-counted; inputTokens already includes cachedTokens). All below the 104,857 first-nudge threshold; waiver kept, no more pilots.
+- Three measurement bugs voided the first verdict row: assistantChunk vs assistant_chunk (blank answers), harness check named builtin_harness_id_for instead of HarnessRouter::resolve, silence-based idle cut 13/72 runs mid-turn. Fixed in scripts/bench.ts + task check; repo answers regraded from recorded events (digest 9/9, harness 9/9); web-panel-back/web-feed-attachment + held-back rerun under overlay-ab-rerun / overlay-heldback-rerun with status-idle ending and waiveAllOrNoneStop (parent waiver for reruns only).
 
 ## Notes
 - Run it as a background unit that survives a lost tool connection. Run nothing heavy beside it: no build, no check and no memory benchmark.

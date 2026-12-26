@@ -19,7 +19,7 @@ interface TaskDef { name: string; dir: string; commit?: string; fixture?: string
 interface Row { experiment: string; arm: string; task: string; repeat: number; success: boolean; endReason: string; wallMs: number; modelMs: number; calls: number; fresh: number; cached: number; cacheCreation: number; output: number; cost: number | null; promptHashes: Record<string, string>; nudgeSeen: boolean; sha256: { binary: string; settings: string; tasks: string } }
 interface RunOpts { benchRoot: string; bin: string; liveData: string; liveConfig: string; repoRoot: string; idleMs: number; sandbox: boolean; stubEnv?: Record<string, string>; only?: string }
 interface MemoryOpts extends RunOpts { mcp?: boolean; meminfoPath?: string; memoryCounts?: number[]; memoryRepeats?: number; harness?: string }
-interface Experiment { name: string; tasksRoot: string; arms: Record<string, ArmDef>; armNames: string[]; repeats: number; waiveLongNudgeStop?: boolean }
+interface Experiment { name: string; tasksRoot: string; arms: Record<string, ArmDef>; armNames: string[]; repeats: number; waiveLongNudgeStop?: boolean; waiveAllOrNoneStop?: boolean }
 
 function defaultArms(): Record<string, ArmDef> {
   return {
@@ -71,6 +71,8 @@ async function selftest(): Promise<void> {
     ok(readEvents(path.join(tmp, "ev-data"), "ses_main").nudgeSeen === false, "unrelated steer does not count as nudge");
     fs.appendFileSync(path.join(evDir, "000000.jsonl"), JSON.stringify({ v: 1, seq: 2, sessionId: "ses_main", kind: "compression", at: 2, data: { action: "nudge", kind: "first" } }) + "\n");
     ok(readEvents(path.join(tmp, "ev-data"), "ses_main").nudgeSeen === true, "compression nudge event counts");
+    fs.appendFileSync(path.join(evDir, "000000.jsonl"), JSON.stringify({ v: 1, seq: 3, sessionId: "ses_main", kind: "assistant_chunk", at: 3, data: { text: "done" } }) + "\n");
+    ok(readEvents(path.join(tmp, "ev-data"), "ses_main").answerText === "done", "assistant_chunk events form the answer");
   try {
     const tasksRoot = path.join(tmp, "tasks");
     const fxDir = path.join(tasksRoot, "fx");
@@ -91,7 +93,7 @@ async function selftest(): Promise<void> {
     const stub = path.join(tmp, "wick-stub");
     fs.writeFileSync(stub, stubSource());
     fs.chmodSync(stub, 0o755);
-    const opts: RunOpts = { benchRoot: path.join(tmp, "bench"), bin: stub, liveData, liveConfig, repoRoot: tmp, idleMs: 300, sandbox: false };
+    const opts: RunOpts = { benchRoot: path.join(tmp, "bench"), bin: stub, liveData, liveConfig, repoRoot: tmp, idleMs: 60, sandbox: false };
     const exp: Experiment = { name: "selftest-exp", tasksRoot, arms: defaultArms(), armNames: ["A1", "B"], repeats: 1 };
     const rows = await runExperiment(exp, opts);
     ok(rows.length === 2, "stub run wrote 2 rows");
@@ -158,6 +160,18 @@ async function selftest(): Promise<void> {
     try { await runExperiment({ name: "nohash-exp", tasksRoot, arms: defaultArms(), armNames: ["A1"], repeats: 1 }, { ...opts, stubEnv: { WICK_BENCH_STUB_NOHASH: "1" } }); } catch (e) { nohashThrew = /error twice/.test(String(e)); }
     const nohashRows = loadRows(path.join(opts.benchRoot, "runs", "nohash-exp"));
     ok(nohashThrew && nohashRows.length === 2 && nohashRows.every((r) => r.endReason === "error"), "missing prompt hashes stop run as error");
+    const ansRoot = path.join(tmp, "ans-tasks");
+    fs.mkdirSync(path.join(ansRoot, "ans", "fx"), { recursive: true });
+    fs.writeFileSync(path.join(ansRoot, "ans", "fx", "file.txt"), "base\n");
+    fs.writeFileSync(path.join(ansRoot, "ans", "task.json"), JSON.stringify({ fixture: "fx", prompt: "answer", minutes: 1 }));
+    fs.writeFileSync(path.join(ansRoot, "ans", "check.sh"), "grep -qx done \"$ANSWER_FILE\"\n");
+    fs.writeFileSync(path.join(ansRoot, "ans", "reference.txt"), "done\n");
+    let ansThrew = false;
+    try { await runExperiment({ name: "ans-exp", tasksRoot: ansRoot, arms: defaultArms(), armNames: ["A1"], repeats: 1 }, { ...opts, stubEnv: { WICK_BENCH_STUB_NOANSWER: "1" } }); } catch { ansThrew = true; }
+    const ansRows = loadRows(path.join(opts.benchRoot, "runs", "ans-exp"));
+    ok(ansThrew && ansRows.length === 2 && ansRows.every((r) => r.endReason === "error" && !r.success), "empty answer on reference task is error, not failed task");
+    const slowRows = await runExperiment({ name: "slow-exp", tasksRoot: ansRoot, arms: defaultArms(), armNames: ["A1"], repeats: 1 }, { ...opts, stubEnv: { WICK_BENCH_STUB_SLOW: "1" } });
+    ok(slowRows.length === 1 && slowRows[0].endReason === "idle" && slowRows[0].success, "tool call quiet longer than idleMs is not cut off");
     ok(median([3, 1, 2]) === 2 && median([1, 2, 3, 4]) === 2.5, "median of repeats");
     ok(memAvailableKb("MemAvailable:  1572863 kB\n") < MEM_FLOOR_KB && memAvailableKb("MemAvailable: 1572864 kB\n") >= MEM_FLOOR_KB, "memory floor 1.5GB boundary");
     const strippedMcp = JSON.parse(stripFigcraft("{\"mcpServers\":{\"figcraft\":{\"command\":\"x\"},\"keep\":{\"command\":\"y\"}}}" ));
@@ -260,6 +274,7 @@ async function selftest(): Promise<void> {
     ok(stopAfterRepeat1(longRows(false), ["A1"], ["long1"]) !== null, "stop long task no nudge");
     ok(stopAfterRepeat1(longRows(true), ["A1"], ["long1"]) === null, "stop long task nudged continues");
     ok(stopAfterRepeat1(longRows(false), ["A1"], ["long1"], true) === null, "waived long nudge stop continues");
+    ok(stopAfterRepeat1([...mkRows("A1", [[8, 1, 1]]), ...mkRows("A2", [[5, 1, 1]])], ["A1", "A2"], [], false, true) === null, "waived all-or-none stop continues");
     const selfPath = path.resolve(process.argv[1]);
     const cliBench = path.join(tmp, "bench-cli");
     const hbDir = path.join(cliBench, "held-back", "hb-a");
@@ -330,7 +345,7 @@ function stubSource(): string {
     "  if (req.method === \"POST\" && url.pathname === \"/api/sessions\") { const body = await req.json(); const id = \"ses_\" + ++seq; sessions.set(id, { projectId: body.projectId, model: body.model || \"stub/model\" }); return Response.json({ id, title: body.title || \"\", model: body.model || \"stub/model\" }, { status: 201 }); }",
     "  const m = url.pathname.match(/^\\/api\\/sessions\\/([^/]+)\\/prompt$/);",
     "  if (req.method === \"POST\" && url.pathname.includes(\"/api/sessions/\") && url.pathname.endsWith(\"/prompt\") && process.env.WICK_BENCH_STUB_DIE_AFTER_USAGE_ONCE === \"1\") { const uf = path.join(path.dirname(dataRoot), \"stub-usage-count\"); if (!fs.existsSync(uf)) { fs.writeFileSync(uf, \"1\"); const dir0 = path.join(dataRoot, \"sessions\", \"ses_attempt1\", \"events\"); fs.mkdirSync(dir0, { recursive: true }); const u0 = { inputTokens: 150, cachedTokens: 40, cacheCreationTokens: 10, outputTokens: 25, durationMs: 1234 }; fs.writeFileSync(path.join(dir0, \"000000.jsonl\"), JSON.stringify({ v: 1, seq: ++seq, sessionId: \"ses_attempt1\", kind: \"usage\", at: Date.now(), data: u0 }) + String.fromCharCode(10)); process.exit(3); } }",
-    "  if (req.method === \"POST\" && m) { const id = m[1]; const s = sessions.get(id); if (process.env.WICK_BENCH_STUB_HANG === \"1\") { fs.appendFileSync(path.join(path.dirname(dataRoot), \"stub-prompts.log\"), id + \"\\n\"); return Response.json({}, { status: 202 }); } const dir = path.join(dataRoot, \"sessions\", id, \"events\"); fs.mkdirSync(dir, { recursive: true }); const usage = { inputTokens: 150, cachedTokens: 40, cacheCreationTokens: 10, outputTokens: 25, durationMs: 1234, breakdown: { system: 10, toolDefinitions: 5, toolCalls: 0, toolResults: 120, compression: 10, conversation: 5, images: 0, imageCount: 0, estimatedTokens: 150 } }; const ev = (kind, data) => JSON.stringify({ v: 1, seq: ++seq, sessionId: id, kind, at: Date.now(), data }); fs.writeFileSync(path.join(dir, \"000000.jsonl\"), ev(\"prompt\", { text: \"x\" }) + \"\\n\" + ev(\"usage\", usage) + \"\\n\" + ev(\"assistantChunk\", { text: \"done\" }) + \"\\n\"); fs.writeFileSync(path.join(dataRoot, \"sessions\", id, \"meta.json\"), JSON.stringify({ id, model: (s && s.model) || \"stub/model\", promptHashes: hashes() })); const root = (projects.get(s && s.projectId) || {}).root; if (root) fs.writeFileSync(path.join(root, \"file.txt\"), \"fixed\\n\"); fs.appendFileSync(path.join(path.dirname(dataRoot), \"stub-prompts.log\"), id + \"\\n\"); return Response.json({}, { status: 202 }); }",
+    "  if (req.method === \"POST\" && m) { const id = m[1]; const s = sessions.get(id); if (process.env.WICK_BENCH_STUB_HANG === \"1\") { fs.appendFileSync(path.join(path.dirname(dataRoot), \"stub-prompts.log\"), id + \"\\n\"); return Response.json({}, { status: 202 }); } const dir = path.join(dataRoot, \"sessions\", id, \"events\"); fs.mkdirSync(dir, { recursive: true }); const usage = { inputTokens: 150, cachedTokens: 40, cacheCreationTokens: 10, outputTokens: 25, durationMs: 1234, breakdown: { system: 10, toolDefinitions: 5, toolCalls: 0, toolResults: 120, compression: 10, conversation: 5, images: 0, imageCount: 0, estimatedTokens: 150 } }; const ev = (kind, data) => JSON.stringify({ v: 1, seq: ++seq, sessionId: id, kind, at: Date.now(), data }); const first = ev(\"prompt\", { text: \"x\" }) + \"\\n\" + ev(\"status\", { state: \"working\" }) + \"\\n\" + ev(\"usage\", usage) + \"\\n\"; const rest = process.env.WICK_BENCH_STUB_NOANSWER === \"1\" ? ev(\"status\", { state: \"idle\" }) + \"\\n\" : ev(\"assistant_chunk\", { text: \"done\" }) + \"\\n\" + ev(\"status\", { state: \"idle\" }) + \"\\n\"; if (process.env.WICK_BENCH_STUB_SLOW === \"1\") { fs.writeFileSync(path.join(dir, \"000000.jsonl\"), first); setTimeout(() => fs.appendFileSync(path.join(dir, \"000000.jsonl\"), rest), 250); } else fs.writeFileSync(path.join(dir, \"000000.jsonl\"), first + rest); fs.writeFileSync(path.join(dataRoot, \"sessions\", id, \"meta.json\"), JSON.stringify({ id, model: (s && s.model) || \"stub/model\", promptHashes: hashes() })); const root = (projects.get(s && s.projectId) || {}).root; if (root) fs.writeFileSync(path.join(root, \"file.txt\"), \"fixed\\n\"); fs.appendFileSync(path.join(path.dirname(dataRoot), \"stub-prompts.log\"), id + \"\\n\"); return Response.json({}, { status: 202 }); }",
     "  return new Response(\"nf\", { status: 404 });",
     "} });",
     "console.log(\"stub-ready\");",
@@ -397,8 +412,8 @@ function costOf(t: { fresh: number; cached: number; cacheCreation: number; outpu
   return (t.fresh * price.inputPerM + t.cached * price.cacheReadPerM + t.cacheCreation * price.cacheWritePerM + t.output * price.outputPerM) / 1_000_000;
 }
 
-function stopAfterRepeat1(rows: Row[], baselineArms: string[], longTasks: string[] = [], waiveLongNudgeStop: boolean = false): string | null {
-  for (const arm of baselineArms) {
+function stopAfterRepeat1(rows: Row[], baselineArms: string[], longTasks: string[] = [], waiveLongNudgeStop: boolean = false, waiveAllOrNoneStop: boolean = false): string | null {
+  for (const arm of waiveAllOrNoneStop ? [] : baselineArms) {
     const first = rows.filter((r) => r.arm === arm && r.repeat === 1);
     if (first.length === 0) continue;
     if (first.every((r) => r.success)) return "stop: arm " + arm + " passed all tasks in repeat 1";
@@ -632,7 +647,7 @@ function readEvents(dataRoot: string, mainId: string): EventTotals {
         try { ev = JSON.parse(line); } catch { continue; }
         const data = ev.data ?? {};
         if (ev.kind === "compression" && ev.sessionId === mainId && data.action === "nudge") totals.nudgeSeen = true;
-        if (ev.kind === "assistantChunk" && ev.sessionId === mainId && typeof data.text === "string") chunks.push({ seq: Number(ev.seq ?? 0), text: data.text });
+        if (ev.kind === "assistant_chunk" && ev.sessionId === mainId && typeof data.text === "string") chunks.push({ seq: Number(ev.seq ?? 0), text: data.text });
         if (ev.kind === "usage") {
           const n = (k: string) => Number(data[k] ?? 0) || 0;
           const input = n("inputTokens");
@@ -652,6 +667,26 @@ function readEvents(dataRoot: string, mainId: string): EventTotals {
   chunks.sort((a, b) => a.seq - b.seq);
   totals.answerText = chunks.map((c) => c.text).join("");
   return totals;
+}
+
+function latestMainStatus(dataRoot: string, mainId: string, afterAt: number): string | null {
+  const evDir = path.join(dataRoot, "sessions", mainId, "events");
+  if (!fs.existsSync(evDir)) return null;
+  let bestSeq = -1;
+  let state: string | null = null;
+  for (const file of fs.readdirSync(evDir).sort()) {
+    if (!file.endsWith(".jsonl")) continue;
+    for (const line of fs.readFileSync(path.join(evDir, file), "utf8").split("\n")) {
+      if (!line.trim()) continue;
+      let ev: { seq?: number; sessionId?: string; kind?: string; at?: number; data?: Record<string, unknown> };
+      try { ev = JSON.parse(line); } catch { continue; }
+      if (ev.kind !== "status" || ev.sessionId !== mainId) continue;
+      if (Number(ev.at ?? 0) < afterAt) continue;
+      const seq = Number(ev.seq ?? 0);
+      if (seq > bestSeq) { bestSeq = seq; state = typeof ev.data?.state === "string" ? ev.data.state : null; }
+    }
+  }
+  return state;
 }
 
 function latestEventMtime(dataRoot: string): number {
@@ -922,27 +957,29 @@ async function runOneInner(exp: Experiment, task: TaskDef, armName: string, armD
     const ses = await postJson(port, "/api/sessions", { projectId, title: task.name, model: MODEL });
     mainId = String(ses.json.id ?? "");
     if (!mainId) throw new Error("create session returned no id");
+    const promptAt = Date.now();
     await postJson(port, "/api/sessions/" + mainId + "/prompt?async=true", { text: task.prompt });
     const deadline = started + task.minutes * 60_000;
     const pollMs = Math.max(50, Math.min(250, Math.floor(opts.idleMs / 4)));
-    let lastMtime = 0;
-    let quietSince = Date.now();
+    const settleMs = Math.min(2_000, opts.idleMs);
+    let idleSince = 0;
     for (;;) {
       await sleep(pollMs);
       if (child.exitCode !== null) { endReason = "error"; break; }
-      const mtime = latestEventMtime(dataRoot);
-      if (mtime !== lastMtime) { lastMtime = mtime; quietSince = Date.now(); }
       const totals = readEvents(dataRoot, mainId);
       if (totals.inputTotal > TOKEN_CAP) { endReason = "limit"; break; }
       if (Date.now() >= deadline) { endReason = "limit"; break; }
-      if (lastMtime > 0 && Date.now() - quietSince >= opts.idleMs) { endReason = "idle"; break; }
+      if (latestMainStatus(dataRoot, mainId, promptAt) === "idle") {
+        if (!idleSince) idleSince = Date.now();
+        else if (Date.now() - idleSince >= settleMs) { endReason = "idle"; break; }
+      } else idleSince = 0;
     }
   } catch {
     endReason = "error";
   } finally {
     killProc(child); if (activeChild === child) activeChild = null;
   }
-  wallMs = Math.max(0, Date.now() - started - (endReason === "idle" ? opts.idleMs : 0));
+  wallMs = Math.max(0, Date.now() - started);
   const totals = readEvents(dataRoot, mainId);
   let promptHashes: Record<string, string> = {};
   try {
@@ -950,6 +987,7 @@ async function runOneInner(exp: Experiment, task: TaskDef, armName: string, armD
     promptHashes = meta.promptHashes ?? {};
   } catch { }
   if (endReason === "idle" && OVERLAY_IDS.some((id) => !promptHashes[id])) endReason = "error";
+  if (endReason === "idle" && fs.existsSync(path.join(task.dir, "reference.txt")) && !totals.answerText.trim()) endReason = "error";
   const answerFile = path.join(runDir, "answer.txt");
   fs.writeFileSync(answerFile, totals.answerText);
   let success = false;
@@ -1035,7 +1073,7 @@ async function runExperiment(exp: Experiment, opts: RunOpts): Promise<Row[]> {
       }
     }
     if (repeat === 1) {
-      const reason = stopAfterRepeat1(rows, baselineArms, longTasks, exp.waiveLongNudgeStop === true);
+      const reason = stopAfterRepeat1(rows, baselineArms, longTasks, exp.waiveLongNudgeStop === true, exp.waiveAllOrNoneStop === true);
       if (reason) {
         fs.writeFileSync(path.join(expDir, "stop.txt"), reason + "\n");
         console.log(reason);
@@ -1280,7 +1318,7 @@ async function main(): Promise<void> {
     fs.mkdirSync(expDir, { recursive: true });
     const saved = path.join(expDir, "experiment.json");
     if (!fs.existsSync(saved)) {
-      const exp0: Experiment = { name: raw.name, tasksRoot: raw.tasksRoot ?? path.join(benchRoot, "tasks"), arms: raw.arms ?? defaultArms(), armNames: raw.armNames ?? ["A1", "A2", "B"], repeats: raw.repeats ?? 3, waiveLongNudgeStop: raw.waiveLongNudgeStop === true };
+      const exp0: Experiment = { name: raw.name, tasksRoot: raw.tasksRoot ?? path.join(benchRoot, "tasks"), arms: raw.arms ?? defaultArms(), armNames: raw.armNames ?? ["A1", "A2", "B"], repeats: raw.repeats ?? 3, waiveLongNudgeStop: raw.waiveLongNudgeStop === true, waiveAllOrNoneStop: raw.waiveAllOrNoneStop === true };
       fs.writeFileSync(saved, JSON.stringify(exp0, null, 2));
     }
     const exp = JSON.parse(fs.readFileSync(saved, "utf8")) as Experiment;
