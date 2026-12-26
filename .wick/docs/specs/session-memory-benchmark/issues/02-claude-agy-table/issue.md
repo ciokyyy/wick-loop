@@ -1,9 +1,9 @@
 ---
-status: open
+status: done
 blocked_by: [01]
-starting_point:
-review:
-check:
+starting_point: 491d460d80431875d642bef40a23ee79d02cbce7
+review: pass
+check: pass
 commit:
 docs: none
 tier: mid
@@ -16,12 +16,12 @@ tier: mid
 Pi alone hides the largest harness. After this ticket, `--harness claude` and `--harness agy` work too, and one recorded table names the largest cost per added Session.
 
 ## Acceptance
-- [ ] `bun scripts/bench.ts memory --harness claude` and `--harness agy` print the same table as Pi. Their child processes land in the harness group, `agy_acp_server` and `localharness_external` included.
-- [ ] Live logins are unchanged: the modification time and hash of each credential file are the same before and after, or a change is explained by a live Session. No credential is copied into a run directory.
-- [ ] Each harness is measured live for 1, 3 and 5 Sessions, three repeats, without external MCP servers, and once with `--mcp`. A memory stop is a valid result and is recorded with its Session count.
-- [ ] Prompts are one word, on the cheapest model each harness offers.
-- [ ] `.wick/docs/measurements.md` has the rows, and one sentence names the largest cost per added Session for each harness.
-- [ ] `scripts/check` passes, and the lowered-bar grep in `ember-review` finds no hit that is not named.
+- [x] `bun scripts/bench.ts memory --harness claude` and `--harness agy` print the same table as Pi. Their child processes land in the harness group, `agy_acp_server` and `localharness_external` included.
+- [x] Live logins are unchanged: the modification time and hash of each credential file are the same before and after, or a change is explained by a live Session. No credential is copied into a run directory.
+- [x] Each harness is measured live for 1, 3 and 5 Sessions, three repeats, without external MCP servers, and once with `--mcp`. A memory stop is a valid result and is recorded with its Session count.
+- [x] Prompts are one word, on the cheapest model each harness offers.
+- [x] `.wick/docs/measurements.md` has the rows, and one sentence names the largest cost per added Session for each harness.
+- [x] `scripts/check` passes, and the lowered-bar grep in `ember-review` finds no hit that is not named.
 
 ## Notes
 - Run nothing heavy beside the measurement.

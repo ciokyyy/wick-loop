@@ -8,6 +8,7 @@ check: pass
 commit: 7206282
 docs: none
 tier: mid
+---
 # 01: `bench.ts memory` for Pi
 
 - Design: /root/projects/emberloop-rs/.wick/docs/tickets/ticket-001-design.md, section "Slice 4: `bench.ts memory`"
@@ -20,10 +21,6 @@ tier: mid
 - [x] After a normal end, a stop and Ctrl-C, no process and no copied key is left behind.
 - [x] `bun scripts/bench.ts --selftest` covers process grouping, the median, the memory stop and the `figcraft` filter, without a model call.
 - [x] `scripts/check` passes, and the lowered-bar grep in `ember-review` finds no hit that is not named.
-- [ ] It refuses to start, and stops, when `MemAvailable` is below 1.5 GB, and it says at which Session count.
-- [ ] After a normal end, a stop and Ctrl-C, no process and no copied key is left behind.
-- [ ] `bun scripts/bench.ts --selftest` covers process grouping, the median, the memory stop and the `figcraft` filter, without a model call.
-- [ ] `scripts/check` passes, and the lowered-bar grep in `ember-review` finds no hit that is not named.
 
 ## Notes
 - Reuse the launcher in `scripts/bench.ts`. Needs `harness-comparison` ticket 02 committed first.

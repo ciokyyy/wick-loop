@@ -17,7 +17,7 @@ interface ArmDef { settings: Record<string, unknown>; prompts: Record<string, st
 interface TaskDef { name: string; dir: string; commit?: string; fixture?: string; prompt: string; setup?: string; minutes: number; long?: boolean }
 interface Row { experiment: string; arm: string; task: string; repeat: number; success: boolean; endReason: string; wallMs: number; modelMs: number; calls: number; fresh: number; cached: number; cacheCreation: number; output: number; cost: number | null; promptHashes: Record<string, string>; nudgeSeen: boolean; sha256: { binary: string; settings: string; tasks: string } }
 interface RunOpts { benchRoot: string; bin: string; liveData: string; liveConfig: string; repoRoot: string; idleMs: number; sandbox: boolean; stubEnv?: Record<string, string>; only?: string }
-interface MemoryOpts extends RunOpts { mcp?: boolean; meminfoPath?: string; memoryCounts?: number[]; memoryRepeats?: number }
+interface MemoryOpts extends RunOpts { mcp?: boolean; meminfoPath?: string; memoryCounts?: number[]; memoryRepeats?: number; harness?: string }
 interface Experiment { name: string; tasksRoot: string; arms: Record<string, ArmDef>; armNames: string[]; repeats: number }
 
 function defaultArms(): Record<string, ArmDef> {
@@ -162,13 +162,48 @@ async function selftest(): Promise<void> {
     const pdesc = descendantsOf(100, precs);
     const pgroups = groupPss(pdesc, 100, [{ name: "some-mcp-server", command: "npx" }, { name: "earshot", command: "/opt/earshot/bin/python" }]);
     ok(pdesc.length === 8 && pgroups.daemon === 1000 && pgroups.harness === 2000 && pgroups["wick mcp"] === 300 && pgroups.python === 400 && pgroups.external === 1300 && pgroups.other === 50, "process grouping counts every descendant once, external children inherit");
+    const hrecs: ProcRec[] = [
+      { pid: 300, ppid: 1, cmdline: "wick --data-root /x", pssKb: 10 },
+      { pid: 301, ppid: 300, cmdline: "python3 /opt/agy/agy_acp_server.par serve", pssKb: 20 },
+      { pid: 302, ppid: 301, cmdline: "/opt/agy/localharness_external run", pssKb: 30 },
+      { pid: 303, ppid: 300, cmdline: "/opt/claude/claude -p --allowedTools mcp__wick --strict-mcp-config --mcp-config {\"command\":\"/x/wick\",\"args\":[\"mcp\"]}", pssKb: 40 },
+      { pid: 304, ppid: 303, cmdline: "/x/wick --config-root /c mcp --root /w", pssKb: 50 },
+    ];
+    const hg = groupPss(descendantsOf(300, hrecs), 300, []);
+    ok(hg.harness === 90 && hg.python === 0 && hg.daemon === 10 && hg["wick mcp"] === 50, "agy and claude group as harness even when claude cmdline embeds wick mcp config");
+    ok(modelForHarness("claude").startsWith("claude/") && modelForHarness("agy").startsWith("gemini-") && modelForHarness("pi") === "opencode-go/hy4-flash", "cheapest model per harness");
+    let bogusHarness = false;
+    try { modelForHarness("bogus"); } catch { bogusHarness = true; }
+    ok(bogusHarness, "unknown harness refused");
+    const liveClaudeHome = path.join(tmp, "live-data", "claude-homes", "default");
+    fs.mkdirSync(liveClaudeHome, { recursive: true });
+    fs.writeFileSync(path.join(liveClaudeHome, ".credentials.json"), "{\"token\":1}");
+    const benchDataRoot = path.join(tmp, "link-data");
+    linkAccountHomes("claude", benchDataRoot, path.join(tmp, "link-config"), path.join(tmp, "live-data"), path.join(tmp, "live-config-x"));
+    ok(fs.lstatSync(path.join(benchDataRoot, "claude-homes", "default")).isSymbolicLink() && fs.readFileSync(path.join(benchDataRoot, "claude-homes", "default", ".credentials.json"), "utf8") === "{\"token\":1}", "claude account linked, never copied");
+    let noAccount = false;
+    try { linkAccountHomes("agy", benchDataRoot, path.join(tmp, "link-config"), path.join(tmp, "live-data"), path.join(tmp, "live-config-x")); } catch (e) { noAccount = /no live agy account/.test(String(e)); }
+    ok(noAccount, "missing agy account refused");
+    const liveAgyHome = path.join(tmp, "live-config", "accounts", "agy", "default");
+    fs.mkdirSync(path.join(liveAgyHome, "antigravity-acp"), { recursive: true });
+    fs.writeFileSync(path.join(liveAgyHome, "antigravity-acp", "acp_token.json"), "{\"token\":3}");
+    linkAccountHomes("agy", benchDataRoot, path.join(tmp, "link-config"), path.join(tmp, "live-data"), path.join(tmp, "live-config"));
+    ok(fs.lstatSync(path.join(tmp, "link-config", "accounts", "agy", "default")).isSymbolicLink(), "agy account linked, never copied");
+    const memBinds = memoryBindDirs("agy", path.join(tmp, "live-data"), path.join(tmp, "live-config"), {});
+    ok(!memBinds.includes(liveAgyHome) && memoryRwBindDirs("agy", path.join(tmp, "live-data"), path.join(tmp, "live-config")).includes(liveAgyHome), "sandbox rw-binds agy account home, bins stay read-only");
+    ok(memoryRwBindDirs("claude", path.join(tmp, "live-data"), path.join(tmp, "live-config")).includes(liveClaudeHome), "sandbox rw-binds claude account home");
+    const credFile = path.join(liveClaudeHome, ".credentials.json");
+    const fp1 = credFingerprint([credFile])[0];
+    ok(fp1 !== "absent" && credFingerprint([credFile])[0] === fp1, "credential fingerprint stable");
+    fs.writeFileSync(credFile, "{\"token\":2}");
+    ok(credFingerprint([credFile])[0] !== fp1, "credential fingerprint detects change");
     ok(mcpMatchersOf(JSON.stringify({ mcpServers: { a: { command: "npx", enabled: false }, b: { command: "node", gated: true }, c: { command: "npx" } } })).map((m) => m.name).join(",") === "c", "mcp matchers exclude disabled and gated");
     ok(!isExternalCmdline("node /usr/bin/serve.js", { name: "absent-name", command: "node" }), "generic command without name token is not external");
     ok(isExternalCmdline("npx -y some-mcp-server", { name: "some-mcp-server", command: "npx" }), "name token match is external");
     const feDir = path.join(tmp, "fe-events");
     fs.mkdirSync(feDir, { recursive: true });
-    fs.writeFileSync(path.join(feDir, "000000.jsonl"), [JSON.stringify({ seq: 1, kind: "prompt", at: 1000 }), JSON.stringify({ seq: 2, kind: "status", at: 1010 }), JSON.stringify({ seq: 3, kind: "usage", at: 1250 })].join("\n") + "\n");
-    ok(firstHarnessEventAt(feDir) === 1250, "first harness event skips prompt and status");
+    fs.writeFileSync(path.join(feDir, "000000.jsonl"), [JSON.stringify({ seq: 1, kind: "prompt", at: 1000 }), JSON.stringify({ seq: 2, kind: "error", at: 1010 }), JSON.stringify({ seq: 3, kind: "status", at: 1020 }), JSON.stringify({ seq: 4, kind: "usage", at: 1250 })].join("\n") + "\n");
+    ok(firstHarnessEventAt(feDir) === 1250, "first harness event skips prompt, status and error");
     ok(mcpBindDirs(JSON.stringify({ mcpServers: { s: { command: "/opt/mcp-servers/srv/run.js", args: ["/data/jobs/job1/input.json", "--flag"] } } })).join(",") === "/data/jobs/job1,/opt/mcp-servers/srv", "mcp bind dirs from command and args paths");
     const pkgSrc = path.join(tmp, "mcp-pkg", "src");
     fs.mkdirSync(path.join(pkgSrc, "src"), { recursive: true });
@@ -192,8 +227,8 @@ async function selftest(): Promise<void> {
     ok(memTable.includes("sessions") && memTable.includes("per added Session"), "memory table prints counts and slope");
     ok(!fs.existsSync(path.join(opts.benchRoot, "runs", "memory", "repeat-1", "config")), "memory config gone after run");
     ok(fs.readFileSync(path.join(liveConfig, "mcp.json"), "utf8").includes("figcraft"), "live mcp.json untouched");
-    const memCli = spawnSync("bun", [path.join(path.dirname(process.argv[1]), "bench.ts"), "memory", "--harness", "claude"], { encoding: "utf8", timeout: 30_000 });
-    ok(memCli.status !== 0 && (memCli.stderr + memCli.stdout).includes("not implemented"), "memory --harness claude refused until SMB02");
+    const memCli = spawnSync("bun", [path.join(path.dirname(process.argv[1]), "bench.ts"), "memory", "--harness", "bogus"], { encoding: "utf8", timeout: 30_000 });
+    ok(memCli.status !== 0 && (memCli.stderr + memCli.stdout).includes("unknown --harness"), "memory --harness bogus refused");
     ok(!fs.existsSync(path.join(opts.benchRoot, "runs", "retry-exp", "fx-A1-r1", "config")), "config gone after retry success");
     let refused = false;
     try {
@@ -448,7 +483,7 @@ function discoverPiDir(liveData: string): string | null {
   }
 }
 
-function bwrapArgs(runDir: string, workDir: string, extra: { taskDir?: string; liveData?: string; binPath?: string; stubEnv?: Record<string, string>; bindDirs?: string[] }): string[] {
+function bwrapArgs(runDir: string, workDir: string, extra: { taskDir?: string; liveData?: string; binPath?: string; stubEnv?: Record<string, string>; bindDirs?: string[]; rwBindDirs?: string[] }): string[] {
   const home = os.homedir();
   const bunDir = path.join(home, ".bun");
   const skillsDir = path.join(home, ".agents", "skills");
@@ -458,6 +493,7 @@ function bwrapArgs(runDir: string, workDir: string, extra: { taskDir?: string; l
   args.push("--ro-bind", bunDir, bunDir, "--ro-bind", skillsDir, skillsDir);
   if (piDir) args.push("--ro-bind", piDir, piDir);
   if (extra.bindDirs) for (const d of extra.bindDirs) args.push("--ro-bind", d, d);
+  if (extra.rwBindDirs) for (const d of extra.rwBindDirs) args.push("--bind", d, d);
   args.push("--bind", runDir, runDir);
   args.push("--ro-bind", skillsDir, path.join(runDir, "home", ".agents", "skills"));
   if (extra.binPath) args.push("--ro-bind", extra.binPath, path.join(runDir, "bin", "wick"));
@@ -552,7 +588,7 @@ function firstHarnessEventAt(eventsDir: string): number | null {
       if (!line.trim()) continue;
       let ev: { seq?: number; kind?: string; at?: number };
       try { ev = JSON.parse(line); } catch { continue; }
-      if (ev.kind === "prompt" || ev.kind === "status") continue;
+      if (ev.kind === "prompt" || ev.kind === "status" || ev.kind === "error") continue;
       const at = Number(ev.at ?? 0);
       const seq = Number(ev.seq ?? 0);
       if (at && seq < bestSeq) { bestSeq = seq; bestAt = at; }
@@ -755,12 +791,13 @@ function descendantsOf(rootPid: number, recs: ProcRec[]): ProcRec[] {
 
 function classifyProc(pid: number, cmdline: string, rootPid: number, matchers: McpMatcher[]): string {
   if (pid === rootPid) return "daemon";
+  const base = cmdline.split(/\s+/)[0] ?? "";
+  if (cmdline.includes("agy_acp_server") || cmdline.includes("localharness_external")) return "harness";
+  if (base === "pi" || base.endsWith("/pi") || base === "claude" || base.endsWith("/claude")) return "harness";
   if (cmdline.includes("wick") && /\bmcp\b/.test(cmdline)) return "wick mcp";
   if (matchers.some((m) => isExternalCmdline(cmdline, m))) return "external";
   if (/(^|\s|\/)python[0-9.]*(\s|$)/.test(cmdline)) return "python";
   if (cmdline.includes("--data-root")) return "daemon";
-  const base = cmdline.split(/\s+/)[0] ?? "";
-  if (base === "pi" || base.endsWith("/pi")) return "harness";
   return "other";
 }
 
@@ -838,6 +875,8 @@ async function runOneInner(exp: Experiment, task: TaskDef, armName: string, armD
   Object.assign(settings, armDef.settings);
   fs.writeFileSync(path.join(dataRoot, "settings.json"), JSON.stringify(settings));
   fs.copyFileSync(path.join(opts.liveData, "models", "catalogue.json"), path.join(dataRoot, "models", "catalogue.json"));
+  const piDevRun = path.join(opts.liveData, "models", "pi-dev.json");
+  if (fs.existsSync(piDevRun)) fs.copyFileSync(piDevRun, path.join(dataRoot, "models", "pi-dev.json"));
   fs.copyFileSync(findKeys(opts.liveConfig), path.join(configRoot, "keys.json"));
   fs.chmodSync(path.join(configRoot, "keys.json"), 0o600);
   for (const [id, text] of Object.entries(armDef.prompts)) fs.writeFileSync(path.join(configRoot, "prompts", id + ".md"), text);
@@ -981,16 +1020,80 @@ async function runExperiment(exp: Experiment, opts: RunOpts): Promise<Row[]> {
   }
   return rows;
 }
+const MEMORY_MODELS: Record<string, string> = { pi: "opencode-go/hy4-flash", claude: "claude/claude-haiku-4-5-20251001", agy: "gemini-4-neon" };
+function modelForHarness(harness: string): string {
+  const model = MEMORY_MODELS[harness];
+  if (!model) throw new Error("unknown --harness " + harness + " (want pi|claude|agy)");
+  return model;
+}
+function latestVersionBin(root: string, file: string): string | null {
+  try {
+    const versions = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(path.join(root, d.name, file))).map((d) => d.name).sort();
+    const last = versions[versions.length - 1];
+    return last ? path.join(root, last, file) : null;
+  } catch { return null; }
+}
+function binEnvFor(liveData: string): Record<string, string> {
+  const env: Record<string, string> = {};
+  const piDir = discoverPiDir(liveData);
+  if (piDir) env.WICK_PI_BIN = path.join(piDir, "pi");
+  const agyBin = latestVersionBin(path.join(liveData, "agy-acp"), "agy_acp_server.par");
+  if (agyBin) env.WICK_AGY_BIN = agyBin;
+  const claudeBin = latestVersionBin(path.join(liveData, "claude"), "claude") ?? path.join(os.homedir(), ".bun", "bin", "claude");
+  if (fs.existsSync(claudeBin)) env.WICK_CLAUDE_BIN = claudeBin;
+  return env;
+}
+function memoryBindDirs(harness: string, liveData: string, liveConfig: string, binEnv: Record<string, string>): string[] {
+  const dirs: string[] = [];
+  for (const k of ["WICK_AGY_BIN", "WICK_CLAUDE_BIN"]) { const b = binEnv[k]; if (b) dirs.push(path.dirname(b)); }
+  return dirs.filter((d) => fs.existsSync(d));
+}
+function memoryRwBindDirs(harness: string, liveData: string, liveConfig: string): string[] {
+  const dirs: string[] = [];
+  if (harness === "claude") dirs.push(path.join(liveData, "claude-homes", "default"));
+  if (harness === "agy") dirs.push(path.join(liveConfig, "accounts", "agy", "default"));
+  return dirs.filter((d) => fs.existsSync(d));
+}
+function linkAccountHomes(harness: string, dataRoot: string, configRoot: string, liveData: string, liveConfig: string): void {
+  const link = (target: string, linkPath: string) => {
+    if (!fs.existsSync(target)) throw new Error("no live " + harness + " account at " + target + "; sign in live first (logins are linked, never copied)");
+    fs.mkdirSync(path.dirname(linkPath), { recursive: true });
+    fs.symlinkSync(target, linkPath, "dir");
+  };
+  if (harness === "claude") link(path.join(liveData, "claude-homes", "default"), path.join(dataRoot, "claude-homes", "default"));
+  if (harness === "agy") link(path.join(liveConfig, "accounts", "agy", "default"), path.join(configRoot, "accounts", "agy", "default"));
+}
+function credentialFiles(harness: string, liveData: string, liveConfig: string): string[] {
+  if (harness === "claude") return [path.join(liveData, "claude-homes", "default", ".credentials.json"), path.join(liveData, "claude-homes", "default", "oauth-token")];
+  if (harness === "agy") return [path.join(liveConfig, "accounts", "agy", "default", "antigravity-acp", "acp_token.json")];
+  return [path.join(liveConfig, "keys.json")];
+}
+function credFingerprint(files: string[]): string[] {
+  return files.map((f) => {
+    try {
+      const st = fs.statSync(f);
+      return createHash("sha256").update(fs.readFileSync(f)).digest("hex").slice(0, 12) + "@" + Math.round(st.mtimeMs);
+    } catch { return "absent"; }
+  });
+}
 
 async function memoryRun(opts: MemoryOpts): Promise<string> {
   const counts = opts.memoryCounts ?? [1, 3, 5];
   const repeats = opts.memoryRepeats ?? 3;
+  const harnessName = opts.harness ?? "pi";
+  const model = modelForHarness(harnessName);
+  const credFiles = credentialFiles(harnessName, opts.liveData, opts.liveConfig);
+  const credBefore = credFingerprint(credFiles);
+  const binEnv = { ...binEnvFor(opts.liveData), ...(opts.stubEnv ?? {}) };
   const memPath = opts.meminfoPath ?? "/proc/meminfo";
   const checkFloor = (n: number) => {
     const kb = memAvailableKb(fs.readFileSync(memPath, "utf8"));
     if (kb < MEM_FLOOR_KB) throw new Error("memory stop at " + n + " Sessions: MemAvailable " + kb + " kB below 1.5GB floor");
   };
   checkFloor(0);
+  const byCount = new Map<number, { groups: Record<string, number>[]; first: number[] }>();
+  let failure: unknown = null;
+  try {
   let matchers: McpMatcher[] = [];
   let bindDirs: string[] = [];
   let mcpText = JSON.stringify({ mcpServers: {} });
@@ -999,7 +1102,6 @@ async function memoryRun(opts: MemoryOpts): Promise<string> {
     matchers = mcpMatchersOf(mcpText);
     bindDirs = mcpBindDirs(mcpText).filter((d) => fs.existsSync(d));
   }
-  const byCount = new Map<number, { groups: Record<string, number>[]; first: number[] }>();
   for (let r = 1; r <= repeats; r++) {
     const runDir = path.join(opts.benchRoot, "runs", "memory", "repeat-" + r);
     const dataRoot = path.join(runDir, "data");
@@ -1014,6 +1116,8 @@ async function memoryRun(opts: MemoryOpts): Promise<string> {
     const settings = JSON.parse(fs.readFileSync(path.join(opts.liveData, "settings.json"), "utf8")) as Record<string, unknown>;
     fs.writeFileSync(path.join(dataRoot, "settings.json"), JSON.stringify(settings));
     fs.copyFileSync(path.join(opts.liveData, "models", "catalogue.json"), path.join(dataRoot, "models", "catalogue.json"));
+    const piDevMem = path.join(opts.liveData, "models", "pi-dev.json");
+    if (fs.existsSync(piDevMem)) fs.copyFileSync(piDevMem, path.join(dataRoot, "models", "pi-dev.json"));
     fs.copyFileSync(findKeys(opts.liveConfig), path.join(configRoot, "keys.json"));
     fs.chmodSync(path.join(configRoot, "keys.json"), 0o600);
     fs.writeFileSync(path.join(configRoot, "mcp.json"), mcpText);
@@ -1024,14 +1128,15 @@ async function memoryRun(opts: MemoryOpts): Promise<string> {
     plugins.disabled = [...new Set([...(Array.isArray(plugins.disabled) ? plugins.disabled : []), "plugin.craft"])];
     fs.writeFileSync(path.join(configRoot, "plugins.json"), JSON.stringify(plugins));
     fs.mkdirSync(path.join(runDir, "bin"), { recursive: true });
+    linkAccountHomes(harnessName, dataRoot, configRoot, opts.liveData, opts.liveConfig);
     const port = await freePort();
     const daemonArgs = ["--data-root", dataRoot, "--config-root", configRoot, "--port", String(port), "--host", "127.0.0.1"];
     let child: ReturnType<typeof spawn>;
     if (opts.sandbox) {
-      const argv = [...bwrapArgs(runDir, workDir, { liveData: opts.liveData, binPath: opts.bin, stubEnv: opts.stubEnv, bindDirs }).slice(1), path.join(runDir, "bin", "wick"), ...daemonArgs];
+      const argv = [...bwrapArgs(runDir, workDir, { liveData: opts.liveData, binPath: opts.bin, stubEnv: binEnv, bindDirs: [...bindDirs, ...memoryBindDirs(harnessName, opts.liveData, opts.liveConfig, binEnv)], rwBindDirs: memoryRwBindDirs(harnessName, opts.liveData, opts.liveConfig) }).slice(1), path.join(runDir, "bin", "wick"), ...daemonArgs];
       child = spawn("bwrap", argv, { detached: true, stdio: "ignore" });
     } else {
-      child = spawn(opts.bin, daemonArgs, { detached: true, stdio: "ignore", env: { ...process.env, ...(opts.stubEnv ?? {}) } });
+      child = spawn(opts.bin, daemonArgs, { detached: true, stdio: "ignore", env: { ...process.env, ...binEnv } });
     }
     activeConfig = configRoot;
     activeChild = child;
@@ -1045,7 +1150,7 @@ async function memoryRun(opts: MemoryOpts): Promise<string> {
         checkFloor(count);
         const firsts: number[] = [];
         while (created < count) {
-          const ses = await postJson(port, "/api/sessions", { projectId, title: "memory", model: MODEL });
+          const ses = await postJson(port, "/api/sessions", { projectId, title: "memory", model });
           const sesId = String(ses.json.id ?? "");
           if (!sesId) throw new Error("create session returned no id");
           const sentAt = Date.now();
@@ -1082,8 +1187,16 @@ async function memoryRun(opts: MemoryOpts): Promise<string> {
       killProc(child); if (activeChild === child) activeChild = null;
       activeConfig = null;
       fs.rmSync(configRoot, { recursive: true, force: true });
+      if (harnessName === "claude") {
+        const homes = path.join(dataRoot, "claude-homes");
+        if (fs.existsSync(homes)) for (const e of fs.readdirSync(homes)) if (e !== "default") fs.rmSync(path.join(homes, e), { recursive: true, force: true });
+      }
     }
   }
+  } catch (e) { failure = e; }
+  const credAfter = credFingerprint(credFiles);
+  const credLines = credFiles.map((f, i) => "credential " + path.basename(f) + ": " + (credBefore[i] === credAfter[i] ? "unchanged" : "CHANGED " + credBefore[i] + " -> " + credAfter[i]));
+  if (failure) { console.error(credLines.join("\n")); throw failure; }
   const mb = (kb: number) => (kb / 1024).toFixed(1);
   const lines = ["sessions\tdaemon\tharness\twick mcp\tpython\texternal\tother\ttotal\tfirst-event-ms"];
   const totals = new Map<number, number>();
@@ -1097,7 +1210,7 @@ async function memoryRun(opts: MemoryOpts): Promise<string> {
   const lo = counts[0];
   const hi = counts[counts.length - 1];
   if (hi > lo) lines.push("per added Session: " + mb((totals.get(hi)! - totals.get(lo)!) / (hi - lo)) + " MB (total slope " + lo + "->" + hi + ")");
-  return lines.join("\n");
+  return credLines.join("\n") + "\n" + lines.join("\n");
 }
 function flagValue(args: string[], name: string): string | undefined {
   const i = args.indexOf(name);
@@ -1160,7 +1273,7 @@ async function main(): Promise<void> {
   }
   if (cmd === "memory") {
     const harness = flagValue(args, "--harness") ?? "pi";
-    if (harness !== "pi") throw new Error("memory --harness " + harness + " not implemented (only pi in SMB01)");
+    modelForHarness(harness);
     const bwrapOk = spawnSync("which", ["bwrap"], { encoding: "utf8" }).status === 0;
     const onSignal = () => { if (activeChild) killProc(activeChild); if (activeConfig) fs.rmSync(activeConfig, { recursive: true, force: true }); process.exit(130); };
     process.on("SIGINT", onSignal);
@@ -1170,6 +1283,7 @@ async function main(): Promise<void> {
     const memOpts: MemoryOpts = {
       ...opts,
       mcp: args.includes("--mcp"),
+      harness,
       memoryCounts: countsFlag ? countsFlag.split(",").map(Number).filter((n) => Number.isFinite(n) && n > 0) : [1, 3, 5],
       memoryRepeats: Number(flagValue(args, "--repeats") ?? "3"),
     };
@@ -1198,7 +1312,7 @@ async function main(): Promise<void> {
     }
     return;
   }
-  console.error("usage: bench.ts verify [task-root...] | run <experiment.json> [--only <task>] [--repeats N] [--held-back] | report <results.jsonl> [--held-back a,b] | memory [--harness pi] [--mcp] [--counts 1,3,5] [--repeats 3] | --selftest");
+  console.error("usage: bench.ts verify [task-root...] | run <experiment.json> [--only <task>] [--repeats n] [--held-back] | report <results.jsonl> [--held-back a,b] | memory [--harness pi|claude|agy] [--mcp] [--counts 1,3,5] [--repeats 3] | --selftest");
   process.exit(2);
 }
 
