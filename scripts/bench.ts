@@ -18,7 +18,7 @@ interface TaskDef { name: string; dir: string; commit?: string; fixture?: string
 interface Row { experiment: string; arm: string; task: string; repeat: number; success: boolean; endReason: string; wallMs: number; modelMs: number; calls: number; fresh: number; cached: number; cacheCreation: number; output: number; cost: number | null; promptHashes: Record<string, string>; nudgeSeen: boolean; sha256: { binary: string; settings: string; tasks: string } }
 interface RunOpts { benchRoot: string; bin: string; liveData: string; liveConfig: string; repoRoot: string; idleMs: number; sandbox: boolean; stubEnv?: Record<string, string>; only?: string }
 interface MemoryOpts extends RunOpts { mcp?: boolean; meminfoPath?: string; memoryCounts?: number[]; memoryRepeats?: number; harness?: string }
-interface Experiment { name: string; tasksRoot: string; arms: Record<string, ArmDef>; armNames: string[]; repeats: number }
+interface Experiment { name: string; tasksRoot: string; arms: Record<string, ArmDef>; armNames: string[]; repeats: number; waiveLongNudgeStop?: boolean }
 
 function defaultArms(): Record<string, ArmDef> {
   return {
@@ -150,6 +150,10 @@ async function selftest(): Promise<void> {
     ok(retryRows.length === 2 && retryRows[0].endReason === "error" && retryRows[1].success, "error row persisted, retry success completes cell");
     const retry2Rows = await runExperiment({ name: "retry-exp2", tasksRoot, arms: defaultArms(), armNames: ["A1"], repeats: 1 }, { ...opts, stubEnv: { WICK_BENCH_STUB_DIE_AFTER_USAGE_ONCE: "1" } });
     ok(retry2Rows.length === 2 && retry2Rows[0].endReason === "error" && retry2Rows[1].success && retry2Rows[1].calls === 1 && retry2Rows[1].fresh === 100, "retry starts fresh data: attempt-1 usage not double-counted");
+    let nohashThrew = false;
+    try { await runExperiment({ name: "nohash-exp", tasksRoot, arms: defaultArms(), armNames: ["A1"], repeats: 1 }, { ...opts, stubEnv: { WICK_BENCH_STUB_NOHASH: "1" } }); } catch (e) { nohashThrew = /error twice/.test(String(e)); }
+    const nohashRows = loadRows(path.join(opts.benchRoot, "runs", "nohash-exp"));
+    ok(nohashThrew && nohashRows.length === 2 && nohashRows.every((r) => r.endReason === "error"), "missing prompt hashes stop run as error");
     ok(median([3, 1, 2]) === 2 && median([1, 2, 3, 4]) === 2.5, "median of repeats");
     ok(memAvailableKb("MemAvailable:  1572863 kB\n") < MEM_FLOOR_KB && memAvailableKb("MemAvailable: 1572864 kB\n") >= MEM_FLOOR_KB, "memory floor 1.5GB boundary");
     const strippedMcp = JSON.parse(stripFigcraft("{\"mcpServers\":{\"figcraft\":{\"command\":\"x\"},\"keep\":{\"command\":\"y\"}}}" ));
@@ -248,6 +252,7 @@ async function selftest(): Promise<void> {
     const longRows = (nudge: boolean): Row[] => mkRows("A1", [[5, 1, 1]]).map((r, i) => i === 0 ? { ...r, task: "long1", nudgeSeen: nudge } : r);
     ok(stopAfterRepeat1(longRows(false), ["A1"], ["long1"]) !== null, "stop long task no nudge");
     ok(stopAfterRepeat1(longRows(true), ["A1"], ["long1"]) === null, "stop long task nudged continues");
+    ok(stopAfterRepeat1(longRows(false), ["A1"], ["long1"], true) === null, "waived long nudge stop continues");
     const selfPath = path.resolve(process.argv[1]);
     const cliBench = path.join(tmp, "bench-cli");
     const hbDir = path.join(cliBench, "held-back", "hb-a");
@@ -310,7 +315,7 @@ function stubSource(): string {
     "if (process.env.WICK_BENCH_STUB_DIE_ONCE === \"1\") { const cf = path.join(path.dirname(dataRoot), \"stub-count\"); if (!fs.existsSync(cf)) { fs.writeFileSync(cf, \"1\"); process.exit(3); } }",
     "const sessions = new Map(), projects = new Map();",
     "let seq = 0;",
-    "function hashes() { const h = { policy: \"h-policy\", system: \"h-system\" }; for (const id of [\"model.muse-ember\", \"nudge.model.muse-ember\"]) { const f = path.join(configRoot, \"prompts\", id + \".md\"); const text = fs.existsSync(f) ? fs.readFileSync(f, \"utf8\") : \"\"; h[id] = text.trim() ? \"ov:\" + text.trim() : \"default:\" + id; if (process.env.WICK_BENCH_STUB_VARY === \"1\" && text.trim()) h.policy = \"h-policy-b\"; } return h; }",
+    "function hashes() { if (process.env.WICK_BENCH_STUB_NOHASH === \"1\") return {}; const h = { policy: \"h-policy\", system: \"h-system\" }; for (const id of [\"model.muse-ember\", \"nudge.model.muse-ember\"]) { const f = path.join(configRoot, \"prompts\", id + \".md\"); const text = fs.existsSync(f) ? fs.readFileSync(f, \"utf8\") : \"\"; h[id] = text.trim() ? \"ov:\" + text.trim() : \"default:\" + id; if (process.env.WICK_BENCH_STUB_VARY === \"1\" && text.trim()) h.policy = \"h-policy-b\"; } return h; }",
     "Bun.serve({ port: port || 0, hostname: \"127.0.0.1\", async fetch(req) {",
     "  const url = new URL(req.url);",
     "  if (req.method === \"GET\" && url.pathname === \"/api/projects\") return Response.json([]);",
@@ -384,7 +389,7 @@ function costOf(t: { fresh: number; cached: number; cacheCreation: number; outpu
   return (t.fresh * price.inputPerM + t.cached * price.cacheReadPerM + t.cacheCreation * price.cacheWritePerM + t.output * price.outputPerM) / 1_000_000;
 }
 
-function stopAfterRepeat1(rows: Row[], baselineArms: string[], longTasks: string[] = []): string | null {
+function stopAfterRepeat1(rows: Row[], baselineArms: string[], longTasks: string[] = [], waiveLongNudgeStop: boolean = false): string | null {
   for (const arm of baselineArms) {
     const first = rows.filter((r) => r.arm === arm && r.repeat === 1);
     if (first.length === 0) continue;
@@ -393,7 +398,7 @@ function stopAfterRepeat1(rows: Row[], baselineArms: string[], longTasks: string
   }
   if (longTasks.length > 0) {
     const longRows = rows.filter((r) => r.repeat === 1 && longTasks.includes(r.task));
-    if (longRows.length > 0 && longRows.every((r) => !r.nudgeSeen)) return "stop: long task triggered no nudge in repeat 1";
+    if (longRows.length > 0 && longRows.every((r) => !r.nudgeSeen) && !waiveLongNudgeStop) return "stop: long task triggered no nudge in repeat 1";
   }
   return null;
 }
@@ -936,6 +941,7 @@ async function runOneInner(exp: Experiment, task: TaskDef, armName: string, armD
     const meta = JSON.parse(fs.readFileSync(path.join(dataRoot, "sessions", mainId, "meta.json"), "utf8")) as { promptHashes?: Record<string, string> };
     promptHashes = meta.promptHashes ?? {};
   } catch { }
+  if (endReason === "idle" && OVERLAY_IDS.some((id) => !promptHashes[id])) endReason = "error";
   const answerFile = path.join(runDir, "answer.txt");
   fs.writeFileSync(answerFile, totals.answerText);
   let success = false;
@@ -1016,7 +1022,7 @@ async function runExperiment(exp: Experiment, opts: RunOpts): Promise<Row[]> {
       }
     }
     if (repeat === 1) {
-      const reason = stopAfterRepeat1(rows, baselineArms, longTasks);
+      const reason = stopAfterRepeat1(rows, baselineArms, longTasks, exp.waiveLongNudgeStop === true);
       if (reason) {
         fs.writeFileSync(path.join(expDir, "stop.txt"), reason + "\n");
         console.log(reason);
@@ -1261,7 +1267,7 @@ async function main(): Promise<void> {
     fs.mkdirSync(expDir, { recursive: true });
     const saved = path.join(expDir, "experiment.json");
     if (!fs.existsSync(saved)) {
-      const exp0: Experiment = { name: raw.name, tasksRoot: raw.tasksRoot ?? path.join(benchRoot, "tasks"), arms: raw.arms ?? defaultArms(), armNames: raw.armNames ?? ["A1", "A2", "B"], repeats: raw.repeats ?? 3 };
+      const exp0: Experiment = { name: raw.name, tasksRoot: raw.tasksRoot ?? path.join(benchRoot, "tasks"), arms: raw.arms ?? defaultArms(), armNames: raw.armNames ?? ["A1", "A2", "B"], repeats: raw.repeats ?? 3, waiveLongNudgeStop: raw.waiveLongNudgeStop === true };
       fs.writeFileSync(saved, JSON.stringify(exp0, null, 2));
     }
     const exp = JSON.parse(fs.readFileSync(saved, "utf8")) as Experiment;
