@@ -4,8 +4,8 @@ blocked_by: [03]
 starting_point: b334bd448aaabc7eeaed71622f00a60f36b2cb6d
 review: pass
 check: pass
-commit: 151bc09b38e16453e8956867019ff313b655f2b9
-docs: .wick/docs/measurements.md row 2026-12-26 (overlay-ab)
+commit: 6ca02bed7dadabcfd25f3dca010a1c3883fbe30b
+docs: .wick/docs/measurements.md corrected row 2026-12-26 (supersedes overlay-ab row)
 tier: mid
 ---
 # 04: Measure the Muse Ember overlay
