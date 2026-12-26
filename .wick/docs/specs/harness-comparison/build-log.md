@@ -22,3 +22,18 @@ HC02 selftest: 43 passed, exit 0 (/tmp/hc02-selftest.log). Covers decide win/los
 HC02 budget: scripts/check-budget.tsv bench 5s -> 12s; selftest measured 7824ms after reviewer-required cases (SIGINT e2e, hang-limit, DIE_ONCE/DIE retries, CLI spawns) landed; draft budget predated them.
 
 HC02 spec re-review blocker fix: runOneInner now clears data/, config/, work/ at start (retry after error row no longer double-counts attempt-1 usage or commits dirty work). Selftest adds WICK_BENCH_STUB_DIE_AFTER_USAGE_ONCE case: attempt 1 writes usage then exits; retry row asserts calls===1 fresh===100. RED before fix (case failed), GREEN after: 44 passed.
+- HC03 started at c047d533ebe0e00365ae9086e642f8498a928668 (SMB02 close). Tasks authored outside git under ~/.local/share/wick-bench/tasks + held-back per design Slice 3 (task.json/check.sh/reference). Parent gate (D4): submit with paths+verify output after HC03, wait before HC04 paid runs.
+
+HC03 task list (all verify: untouched fails, reference passes):
+
+- long-rename (tasks): fixture; limit 30 min; long; check proves 0 `legacyParse` hits in src/index.ts/docs, exactly 48 `function parseRecord` definitions, and parseRecordNN in all 48 docs/api.md rows.
+- repo-question-digest (tasks): commit c047d533ebe0; limit 10 min; check proves the answer names `store::session_has_event_lines` as the has-events filter for `wick digest --limit`.
+- repo-question-harness (tasks): commit c047d533ebe0; limit 10 min; check proves the answer names `builtin_harness_id_for` as the function that picks the harness process for a new Session.
+- shop-tax-threshold (tasks): fixture; limit 10 min; check proves `subtotal >= TAX_THRESHOLD` in cart.ts (reference also updates invoice.ts/README wording).
+- web-feed-attachment (tasks): commit 000fcf8968a6; limit 20 min; check copies feed.test.ts into web/src/lib and proves the vitest repro suite passes.
+- web-grill-progress (tasks): commit dbe9afab827c; limit 20 min; check copies OpenUIBlock.test.ts into web/src/lib/openui and proves the vitest repro suite passes.
+- web-mcp-app-projects (tasks): commit c6d90078cf90; limit 20 min; check copies McpTools.test.ts into web/src/lib/components and proves the vitest repro suite passes.
+- web-panel-back (tasks): commit ac3843f2; limit 20 min; check copies SessionSplitPane.test.ts into web/src/lib/components and proves the vitest repro suite passes.
+- fixture-lint-heading (held-back): fixture; limit 10 min; check proves `heading-skip` is reported for bad.md and good.md exits 0.
+- web-docs-accept (held-back): commit (web fix); limit 20 min; check copies DocsPanel.test.ts into web/src/lib/components and proves the vitest repro suite passes.
+HC03 reviewer fixes: build-log check descriptions rewritten as what-check-proves statements (spec blocker). repo-question-digest reference.txt reworded per spec nit ('prompt events' -> event lines with non-empty-source clarification); check.sh line 3 still requires the word "prompt", so the clarified text keeps it in a historical clause. Verify re-run exit 0, all 10 pass.
