@@ -10,12 +10,14 @@ const OVERLAY_IDS = ["model.muse-ember", "nudge.model.muse-ember"];
 const MODEL = "opencode-go/muse-ember-1.1";
 const TOKEN_CAP = 10_000_000;
 const PRICE_STOP_USD = 5;
+const MEM_FLOOR_KB = 1.5 * 1024 * 1024;
 
 interface Price { inputPerM: number; outputPerM: number; cacheReadPerM: number; cacheWritePerM: number }
 interface ArmDef { settings: Record<string, unknown>; prompts: Record<string, string> }
 interface TaskDef { name: string; dir: string; commit?: string; fixture?: string; prompt: string; setup?: string; minutes: number; long?: boolean }
 interface Row { experiment: string; arm: string; task: string; repeat: number; success: boolean; endReason: string; wallMs: number; modelMs: number; calls: number; fresh: number; cached: number; cacheCreation: number; output: number; cost: number | null; promptHashes: Record<string, string>; nudgeSeen: boolean; sha256: { binary: string; settings: string; tasks: string } }
 interface RunOpts { benchRoot: string; bin: string; liveData: string; liveConfig: string; repoRoot: string; idleMs: number; sandbox: boolean; stubEnv?: Record<string, string>; only?: string }
+interface MemoryOpts extends RunOpts { mcp?: boolean; meminfoPath?: string; memoryCounts?: number[]; memoryRepeats?: number }
 interface Experiment { name: string; tasksRoot: string; arms: Record<string, ArmDef>; armNames: string[]; repeats: number }
 
 function defaultArms(): Record<string, ArmDef> {
@@ -142,6 +144,56 @@ async function selftest(): Promise<void> {
     ok(retryRows.length === 2 && retryRows[0].endReason === "error" && retryRows[1].success, "error row persisted, retry success completes cell");
     const retry2Rows = await runExperiment({ name: "retry-exp2", tasksRoot, arms: defaultArms(), armNames: ["A1"], repeats: 1 }, { ...opts, stubEnv: { WICK_BENCH_STUB_DIE_AFTER_USAGE_ONCE: "1" } });
     ok(retry2Rows.length === 2 && retry2Rows[0].endReason === "error" && retry2Rows[1].success && retry2Rows[1].calls === 1 && retry2Rows[1].fresh === 100, "retry starts fresh data: attempt-1 usage not double-counted");
+    ok(median([3, 1, 2]) === 2 && median([1, 2, 3, 4]) === 2.5, "median of repeats");
+    ok(memAvailableKb("MemAvailable:  1572863 kB\n") < MEM_FLOOR_KB && memAvailableKb("MemAvailable: 1572864 kB\n") >= MEM_FLOOR_KB, "memory floor 1.5GB boundary");
+    const strippedMcp = JSON.parse(stripFigcraft("{\"mcpServers\":{\"figcraft\":{\"command\":\"x\"},\"keep\":{\"command\":\"y\"}}}" ));
+    ok(strippedMcp.mcpServers.figcraft.enabled === false && strippedMcp.mcpServers.keep.command === "y", "figcraft disabled in mcp copy, not deleted (ensure re-inserts)");
+    const precs: ProcRec[] = [
+      { pid: 100, ppid: 1, cmdline: "wick --data-root /x --config-root /y", pssKb: 1000 },
+      { pid: 101, ppid: 100, cmdline: "/opt/pi/pi serve", pssKb: 2000 },
+      { pid: 102, ppid: 101, cmdline: "wick mcp serve", pssKb: 300 },
+      { pid: 103, ppid: 101, cmdline: "python3 -", pssKb: 400 },
+      { pid: 104, ppid: 101, cmdline: "npx -y some-mcp-server", pssKb: 500 },
+      { pid: 105, ppid: 104, cmdline: "node server.js", pssKb: 100 },
+      { pid: 107, ppid: 101, cmdline: "/opt/earshot/bin/python -m earshot mcp", pssKb: 700 },
+      { pid: 106, ppid: 100, cmdline: "sleep 5", pssKb: 50 },
+      { pid: 200, ppid: 1, cmdline: "unrelated", pssKb: 999 },
+    ];
+    const pdesc = descendantsOf(100, precs);
+    const pgroups = groupPss(pdesc, 100, [{ name: "some-mcp-server", command: "npx" }, { name: "earshot", command: "/opt/earshot/bin/python" }]);
+    ok(pdesc.length === 8 && pgroups.daemon === 1000 && pgroups.harness === 2000 && pgroups["wick mcp"] === 300 && pgroups.python === 400 && pgroups.external === 1300 && pgroups.other === 50, "process grouping counts every descendant once, external children inherit");
+    ok(mcpMatchersOf(JSON.stringify({ mcpServers: { a: { command: "npx", enabled: false }, b: { command: "node", gated: true }, c: { command: "npx" } } })).map((m) => m.name).join(",") === "c", "mcp matchers exclude disabled and gated");
+    ok(!isExternalCmdline("node /usr/bin/serve.js", { name: "absent-name", command: "node" }), "generic command without name token is not external");
+    ok(isExternalCmdline("npx -y some-mcp-server", { name: "some-mcp-server", command: "npx" }), "name token match is external");
+    const feDir = path.join(tmp, "fe-events");
+    fs.mkdirSync(feDir, { recursive: true });
+    fs.writeFileSync(path.join(feDir, "000000.jsonl"), [JSON.stringify({ seq: 1, kind: "prompt", at: 1000 }), JSON.stringify({ seq: 2, kind: "status", at: 1010 }), JSON.stringify({ seq: 3, kind: "usage", at: 1250 })].join("\n") + "\n");
+    ok(firstHarnessEventAt(feDir) === 1250, "first harness event skips prompt and status");
+    ok(mcpBindDirs(JSON.stringify({ mcpServers: { s: { command: "/opt/mcp-servers/srv/run.js", args: ["/data/jobs/job1/input.json", "--flag"] } } })).join(",") === "/data/jobs/job1,/opt/mcp-servers/srv", "mcp bind dirs from command and args paths");
+    const pkgSrc = path.join(tmp, "mcp-pkg", "src");
+    fs.mkdirSync(path.join(pkgSrc, "src"), { recursive: true });
+    fs.mkdirSync(path.join(pkgSrc, "node_modules"), { recursive: true });
+    fs.writeFileSync(path.join(pkgSrc, "src", "server.js"), "");
+    const venvDir = path.join(tmp, "mcp-venv");
+    fs.mkdirSync(path.join(venvDir, "bin"), { recursive: true });
+    fs.writeFileSync(path.join(venvDir, "bin", "python"), "");
+    fs.writeFileSync(path.join(venvDir, "pyvenv.cfg"), "");
+    ok(mcpBindDirs(JSON.stringify({ mcpServers: { e: { command: path.join(venvDir, "bin", "python") }, p: { command: path.join(pkgSrc, "src", "server.js") } } })).join(",") === pkgSrc + "," + venvDir, "mcp bind dirs climb to venv and node package roots");
+    ok(JSON.parse(stripFigcraft("{\"mcpServers\":{}}")).mcpServers.figcraft.enabled === false, "figcraft disabled entry inserted when absent");
+    const memInfoGood = path.join(tmp, "meminfo-good");
+    fs.writeFileSync(memInfoGood, "MemAvailable:  8388608 kB\n");
+    const memInfoLow = path.join(tmp, "meminfo-low");
+    fs.writeFileSync(memInfoLow, "MemAvailable:    1024 kB\n");
+    let memStopped = false;
+    try { await memoryRun({ ...opts, mcp: false, memoryCounts: [1], memoryRepeats: 1, meminfoPath: memInfoLow }); } catch (e) { memStopped = /memory stop at 0 Sessions/.test(String(e)); }
+    ok(memStopped, "memory stop refuses below floor at 0 Sessions");
+    fs.writeFileSync(path.join(liveConfig, "mcp.json"), JSON.stringify({ mcpServers: { figcraft: { command: "figcraft-cmd" }, keep: { command: "keep-cmd" } } }));
+    const memTable = await memoryRun({ ...opts, mcp: true, memoryCounts: [1, 2], memoryRepeats: 2, meminfoPath: memInfoGood });
+    ok(memTable.includes("sessions") && memTable.includes("per added Session"), "memory table prints counts and slope");
+    ok(!fs.existsSync(path.join(opts.benchRoot, "runs", "memory", "repeat-1", "config")), "memory config gone after run");
+    ok(fs.readFileSync(path.join(liveConfig, "mcp.json"), "utf8").includes("figcraft"), "live mcp.json untouched");
+    const memCli = spawnSync("bun", [path.join(path.dirname(process.argv[1]), "bench.ts"), "memory", "--harness", "claude"], { encoding: "utf8", timeout: 30_000 });
+    ok(memCli.status !== 0 && (memCli.stderr + memCli.stdout).includes("not implemented"), "memory --harness claude refused until SMB02");
     ok(!fs.existsSync(path.join(opts.benchRoot, "runs", "retry-exp", "fx-A1-r1", "config")), "config gone after retry success");
     let refused = false;
     try {
@@ -162,6 +214,11 @@ async function selftest(): Promise<void> {
     fs.writeFileSync(path.join(hbDir, "fx", "file.txt"), "base\n");
     fs.writeFileSync(path.join(hbDir, "task.json"), JSON.stringify({ fixture: "fx", prompt: "change base to done", minutes: 1 }));
     fs.writeFileSync(path.join(hbDir, "check.sh"), "grep -qx done fx/file.txt\n");
+    const hbBDir = path.join(cliBench, "held-back", "hb-b");
+    fs.mkdirSync(path.join(hbBDir, "fx"), { recursive: true });
+    fs.writeFileSync(path.join(hbBDir, "fx", "file.txt"), "base\n");
+    fs.writeFileSync(path.join(hbBDir, "task.json"), JSON.stringify({ fixture: "fx", prompt: "change base to done", minutes: 1 }));
+    fs.writeFileSync(path.join(hbBDir, "check.sh"), "grep -qx done fx/file.txt\n");
     const cliExpFile = path.join(tmp, "cli-exp.json");
     fs.writeFileSync(cliExpFile, JSON.stringify({ name: "cli-exp", tasksRoot, armNames: ["A1", "B"], repeats: 1 }));
     const cliEnv = { ...process.env, WICK_BENCH_ROOT: cliBench, WICK_BENCH_BIN: stub, WICK_BENCH_LIVE_DATA: liveData, WICK_BENCH_LIVE_CONFIG: liveConfig, WICK_BENCH_IDLE_MS: "300", WICK_BENCH_NO_SANDBOX: "1" };
@@ -391,7 +448,7 @@ function discoverPiDir(liveData: string): string | null {
   }
 }
 
-function bwrapArgs(runDir: string, workDir: string, extra: { taskDir?: string; liveData?: string; binPath?: string; stubEnv?: Record<string, string> }): string[] {
+function bwrapArgs(runDir: string, workDir: string, extra: { taskDir?: string; liveData?: string; binPath?: string; stubEnv?: Record<string, string>; bindDirs?: string[] }): string[] {
   const home = os.homedir();
   const bunDir = path.join(home, ".bun");
   const skillsDir = path.join(home, ".agents", "skills");
@@ -400,6 +457,7 @@ function bwrapArgs(runDir: string, workDir: string, extra: { taskDir?: string; l
   if (fs.existsSync("/opt/emberloop-rs")) args.push("--tmpfs", "/opt/emberloop-rs");
   args.push("--ro-bind", bunDir, bunDir, "--ro-bind", skillsDir, skillsDir);
   if (piDir) args.push("--ro-bind", piDir, piDir);
+  if (extra.bindDirs) for (const d of extra.bindDirs) args.push("--ro-bind", d, d);
   args.push("--bind", runDir, runDir);
   args.push("--ro-bind", skillsDir, path.join(runDir, "home", ".agents", "skills"));
   if (extra.binPath) args.push("--ro-bind", extra.binPath, path.join(runDir, "bin", "wick"));
@@ -483,6 +541,25 @@ function sleep(ms: number): Promise<void> {
 }
 
 interface EventTotals { fresh: number; cached: number; cacheCreation: number; output: number; modelMs: number; calls: number; inputTotal: number; nudgeSeen: boolean; answerText: string }
+
+function firstHarnessEventAt(eventsDir: string): number | null {
+  if (!fs.existsSync(eventsDir)) return null;
+  let bestSeq = Number.POSITIVE_INFINITY;
+  let bestAt: number | null = null;
+  for (const f of fs.readdirSync(eventsDir).sort()) {
+    if (!f.endsWith(".jsonl")) continue;
+    for (const line of fs.readFileSync(path.join(eventsDir, f), "utf8").split("\n")) {
+      if (!line.trim()) continue;
+      let ev: { seq?: number; kind?: string; at?: number };
+      try { ev = JSON.parse(line); } catch { continue; }
+      if (ev.kind === "prompt" || ev.kind === "status") continue;
+      const at = Number(ev.at ?? 0);
+      const seq = Number(ev.seq ?? 0);
+      if (at && seq < bestSeq) { bestSeq = seq; bestAt = at; }
+    }
+  }
+  return bestAt;
+}
 
 function readEvents(dataRoot: string, mainId: string): EventTotals {
   const totals: EventTotals = { fresh: 0, cached: 0, cacheCreation: 0, output: 0, modelMs: 0, calls: 0, inputTotal: 0, nudgeSeen: false, answerText: "" };
@@ -586,6 +663,154 @@ function findKeys(liveConfig: string): string {
 var activeConfig: string | null = null;
 var activeChild: ReturnType<typeof spawn> | null = null;
 
+interface ProcRec { pid: number; ppid: number; cmdline: string; pssKb: number }
+
+function median(nums: number[]): number {
+  const s = [...nums].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+function memAvailableKb(meminfo: string): number {
+  const m = meminfo.match(/^MemAvailable:\s+(\d+) kB/m);
+  return m ? Number(m[1]) : Number.POSITIVE_INFINITY;
+}
+
+function stripFigcraft(jsonText: string): string {
+  const d = JSON.parse(jsonText);
+  if (d && typeof d === "object" && d.mcpServers && typeof d.mcpServers === "object") {
+    if (!d.mcpServers.figcraft || typeof d.mcpServers.figcraft !== "object") d.mcpServers.figcraft = { enabled: false };
+    else d.mcpServers.figcraft.enabled = false;
+  }
+  return JSON.stringify(d);
+}
+
+interface McpMatcher { name: string; command: string }
+
+function mcpMatchersOf(mcpText: string): McpMatcher[] {
+  const servers = (JSON.parse(mcpText).mcpServers ?? {}) as Record<string, { command?: unknown; enabled?: unknown; gated?: unknown }>;
+  const out: McpMatcher[] = [];
+  for (const [name, s] of Object.entries(servers)) {
+    if (!s || s.enabled === false || s.gated === true) continue;
+    if (typeof s.command === "string" && s.command) out.push({ name, command: s.command });
+  }
+  return out;
+}
+
+const GENERIC_CMDS = new Set(["node", "bun", "deno", "python", "python3", "npx", "uvx", "docker", "sh", "bash"]);
+
+function isExternalCmdline(cmdline: string, m: McpMatcher): boolean {
+  const tokens = cmdline.split(/\s+/).filter(Boolean);
+  if (tokens.includes(m.name)) return true;
+  const base = (m.command.split("/").pop() ?? m.command).toLowerCase();
+  if (GENERIC_CMDS.has(base)) return false;
+  return tokens.some((t) => t === m.command || t.endsWith("/" + base) || (t.split("/").pop() ?? t).toLowerCase() === base);
+}
+
+function mcpBindDirs(mcpText: string): string[] {
+  const servers = (JSON.parse(mcpText).mcpServers ?? {}) as Record<string, { command?: unknown; args?: unknown; enabled?: unknown; gated?: unknown }>;
+  const dirs = new Set<string>();
+  const hasMarker = (d: string) => fs.existsSync(path.join(d, "pyvenv.cfg")) || fs.existsSync(path.join(d, "node_modules")) || fs.existsSync(path.join(d, "package.json"));
+  for (const s of Object.values(servers)) {
+    if (!s || s.enabled === false || s.gated === true) continue;
+    const paths = [typeof s.command === "string" ? s.command : "", ...(Array.isArray(s.args) ? s.args.filter((a): a is string => typeof a === "string") : [])];
+    for (const p of paths) {
+      if (!p.startsWith("/")) continue;
+      let dir = p;
+      try { if (!fs.statSync(p).isDirectory()) dir = path.dirname(p); } catch { dir = path.dirname(p); }
+      if (dir === "/") continue;
+      let bind = dir;
+      let cur = path.dirname(dir);
+      for (let i = 0; i < 8; i++) {
+        if (hasMarker(cur)) { bind = cur; break; }
+        const parent = path.dirname(cur);
+        if (parent === cur || parent === "/") break;
+        cur = parent;
+      }
+      dirs.add(bind);
+    }
+  }
+  return [...dirs].sort();
+}
+
+function descendantsOf(rootPid: number, recs: ProcRec[]): ProcRec[] {
+  const children = new Map<number, ProcRec[]>();
+  for (const r of recs) {
+    const arr = children.get(r.ppid) ?? [];
+    arr.push(r);
+    children.set(r.ppid, arr);
+  }
+  const out: ProcRec[] = [];
+  const seen = new Set<number>();
+  const queue = recs.filter((r) => r.pid === rootPid);
+  while (queue.length) {
+    const cur = queue.shift()!;
+    if (seen.has(cur.pid)) continue;
+    seen.add(cur.pid);
+    out.push(cur);
+    for (const c of children.get(cur.pid) ?? []) queue.push(c);
+  }
+  return out;
+}
+
+function classifyProc(pid: number, cmdline: string, rootPid: number, matchers: McpMatcher[]): string {
+  if (pid === rootPid) return "daemon";
+  if (cmdline.includes("wick") && /\bmcp\b/.test(cmdline)) return "wick mcp";
+  if (matchers.some((m) => isExternalCmdline(cmdline, m))) return "external";
+  if (/(^|\s|\/)python[0-9.]*(\s|$)/.test(cmdline)) return "python";
+  if (cmdline.includes("--data-root")) return "daemon";
+  const base = cmdline.split(/\s+/)[0] ?? "";
+  if (base === "pi" || base.endsWith("/pi")) return "harness";
+  return "other";
+}
+
+function groupPss(recs: ProcRec[], rootPid: number, matchers: McpMatcher[]): Record<string, number> {
+  const groups: Record<string, number> = { daemon: 0, harness: 0, "wick mcp": 0, python: 0, external: 0, other: 0 };
+  const byPid = new Map(recs.map((r) => [r.pid, r]));
+  const own = new Map(recs.map((r) => [r.pid, classifyProc(r.pid, r.cmdline, rootPid, matchers)]));
+  for (const r of recs) {
+    let g = own.get(r.pid)!;
+    if (g === "other") {
+      let p = r.ppid;
+      const seen = new Set<number>();
+      while (p && !seen.has(p)) {
+        seen.add(p);
+        if (own.get(p) === "external") { g = "external"; break; }
+        p = byPid.get(p)?.ppid ?? 0;
+      }
+    }
+    groups[g] += r.pssKb;
+  }
+  return groups;
+}
+
+function readPssKb(pid: number): number {
+  try {
+    const m = fs.readFileSync("/proc/" + pid + "/smaps_rollup", "utf8").match(/^Pss:\s+(\d+) kB/m);
+    return m ? Number(m[1]) : 0;
+  } catch { return 0; }
+}
+
+function scanProcs(): ProcRec[] {
+  const out: ProcRec[] = [];
+  for (const name of fs.readdirSync("/proc")) {
+    if (!/^\d+$/.test(name)) continue;
+    const pid = Number(name);
+    try {
+      const stat = fs.readFileSync("/proc/" + pid + "/stat", "utf8");
+      const close = stat.lastIndexOf(")");
+      const rest = stat.slice(close + 2).split(/\s+/);
+      const cmdline = fs.readFileSync("/proc/" + pid + "/cmdline", "utf8").replace(/\0/g, " ").trim();
+      out.push({ pid, ppid: Number(rest[1]), cmdline, pssKb: 0 });
+    } catch { continue; }
+  }
+  return out;
+}
+
+function snapshotPss(rootPid: number, matchers: McpMatcher[]): Record<string, number> {
+  const desc = descendantsOf(rootPid, scanProcs());
+  return groupPss(desc.map((r) => ({ ...r, pssKb: readPssKb(r.pid) })), rootPid, matchers);
+}
 async function runOne(exp: Experiment, task: TaskDef, armName: string, armDef: ArmDef, repeat: number, expDir: string, opts: RunOpts, ctx: { price: Price | null; tasksSha: string; binarySha: string }): Promise<Row> {
   const configRoot = path.join(expDir, task.name + "-" + armName + "-r" + repeat, "config");
   activeConfig = configRoot;
@@ -757,9 +982,138 @@ async function runExperiment(exp: Experiment, opts: RunOpts): Promise<Row[]> {
   return rows;
 }
 
+async function memoryRun(opts: MemoryOpts): Promise<string> {
+  const counts = opts.memoryCounts ?? [1, 3, 5];
+  const repeats = opts.memoryRepeats ?? 3;
+  const memPath = opts.meminfoPath ?? "/proc/meminfo";
+  const checkFloor = (n: number) => {
+    const kb = memAvailableKb(fs.readFileSync(memPath, "utf8"));
+    if (kb < MEM_FLOOR_KB) throw new Error("memory stop at " + n + " Sessions: MemAvailable " + kb + " kB below 1.5GB floor");
+  };
+  checkFloor(0);
+  let matchers: McpMatcher[] = [];
+  let bindDirs: string[] = [];
+  let mcpText = JSON.stringify({ mcpServers: {} });
+  if (opts.mcp) {
+    mcpText = stripFigcraft(fs.readFileSync(path.join(opts.liveConfig, "mcp.json"), "utf8"));
+    matchers = mcpMatchersOf(mcpText);
+    bindDirs = mcpBindDirs(mcpText).filter((d) => fs.existsSync(d));
+  }
+  const byCount = new Map<number, { groups: Record<string, number>[]; first: number[] }>();
+  for (let r = 1; r <= repeats; r++) {
+    const runDir = path.join(opts.benchRoot, "runs", "memory", "repeat-" + r);
+    const dataRoot = path.join(runDir, "data");
+    const configRoot = path.join(runDir, "config");
+    const workDir = path.join(runDir, "work");
+    for (const d of [dataRoot, configRoot, workDir]) fs.rmSync(d, { recursive: true, force: true });
+    fs.mkdirSync(path.join(runDir, "home"), { recursive: true });
+    fs.mkdirSync(path.join(dataRoot, "models"), { recursive: true });
+    fs.mkdirSync(path.join(configRoot, "prompts"), { recursive: true });
+    fs.mkdirSync(workDir, { recursive: true });
+    fs.writeFileSync(path.join(workDir, "README.txt"), "memory bench\n");
+    const settings = JSON.parse(fs.readFileSync(path.join(opts.liveData, "settings.json"), "utf8")) as Record<string, unknown>;
+    fs.writeFileSync(path.join(dataRoot, "settings.json"), JSON.stringify(settings));
+    fs.copyFileSync(path.join(opts.liveData, "models", "catalogue.json"), path.join(dataRoot, "models", "catalogue.json"));
+    fs.copyFileSync(findKeys(opts.liveConfig), path.join(configRoot, "keys.json"));
+    fs.chmodSync(path.join(configRoot, "keys.json"), 0o600);
+    fs.writeFileSync(path.join(configRoot, "mcp.json"), mcpText);
+    const pluginFile = path.join(opts.liveConfig, "plugins.json");
+    let plugins: { version?: number; disabled?: string[] } = { version: 1, disabled: [] };
+    if (fs.existsSync(pluginFile)) { try { plugins = JSON.parse(fs.readFileSync(pluginFile, "utf8")); } catch { plugins = { version: 1, disabled: [] }; } }
+    plugins.version = 1;
+    plugins.disabled = [...new Set([...(Array.isArray(plugins.disabled) ? plugins.disabled : []), "plugin.craft"])];
+    fs.writeFileSync(path.join(configRoot, "plugins.json"), JSON.stringify(plugins));
+    fs.mkdirSync(path.join(runDir, "bin"), { recursive: true });
+    const port = await freePort();
+    const daemonArgs = ["--data-root", dataRoot, "--config-root", configRoot, "--port", String(port), "--host", "127.0.0.1"];
+    let child: ReturnType<typeof spawn>;
+    if (opts.sandbox) {
+      const argv = [...bwrapArgs(runDir, workDir, { liveData: opts.liveData, binPath: opts.bin, stubEnv: opts.stubEnv, bindDirs }).slice(1), path.join(runDir, "bin", "wick"), ...daemonArgs];
+      child = spawn("bwrap", argv, { detached: true, stdio: "ignore" });
+    } else {
+      child = spawn(opts.bin, daemonArgs, { detached: true, stdio: "ignore", env: { ...process.env, ...(opts.stubEnv ?? {}) } });
+    }
+    activeConfig = configRoot;
+    activeChild = child;
+    try {
+      await waitHealth(port, child, 60_000);
+      const proj = await postJson(port, "/api/projects", { name: "memory-r" + r, root: workDir });
+      const projectId = String(proj.json.id ?? "");
+      if (!projectId) throw new Error("create project returned no id");
+      let created = 0;
+      for (const count of counts) {
+        checkFloor(count);
+        const firsts: number[] = [];
+        while (created < count) {
+          const ses = await postJson(port, "/api/sessions", { projectId, title: "memory", model: MODEL });
+          const sesId = String(ses.json.id ?? "");
+          if (!sesId) throw new Error("create session returned no id");
+          const sentAt = Date.now();
+          await postJson(port, "/api/sessions/" + sesId + "/prompt?async=true", { text: "Reply with one word." });
+          const evDir = path.join(dataRoot, "sessions", sesId, "events");
+          let firstAt = firstHarnessEventAt(evDir);
+          while (firstAt === null) {
+            await sleep(25);
+            firstAt = firstHarnessEventAt(evDir);
+            if (Date.now() - sentAt > 600_000) throw new Error("no harness event within 600s for session " + sesId);
+          }
+          firsts.push(firstAt - sentAt);
+          created++;
+        }
+        const deadline = Date.now() + 600_000;
+        const pollMs = Math.max(50, Math.min(250, Math.floor(opts.idleMs / 4)));
+        let lastMtime = 0;
+        let quietSince = Date.now();
+        for (;;) {
+          await sleep(pollMs);
+          if (child.exitCode !== null) throw new Error("daemon exited during memory run repeat " + r);
+          const mtime = latestEventMtime(dataRoot);
+          if (mtime !== lastMtime) { lastMtime = mtime; quietSince = Date.now(); }
+          if (lastMtime > 0 && Date.now() - quietSince >= opts.idleMs) break;
+          if (Date.now() >= deadline) throw new Error("memory idle deadline exceeded at " + count + " Sessions");
+        }
+        const groups = snapshotPss(child.pid, matchers);
+        const entry = byCount.get(count) ?? { groups: [], first: [] };
+        entry.groups.push(groups);
+        entry.first.push(...firsts);
+        byCount.set(count, entry);
+      }
+    } finally {
+      killProc(child); if (activeChild === child) activeChild = null;
+      activeConfig = null;
+      fs.rmSync(configRoot, { recursive: true, force: true });
+    }
+  }
+  const mb = (kb: number) => (kb / 1024).toFixed(1);
+  const lines = ["sessions\tdaemon\tharness\twick mcp\tpython\texternal\tother\ttotal\tfirst-event-ms"];
+  const totals = new Map<number, number>();
+  for (const count of counts) {
+    const entry = byCount.get(count)!;
+    const med = (g: string) => median(entry.groups.map((x) => x[g]));
+    const total = median(entry.groups.map((x) => Object.values(x).reduce((a, b) => a + b, 0)));
+    totals.set(count, total);
+    lines.push([count, mb(med("daemon")), mb(med("harness")), mb(med("wick mcp")), mb(med("python")), mb(med("external")), mb(med("other")), mb(total), Math.round(median(entry.first))].join("\t"));
+  }
+  const lo = counts[0];
+  const hi = counts[counts.length - 1];
+  if (hi > lo) lines.push("per added Session: " + mb((totals.get(hi)! - totals.get(lo)!) / (hi - lo)) + " MB (total slope " + lo + "->" + hi + ")");
+  return lines.join("\n");
+}
 function flagValue(args: string[], name: string): string | undefined {
   const i = args.indexOf(name);
   return i >= 0 && i + 1 < args.length ? args[i + 1] : undefined;
+}
+
+function benchRunOpts(benchRoot: string, bwrapOk: boolean): RunOpts {
+  return {
+    benchRoot,
+    bin: process.env.WICK_BENCH_BIN ?? path.join(gitTop(), "target", "release", "wick"),
+    liveData: process.env.WICK_BENCH_LIVE_DATA ?? path.join(os.homedir(), ".local", "share", "wick-loop"),
+    liveConfig: process.env.WICK_BENCH_LIVE_CONFIG ?? path.join(os.homedir(), ".config", "wick-loop"),
+    repoRoot: gitTop(),
+    idleMs: Number(process.env.WICK_BENCH_IDLE_MS ?? "20000"),
+    sandbox: process.env.WICK_BENCH_NO_SANDBOX !== "1" && bwrapOk,
+  };
 }
 
 async function main(): Promise<void> {
@@ -799,18 +1153,27 @@ async function main(): Promise<void> {
     const onSignal = () => { if (activeChild) killProc(activeChild); if (activeConfig) fs.rmSync(activeConfig, { recursive: true, force: true }); process.exit(130); };
     process.on("SIGINT", onSignal);
     process.on("SIGTERM", onSignal);
-    const opts: RunOpts = {
-      benchRoot,
-      bin: process.env.WICK_BENCH_BIN ?? path.join(gitTop(), "target", "release", "wick"),
-      liveData: process.env.WICK_BENCH_LIVE_DATA ?? path.join(os.homedir(), ".local", "share", "wick-loop"),
-      liveConfig: process.env.WICK_BENCH_LIVE_CONFIG ?? path.join(os.homedir(), ".config", "wick-loop"),
-      repoRoot: gitTop(),
-      idleMs: Number(process.env.WICK_BENCH_IDLE_MS ?? "20000"),
-      sandbox: process.env.WICK_BENCH_NO_SANDBOX !== "1" && bwrapOk,
-      only: flagValue(args, "--only"),
-    };
+    const opts: RunOpts = { ...benchRunOpts(benchRoot, bwrapOk), only: flagValue(args, "--only") };
     const rows = await runExperiment(exp, opts);
     console.log("rows:", rows.length, "in", path.join(expDir, "results.jsonl"));
+    return;
+  }
+  if (cmd === "memory") {
+    const harness = flagValue(args, "--harness") ?? "pi";
+    if (harness !== "pi") throw new Error("memory --harness " + harness + " not implemented (only pi in SMB01)");
+    const bwrapOk = spawnSync("which", ["bwrap"], { encoding: "utf8" }).status === 0;
+    const onSignal = () => { if (activeChild) killProc(activeChild); if (activeConfig) fs.rmSync(activeConfig, { recursive: true, force: true }); process.exit(130); };
+    process.on("SIGINT", onSignal);
+    process.on("SIGTERM", onSignal);
+    const opts: RunOpts = benchRunOpts(benchRoot, bwrapOk);
+    const countsFlag = flagValue(args, "--counts");
+    const memOpts: MemoryOpts = {
+      ...opts,
+      mcp: args.includes("--mcp"),
+      memoryCounts: countsFlag ? countsFlag.split(",").map(Number).filter((n) => Number.isFinite(n) && n > 0) : [1, 3, 5],
+      memoryRepeats: Number(flagValue(args, "--repeats") ?? "3"),
+    };
+    console.log(await memoryRun(memOpts));
     return;
   }
   if (cmd === "report") {
@@ -835,7 +1198,7 @@ async function main(): Promise<void> {
     }
     return;
   }
-  console.error("usage: bench.ts verify [task-root...] | run <experiment.json> [--only <task>] [--repeats N] [--held-back] | report <results.jsonl> [--held-back a,b] | --selftest");
+  console.error("usage: bench.ts verify [task-root...] | run <experiment.json> [--only <task>] [--repeats N] [--held-back] | report <results.jsonl> [--held-back a,b] | memory [--harness pi] [--mcp] [--counts 1,3,5] [--repeats 3] | --selftest");
   process.exit(2);
 }
 
