@@ -41,6 +41,7 @@ struct FakeHarness {
     spawn_gate: SpawnGate,
     ignore_startup_cancel: AtomicBool,
     send_process_error_once: Arc<AtomicBool>,
+    token: Arc<Mutex<Option<String>>>,
 }
 #[async_trait]
 impl Harness for FakeHarness {
@@ -84,6 +85,7 @@ impl Harness for FakeHarness {
             closed: Arc::clone(&self.closed),
             configure_results: Arc::clone(&self.configure_results),
             send_process_error_once: Arc::clone(&self.send_process_error_once),
+            token: Arc::clone(&self.token),
         }))
     }
 }
@@ -99,6 +101,7 @@ struct FakeSession {
     closed: Arc<Mutex<usize>>,
     configure_results: Arc<Mutex<std::collections::VecDeque<Result<(), String>>>>,
     send_process_error_once: Arc<AtomicBool>,
+    token: Arc<Mutex<Option<String>>>,
 }
 impl Drop for FakeSession {
     fn drop(&mut self) {
@@ -146,6 +149,9 @@ impl HarnessSession for FakeSession {
     }
 
     fn resume_token(&self) -> Option<String> {
+        if let Some(token) = self.token.lock().unwrap().clone() {
+            return Some(token);
+        }
         (!self.sent.lock().unwrap().is_empty()).then(|| "tok-1".into())
     }
 
@@ -434,6 +440,21 @@ async fn the_harness_token_is_stored_with_the_session() {
 
     let meta = fixture.sessions.get("ses_1").await.unwrap();
     assert_eq!(meta.resume_token.as_deref(), Some("tok-1"));
+}
+
+#[tokio::test]
+async fn prompt_hashes_pinned_at_settle_survive_the_token_save() {
+    let fixture = runner_with(Vec::new()).await;
+    *fixture.fake.token.lock().unwrap() = Some("tok-1".into());
+
+    prompt_once(&fixture).await;
+
+    let meta = fixture.sessions.get("ses_1").await.unwrap();
+    assert_eq!(meta.resume_token.as_deref(), Some("tok-1"));
+    assert!(
+        meta.prompt_hashes.contains_key("model.muse-ember"),
+        "pinned prompt hashes lost: {meta:?}"
+    );
 }
 
 #[tokio::test]

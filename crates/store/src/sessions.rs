@@ -300,6 +300,27 @@ impl SessionsStore {
         Ok(updated)
     }
 
+    pub async fn set_resume_token(
+        &self,
+        id: &str,
+        token: Option<String>,
+    ) -> Result<SessionMeta, SessionStoreError> {
+        let mut map = self.sessions.write().await;
+        let session = map
+            .get_mut(id)
+            .ok_or_else(|| SessionStoreError::NotFound(id.to_string()))?;
+        session.resume_token = token;
+        let updated = session.clone();
+
+        let meta_file = self.data_root.session_meta_file(id);
+        let json = serde_json::to_string_pretty(&updated)?;
+        let tmp_path = format!("{}.tmp.{}", meta_file.display(), std::process::id());
+        tokio::fs::write(&tmp_path, json).await?;
+        tokio::fs::rename(&tmp_path, &meta_file).await?;
+
+        Ok(updated)
+    }
+
     pub async fn delete(&self, id: &str) -> Result<SessionMeta, SessionStoreError> {
         let mut map = self.sessions.write().await;
         let removed = map
@@ -354,6 +375,39 @@ mod tests {
         store2.delete("ses_1").await.unwrap();
         assert!(store2.get("ses_1").await.is_none());
         assert!(!data_root.session_dir("ses_1").exists());
+    }
+
+    #[tokio::test]
+    async fn set_resume_token_keeps_prompt_hashes() {
+        let dir = tempfile::tempdir().unwrap();
+        let data_root = DataRoot::new(dir.path());
+        let store = SessionsStore::load(data_root.clone()).await.unwrap();
+        let hashes = HashMap::from([("model.muse-ember".to_string(), "h1".to_string())]);
+        let meta = SessionMeta {
+            id: "ses_tok".into(),
+            project_id: "proj_1".into(),
+            title: "T".into(),
+            created_at: 1000,
+            updated_at: 1000,
+            prompt_hashes: hashes.clone(),
+            ..SessionMeta::default()
+        };
+        store.insert(meta).await.unwrap();
+        store
+            .set_resume_token("ses_tok", Some("tok-9".into()))
+            .await
+            .unwrap();
+        let got = store.get("ses_tok").await.unwrap();
+        assert_eq!(got.resume_token.as_deref(), Some("tok-9"));
+        assert_eq!(got.prompt_hashes, hashes);
+        let store2 = SessionsStore::load(data_root.clone()).await.unwrap();
+        let got2 = store2.get("ses_tok").await.unwrap();
+        assert_eq!(got2.resume_token.as_deref(), Some("tok-9"));
+        assert_eq!(got2.prompt_hashes, hashes);
+        assert!(store
+            .set_resume_token("ses_gone", Some("x".into()))
+            .await
+            .is_err());
     }
 }
 

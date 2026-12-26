@@ -388,20 +388,14 @@ impl SessionRunner {
     async fn save_token(&self, meta: &SessionMeta, session: &dyn HarnessSession) {
         let token = session.resume_token();
         if token != meta.resume_token {
-            let mut meta = meta.clone();
-            meta.resume_token = token;
-            self.store_meta(&meta).await;
+            let stored = self.sessions.set_resume_token(&meta.id, token).await;
+            log_failure(stored.err(), "could not store the resume token");
         }
     }
 
     async fn reset_proxy_history(&self, session_id: &str) {
         let reset = self.proxy.reset_history(session_id).await;
         log_failure(reset.err(), "could not reset the proxy history");
-    }
-
-    async fn store_meta(&self, meta: &SessionMeta) {
-        let saved = self.sessions.save(meta).await;
-        log_failure(saved.err(), "could not store the resume token");
     }
 
     fn plugin_skills(&self) -> Vec<std::path::PathBuf> {
