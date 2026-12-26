@@ -7,6 +7,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 const OVERLAY_IDS = ["model.muse-ember", "nudge.model.muse-ember"];
+const PROJECT_PATH_IDS = ["policy", "policy.goldfish"];
 const MODEL = "opencode-go/muse-ember-1.1";
 const TOKEN_CAP = 10_000_000;
 const PRICE_STOP_USD = 5;
@@ -56,7 +57,10 @@ async function selftest(): Promise<void> {
   ok(JSON.stringify(armOrder(["A1", "A2", "B"], 1, 1)) === JSON.stringify(["A2", "B", "A1"]), "rotation repeat1 task1");
   ok(JSON.stringify(armOrder(["A1", "A2", "B"], 2, 0)) === JSON.stringify(["A2", "B", "A1"]), "rotation repeat2 task0");
   ok(hashGuardOK({ p: "1", "model.muse-ember": "x" }, { p: "1", "model.muse-ember": "y" }), "hash guard overlay differs ok");
-  ok(!hashGuardOK({ p: "1" }, { p: "2" }), "hash guard policy differs refused");
+  ok(!hashGuardOK({ p: "1" }, { p: "2" }), "hash guard other id differs refused");
+  ok(hashGuardOK({ policy: "1" }, { policy: "2" }), "hash guard policy project path differs ok");
+  ok(hashGuardOK({ "policy.goldfish": "1" }, { "policy.goldfish": "2" }), "hash guard goldfish policy project path differs ok");
+  ok(!hashGuardOK({ policy: "1" }, {}), "hash guard policy missing one side refused");
   ok(hashGuardOK({ p: "1" }, { p: "1" }), "hash guard identical ok");
   ok(approx(costOf({ fresh: 100, cached: 40, cacheCreation: 10, output: 25 }, { inputPerM: 1, outputPerM: 2, cacheReadPerM: 0.1, cacheWritePerM: 0 }), 0.000154), "costOf priced");
   ok(costOf({ fresh: 1, cached: 0, cacheCreation: 0, output: 0 }, null) === null, "costOf unpriced null");
@@ -245,7 +249,10 @@ async function selftest(): Promise<void> {
       const exp2: Experiment = { name: "vary-exp", tasksRoot, arms: defaultArms(), armNames: ["A1", "B"], repeats: 1 };
       await runExperiment(exp2, { ...opts, stubEnv: { WICK_BENCH_STUB_VARY: "1" } });
     } catch (e) { refused = /prompt hashes/.test(String(e)); }
-    ok(refused, "prompt-hash guard stops experiment when policy differs");
+    ok(refused, "prompt-hash guard stops experiment when system differs");
+    let badKeyThrew = false;
+    try { await runExperiment({ name: "badkey-exp", tasksRoot, arms: { A1: { settings: {}, prompts: { policy: "x\n" } }, B: { settings: {}, prompts: {} } }, armNames: ["A1", "B"], repeats: 1 }, opts); } catch (e) { badKeyThrew = /outside overlay/.test(String(e)); }
+    ok(badKeyThrew, "arm prompts key outside overlay ids refused");
     ok(stopAfterRepeat1([...mkRows("A1", [[8, 1, 1]]), ...mkRows("A2", [[5, 1, 1]])], ["A1", "A2"]) !== null, "stop point arm passes all");
     ok(stopAfterRepeat1([...mkRows("A1", [[4, 1, 1]]), ...mkRows("A2", [[5, 1, 1]])], ["A1", "A2"]) === null, "stop point mixed pass continues");
     ok(stopAfterRepeat1([...mkRows("A1", [[0, 1, 1]]), ...mkRows("A2", [[0, 1, 1]])], ["A1", "A2"]) !== null, "stop point all fail stops");
@@ -315,7 +322,7 @@ function stubSource(): string {
     "if (process.env.WICK_BENCH_STUB_DIE_ONCE === \"1\") { const cf = path.join(path.dirname(dataRoot), \"stub-count\"); if (!fs.existsSync(cf)) { fs.writeFileSync(cf, \"1\"); process.exit(3); } }",
     "const sessions = new Map(), projects = new Map();",
     "let seq = 0;",
-    "function hashes() { if (process.env.WICK_BENCH_STUB_NOHASH === \"1\") return {}; const h = { policy: \"h-policy\", system: \"h-system\" }; for (const id of [\"model.muse-ember\", \"nudge.model.muse-ember\"]) { const f = path.join(configRoot, \"prompts\", id + \".md\"); const text = fs.existsSync(f) ? fs.readFileSync(f, \"utf8\") : \"\"; h[id] = text.trim() ? \"ov:\" + text.trim() : \"default:\" + id; if (process.env.WICK_BENCH_STUB_VARY === \"1\" && text.trim()) h.policy = \"h-policy-b\"; } return h; }",
+    "function hashes() { if (process.env.WICK_BENCH_STUB_NOHASH === \"1\") return {}; const h = { policy: \"h-policy\", system: \"h-system\" }; for (const id of [\"model.muse-ember\", \"nudge.model.muse-ember\"]) { const f = path.join(configRoot, \"prompts\", id + \".md\"); const text = fs.existsSync(f) ? fs.readFileSync(f, \"utf8\") : \"\"; h[id] = text.trim() ? \"ov:\" + text.trim() : \"default:\" + id; if (process.env.WICK_BENCH_STUB_VARY === \"1\" && text.trim()) h.system = \"h-system-b\"; } return h; }",
     "Bun.serve({ port: port || 0, hostname: \"127.0.0.1\", async fetch(req) {",
     "  const url = new URL(req.url);",
     "  if (req.method === \"GET\" && url.pathname === \"/api/projects\") return Response.json([]);",
@@ -379,6 +386,7 @@ function hashGuardOK(a: Record<string, string>, b: Record<string, string>): bool
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   for (const k of keys) {
     if (OVERLAY_IDS.includes(k)) continue;
+    if (PROJECT_PATH_IDS.includes(k) && k in a && k in b) continue;
     if (a[k] !== b[k]) return false;
   }
   return true;
@@ -967,6 +975,11 @@ async function runOneInner(exp: Experiment, task: TaskDef, armName: string, armD
 async function runExperiment(exp: Experiment, opts: RunOpts): Promise<Row[]> {
   const expDir = path.join(opts.benchRoot, "runs", exp.name);
   fs.mkdirSync(expDir, { recursive: true });
+  for (const [armName, def] of Object.entries(exp.arms)) {
+    for (const id of Object.keys(def.prompts ?? {})) {
+      if (!OVERLAY_IDS.includes(id)) throw new Error("arm " + armName + " prompts key outside overlay ids: " + id);
+    }
+  }
   for (const entry of fs.readdirSync(expDir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     for (const sub of ["config", "data", "work"]) fs.rmSync(path.join(expDir, entry.name, sub), { recursive: true, force: true });
@@ -990,7 +1003,7 @@ async function runExperiment(exp: Experiment, opts: RunOpts): Promise<Row[]> {
     const baseRep = rows.find((r) => r.arm !== "B");
     const bRep = rows.find((r) => r.arm === "B");
     if (baseRep && bRep && !hashGuardOK(baseRep.promptHashes, bRep.promptHashes)) {
-      throw new Error("prompt hashes differ beyond overlay ids " + OVERLAY_IDS.join(",") + ": baseline " + JSON.stringify(baseRep.promptHashes) + " vs B " + JSON.stringify(bRep.promptHashes));
+      throw new Error("prompt hashes differ beyond overlay/project-path ids " + [...OVERLAY_IDS, ...PROJECT_PATH_IDS].join(",") + ": baseline " + JSON.stringify(baseRep.promptHashes) + " vs B " + JSON.stringify(bRep.promptHashes));
     }
   };
   let stopped = false;
