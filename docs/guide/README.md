@@ -39,6 +39,7 @@ One page per feature, for agents and users in other projects. A page says what t
 - [Execute-only mode](execute-only.md): every Session role advertises only `execute` (Subagents also keep `submit`), with typed `tools.*` wrappers, keyword structured `tools.edit`, `tools.map`, and the 16 KiB execute spill.
 - [Project tools and App secrets](project-page.md#tabs): toggle MCP servers and Built-in tools per Project, and set write-only Server secrets for App Projects.
 - [Reading URLs](read-urls.md): how `read` fetches a page (site handlers, user-agent rotation, Firecrawl, Parallel, Jina) and which Settings keys it uses.
+- [Reading audio and video](read-media.md): how `read` attaches an audio or video file for models that take that input, and which wires carry it.
 - [grep runs as rg](grep-as-rg.md): `bash` rewrites a plain `grep` to `rg` when an `rg` binary exists, which patterns it translates, and what stays grep.
 - [Wake timers](wake-timers.md): schedule a zero-process wakeup with `background(action="wake")` so a Session can end its turn instead of running sleep loops.
 - [Browser in a Session](browser.md): drive a browser from Python in `execute` with browser-python, choose Chrome or obscura, and understand why the old browser CLI is blocked.

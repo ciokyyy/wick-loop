@@ -45,27 +45,29 @@ pub fn image(toolbox: &Toolbox, args: &Value) -> Option<ToolResult<(&'static str
                 toolbox.max_read_bytes()
             )));
         }
-        Ok((mime, base64(&fs::read(&path)?)))
+        Ok((mime, wick_core::media::base64(&fs::read(&path)?)))
     })())
 }
 
-fn base64(bytes: &[u8]) -> String {
-    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let n = chunk
-            .iter()
-            .enumerate()
-            .fold(0u32, |n, (i, b)| n | (*b as u32) << (16 - 8 * i));
-        for i in 0..4 {
-            if i <= chunk.len() {
-                out.push(T[(n >> (18 - 6 * i) & 63) as usize] as char);
-            } else {
-                out.push('=');
-            }
-        }
+fn media(path: &Path, mime: &str) -> ToolResult<ToolOutput> {
+    let len = fs::metadata(path)?.len();
+    if len > wick_core::media::MAX_BYTES {
+        return Err(ToolError::msg(format!(
+            "{} is {len} bytes, over the {} byte media limit",
+            path.display(),
+            wick_core::media::MAX_BYTES
+        )));
     }
-    out
+    let kind = if mime.starts_with("audio/") {
+        "Audio"
+    } else {
+        "Video"
+    };
+    Ok(ToolOutput::text(format!(
+        "{kind} attached: {} [{mime}]\n{}",
+        path.display(),
+        wick_core::media::marker(mime, path)
+    )))
 }
 
 /// Lines a plain read shows; `path:raw` asks for the whole file. Skills are never capped.
@@ -101,6 +103,9 @@ pub fn run(toolbox: &Toolbox, args: &Value) -> ToolResult<ToolOutput> {
     let path = toolbox.resolve_read(&path_arg)?;
     if path.is_dir() {
         return render_dir(&path, args.offset, args.limit);
+    }
+    if let Some(mime) = wick_core::media::mime(&path) {
+        return media(&path, mime);
     }
     let limit = if raw {
         0
@@ -393,17 +398,6 @@ pub fn resolve(toolbox: &Toolbox, raw: &str) -> ToolResult<PathBuf> {
 }
 
 #[cfg(test)]
-mod image_tests {
-    #[test]
-    fn base64_pads() {
-        assert_eq!(super::base64(b"Man"), "TWFu");
-        assert_eq!(super::base64(b"Ma"), "TWE=");
-        assert_eq!(super::base64(b"M"), "TQ==");
-        assert_eq!(super::base64(b""), "");
-    }
-}
-
-#[cfg(test)]
 mod tests {
     use super::*;
     use crate::ToolConfig;
@@ -418,6 +412,19 @@ mod tests {
     fn recorded(toolbox: &Toolbox, path: &Path) -> bool {
         let hash = content_hash(&fs::read(path).unwrap());
         toolbox.seen().unseen(path, &hash, &[]).is_some()
+    }
+
+    #[test]
+    fn audio_and_video_read_as_a_media_marker() {
+        let dir = tempfile::tempdir().unwrap();
+        let toolbox = toolbox(dir.path());
+        fs::write(dir.path().join("project/clip.mp4"), b"\0\0\0 ftyp").unwrap();
+        let out = run(&toolbox, &json!({"path": "clip.mp4"})).unwrap();
+        let text = out.to_string();
+        let found = wick_core::media::markers(&text);
+        assert_eq!(found.len(), 1, "{text}");
+        assert_eq!(found[0].1, "video/mp4");
+        assert!(found[0].2.ends_with("project/clip.mp4"), "{text}");
     }
 
     #[test]

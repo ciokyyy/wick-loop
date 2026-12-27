@@ -8,6 +8,7 @@ pub mod context;
 mod encoding;
 mod history;
 mod marker;
+mod media;
 pub mod meter;
 pub mod nudge;
 mod protect;

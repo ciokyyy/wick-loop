@@ -2,6 +2,7 @@
 pub mod context;
 pub mod events;
 pub mod id;
+pub mod media;
 pub mod providers;
 pub mod steer;
 pub mod tool_policy;

@@ -1018,7 +1018,8 @@ async fn send_stream(
     body: &Value,
     config: &ProxyConfig,
 ) -> Result<reqwest::Response, ProxyError> {
-    let bytes = serde_json::to_vec(body)?;
+    let attached = crate::media::attach(body);
+    let bytes = serde_json::to_vec(attached.as_ref().unwrap_or(body))?;
     let encoding = headers
         .get(header::CONTENT_ENCODING)
         .and_then(|value| value.to_str().ok());
