@@ -211,6 +211,27 @@ async fn publish_driver_failure(
     }
 }
 
+pub async fn close_dead_turn(state: &AppState, meta: &store::SessionMeta, message: &str) {
+    if meta.state == store::SessionState::Archived
+        || !state.data_root.session_events_dir(&meta.id).is_dir()
+    {
+        return;
+    }
+    let Ok(log) = state.get_event_log(&meta.id).await else {
+        return;
+    };
+    let latest = log.latest(&EventKind::Status).await.ok().flatten();
+    if latest.is_none_or(|status| status.data["state"] != "working") {
+        return;
+    }
+    let error = serde_json::json!({ "message": message, "terminal": true, "source": "api" });
+    let idle = serde_json::json!({ "state": "idle" });
+    for (kind, data) in [(EventKind::Error, error), (EventKind::Status, idle)] {
+        if let Err(error) = log.append(SessionEvent::new(&meta.id, 0, kind, data)).await {
+            tracing::warn!(%error, session = %meta.id, "could not end a dead turn");
+        }
+    }
+}
 /// Axum drops a handler when its client leaves; a dropped engine start never ends its turn.
 async fn outlive_client(
     turn: impl std::future::Future<Output = Result<(), Error>> + Send + 'static,

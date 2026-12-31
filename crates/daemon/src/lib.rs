@@ -890,6 +890,19 @@ impl Daemon {
         ))
     }
 
+    async fn close_dead_turns(&self) {
+        for meta in self.app_state.sessions.list(None).await {
+            if !self
+                .resume
+                .iter()
+                .any(|(_, resumed, _)| *resumed == meta.id)
+            {
+                let message = "The daemon stopped during this turn.";
+                api::close_dead_turn(&self.app_state, &meta, message).await;
+            }
+        }
+    }
+
     pub async fn serve(self) -> anyhow::Result<()> {
         let _figcraft = if self.plugins().is_enabled("plugin.craft").await {
             match figcraft::start(&self.config.config_root).await {
@@ -907,6 +920,7 @@ impl Daemon {
         self._plugins
             .set_bound_port(listener.local_addr()?.port())?;
         warn_if_remote(&self.config);
+        self.close_dead_turns().await;
         let recovery = self.app_state.clone();
         tokio::spawn(async move {
             if let Err(error) = recovery.supervisor.recover(&recovery).await {
@@ -914,10 +928,14 @@ impl Daemon {
             }
         });
         for (runner, session, prompt) in self.resume.clone() {
+            let state = self.app_state.clone();
             tokio::spawn(async move {
                 use api::driver::SessionDriver;
                 if let Err(error) = runner.wake(&session, &prompt, Vec::new()).await {
                     tracing::warn!(%error, %session, "could not re-prompt the Session after the update");
+                    if let Some(meta) = state.sessions.get(&session).await {
+                        api::close_dead_turn(&state, &meta, &error).await;
+                    }
                 }
             });
         }

@@ -5,7 +5,7 @@ import json, os, sys, urllib.error, urllib.request
 BASE = os.environ.get("HERMES_BRIDGE_URL", "http://127.0.0.1:9177").rstrip("/")
 
 def _http(method, path, body=None, timeout=10):
-    data = json.dumps(body).encode() if body is not None else None
+    data = json.dumps(body, ensure_ascii=False).encode("utf-8", "replace") if body is not None else None
     req = urllib.request.Request(BASE + path, data=data, method=method,
                                  headers={"Content-Type": "application/json"})
     try:
@@ -56,7 +56,10 @@ def main():
         try: req = json.loads(line)
         except Exception:
             print(json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}), flush=True); continue
-        rid = req.get("id"); method = req.get("method"); params = req.get("params") or {}
+        if not isinstance(req, dict):
+            print(json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}}), flush=True); continue
+        rid = req.get("id"); method = req.get("method"); params = req.get("params")
+        if not isinstance(params, dict): params = {}
         if method == "notifications/initialized" or (isinstance(method, str) and method.startswith("notifications/")):
             continue
         if rid is None: continue

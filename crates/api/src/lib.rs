@@ -31,6 +31,7 @@ pub mod status;
 pub mod supervision;
 pub mod transcribe;
 mod turn;
+pub use turn::close_dead_turn;
 pub mod usage;
 
 pub use driver::{NoopDriver, SessionDriver};

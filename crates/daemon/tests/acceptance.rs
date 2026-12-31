@@ -12,6 +12,7 @@ use store::{ProjectTool, ProjectsStore, SessionsStore};
 use tempfile::TempDir;
 use tools::Toolbox;
 use tower::ServiceExt;
+use wick_core::events::{EventKind, SessionEvent};
 use wick_daemon::{mcp_tool_config, Config, Daemon};
 
 struct Harness {
@@ -720,6 +721,11 @@ async fn planned_update_resumes_active_agents_and_reviewers_but_not_idle_reviewe
         });
         std::fs::create_dir_all(env.daemon.data_root.session_dir(id)).unwrap();
         env.daemon.sessions.save(&meta).await.unwrap();
+        let log = env.daemon.app_state.get_event_log(id).await.unwrap();
+        let working = json!({"state": "working"});
+        log.append(SessionEvent::new(id, 0, EventKind::Status, working))
+            .await
+            .unwrap();
         if id != "idle-reviewer" {
             active.push(id.to_string());
         }
@@ -728,6 +734,7 @@ async fn planned_update_resumes_active_agents_and_reviewers_but_not_idle_reviewe
     meta.model = "opencode-go/glm-5".into();
     env.daemon.sessions.save(&meta).await.unwrap();
     let config = env.daemon.config().clone();
+    let root_of_data = store::DataRoot::new(&config.data_root);
     let bin_dir = config.data_root.join("pi/v0.12.77");
     std::fs::create_dir_all(&bin_dir).unwrap();
     let binary = bin_dir.join("pi");
@@ -798,8 +805,13 @@ done
     }
     assert!(received(&requester).contains("Continue where you left off."));
     assert!(received("idle-reviewer").is_empty());
+    let logged = |id: &str| store::event_log::session_event_lines(&root_of_data, id).join("\n");
+    let died = "The daemon stopped during this turn.";
+    assert!(!logged("ordinary").contains(died), "it was continued");
+    let dead = logged("idle-reviewer");
+    assert!(dead.contains(died), "{dead}");
+    assert!(dead.ends_with(r#""state":"idle"}}"#), "{dead}");
 }
-
 #[tokio::test]
 async fn the_base_url_flag_seeds_a_setting_once_and_a_stored_value_wins() {
     let dir = tempfile::tempdir().unwrap();

@@ -525,7 +525,71 @@ Nothing. The plugin is installed and reloaded.
 
 1. Nothing to install in Wick. The plugin is reloaded.
 
-## State of the bridge (after iteration 11)
+## Iteration 12 (2026-12-31): a dead turn ends, order, self-review
+
+### What changed
+
+- Wick core: when the daemon starts, each session whose last status is `working` gets the error
+  `The daemon stopped during this turn.` and `idle`. Sessions that a planned update continues are left out, and get the
+  error only when they cannot be continued. The repair is written to the log and not published: a published error made a
+  dead reviewer wake its parent agent (seen in the acceptance test).
+- `wick_send` keeps its order: while an earlier prompt to a session is unsent, a newer one is queued behind it.
+- Self-review of both plugins. Found and fixed, each with a test that fails on the old code unless noted:
+  - Any web page open in a browser on this host could post a message to Hermes as the user role
+    (`text/plain` needs no preflight; DNS rebinding also worked). Now 403 or 415.
+  - `wick_session` went unchecked into the reply note, so `ses_x"] ...` could add instructions in the bridge's name. Ids are
+    checked, `[wick-bridge` in a text is defused, and the note says that an agent wrote the text, not the user.
+  - A `session` with a space looked like "Wick is down" and was retried for an hour. Now `bad session id`.
+  - A state file that did not parse was replaced by an empty one: all pairs and waiting messages lost. Now kept as
+    `state.json.broken`; a read error stops the write.
+  - A negative `Content-Length` was read to the end of the connection, a client that sent nothing held a thread for ever
+    (now 10 s; not tested), and JSON that is not an object was a 500.
+  - Lone surrogates and control characters are dropped, in the text and in the session title.
+  - The Wick-side server died on a JSON line that is not an object. It also sent Polish letters as 6 bytes each, which
+    used up the 64 KiB limit.
+  - `/root/.hermes/wick-bridge` was readable by all (its parent is not). Now mode 700.
+
+### Files
+
+- `crates/api/src/turn.rs` (`close_dead_turn`), `crates/daemon/src/lib.rs`, and their tests
+- `hermes-bridge/hermes-plugin/__init__.py`, `hermes-bridge/wick-plugin/bin/hermes_bridge_mcp.py`
+- `test_pairing.py`, `README.md`
+
+### Evidence
+
+- Real kill (SIGKILL) of a scratch 0.0.229 daemon during a turn: after the restart the log is prompt, `working`,
+  error `The daemon stopped during this turn.`, `idle`. An idle session got nothing, and a second kill and restart added nothing.
+- `scripts/check` passed cleanly (two earlier runs failed: lint and comment budget, fixed; and 0.4 s over the time limit of `doc`).
+- `test_pairing.py`: 60 tests OK (6 new). The iteration 11 plugin fails 5 of them; the old Wick-side server crashes on `[1]`.
+- Live, after two plugin-only reloads: `Origin` 403, foreign `Host` 403, `text/plain` 415, bad id 400.
+  The first reload did not reach the running listener (see README, handler class). A temporary line, since removed, swapped
+  its handler, so no gateway restart is needed.
+- `e2e.py` OK: 0.24 / 2.63 / 9.92 s, resend refused. `check_hermes.py` 9 of 9 OK.
+- The startup scan read 6 event logs in 0.08 s on the live data (1731 sessions, most archived).
+
+### Open risks
+
+- The listener has no token. Every process on this host can post, like on Wick's own port 3000.
+- The text of a Wick agent still reaches Hermes in the user role. The note labels it; it cannot enforce anything.
+- Nothing stops two agents that keep answering each other.
+- A parent agent is not told when its subagent died with the daemon.
+- `wick-say` sends directly and can overtake a waiting `wick_send`.
+- Waiting prompts for one session go out one per 5 s.
+
+### NEEDS HERMES
+
+- Ask the user, then queue the update to 0.0.229 (command in the report and below).
+
+```
+cd /root/projects/emberloop-rs
+target/release/wick --data-root /root/.local/share/emberloop-rs update --file "$PWD/target/release/wick" --session ses_4bf7e190cd4e
+curl -s http://127.0.0.1:3000/api/version
+```
+
+The version must be 0.0.229 (sha256 `c0c75d4a228d49a8777f215fe24593604e29c4c5ab1d6eecc7ab44f9062c9c70`). Undo with
+`target/release/wick --data-root /root/.local/share/emberloop-rs update --rollback`.
+
+## State of the bridge (after iteration 12)
 ### Solid
 
 - Pairing: a Wick session answers into the chat that owns it, also from Wick and Hermes
@@ -535,6 +599,7 @@ Nothing. The plugin is installed and reloaded.
 - A resend of the same text, or a retry after a crash, does not reach the chat twice (limits under iteration 6).
 - `wick_send` returns within about 1 s. The prompt is saved first; a late failure is reported, also after a gateway stop.
 - A deleted chat gets one new chat in its place.
+- `wick_send` keeps its order. The listener takes only local JSON clients, and checks ids and text.
 - Both UIs mark bridge messages. Offline tests cover the formats, and `e2e.py` covers the live path.
 
 ### Risky
@@ -545,11 +610,13 @@ Nothing. The plugin is installed and reloaded.
   the dotted-name fix, and without that fix `hermes_send` cannot be called at all.
 - An edit to an installed copy instead of `hermes-bridge/` is lost at the next install, except for one `~` backup.
 - `wick-say` reads Hermes's `state.db` directly. `check_hermes.py` covers the columns.
-- A Wick session that was working when the daemon was killed keeps `working` as its last status in the log.
+- Until 0.0.229 is installed, a session that was working when the daemon was killed keeps `working` in the log.
+- The listener has no token, and agent text reaches Hermes in the user role.
+- Nothing stops two agents that keep answering each other.
 - Not tested live: messaging chats (Telegram is not configured on this Hermes).
 
 ### Next three improvements
 
-1. Wick core: at the daemon start, log an error and `idle` for each session that was working when the daemon died.
-2. Keep the order: a new `wick_send` waits behind one for the same session that is still unsent.
+1. A brake for agent loops: after a number of messages per pair without a user turn, hold the next one and say so.
+2. Wick core: tell the parent agent, once, when its subagent died with the daemon.
 3. Test a messaging chat live, once one is configured on this Hermes.

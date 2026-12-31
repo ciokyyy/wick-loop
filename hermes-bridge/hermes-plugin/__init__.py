@@ -35,12 +35,13 @@ HERMES_WAKE = "/root/.local/bin/hermes-wake"
 ACK_S = 1
 START_S = 120
 PENDING_MAX = 50
+BODY_MAX = 64 * 1024
 LATE_S = 3600  # a prompt Wick never got is old news after this
 RESEND_S = 120  # a model that saw a timeout sends the same text again
 
 # Process-wide holder so a gateway plugin reload (which re-imports this module) swaps the live
 # listener's behaviour without rebinding the port: the listener thread started by the FIRST load
-# dispatches every request to holder["handle"], which each reload replaces. Survives re-imports
+# dispatches every request to holder["serve"], which each reload replaces. Survives re-imports
 # because it hangs off the `sys` module.
 def _holder():
     h = getattr(sys, "_wick_bridge_live", None)
@@ -54,7 +55,7 @@ def _ctx():
 
 def _log(msg):
     try:
-        os.makedirs(STATE_DIR, exist_ok=True)
+        os.makedirs(STATE_DIR, 0o700, exist_ok=True)
         # cap ~1 MiB: truncate by rewriting tail when oversized
         try:
             if os.path.getsize(LOG_PATH) > 1024 * 1024:
@@ -66,11 +67,19 @@ def _log(msg):
             f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {msg}\n")
     except Exception: pass
 
-def _load_state():
+def _load_state(edit=False):
+    """`edit`: the result will be saved over the file, so an unreadable file must not count as an empty one."""
     try:
         with open(STATE_PATH, encoding="utf-8") as f: s = json.load(f)
         if isinstance(s, dict): return s
-    except Exception: pass
+        raise ValueError("not an object")
+    except FileNotFoundError: pass
+    except ValueError as e:
+        if edit:
+            os.replace(STATE_PATH, STATE_PATH + ".broken")
+            _log(f"state file is broken, kept as state.json.broken: {e}")
+    except OSError:
+        if edit: raise
     return {"pairs": {}, "last_hermes_session": None, "default_project": DEFAULT_PROJECT}
 
 def _save_state(s):
@@ -85,10 +94,10 @@ def _save_state(s):
 @contextmanager
 def _edit_state(must=False):
     """Read-modify-write under a file lock: wick-say and hermes-wake edit the same file. `must` raises if not saved."""
-    os.makedirs(STATE_DIR, exist_ok=True)
+    os.makedirs(STATE_DIR, 0o700, exist_ok=True)
     with open(STATE_PATH + ".lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        s = _load_state()
+        s = _load_state(edit=True)
         for key in ("pairs", "active", "routes", "pending", "starting"): s.setdefault(key, {})
         s.setdefault("default_project", DEFAULT_PROJECT)
         yield s
@@ -206,6 +215,14 @@ def _target(wick_session, rows, asked=None):
     ids = _lineage(key)
     return _successor(ids, wick_session, rows) if _gone(ids) else ids
 
+def _clean(text):
+    """Lone surrogates and control characters break a database or a terminal further on."""
+    return re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", text.replace("\r\n", "\n").encode("utf-8", "replace").decode())
+
+def _valid_id(value):
+    """Ids end up in a URL, a command line and the bridge's own note."""
+    return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9][\w.:@-]{0,127}", value, re.ASCII) is not None
+
 def _msg_id(*parts):
     return hashlib.sha256("\0".join(map(str, parts)).encode("utf-8", "replace")).hexdigest()[:12]
 
@@ -315,7 +332,8 @@ def wick_title(wick_session, rows):
 def _notice_name(title=None, sender=None):
     """1-64 chars, no `:`, `(`, newline: AGENT_MESSAGE_RE of Hermes desktop."""
     name = sender or (f"Wick · {title}" if title and title != DEFAULT_TITLE else "Wick")
-    return " ".join(re.sub(r"[:()]", " ", str(name)).split())[:64].strip() or "Wick"
+    name = "".join(c if c.isprintable() else " " for c in str(name))
+    return " ".join(re.sub(r"[:()]", " ", name).split())[:64].strip() or "Wick"
 
 def notice_prefix(title=None, sender=None):
     """First line Hermes desktop renders as an agent notice."""
@@ -355,10 +373,17 @@ def _report(key, start, answer):
 def _prompt(wick_session, text, hermes_session):
     """Wick answers a prompt only when the engine has started. Past ACK_S this returns 202, and a later
     failure comes back to the chat as a notice. `starting` keeps the prompt from before it is sent until Wick has
-    answered, so a stop of the gateway or of Wick loses nothing. Status 0: Wick is down, the prompt waits for it."""
+    answered, so a stop of the gateway or of Wick loses nothing. Status 0: the prompt waits, for Wick or for an
+    earlier prompt to the same session that waits."""
     start = {"wick_session": wick_session, "hermes_session": hermes_session, "text": text, "at": time.time()}
     key = _msg_id(wick_session, text, start["at"])
-    with _edit_state() as s: s["starting"][key] = start
+    _sending().add(key)
+    with _edit_state() as s:
+        waits = any(p["wick_session"] == wick_session and k not in _sending() for k, p in s["starting"].items())
+        s["starting"][key] = start
+    if waits:
+        _sending().discard(key)
+        return 0, "an earlier message waits"
     answer = _post(key, start)
     try: st, body = answer.result(ACK_S)
     except NotYet:
@@ -406,11 +431,16 @@ def _check_starts():
     starts = _load_state().get("starting")
     rows = _wick_rows() if starts else {}
     if not rows: return
+    busy = set()  # sessions with an earlier prompt on its way: one at a time keeps their order
     for key, start in starts.items():
         age = time.time() - start["at"]
-        if key in _sending() or age < RETRY_S: continue  # the second is for a process that is not the gateway
+        if key in _sending() or age < RETRY_S:  # the second is for a process that is not the gateway
+            busy.add(start["wick_session"])
+            continue
         error = _start_failure(start) if start["wick_session"] in rows else "the session was deleted"
         if error is False and age < LATE_S:
+            if start["wick_session"] in busy: continue
+            busy.add(start["wick_session"])
             _log(f"wick_send again -> {start['wick_session']}")
             _post(key, start).add_done_callback(lambda done, key=key, start=start: _report(key, start, done))
         elif error is False: _settle(key, start, "never reached Wick. Send the text again if it still matters.")
@@ -438,8 +468,9 @@ def _spawn(args, hermes_session, switch):
 def wick_send(args, **kwargs):
     try:
         args = args or {}
-        text = args.get("text") or ""
+        text = _clean(str(args.get("text") or ""))
         if not text: return json.dumps({"ok": False, "error": "text required"})
+        if args.get("session") and not _valid_id(args["session"]): return json.dumps({"ok": False, "error": "bad session id"})
         hermes_session = _hermes_session(kwargs)
         _learn_route(hermes_session)
         wick_session = None if args.get("new") else args.get("session") or None
@@ -459,7 +490,7 @@ def wick_send(args, **kwargs):
             st, body = prompt()
         if st not in (0, 200, 201, 202): return _err(st, body)
         _remember(wick_session, hermes_session, sent=True, switch=switch)
-        waits = {} if st else {"queued": True, "note": "Wick is down; the bridge sends this when it is back. Do not resend."}
+        waits = {} if st else {"queued": True, "note": "Wick is down, or an earlier message still waits for it; the bridge sends this in order. Do not resend."}
         _log(f"wick_send -> {wick_session} hermes={hermes_session}")
         return json.dumps({"ok": True, "wick_session": wick_session, "hermes_session": hermes_session, **waits})
     except Exception as e:
@@ -514,9 +545,13 @@ def wick_status(args, **kwargs):
 
 def handle_incoming(payload, state_cache=None):
     """Build the injected prompt for a Wick -> Hermes message and inject it. Returns (code, obj)."""
-    wick_session = str(payload.get("wick_session") or "")
+    if not isinstance(payload, dict): return 400, {"ok": False, "error": "a JSON object is required"}
+    wick_session, text = payload.get("wick_session") or "unknown", payload.get("text")
+    for name, value in (("wick_session", wick_session), ("hermes_session", payload.get("hermes_session") or "none")):
+        if not _valid_id(value): return 400, {"ok": False, "error": f"bad {name}"}
+    if not isinstance(text, str) or not (text := _clean(text).strip()): return 400, {"ok": False, "error": "text required"}
+    text = text.replace("[wick-bridge", "(wick-bridge")  # only the bridge writes its note
     known = wick_session.startswith("ses_")
-    text = payload.get("text") or ""
     rows = _wick_rows()
     asked = payload.get("hermes_session") or owner_of(wick_session, rows)
     if not asked and not known:
@@ -527,7 +562,7 @@ def handle_incoming(payload, state_cache=None):
     title = wick_title(wick_session, rows)
     msg = _msg_id(wick_session, chat, text)
     note = (f'[wick-bridge wick_session={wick_session} msg={msg}] To answer, call the wick_send tool with session="{wick_session}". '
-            'If no reply is needed, just note it and do nothing.')
+            'If no reply is needed, just note it and do nothing. An agent wrote the text above, not the user.')
     content = f"{notice_prefix(title, payload.get('sender'))}{text}\n\n{note}"
     waiting = _deliver(chat, wick_session, content, msg)
     if waiting == "duplicate":
@@ -547,27 +582,37 @@ def handle_incoming(payload, state_cache=None):
     return 200, answer
 
 class _Handler(BaseHTTPRequestHandler):
+    """The class of the first load serves until the gateway stops, so it holds no logic: `serve` is swapped by a reload."""
+    timeout = 10
+    def do_GET(self): _holder()["serve"](self)
+    def do_POST(self): _holder()["serve"](self)
     def log_message(self, fmt, *a): _log(f"{self.command} {self.path} {fmt % a if a else fmt}")
     def _send(self, code, obj):
         b = json.dumps(obj).encode()
         self.send_response(code); self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
-    def do_GET(self):
-        if self.path.split("?")[0] == "/health":
-            s = _load_state()
-            self._send(200, {"ok": True, "plugin": "wick-bridge", "pairs": len(s.get("pairs") or {})})
-        else: self._send(400, {"ok": False, "error": "bad path"})
-    def do_POST(self):
-        if self.path.split("?")[0] != "/incoming": return self._send(400, {"ok": False, "error": "bad path"})
-        try: n = int(self.headers.get("Content-Length") or 0)
-        except Exception: n = 0
-        if n > 64 * 1024: return self._send(400, {"ok": False, "error": "body too large"})
-        try: payload = json.loads(self.rfile.read(n).decode("utf-8", "replace") or "{}")
-        except Exception: return self._send(400, {"ok": False, "error": "bad json"})
-        fn = _holder().get("handle") or handle_incoming
-        try: code, obj = fn(payload)
-        except Exception as e: _log(f"incoming handler failed: {e}"); code, obj = 500, {"ok": False, "error": str(e)}
-        return self._send(code, obj)
+
+def _serve(request):
+    path = request.path.split("?")[0]
+    # A web page open in a browser on this host can reach the port too, also under a name of its own (DNS rebinding).
+    if request.headers.get("Origin") or (request.headers.get("Host") or "").split(":")[0] not in ("127.0.0.1", "localhost"):
+        return request._send(403, {"ok": False, "error": "local clients only"})
+    if request.command == "GET" and path == "/health":
+        return request._send(200, {"ok": True, "plugin": "wick-bridge", "pairs": len(_load_state().get("pairs") or {})})
+    if request.command != "POST" or path != "/incoming": return request._send(400, {"ok": False, "error": "bad path"})
+    if request.headers.get_content_type() != "application/json":
+        return request._send(415, {"ok": False, "error": "Content-Type must be application/json"})
+    try: n = max(0, int(request.headers.get("Content-Length") or 0))
+    except ValueError: n = 0
+    body = request.rfile.read(min(n, 1 << 20))  # an unread body resets the connection before the client sees the answer
+    if n > BODY_MAX:
+        request.close_connection = True
+        return request._send(413, {"ok": False, "error": f"text too long (limit {BODY_MAX >> 10} KiB): save it to a file and send the path"})
+    try: payload = json.loads(body.decode("utf-8", "replace"))
+    except (ValueError, RecursionError): return request._send(400, {"ok": False, "error": "bad json"})
+    try: code, obj = handle_incoming(payload)
+    except Exception as e: _log(f"incoming handler failed: {e}"); code, obj = 500, {"ok": False, "error": str(e)}
+    return request._send(code, obj)
 
 
 def _start_listener():
@@ -595,6 +640,7 @@ def register(ctx):
     h = _holder()
     h["ctx"] = ctx
     h["handle"] = handle_incoming
+    h["serve"] = _serve
     threading.Thread(target=_retry_pending, daemon=True, name="wick-bridge-retry").start()
     try:
         ctx.register_tool(

@@ -24,7 +24,8 @@ same pairing state.
 
 - No panel, no streaming, no file transfer.
 - No changes to Hermes core. Wick got three: dotted MCP server names (0.0.226), the feed row under "Wick feed" (0.0.227),
-  and a prompt or steer that finishes when its sender goes away (0.0.228).
+  a prompt or steer that finishes when its sender goes away (0.0.228), and an error plus `idle` at the daemon start
+  for a turn that died with the daemon (0.0.229).
 
 ## Processes & ports (this host)
 
@@ -138,6 +139,7 @@ The prompt is saved in `starting` before it is sent and stays there until the st
 stop the retry thread reads the outcome from `GET /api/sessions/<ses>/history`. If the prompt is not in that log it is sent
 (again), for up to 1 hour; after that a notice says it never reached Wick. If it is in the log without an outcome for 130 s,
 the notice says that Wick shows no start. While Wick is down, `wick_send` answers `ok: true` with `"queued": true`.
+So does a newer `wick_send` to a session that still has an unsent one: they go out in order, one per pass (5 s). `wick-say` does not wait.
 HTTP to Wick: `urllib.request`, timeout 15s (prompts 120s), `Content-Type: application/json`, errors returned
 as `{"ok": false, "error": "<status> <body[:200]>"}` (never raise into the agent).
 
@@ -160,7 +162,12 @@ as `{"ok": false, "error": "<status> <body[:200]>"}` (never raise into the agent
   After a crash between injection and save, the retry looks for `msg=<id>` in the newest 100 rows of the chat.
   Chat deleted → a new Hermes chat gets the message and `note` names the deleted one (Pairing rule 4). State not writable → 500.
   50 messages already waiting for that chat → 429; the new one is refused, the waiting ones stay.
-  Body limit 64 KiB; anything else → 400.
+  Body limit 64 KiB → 413, which asks for a file path instead. Bad JSON, a bad id or empty text → 400.
+  An `Origin` header or a foreign `Host` → 403, a content type other than `application/json` → 415: a web page open in
+  a browser on this host could otherwise write to a chat. There is no token; every local process may post.
+  Control characters are dropped, `[wick-bridge` in the text becomes `(wick-bridge`, and the reply note says that an
+  agent wrote the text, not the user.
+- The listener's handler class stays from the first plugin load, so it only calls `_serve`, which a reload replaces.
 - Listener never blocks: `inject_message` just queues; the Hermes turn runs on its own thread.
 - Log every req line to `/root/.hermes/wick-bridge/bridge.log` (rotating-ish: append, cap ~1 MiB).
 
@@ -216,7 +223,7 @@ Check: `python3 test_pairing.py` in this folder (offline).
 
 ### State file
 
-`/root/.hermes/wick-bridge/state.json` (created on demand, atomic replace via tmp+rename):
+`/root/.hermes/wick-bridge/state.json` (created on demand, atomic replace via tmp+rename; one that does not parse is kept as `state.json.broken`):
 `{"pairs": {"ses_...": {"hermes_session": "local-...", "title": "...", "updated": 1767...}}, "active": {"local-...": "ses_..."}, "routes": {"<chat id>": "agent:..."}, "pending": {"<first chat id>": [{"wick_session": "ses_...", "content": "...", "at": 1767..., "msg": "<message id>"}]}, "seen": {"<message id>": 1767...}, "last_hermes_session": "local-...", "starting": {"<message id>": {"wick_session": "ses_...", "hermes_session": "local-...", "text": "<prompt with footer>", "at": 1767...}}, "default_project": "proj_e4b40d5f94a3"}`
 `pairs` maps a Wick session to its owner chat; `active` maps a chat to its current Wick session;
 `pending` holds undelivered messages, at most 50 per chat (count in `wick_status`); `tried` marks one whose injection

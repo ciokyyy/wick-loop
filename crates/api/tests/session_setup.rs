@@ -701,6 +701,32 @@ async fn client_leaves_during_the_engine_start(route: &str) {
 }
 
 #[tokio::test]
+async fn a_turn_that_died_with_its_daemon_is_ended_once() {
+    use wick_core::events::{EventKind, SessionEvent};
+    let dir = tempfile::tempdir().unwrap();
+    let state = state_with_driver(dir.path(), Arc::new(Driver::default())).await;
+    let log = state.get_event_log("s1").await.unwrap();
+    let working = SessionEvent::new(
+        "s1",
+        0,
+        EventKind::Status,
+        serde_json::json!({"state": "working"}),
+    );
+    log.append(working).await.unwrap();
+
+    let restored = state_with_driver(dir.path(), Arc::new(Driver::default())).await;
+    let meta = restored.sessions.get("s1").await.unwrap();
+    api::close_dead_turn(&restored, &meta, "stopped").await;
+    api::close_dead_turn(&restored, &meta, "stopped").await;
+    let log = restored.get_event_log("s1").await.unwrap();
+    let events = log.replay(None).await.unwrap();
+    assert_eq!(events.len(), 3, "{events:?}");
+    assert_eq!(events[1].kind, EventKind::Error);
+    assert_eq!(events[1].data["terminal"], true);
+    assert_eq!(events[2].data["state"], "idle");
+}
+
+#[tokio::test]
 async fn async_prompt_driver_failure_publishes_error_and_idle_status() {
     let dir = tempfile::tempdir().unwrap();
     let driver = Arc::new(BlockingDriver {
