@@ -315,7 +315,9 @@ def main():
         ensure_session(Bridge(), None, args.open, False)
         return
     if args.create:
-        print(create_session(Bridge(), args.create))
+        sid = create_session(Bridge(), args.create)
+        if not sid: die(f"session.create gave no id for {args.create!r}")
+        print(sid)
         return
     if not args.text:
         ap.error("text required")
@@ -328,16 +330,18 @@ def main():
     if not args.raw:
         text = (pairing.notice_prefix(title) if pairing else "Message from 🤖 Wick (@wick):\n") + text
     target = args.session or os.environ.get("HERMES_WAKE_SESSION")
-    if pairing and not (args.title or args.new) and (target or pairing.owner_of(wick, rows)):
-        asked, target = target, pairing._target(wick, rows, target)[-1]
-        if asked and asked != target:
-            print(f"hermes-wake: chat {asked} was deleted; using {target}", file=sys.stderr)
     if pairing:
-        refusal, warning = pairing.pass_brake(None if args.title or args.new else target, wick)
+        # Brake first, on the claimed chat: resolving a deleted one below creates a successor chat.
+        claimed = target or pairing.owner_of(wick, rows)
+        refusal, warning = pairing.pass_brake(pairing._lineage(claimed)[0] if claimed else None, wick, count=False)
         if refusal:
             die(refusal)
         if warning:
             text += f"\n\n{warning}"
+    if pairing and not (args.title or args.new) and (target or pairing.owner_of(wick, rows)):
+        asked, target = target, pairing._target(wick, rows, target)[-1]
+        if asked and asked != target:
+            print(f"hermes-wake: chat {asked} was deleted; using {target}", file=sys.stderr)
     b = Bridge()
 
     sid = ensure_session(b, args.title, target, args.new)
@@ -352,6 +356,7 @@ def main():
     if "result" not in r:
         die(f"prompt.submit failed: {json.dumps(r.get('error'))}")
     if pairing:
+        pairing.pass_brake(None if args.title or args.new else sid, wick)  # counted once the gateway accepted it
         pairing._remember(wick, sid, title=title)
     admission_id = r["result"].get("admission_id")
     if args.no_wait:

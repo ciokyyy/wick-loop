@@ -200,7 +200,7 @@ def _successor(ids, wick_session, rows):
                              capture_output=True, text=True, timeout=5)
         new, why = run.stdout.strip(), run.stderr.strip()[-200:]
     except Exception as e: new, why = "", e
-    if not new:
+    if not new or new == "None":  # a gateway client that got no id prints None and still exits 0
         _log(f"no new chat for deleted hermes={ids[-1]}: {why}")
         return ids
     with _edit_state(must=True) as s:
@@ -250,29 +250,41 @@ def _submit(hermes_session, content):
 
 def _flush(chat, client=False):
     """Inject what waits for this chat (its first id), oldest first. Returns how many messages still wait.
-    `client` goes around the private gateway names, for a Hermes that has changed them."""
-    ids, done = _lineage(chat), []
+    `client` goes around the private gateway names, for a Hermes that has changed them.
+    The state lock is held only to peek at the head, mark it tried, and dequeue it: never across a send,
+    which can take 30 s (a held lock times out every other bridge caller, and they resend)."""
+    ids = _lineage(chat)
     if _gone(ids): return len(_load_state()["pending"].get(chat) or [])
     injected = _holder().setdefault("injected", set())  # by this process, kept until the dequeue is on disk
-    with _edit_state(must=True) as s:
-        queue = s["pending"].get(chat) or []
-        while queue:
-            message, route = queue[0], _route(ids)
+    with _holder().setdefault("flush_locks", {}).setdefault(chat, threading.Lock()):
+        waiting = 0
+        while True:
+            with _edit_state(must=True) as s:
+                queue = s["pending"].get(chat) or []
+                waiting = len(queue)
+                if not queue: break
+                message, route = dict(queue[0]), _route(ids)
             key = (message.get("msg"), message["at"])
             try:
                 live = client or _live(route)
                 ok = key in injected or (live and bool(message.get("tried")) and _arrived(ids, message))
                 if not ok and live:
-                    message["tried"] = True
-                    ok = _save_state(s) and (_submit(ids[-1], message["content"]) if client else
-                                             _ctx().inject_message(message["content"], role="user", session_key=route))
+                    with _edit_state(must=True) as s:  # on disk before sending: a crash mid-send is deduped by _arrived
+                        for m in s["pending"].get(chat) or []:
+                            if (m.get("msg"), m["at"]) == key: m["tried"] = True; break
+                    ok = _submit(ids[-1], message["content"]) if client else _ctx().inject_message(message["content"], role="user", session_key=route)
             except Exception as e: _log(f"inject failed: {e}"); ok = False
             if not ok: break
-            injected.add(key); done.append(key)
-            _log(f"delivered {queue.pop(0)['wick_session']} -> hermes={ids[-1]}")
-        if not queue: s["pending"].pop(chat, None)
-    injected.difference_update(done)
-    return len(queue)
+            injected.add(key)
+            with _edit_state(must=True) as s:
+                queue = s["pending"].get(chat) or []
+                for i, m in enumerate(queue):
+                    if (m.get("msg"), m["at"]) == key: queue.pop(i); break
+                if not queue: s["pending"].pop(chat, None)
+                waiting = len(queue)
+            injected.discard(key)
+            _log(f"delivered {message['wick_session']} -> hermes={ids[-1]}")
+        return waiting
 
 def _reopen(chat):
     """Hermes closes a chat about 5 minutes after its last turn when no client views it. Only a gateway client can
@@ -336,7 +348,7 @@ def _brake_phrases():
 def _brake(state, *who):
     """Two agents that answer each other never stop by themselves. Counts a message for each chat or session in
     `who`. Returns (refusal, warning): a refused message is not counted, the last allowed one carries the warning."""
-    now, who = time.time(), [w for w in who if w]
+    now, who = time.time(), list(dict.fromkeys(w for w in who if w))
     traffic = {w: [t for t in times if now - t < BRAKE_S] for w, times in (state.get("traffic") or {}).items()}
     traffic = state["traffic"] = {w: times for w, times in traffic.items() if times}
     full = [traffic[w] for w in who if len(traffic.get(w) or []) >= BRAKE_MAX]
@@ -350,8 +362,12 @@ def _brake(state, *who):
     return "", (f"Bridge brake: this was message {BRAKE_MAX} in {_brake_phrases()[0]} between Hermes and Wick here. "
                 "The bridge refuses the next ones for now. Do not answer; tell the user.")
 
-def pass_brake(*who):
-    with _edit_state() as s: return _brake(s, *who)
+def pass_brake(*who, count=True):
+    """Counts one message for each `who` and returns the brake's (refusal, warning). With count=False it only
+    previews that answer on a copy of the state: callers charge after a send succeeds, not before it."""
+    if count:
+        with _edit_state() as s: return _brake(s, *who)
+    return _brake(_load_state(), *who)
 
 def _clear_brake(who=None):
     """Forget counted brake messages (one id, or all). Returns how many timestamps were dropped."""
@@ -490,7 +506,8 @@ def _start_failure(start):
     after, before = [], ""
     while True:
         st, body = _wick("GET", f"/api/sessions/{start['wick_session']}/history?limit=100{before}")
-        page = json.loads(body) if st == 200 else []
+        if st != 200: return None  # Wick did not answer: unknown here, never read below as "not sent"
+        page = json.loads(body)
         after = [e for e in page if e["at"] >= start["at"] * 1000] + after
         if not page or page[0]["at"] < start["at"] * 1000: break
         before = f"&before={page[0]['seq']}"
@@ -559,7 +576,7 @@ def wick_send(args, **kwargs):
         switch = not named or hermes_session == kwargs.get("session_id")
         if not named:
             wick_session = reused = active_wick(hermes_session)
-        refusal, warning = pass_brake(_lineage(hermes_session)[0] if hermes_session else None, wick_session)
+        refusal, warning = pass_brake(_lineage(hermes_session)[0] if hermes_session else None, wick_session, count=False)
         if refusal: return json.dumps({"ok": False, "error": refusal})
         if warning: text += f"\n\n{warning}"
         def prompt():
@@ -570,6 +587,7 @@ def wick_send(args, **kwargs):
             if err: return err
             st, body = prompt()
         if st not in (0, 200, 201, 202): return _err(st, body)
+        pass_brake(_lineage(hermes_session)[0] if hermes_session else None, wick_session)  # counted only once Wick accepted it
         _remember(wick_session, hermes_session, sent=True, switch=switch)
         waits = {} if st else {"queued": True, "note": "Wick is down, or an earlier message still waits for it; the bridge sends this in order. Do not resend."}
         _log(f"wick_send -> {wick_session} hermes={hermes_session}")
@@ -649,6 +667,18 @@ def handle_incoming(payload, state_cache=None):
     asked = payload.get("hermes_session") or owner_of(wick_session, rows)
     if not asked and not known:
         return 404, {"ok": False, "error": 'wick_session required: pass basename "$WICK_SESSION_DIR"'}
+    # The brake gate comes before _target: resolving a deleted chat creates a successor chat, and a braked
+    # loop must not trigger that. A resend of a message already accepted is no new message and passes here;
+    # _deliver still charges (and refuses) authoritatively below.
+    claimed = _lineage(asked)[0] if asked else None
+    resent = False
+    if claimed:
+        current, msg0 = _load_state(), _msg_id(wick_session, claimed, text)
+        resent = msg0 in (current.get("seen") or {}) or any(
+            m.get("msg") == msg0 for m in (current.get("pending") or {}).get(claimed, []))
+    if not resent:
+        refusal, _ = pass_brake(claimed, wick_session, count=False)
+        if refusal: return 429, {"ok": False, "error": refusal}
     ids = _target(wick_session, rows, asked)
     if not ids: return 404, {"ok": False, "error": "no hermes session mapped"}
     chat, hermes_key = ids[0], ids[-1]
@@ -697,11 +727,21 @@ def _serve(request):
     if request.headers.get_content_type() != "application/json":
         return request._send(415, {"ok": False, "error": "Content-Type must be application/json"})
     try: n = max(0, int(request.headers.get("Content-Length") or 0))
-    except ValueError: n = 0
-    body = request.rfile.read(min(n, 1 << 20))  # an unread body resets the connection before the client sees the answer
-    if n > BODY_MAX:
+    except ValueError: n = -1
+    if n < 0: return request._send(400, {"ok": False, "error": "bad Content-Length"})
+    if n > BODY_MAX:  # refused from the header; what follows is discarded, bounded, so the client sees this answer, not a reset
         request.close_connection = True
-        return request._send(413, {"ok": False, "error": f"text too long (limit {BODY_MAX >> 10} KiB): save it to a file and send the path"})
+        request._send(413, {"ok": False, "error": f"text too long (limit {BODY_MAX >> 10} KiB): save it to a file and send the path"})
+        try:
+            request.connection.settimeout(2)
+            left = min(n, 1 << 20)
+            while left > 0:
+                chunk = request.rfile.read(min(65536, left))
+                if not chunk: break
+                left -= len(chunk)
+        except OSError: pass
+        return
+    body = request.rfile.read(n)
     try: payload = json.loads(body.decode("utf-8", "replace"))
     except (ValueError, RecursionError): return request._send(400, {"ok": False, "error": "bad json"})
     try: code, obj = handle_incoming(payload)

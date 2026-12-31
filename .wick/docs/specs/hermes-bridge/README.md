@@ -106,7 +106,7 @@ author: Sebastian
 2. `ctx.register_tool("wick_list_sessions", "wick-bridge", ...)`.
 3. `ctx.register_tool("wick_status", "wick-bridge", ...)`.
 4. Start the retry thread for `pending`. The one from before a reload stops by itself.
-   It also starts the listener, but only in the process that owns the flock on `listener.lock` in the bridge state directory (held until the process exits): the owner alone binds `127.0.0.1:9177` and runs the pending flush and waiting-start checks (within 5 s); every other process that loads the plugin idles there, while `wick_status` still answers. `ThreadingHTTPServer(("127.0.0.1", 9177), Handler)`, port override env `WICK_BRIDGE_PORT`. A failed bind is logged once and tried again every 5 s; the tools still work.
+   It also starts the listener, but only in the process that owns the flock on `listener.lock` in the bridge state directory (held until the process exits): the owner alone binds `127.0.0.1:9177` and runs the pending flush and waiting-start checks (within 5 s); every other process that loads the plugin idles there, while `wick_status` still answers. `ThreadingHTTPServer(("127.0.0.1", 9177), Handler)`, port override env `WICK_BRIDGE_PORT`. A failed bind is logged once and tried again every 5 s; the tools still work. The state lock protects only state edits, never the network call: a pending flush sends outside any lock (under a per-chat mutex), so a slow delivery never blocks the other tools on `state.json`.
 5. Keep `ctx` and `handle` in `sys._wick_bridge_live`, which survives a plugin reload. The old listener thread keeps
    the port and calls the new `handle`. The `Handler` class itself changes only with a gateway restart.
 
@@ -165,7 +165,7 @@ as `{"ok": false, "error": "<status> <body[:200]>"}` (never raise into the agent
   Chat deleted → a new Hermes chat gets the message and `note` names the deleted one (Pairing rule 4). State not writable → 500.
   50 messages already waiting for that chat → 429; the new one is refused, the waiting ones stay.
   Brake reached (see "Brake") → 429 `brake: NOT sent. ...`.
-  Body limit 64 KiB → 413, which asks for a file path instead. Bad JSON, a bad id or empty text → 400.
+  Body over 64 KiB → 413 from its Content-Length header, before the body is read (the rest is drained, bounded, so the client sees the 413); the reply asks for a file path instead. Bad JSON, a bad id or empty text → 400.
   An `Origin` header or a foreign `Host` → 403, a content type other than `application/json` → 415: a web page open in
   a browser on this host could otherwise write to a chat. There is no token; every local process may post.
   Control characters are dropped, `[wick-bridge` in the text becomes `(wick-bridge`, and the reply note says that an
@@ -229,7 +229,7 @@ Check: `python3 test_pairing.py` in this folder (offline).
 Two agents that answer each other never stop by themselves. Rule: one Hermes chat, and one Wick session, takes part in at
 most 30 bridge messages an hour by default, both directions together (`BRAKE_MAX`, `BRAKE_S`). The busiest real chat had 6.
 
-- Message 30 is delivered and ends with `Bridge brake: this was message 30 in an hour ... Do not answer; tell the user.`
+- Message 30 is delivered and ends with `Bridge brake: this was message 30 in an hour ... Do not answer; tell the user.` The brake is peeked before the target is resolved and charged only once a send is confirmed (delivered, queued, waiting or parked), once per id per message; a failed send, a duplicate and a refused message are never counted.
 - The next one is refused, not queued: `brake: NOT sent. ... Next one possible at HH:MM.` This holds for `wick_send`,
   `hermes_send`, `wick-say` and `hermes-wake`, and `new` does not get around it. It opens by itself as the hour passes.
 - Not counted: duplicates, refused messages, and the bridge's own failure notices. A message that creates a Wick session
@@ -322,7 +322,7 @@ present/enabled, `mcp.json` contains `plugin.hermes-bridge`, and a fresh session
 
 The source of the plugins and shell helpers is `hermes-bridge/` in this repository; its README says what goes where.
 
-- `python3 test_pairing.py`: offline, about 45 s, tests `hermes-bridge/`. Pairing, queue, duplicates, listener guard and lock owner, formats, all shell helpers.
+- `python3 test_pairing.py`: offline, about 50 s, tests `hermes-bridge/`. Pairing, queue, duplicates, listener guard and lock owner, formats, all shell helpers.
 - `python3 e2e.py [Wick model]`: refuses to run when the installed copies differ; live round trip and a refused resend, about 15 s. It creates and removes its own Hermes chat and Wick
   session, and costs one short model turn on each side. Run it after each Hermes or Wick update.
 - `hermes-bridge/check_hermes.py`: about 3 s, checks the private Hermes names against the installed Hermes and plugin. Sends nothing,

@@ -49,6 +49,7 @@ class FakeWick(BaseHTTPRequestHandler):
         self.wfile.write(body)
     def do_GET(self):
         if "/history" not in self.path: return self.reply(200, list(self.server.rows.values()))
+        if getattr(self.server, "history_status", 200) != 200: return self.reply(self.server.history_status, {"error": "boom"})
         before = int((re.search(r"before=(\d+)", self.path) or [0, 10**9])[1])
         self.reply(200, [e for e in self.server.events if e["seq"] < before][-100:])
     def event(self, kind, **data): self.server.log(kind, **data)
@@ -93,6 +94,7 @@ class Pairing(unittest.TestCase):
         self.wick.rows = {"ses_user": {"id": "ses_user", "title": "Fix: login (v2)", "projectId": "p", "updatedAt": 9}}
         self.wick.prompts, self.wick.origins = [], []
         self.wick.engine_start, self.wick.prompt_status = 0, 202
+        self.wick.history_status = 200
         events = self.wick.events = []
         self.wick.log = lambda kind, **data: events.append({"seq": len(events) + 1, "kind": kind, "at": int(time.time() * 1000), "data": data})
         threading.Thread(target=self.wick.serve_forever, daemon=True).start()
@@ -149,10 +151,104 @@ class Pairing(unittest.TestCase):
         with self.assertRaises(SystemExit): self.run_wick_say("chatA", "go")
         with self.assertRaises(SystemExit): self.run_hermes_wake(a, "go")
         self.assertEqual((sent, delivered), (len(self.wick.prompts), len(self.ctx.injected)))
-        self.assertEqual(json.loads(self.p.wick_status({}))["braked"], ["chatA"])
+        self.assertEqual(json.loads(self.p.wick_status({}))["braked"], ["chatA", a])  # the session that got the messages is counted too
         self.assertTrue(self.send("chatB")["ok"])
         with mock.patch.object(self.p.time, "time", lambda now=time.time(): now + self.p.BRAKE_S):
             self.assertTrue(self.send("chatA")["ok"])
+
+
+    def test_a_failed_send_is_not_counted_by_the_brake(self):
+        with mock.patch.object(self.p, "BRAKE_MAX", 2):
+            self.wick.prompt_status = 500
+            self.assertFalse(self.send("chatA")["ok"])
+            self.wick.prompt_status = 202
+            self.assertTrue(self.send("chatA")["ok"])
+            self.assertEqual(json.loads(self.p.wick_status({}))["braked"], [])
+            self.assertTrue(self.send("chatA")["ok"])
+            self.assertIn("Bridge brake: this was message 2", self.wick.prompts[-1][1])
+            self.assertIn("brake: NOT sent", self.send("chatA")["error"])
+
+    def test_the_brake_never_counts_the_same_id_twice(self):
+        with mock.patch.object(self.p, "BRAKE_MAX", 2):
+            self.assertEqual(self.p.pass_brake("chatA", "chatA"), ("", ""))
+            refusal, _ = self.p.pass_brake("chatA", "chatA", count=False)  # a preview counts nothing
+            self.assertEqual(refusal, "")
+            self.assertEqual(len(self.p._load_state()["traffic"]["chatA"]), 1)
+            refusal, warning = self.p.pass_brake("chatA", "chatA")
+            self.assertEqual((refusal, "message 2" in warning), ("", True))
+            self.assertNotEqual(self.p.pass_brake("chatA", count=False)[0], "")
+
+    def test_the_brake_refuses_before_a_deleted_chat_is_resolved(self):
+        with mock.patch.object(self.p, "BRAKE_MAX", 2):
+            a = self.send("chatA")["wick_session"]
+            self.assertEqual(self.post(a, "one")[0], 200)
+            self.ctx.deleted.add("chatA")
+            with self.new_chats() as titles:
+                code, answer = self.post(a, "two")
+            self.assertEqual(code, 429)
+            self.assertEqual(titles, [])  # no successor chat was created for a braked loop
+            self.assertEqual(self.p._load_state()["pairs"][a]["hermes_session"], "chatA")
+
+    def test_a_successor_named_none_is_no_successor(self):
+        a = self.send("chatA")["wick_session"]
+        self.ctx.deleted.add("chatA")
+        def no_id(argv, **kw): return subprocess.CompletedProcess(argv, 0, "None\n", "")
+        with mock.patch.object(self.p.subprocess, "run", no_id):
+            code, answer = self.post(a, "still there")
+        self.assertEqual((code, answer.get("queued")), (200, True))  # waits for a real successor chat
+        self.assertEqual(self.p._load_state()["pairs"][a]["hermes_session"], "chatA")
+        self.assertNotIn("None", self.p._load_state()["pairs"][a].values())
+
+    def test_a_failed_history_check_is_unknown_not_a_failed_start(self):
+        a = self.send("chatA")["wick_session"]
+        start = {"wick_session": a, "at": time.time() + 10}
+        self.assertIs(self.p._start_failure(start), False)  # nothing of it in Wick's history
+        self.wick.history_status = 500
+        self.assertIsNone(self.p._start_failure(start))  # Wick did not answer: unknown, not "not sent"
+        with self.p._edit_state() as s:
+            s["starting"]["k1"] = {"wick_session": a, "hermes_session": "chatA", "text": "lost?", "at": time.time() - 100}
+        sent = list(self.wick.prompts)
+        self.p._check_starts()
+        self.assertEqual(self.wick.prompts, sent)  # not reposted on a guess
+        self.assertIn("k1", self.p._load_state()["starting"])
+
+    def test_flush_never_holds_the_state_lock_across_a_send(self):
+        a = self.send("chatA")["wick_session"]
+        started, free = threading.Event(), []
+        real = self.ctx.inject_message
+        def slow(content, role, session_key):
+            fd = os.open(self.p.STATE_PATH + ".lock", os.O_RDWR | os.O_CREAT)
+            try: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); free.append(True)
+            except OSError: free.append(False)
+            finally: os.close(fd)
+            started.set(); time.sleep(0.5)
+            return real(content, role=role, session_key=session_key)
+        outcome = {}
+        with mock.patch.object(self.ctx, "inject_message", slow):
+            worker = threading.Thread(target=lambda: outcome.update(code=self.post(a, "slow one")[0]))
+            worker.start()
+            self.assertTrue(started.wait(5))
+            worker.join(10)
+        self.assertEqual((free, outcome.get("code")), ([True], 200))
+        self.assertIn("slow one", self.ctx.injected[-1][1])
+        self.assertEqual(self.p._load_state().get("pending"), {})
+
+    def test_an_oversize_body_is_refused_from_its_header(self):
+        with socket.create_server(("127.0.0.1", 0)) as port: self.p.PORT = port.getsockname()[1]
+        self.p._holder().update(started=False, serve=getattr(self.p, "_serve", None))
+        self.poll()
+        self.p._holder()["handle"] = self.p.handle_incoming
+        self.addCleanup(self.p._holder().update, handle=None)
+        s = socket.create_connection(("127.0.0.1", self.p.PORT), timeout=3)
+        s.sendall(f"POST /incoming HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {self.p.BODY_MAX + 1}\r\nConnection: close\r\n\r\n".encode() + b"x" * 10)
+        answer = b""
+        while b"too long" not in answer:
+            chunk = s.recv(4096)
+            if not chunk: break
+            answer += chunk
+        s.close()
+        self.assertIn(b"413", answer)
+        self.assertIn(b"too long", answer)
 
     def test_last_prompt_before_the_brake_warns_above_the_footer(self):
         with mock.patch.object(self.p, "BRAKE_MAX", 1): self.send("chatA")

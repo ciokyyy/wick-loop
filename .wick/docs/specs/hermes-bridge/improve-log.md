@@ -746,7 +746,26 @@ Open risks (reviewer findings not fixed here, for Hermes/Claude):
 
 NEEDS HERMES: reload the gateway plugin (the new `hermes-wake` lands via `install.sh`), rerun `e2e.py` live, and pick the next findings to fix (the flush-lock/MCP-timeout pair first, per reviewer severity).
 
-## State of the bridge (after iteration 16)
+## Iteration 17 (2026-12-31): reviewer findings fixed — flush lock, listener header refuse, brake charging
+
+Implemented by muse-ember-1.1 (this Wick session, ses_4bf7e190cd4e); reviewed by Hermes (pending). Fixes the severity-ordered findings from the iteration 16 review:
+
+- High (`_flush` vs the 10 s MCP timeout): the state lock no longer covers the network send. `_flush` peeks the head and marks it tried under a short edit, sends outside any lock under a per-chat mutex, then dequeues under a short edit; a message counts as injected until its dequeue is persisted, so a crash mid-send retries instead of duplicating, and a slow 30 s delivery cannot block the other tools on `state.json`.
+- High (listener): a body over 64 KiB is refused with 413 from its Content-Length header before any body byte is read; the remainder is drained bounded (2 s, at most 1 MiB) so the client still sees the 413, not a reset. A non-numeric header is 400.
+- High (brake order and charging): the brake is peeked before the target is resolved (a deleted chat at the limit is refused, not recreated; a resend of an already-seen message still answers `duplicate`). A message is charged only once its send is confirmed — delivered, queued, waiting or parked — never on a failed send, a duplicate or a refusal; the same id counts once per message. `wick-say` and `hermes-wake` preview then charge the same way.
+- Medium: `_successor` treats a literal `None` id as no successor; `_start_failure` returns unknown (never reposts on a guess) when the history check itself errors, and a waiting start settles only past the late window in that case.
+
+Files: `hermes-bridge/hermes-plugin/__init__.py`, `hermes-bridge/bin/wick-say`, `hermes-bridge/bin/hermes-wake`, `test_pairing.py`, `README.md`, this log.
+
+Evidence: `test_pairing.py` 83 tests OK in 50.1 s (7 new: failed send not counted, same id counted once, brake refuses before a deleted chat resolves, literal-`None` successor, failed history check is unknown, flush never holds the state lock across a send, oversize body refused from its header). `install.sh` rc=0, `check_hermes.py` 9/9, `e2e.py` OK live (wick_send 0.32 s, hermes_send delivered 2.58 s, answered 7.15 s; the gateway still ran the iteration 16 plugin load until Hermes reloads, so the new paths are covered offline). `scripts/check` passed cleanly (rc=0, 39 s stage sum, detached run writing `/tmp/check17.rc`).
+
+Open risks (remaining reviewer findings, for Hermes/Claude):
+- The listener still has no auth token (loopback plus Origin/Host checks only); it now refuses oversize bodies from the header, but any local process can still POST.
+- `_check_starts` can resend during a cold Wick start longer than 5 s; `_report` settles before discarding without a finally; `wick-say` hardcodes the daemon port in its plain-shell path.
+
+NEEDS HERMES: reload the gateway plugin, rerun `e2e.py` live, and review this commit (Claude opus too, when available).
+
+## State of the bridge (after iteration 17)
 ### Solid
 
 - Pairing: a Wick session answers into the chat that owns it, also from Wick and Hermes
@@ -775,6 +794,6 @@ NEEDS HERMES: reload the gateway plugin (the new `hermes-wake` lands via `instal
 
 ### Next three improvements
 
-1. Pick and fix the next reviewer findings below (flush lock vs the MCP timeout first).
-2. Reload the gateway plugin after iteration 16, rerun `e2e.py`, and confirm the new `hermes-wake` is live.
-3. Review iteration 16 (Claude opus too, when available).
+1. Decide on the remaining reviewer findings: a listener auth token, and the cold-start resend in `_check_starts`.
+2. Reload the gateway plugin after iteration 17, rerun `e2e.py`, and confirm the new paths are live.
+3. Review iteration 17 (Claude opus too, when available).
