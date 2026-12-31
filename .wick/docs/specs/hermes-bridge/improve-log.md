@@ -696,7 +696,38 @@ Decided and reviewed by: Hermes (brief and review); Claude opus 5.6 review pendi
 - Review this commit (Claude opus too, when available) and say if the ungated retry thread needs any narrower
   gate for non-gateway processes.
 
-## State of the bridge (after iteration 14)
+## Iteration 15 (2026-12-31): single-owner listener lock, brake window, wick-brake
+
+Implementer: muse-ember-1.1 (this Wick session). Reviewer: Hermes (Claude opus pending).
+
+### What changed
+
+- (1) Single-owner listener: `_own_port()` takes an flock on `listener.lock` in the bridge state directory (state lives in the `sys._wick_bridge_live` holder, so it survives reloads). Only the owner binds 9177 and runs the pending flush, client sends and `_check_starts()`; other processes that load the plugin idle, with `wick_status` still read-only there. This answers the iteration 14 review question about the ungated retry thread.
+- (2) Brake window configurable: `WICK_BRIDGE_BRAKE_WINDOW` (default 3600 s; invalid or below 1 falls back to 3600), with the brake wording counting seconds at any other window. New shell helper `wick-brake` (installed to `~/.local/bin/wick-brake`): `status` prints the `wick_status` JSON, `clear [who]` forgets the counts via `_clear_brake`. `wick_status` gains `brake_window`.
+- (3) Cheapest live-testable iteration 14 risk (brake env values are read at plugin load): `e2e.py` now runs the installed `wick-brake status` as a subprocess with `WICK_BRIDGE_BRAKE_MAX=7` / `WICK_BRIDGE_BRAKE_WINDOW=60` and asserts the live values, and tries to flock `listener.lock` (soft report until the gateway reloads this plugin).
+
+### Files
+
+- `hermes-bridge/hermes-plugin/__init__.py`, `hermes-bridge/bin/wick-brake` (new), `hermes-bridge/install.sh`, `test_pairing.py`, `e2e.py`, `README.md`
+
+### Evidence
+
+- `test_pairing.py`: 72 tests OK in 43.7 s (68 before; new: lock-owner gate, brake window from the environment, clear-brake, `wick-brake` status/clear).
+- `install.sh` OK (`wick-brake` installed); `check_hermes.py` 9/9 OK; `e2e.py` OK live on the installed copies (wick_send 0.33 s, delivered 3.16 s, Hermes answered 6.70 s). Brake env limits live: PASS hard assert. `listener.lock` check soft-reported WARNING (gateway still runs the iteration 14 load until Hermes reloads).
+- `scripts/check` passed cleanly (rc=0, 37 s wall, detached background run writing `/tmp/check16.rc`).
+
+### Open risks
+
+- The lock live-assert only passes hard after the gateway reloads this plugin; until then `e2e.py` prints the WARNING and passes.
+- A process that wins the lock while the gateway is down runs the flush and client sends itself (by design; shared queue and transcript check still prevent duplicates).
+- Brake limit/window are still read at plugin load for the gateway; only shell helpers pick a change up at once.
+
+### NEEDS HERMES
+
+- Reload the plugin in the gateway, then rerun `e2e.py`: expect `listener.lock held by the gateway` (no WARNING) and `wick_status` with `brake_window`.
+- Review this commit (Claude opus too, when available).
+
+## State of the bridge (after iteration 15)
 ### Solid
 
 - Pairing: a Wick session answers into the chat that owns it, also from Wick and Hermes
@@ -707,14 +738,14 @@ Decided and reviewed by: Hermes (brief and review); Claude opus 5.6 review pendi
 - `wick_send` returns within about 1 s. The prompt is saved first; a late failure is reported, also after a gateway stop.
 - A deleted chat gets one new chat in its place.
 - `wick_send` keeps its order. The listener takes only local JSON clients, and checks ids and text.
-- Two agents that keep answering each other stop at the brake limit (30/hour by default, `WICK_BRIDGE_BRAKE_MAX` overrides), with a warning. `wick_status` shows the limit and the reason.
+- Two agents that keep answering each other stop at the brake limit (30 per hour by default; `WICK_BRIDGE_BRAKE_MAX` and `WICK_BRIDGE_BRAKE_WINDOW` override), with a warning. `wick_status` shows limit, window and reason; `wick-brake clear` forgets the counts.
 - Both UIs mark bridge messages. Offline tests cover the formats, and `e2e.py` covers the live path.
 
 ### Risky
 
 - Delivery uses private Hermes names (route key format, `_gateway_runner_ref`, `local_live_for_route`,
   `bound_session_key`). If one is renamed, local chats still get their messages through the `hermes-wake`
-  client, slower, and the listener starts anyway; `wick_status.delivery` shows `ok: gateway client`. If
+  client, slower, and the listener starts anyway in the process holding `listener.lock`; `wick_status.delivery` shows `ok: gateway client`. If
   the route key changes, delivery is `broken` and `check_hermes.py` tells, if it is run.
 - The core and web changes are committed locally only. A release from a checkout without them loses the Hermes row and
   the dotted-name fix, and without that fix `hermes_send` cannot be called at all.
@@ -726,5 +757,5 @@ Decided and reviewed by: Hermes (brief and review); Claude opus 5.6 review pendi
 ### Next three improvements
 
 1. Test a messaging chat live, once one is configured on this Hermes.
-2. Reload the gateway plugin after iteration 14 and confirm `wick_status.brake_limit` on the live build.
-3. Review iteration 14 for any narrower gate the ungated retry thread should have in non-gateway processes.
+2. Reload the gateway plugin after iteration 15, rerun `e2e.py`, and confirm `listener.lock` is held and `wick_status` shows `brake_window` on the live build.
+3. Review iteration 15 (Claude opus too, when available).

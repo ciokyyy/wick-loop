@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""wick-brake — inspect or reset the bridge loop brake (Hermes<->Wick messages per window).
+
+Usage:
+  wick-brake status        brake limit, window and braked ids (JSON, read-only)
+  wick-brake clear [who]   forget counted messages for one chat/session id, or all
+
+The limit and window come from WICK_BRIDGE_BRAKE_MAX / WICK_BRIDGE_BRAKE_WINDOW in this
+process's environment (defaults 30 and 3600); the gateway shows its own effective values
+in wick_status until it is restarted with new ones.
+"""
+import importlib.util
+import json
+import sys
+
+
+def load_pairing():
+    """The wick-bridge Hermes plugin owns the pairing state; None when it cannot load."""
+    try:
+        spec = importlib.util.spec_from_file_location("wick_bridge_pairing", "/root/.hermes/plugins/wick-bridge/__init__.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception as e:
+        print(f"wick-brake: pairing unavailable: {e}", file=sys.stderr)
+        return None
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    pairing = load_pairing()
+    if pairing is None: return 3
+    if argv == ["status"]:
+        print(pairing.wick_status({}))
+        return 0
+    if argv[:1] == ["clear"] and len(argv) <= 2:
+        who = argv[1] if len(argv) == 2 else None
+        print(json.dumps({"cleared": pairing._clear_brake(who), "who": who or "all"}))
+        return 0
+    print(__doc__.strip(), file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

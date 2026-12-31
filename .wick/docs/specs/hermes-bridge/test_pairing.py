@@ -3,6 +3,7 @@
 Uses a fake Wick API, a fake Hermes ctx and a temporary state file; touches nothing live.
 """
 import contextlib
+import fcntl
 import http.client
 import importlib.machinery
 import importlib.util
@@ -26,6 +27,7 @@ BRIDGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../h
 PLUGIN = sys.argv.pop(1) if len(sys.argv) > 1 and sys.argv[1].endswith(".py") else f"{BRIDGE}/hermes-plugin/__init__.py"
 WICK_SAY = f"{BRIDGE}/bin/wick-say"
 HERMES_WAKE = f"{BRIDGE}/bin/hermes-wake"
+WICK_BRAKE = f"{BRIDGE}/bin/wick-brake"
 MESSAGE_TSX = "/root/.hermes/hermes-agent/apps/desktop/src/components/assistant-ui/thread/user-message.tsx"
 
 
@@ -105,6 +107,8 @@ class Pairing(unittest.TestCase):
         self.p.WICK_API = f"http://127.0.0.1:{self.wick.server_port}"
         self.ctx = FakeCtx()
         self.p._holder().update(ctx=self.ctx, started=True, injected=set(), reopened={})
+        if self.p._holder().get("lock_fd") is not None: self.p._holder()["lock_fd"].close()
+        self.p._holder().pop("lock_fd", None); self.p._holder().pop("owns_port", None)
         self.p.HERMES_WAKE = "/bin/false"
         self.p.HERMES_DB = os.path.join(self.dir.name, "hermes.db")
         gateway = {"gateway": types.ModuleType("gateway"),
@@ -406,6 +410,22 @@ class Pairing(unittest.TestCase):
         with mock.patch.dict(sys.modules, {"gateway.run": types.SimpleNamespace(_gateway_runner_ref=lambda: None)}):
             self.assertTrue(self.post(a, "one")[1]["queued"])
         self.assertEqual(self.ctx.injected, [])
+    def test_only_the_lock_owner_runs_the_retry_work(self):
+        a = self.send("chatA")["wick_session"]
+        self.ctx.closed.add("chatA")
+        self.assertTrue(self.post(a, "one")[1]["queued"])
+        other = os.open(os.path.join(self.dir.name, "listener.lock"), os.O_CREAT | os.O_RDWR)
+        fcntl.flock(other, fcntl.LOCK_EX)
+        try:
+            self.poll(0.3)
+            self.assertEqual(self.ctx.injected, [])  # a non-owner does not flush
+            self.assertIn("chatA", self.p._load_state()["pending"])
+        finally:
+            fcntl.flock(other, fcntl.LOCK_UN)
+            os.close(other)
+        self.ctx.closed.discard("chatA")
+        self.poll()
+        self.assertEqual([to for to, _ in self.ctx.injected], ["chatA"])
 
     def poll(self, seconds=0.2):
         """Runs the retry thread of the plugin for a moment."""
@@ -512,6 +532,36 @@ class Pairing(unittest.TestCase):
         for value, expected in (("7", 7), ("0", 30), ("-1", 30), ("many", 30)):
             with mock.patch.dict(os.environ, {"WICK_BRIDGE_BRAKE_MAX": value}):
                 self.assertEqual(load(PLUGIN, "plugin_brake_env").BRAKE_MAX, expected)
+    def test_the_brake_window_comes_from_the_environment(self):
+        for value, expected in (("60", 60), ("0", 3600), ("-1", 3600), ("long", 3600)):
+            with mock.patch.dict(os.environ, {"WICK_BRIDGE_BRAKE_WINDOW": value}):
+                self.assertEqual(load(PLUGIN, "plugin_brake_window").BRAKE_S, expected)
+    def test_clear_brake_forgets_the_counts(self):
+        with mock.patch.object(self.p, "BRAKE_MAX", 2):
+            with self.p._edit_state() as s: s["traffic"] = {"chatA": [time.time()] * 2, "chatB": [time.time()] * 2}
+            self.assertEqual(self.p._clear_brake("chatA"), 2)
+            status = json.loads(self.p.wick_status({}))
+            self.assertEqual((status["braked"], status["brake_window"]), (["chatB"], 3600))
+            self.assertEqual(self.p._clear_brake(), 2)
+            self.assertEqual(self.p._clear_brake(), 0)
+    def run_wick_brake(self, *argv):
+        cli = load(WICK_BRAKE, "wick_brake_under_test")
+        out = io.StringIO()
+        with mock.patch.object(cli, "load_pairing", lambda: self.p), mock.patch.object(sys, "argv", ["wick-brake", *argv]), contextlib.redirect_stdout(out):
+            code = cli.main()
+        return code, out.getvalue()
+    def test_wick_brake_status_and_clear(self):
+        with mock.patch.object(self.p, "BRAKE_MAX", 1):
+            with self.p._edit_state() as s: s["traffic"] = {"chatA": [time.time()]}
+            code, out = self.run_wick_brake("status")
+            self.assertEqual(code, 0)
+            status = json.loads(out)
+            self.assertEqual((status["brake_limit"], status["braked"]), (1, ["chatA"]))
+            code, out = self.run_wick_brake("clear", "chatA")
+            self.assertEqual((code, json.loads(out)), (0, {"cleared": 1, "who": "chatA"}))
+            self.assertEqual(json.loads(self.p.wick_status({}))["braked"], [])
+        code, _ = self.run_wick_brake()
+        self.assertEqual(code, 2)
 
     def test_a_resend_arrives_once(self):
         a = self.send("chatA")["wick_session"]

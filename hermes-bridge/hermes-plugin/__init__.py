@@ -39,7 +39,9 @@ BODY_MAX = 64 * 1024
 try: BRAKE_MAX = int(os.environ.get("WICK_BRIDGE_BRAKE_MAX") or 30)  # messages per BRAKE_S, both directions
 except ValueError: BRAKE_MAX = 30
 if BRAKE_MAX < 1: BRAKE_MAX = 30
-BRAKE_S = 3600
+try: BRAKE_S = int(os.environ.get("WICK_BRIDGE_BRAKE_WINDOW") or 3600)  # brake counting window, seconds
+except ValueError: BRAKE_S = 3600
+if BRAKE_S < 1: BRAKE_S = 3600
 LATE_S = 3600  # a prompt Wick never got is old news after this
 RESEND_S = 120  # a model that saw a timeout sends the same text again
 
@@ -288,23 +290,45 @@ def _due(chat):
     tried[chat] = time.time()
     return True
 
+def _own_port():
+    """One process owns port 9177 and the flush work: flock on listener.lock beside the state file.
+    The gateway normally; a CLI process only while the gateway is down (its exit frees the lock).
+    Non-owners do nothing; every tool still works read-only from their state copies."""
+    h = _holder()
+    if h.get("owns_port"): return True
+    try:
+        os.makedirs(os.path.dirname(STATE_PATH), 0o700, exist_ok=True)
+        if h.get("lock_fd") is None:
+            h["lock_fd"] = open(os.path.join(os.path.dirname(STATE_PATH), "listener.lock"), "a+")
+        fcntl.flock(h["lock_fd"], fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    h["owns_port"] = True
+    return True
+
 def _retry_pending():
     """Polls: no hook fires when a client reconnects to its chat after a gateway restart. Runs in every
-    process that registers the plugin, gateway or not: a renamed or absent `_gateway_runner_ref` must not
-    stop the listener or the hermes-wake client fallback."""
+    process that registers the plugin, but only the holder of listener.lock listens and flushes: a renamed
+    or absent `_gateway_runner_ref` must not stop it, and a second process must not do the work twice."""
     while _holder().get("handle") is handle_incoming:  # a reload starts its own
         try:
-            _start_listener()
-            for chat, queue in (_load_state().get("pending") or {}).items():
-                ids = _lineage(chat)
-                if _gone(ids):
-                    if not _due(chat): continue
-                    chat = _successor(ids, queue[0]["wick_session"], _wick_rows())[0]
-                    if chat == ids[0]: continue
-                if _flush(chat) and _reopen(chat) and _flush(chat): _flush(chat, client=True)
-            _check_starts()
+            if _own_port():
+                _start_listener()
+                for chat, queue in (_load_state().get("pending") or {}).items():
+                    ids = _lineage(chat)
+                    if _gone(ids):
+                        if not _due(chat): continue
+                        chat = _successor(ids, queue[0]["wick_session"], _wick_rows())[0]
+                        if chat == ids[0]: continue
+                    if _flush(chat) and _reopen(chat) and _flush(chat): _flush(chat, client=True)
+                _check_starts()
         except Exception as e: _log(f"retry failed: {e}")
         time.sleep(RETRY_S)
+
+def _brake_phrases():
+    """('an hour', 'the last hour') at the default window, plain seconds otherwise."""
+    return ("an hour", "the last hour") if BRAKE_S == 3600 else (f"{BRAKE_S} seconds", f"the last {BRAKE_S} seconds")
+
 
 def _brake(state, *who):
     """Two agents that answer each other never stop by themselves. Counts a message for each chat or session in
@@ -316,15 +340,27 @@ def _brake(state, *who):
     if full:
         free = time.strftime("%H:%M", time.localtime(max(times[0] for times in full) + BRAKE_S))
         _log(f"brake refused {' '.join(who)}")
-        return f"brake: NOT sent. {BRAKE_MAX} messages passed between Hermes and Wick here in an hour. Stop and tell the user. Next one possible at {free}.", ""
+        return f"brake: NOT sent. {BRAKE_MAX} messages passed between Hermes and Wick here in {_brake_phrases()[0]}. Stop and tell the user. Next one possible at {free}.", ""
     for w in who: traffic.setdefault(w, []).append(now)
     if all(len(traffic[w]) < BRAKE_MAX for w in who): return "", ""
     _log(f"brake reached {' '.join(who)}")
-    return "", (f"Bridge brake: this was message {BRAKE_MAX} in an hour between Hermes and Wick here. "
+    return "", (f"Bridge brake: this was message {BRAKE_MAX} in {_brake_phrases()[0]} between Hermes and Wick here. "
                 "The bridge refuses the next ones for now. Do not answer; tell the user.")
 
 def pass_brake(*who):
     with _edit_state() as s: return _brake(s, *who)
+
+def _clear_brake(who=None):
+    """Forget counted brake messages (one id, or all). Returns how many timestamps were dropped."""
+    with _edit_state() as s:
+        traffic = s.get("traffic") or {}
+        if who:
+            cleared = len(traffic.pop(who, []))
+        else:
+            cleared = sum(len(t) for t in traffic.values())
+            traffic = {}
+        s["traffic"] = traffic
+        return cleared
 
 def _deliver(chat, wick_session, content, msg, brake=False):
     """Save, then inject: a crash or a chat that is not loaded loses nothing. Returns how many messages
@@ -588,7 +624,8 @@ def wick_status(args, **kwargs):
                            "pairs": len(s.get("pairs") or {}),
                            "braked": list(braked),
                            "brake_limit": BRAKE_MAX,
-                           "brake_reason": [f"{w}: {len(times)}/{BRAKE_MAX} in the last hour; "
+                           "brake_window": BRAKE_S,
+                           "brake_reason": [f"{w}: {len(times)}/{BRAKE_MAX} in {_brake_phrases()[1]}; "
                                             f"next possible at {time.strftime('%H:%M', time.localtime(times[0] + BRAKE_S))}"
                                             for w, times in braked.items()],
                            "pending": sum(map(len, (s.get("pending") or {}).values())),
@@ -670,7 +707,7 @@ def _serve(request):
 
 
 def _start_listener():
-    """Started by _retry_pending in every process that registers the plugin. One process holds the port;
+    """Started by _retry_pending, only in the process holding listener.lock. One process holds the port;
     the rest retry the bind. No gateway name gates this: delivery falls back to the hermes-wake client."""
     h = _holder()
     if h.get("started"): return

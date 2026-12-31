@@ -23,4 +23,5 @@ put 755 wick-plugin/bin/hermes_bridge_mcp.py "$wick/bin/hermes_bridge_mcp.py"
 put 644 wick-plugin/skills/hermes-bridge/SKILL.md "$wick/skills/hermes-bridge/SKILL.md"
 put 755 bin/hermes-wake "$HOME/.local/bin/hermes-wake"
 put 755 bin/wick-say "$HOME/.local/bin/wick-say"
+put 755 bin/wick-brake "$HOME/.local/bin/wick-brake"
 exit $rc

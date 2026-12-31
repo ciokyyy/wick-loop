@@ -3,6 +3,8 @@
 wick_send (this process) -> Wick -> hermes_send -> listener in the gateway -> Hermes chat -> wick_send (gateway) -> Wick.
 Uses one throwaway Hermes chat and one throwaway Wick session, and removes both. Costs one short turn on each side.
 """
+import fcntl
+import os
 import json
 import re
 import sqlite3
@@ -76,8 +78,26 @@ def run(chat, wick):
     assert sum(role == "user" and TOKEN in (text or "") for role, text, _ in hermes_rows(chat)) == 1
 
 
+def live_checks():
+    brake = os.path.expanduser("~/.local/bin/wick-brake")
+    env = {**os.environ, "WICK_BRIDGE_BRAKE_MAX": "7", "WICK_BRIDGE_BRAKE_WINDOW": "60"}
+    status = json.loads(subprocess.run([brake, "status"], env=env, capture_output=True, text=True, check=True).stdout)
+    assert status["brake_limit"] == 7 and status["brake_window"] == 60, status
+    print("wick-brake env limits live: 7 per 60 s")
+    lock = os.path.join(os.path.dirname(plugin.STATE_PATH), "listener.lock")
+    with open(lock, "a+") as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            print("listener.lock held by the gateway: single owner live")
+        else:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+            print("WARNING: listener.lock free (gateway not reloaded on the new plugin yet)")
+
+
 def main():
     subprocess.run([f"{BRIDGE}/install.sh", "--check"], check=True)  # the gateway runs the installed copy
+    live_checks()
     last = plugin._load_state().get("last_hermes_session")
     chat = wick = None
     try:
