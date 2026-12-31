@@ -3,9 +3,9 @@
 
   check_hermes.py [Hermes source folder]     prints OK or broken per check; exit code 1 when one is broken
 
-It also checks the bridge invariants: listener.lock held by the gateway, wick-brake readable, installed copies
-undrifted, Wick daemon answering. It loads the Hermes source and the installed plugin in its own process.
-chat and does not need the gateway. It cannot see a gateway that still runs the old code: restart that first.
+It also checks the bridge invariants: listener.lock held by the gateway, wick-brake readable, every
+install.sh copy undrifted, Wick daemon answering. It loads the Hermes source and the installed plugin
+in its own process; that process never sends a message and must not end up owning listener.lock.
 """
 import contextlib
 import fcntl
@@ -102,6 +102,7 @@ def checks():
             try:
                 fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
+                assert not holder.get("owns_port"), "this check process took listener.lock: the gateway is not running it"
                 return  # held by the gateway: single owner live
             fcntl.flock(fh, fcntl.LOCK_UN)
         raise AssertionError("listener.lock is free: no process owns port 9177 (gateway down or not reloaded)")
@@ -120,7 +121,13 @@ def checks():
 
     def no_drift():
         here = os.path.dirname(os.path.abspath(__file__))
-        pairs = [(os.path.join(here, "hermes-plugin/__init__.py"), os.path.expanduser("~/.hermes/plugins/wick-bridge/__init__.py")),
+        hermes_dir = os.path.join(os.environ.get("HERMES_HOME") or os.path.expanduser("~/.hermes"), "plugins/wick-bridge")
+        wick_dir = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "emberloop-rs/plugins/hermes-bridge")
+        pairs = [(os.path.join(here, "hermes-plugin/__init__.py"), os.path.join(hermes_dir, "__init__.py")),
+                 (os.path.join(here, "hermes-plugin/plugin.yaml"), os.path.join(hermes_dir, "plugin.yaml")),
+                 (os.path.join(here, "wick-plugin/plugin.json"), os.path.join(wick_dir, "plugin.json")),
+                 (os.path.join(here, "wick-plugin/bin/hermes_bridge_mcp.py"), os.path.join(wick_dir, "bin/hermes_bridge_mcp.py")),
+                 (os.path.join(here, "wick-plugin/skills/hermes-bridge/SKILL.md"), os.path.join(wick_dir, "skills/hermes-bridge/SKILL.md")),
                  (os.path.join(here, "bin/hermes-wake"), os.path.expanduser("~/.local/bin/hermes-wake")),
                  (os.path.join(here, "bin/wick-say"), os.path.expanduser("~/.local/bin/wick-say")),
                  (os.path.join(here, "bin/wick-brake"), os.path.expanduser("~/.local/bin/wick-brake"))]

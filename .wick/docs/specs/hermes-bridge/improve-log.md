@@ -831,7 +831,34 @@ Evidence: review report from ses_d412c6d2f835 recorded above. `scripts/check` pa
 
 NEEDS HERMES: pick the fix order (suggest the two highs first), review this log commit, and a Claude opus pass when available.
 
-## State of the bridge (after iteration 20)
+## Iteration 21 (2026-12-31): iteration 20 findings fixed — unknown history keeps prompts, brake gate honours expiry and fallback
+
+Implemented by muse-ember-1.1 (this Wick session, ses_4bf7e190cd4e); reviewed by Hermes (pending). Fixes for the iteration 20 review, in severity order. 13 new tests (103 total).
+
+High:
+- `hermes-plugin/__init__.py` `_start_failure`: a failed, non-JSON, non-list or malformed `/history` answer is now the `_UNKNOWN` sentinel, not `None`. `_check_starts` keeps the start and marks the session busy on `_UNKNOWN` (never settles, never reposts on a guess), so a queued prompt older than 130 s survives a transient `/history` error. `200 {}` or `null` pages no longer repost or raise TypeError through `_check_starts`.
+- `handle_incoming`: the brake peek now uses the same identity `_target` uses (`asked` or `last_hermes_session`, lineage root), and a resend counts only inside `RESEND_S` or while pending. A braked deleted chat is peeked even for a fresh resend, so a braked loop gets 429 instead of a fresh successor.
+
+Medium:
+- `_flush`/`_successor` race: `injected` is keyed `(chat, msg, at)`; `_flush` refreshes the lineage and rechecks `_gone` after marking tried, before sending; `_successor` rewrites in-flight keys to the new chat inside its state edit. A deletion mid-flush stops the round instead of losing or duplicating the message.
+- `bin/hermes-wake`: `claimed` is set only when the send lands in a known chat (explicit `--session`, the paired chat, or `session.most_recent` for an unpaired session, peeked before `prompt.submit`). `--title`/`--new` no longer peek the old pair; `--session` with `--title` charges the explicit session. `ensure_session` dies when chat creation returns no id.
+- `_brake(..., force=True)` counts every id even when one is already full, so post-send charges never drop the other id. Used by `wick_send`, `wick-say` and `hermes-wake` charges.
+- `hermes-wake` writes `bridge-session.json` through a pid-suffixed tmp file; concurrent runs no longer race on one fixed tmp name.
+- `check_hermes.py`: `no_drift` now covers all 8 files `install.sh` installs (added `plugin.yaml`, `plugin.json`, `hermes_bridge_mcp.py`, SKILL.md).
+
+Low:
+- `bin/wick-say`: the first brake peek includes the reused session's lineage root when `--project`/`--title` resolves one; the second peek runs before the start is persisted (a refusal leaves nothing queued behind); its warning is kept on the prompt, deduped so it appears once.
+- Listener: a negative Content-Length gets `400 bad Content-Length` again (the `max(0, ...)` clamp that hid it is gone).
+- `check_hermes.py`: docstring corrected; `lock_owner` rechecks `owns_port` on the flock-failure path so a check process cannot falsely pass on its own lock.
+
+Files: `hermes-bridge/hermes-plugin/__init__.py`, `hermes-bridge/bin/hermes-wake`, `hermes-bridge/bin/wick-say`, `hermes-bridge/check_hermes.py`, `test_pairing.py`, this log.
+
+Evidence: `test_pairing.py` 103/103 OK in 60.5 s; `install.sh` rc=0; `check_hermes.py` 13/13 OK rc=0 (no-drift now over all 8 installed files); `e2e.py` OK live on the installed copies (wick_send 0.30 s, delivered 1.85 s, answered 8.01 s; mid-turn message posted 0.56 s in, delivered once at 29.97 s, marker quoted back). `scripts/check` passed cleanly (rc=0, detached run writing `/tmp/check21.rc`). Caveat: the gateway still ran the previous plugin load until Hermes reloads; the iteration 21 paths are covered offline.
+
+NEEDS HERMES: review this commit, reload the plugin, run `e2e.py` on the reload; decide on a listener auth token.
+
+
+## State of the bridge (after iteration 21)
 ### Solid
 
 - Pairing: a Wick session answers into the chat that owns it, also from Wick and Hermes
@@ -858,9 +885,9 @@ NEEDS HERMES: pick the fix order (suggest the two highs first), review this log 
 - The listener has no token, and agent text reaches Hermes in the user role.
 - Not tested live: messaging chats (Telegram is not configured on this Hermes).
 
-- Iteration 20 fresh-eyes review: 2 high, 4 medium, 3 low findings open in the changed code (see above); not fixed yet.
+- Iteration 20 findings fixed in iteration 21 (see above).
 ### Next three improvements
 
-1. Fix the iteration 20 findings, the two highs first (`_start_failure` dropping old queued prompts; `handle_incoming` brake bypass), with tests.
+1. Fresh-eyes review of the iteration 21 diff.
 2. Decide on a listener auth token.
 3. Review iteration 20 (Claude opus too, when available).

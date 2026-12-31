@@ -178,6 +178,18 @@ class Pairing(unittest.TestCase):
             self.assertEqual((refusal, "message 2" in warning), ("", True))
             self.assertNotEqual(self.p.pass_brake("chatA", count=False)[0], "")
 
+    def test_a_forced_charge_counts_every_id_even_at_the_brake(self):
+        with mock.patch.object(self.p, "BRAKE_MAX", 1):
+            self.assertEqual(self.p.pass_brake("chatA", "ses_x", force=True)[0], "")  # first message: counted, allowed
+            refusal, _ = self.p.pass_brake("chatA", "ses_y", count=False)
+            self.assertTrue(refusal)  # chatA is full: a preview refuses...
+            traffic = self.p._load_state()["traffic"]
+            self.assertEqual((len(traffic["chatA"]), "ses_y" in traffic), (1, False))  # ...and counts nothing
+            refusal, _ = self.p.pass_brake("chatA", "ses_y", force=True)
+            self.assertTrue(refusal)  # the message already went: still counted for every id
+            traffic = self.p._load_state()["traffic"]
+            self.assertEqual((len(traffic["chatA"]), len(traffic["ses_y"])), (2, 1))
+
     def test_the_brake_refuses_before_a_deleted_chat_is_resolved(self):
         with mock.patch.object(self.p, "BRAKE_MAX", 2):
             a = self.send("chatA")["wick_session"]
@@ -189,6 +201,36 @@ class Pairing(unittest.TestCase):
             self.assertEqual(titles, [])  # no successor chat was created for a braked loop
             self.assertEqual(self.p._load_state()["pairs"][a]["hermes_session"], "chatA")
 
+    def test_a_resend_after_the_resend_window_is_a_new_message_to_the_brake(self):
+        with mock.patch.object(self.p, "BRAKE_MAX", 2):
+            a = self.send("chatA")["wick_session"]
+            self.assertEqual(self.post(a, "check")[0], 200)
+            self.assertEqual(self.post(a, "check")[1].get("duplicate"), True)  # fresh resend: no new message
+            msg = self.p._msg_id(a, "chatA", "check")
+            with self.p._edit_state() as s: s["seen"][msg] = int(time.time()) - self.p.RESEND_S - 1
+            code, _ = self.post(a, "check")
+            self.assertEqual(code, 429)  # the window expired: the brake counts it again, and it is full
+
+    def test_a_fresh_resend_to_a_deleted_braked_chat_does_not_reach_a_successor(self):
+        with mock.patch.object(self.p, "BRAKE_MAX", 2):
+            a = self.send("chatA")["wick_session"]
+            self.assertEqual(self.post(a, "check")[0], 200)  # counted, now full, seen fresh
+            self.ctx.deleted.add("chatA")
+            with self.new_chats() as titles:
+                code, _ = self.post(a, "check")
+            self.assertEqual(code, 429)
+            self.assertEqual(titles, [])  # no successor chat created for the resend
+
+    def test_the_brake_covers_the_last_chat_when_no_owner_is_named(self):
+        with mock.patch.object(self.p, "BRAKE_MAX", 1):
+            self.send("chatA")  # charges chatA: full
+            with self.p._edit_state() as s: s["last_hermes_session"] = "chatA"
+            self.ctx.deleted.add("chatA")
+            with self.new_chats() as titles:
+                code, answer = self.post("ses_ghost", "anyone there")
+            self.assertEqual((code, "brake: NOT sent" in answer["error"]), (429, True))
+            self.assertEqual(titles, [])
+
     def test_a_successor_named_none_is_no_successor(self):
         a = self.send("chatA")["wick_session"]
         self.ctx.deleted.add("chatA")
@@ -199,18 +241,44 @@ class Pairing(unittest.TestCase):
         self.assertEqual(self.p._load_state()["pairs"][a]["hermes_session"], "chatA")
         self.assertNotIn("None", self.p._load_state()["pairs"][a].values())
 
+    def test_a_successor_moves_a_flush_marked_for_the_old_chat(self):
+        a = self.send("chatA")["wick_session"]
+        self.ctx.deleted.add("chatA")
+        self.p._holder()["injected"] = {("chatA", "m1", 7), ("other", "m2", 8)}
+        with self.new_chats():
+            ids = self.p._successor(["chatA"], a, self.p._wick_rows())
+        self.assertEqual(self.p._holder()["injected"], {(ids[0], "m1", 7), ("other", "m2", 8)})
+
     def test_a_failed_history_check_is_unknown_not_a_failed_start(self):
         a = self.send("chatA")["wick_session"]
         start = {"wick_session": a, "at": time.time() + 10}
         self.assertIs(self.p._start_failure(start), False)  # nothing of it in Wick's history
         self.wick.history_status = 500
-        self.assertIsNone(self.p._start_failure(start))  # Wick did not answer: unknown, not "not sent"
+        self.assertIs(self.p._start_failure(start), self.p._UNKNOWN)  # Wick did not answer: unknown, not "not sent"
         with self.p._edit_state() as s:
             s["starting"]["k1"] = {"wick_session": a, "hermes_session": "chatA", "text": "lost?", "at": time.time() - 100}
         sent = list(self.wick.prompts)
         self.p._check_starts()
         self.assertEqual(self.wick.prompts, sent)  # not reposted on a guess
         self.assertIn("k1", self.p._load_state()["starting"])
+
+    def test_an_unreadable_history_never_settles_an_aged_start(self):
+        a = self.send("chatA")["wick_session"]
+        with self.p._edit_state() as s:
+            s["starting"]["k1"] = {"wick_session": a, "hermes_session": "chatA", "text": "lost?", "at": time.time() - 200}
+            s["starting"]["k2"] = {"wick_session": a, "hermes_session": "chatA", "text": "later?", "at": time.time() - 200}
+        self.wick.history_status = 500
+        sent, injected = list(self.wick.prompts), list(self.ctx.injected)
+        self.p._check_starts()  # past START_S+10 a transient error used to settle (drop) these
+        self.assertEqual(self.wick.prompts, sent)
+        self.assertEqual(self.ctx.injected, injected)  # no false "never reached" notice
+        self.assertEqual(set(self.p._load_state()["starting"]), {"k1", "k2"})
+
+    def test_a_history_that_is_not_a_list_is_unknown_not_an_error(self):
+        start = {"wick_session": "ses_user", "text": "x", "at": time.time()}
+        for body in ("{}", "null", '"text"', "5"):
+            with mock.patch.object(self.p, "_wick", return_value=(200, body)):
+                self.assertIs(self.p._start_failure(start), self.p._UNKNOWN, body)
 
     def test_flush_never_holds_the_state_lock_across_a_send(self):
         a = self.send("chatA")["wick_session"]
@@ -233,6 +301,16 @@ class Pairing(unittest.TestCase):
         self.assertIn("slow one", self.ctx.injected[-1][1])
         self.assertEqual(self.p._load_state().get("pending"), {})
 
+    def test_a_flush_stops_when_the_chat_goes_while_it_waits(self):
+        a = self.send("chatA")["wick_session"]
+        with self.p._edit_state() as s:
+            s["pending"]["chatA"] = [{"msg": "m9", "at": 123, "content": "hi", "wick_session": a, "tried": False}]
+        gone = iter([False, True])  # alive at the flush head, deleted by the time it would send
+        with mock.patch.object(self.p, "_gone", lambda ids: next(gone, True)):
+            self.assertEqual(self.p._flush("chatA"), 1)
+        self.assertEqual(self.ctx.injected, [])  # nothing sent into the deleted chat
+        self.assertEqual(len(self.p._load_state()["pending"]["chatA"]), 1)
+
     def test_an_oversize_body_is_refused_from_its_header(self):
         with socket.create_server(("127.0.0.1", 0)) as port: self.p.PORT = port.getsockname()[1]
         self.p._holder().update(started=False, serve=getattr(self.p, "_serve", None))
@@ -249,6 +327,22 @@ class Pairing(unittest.TestCase):
         s.close()
         self.assertIn(b"413", answer)
         self.assertIn(b"too long", answer)
+
+    def test_a_negative_content_length_is_a_bad_request(self):
+        with socket.create_server(("127.0.0.1", 0)) as port: self.p.PORT = port.getsockname()[1]
+        self.p._holder().update(started=False, serve=getattr(self.p, "_serve", None))
+        self.poll()
+        self.p._holder()["handle"] = self.p.handle_incoming
+        self.addCleanup(self.p._holder().update, handle=None)
+        s = socket.create_connection(("127.0.0.1", self.p.PORT), timeout=3)
+        s.sendall(b"POST /incoming HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: -5\r\nConnection: close\r\n\r\n")
+        answer = b""
+        while b"bad Content-Type" not in answer and b"bad Content-Length" not in answer:
+            chunk = s.recv(4096)
+            if not chunk: break
+            answer += chunk
+        s.close()
+        self.assertIn(b"400", answer)
 
     def test_last_prompt_before_the_brake_warns_above_the_footer(self):
         with mock.patch.object(self.p, "BRAKE_MAX", 1): self.send("chatA")
@@ -975,6 +1069,14 @@ class Pairing(unittest.TestCase):
         self.wait_for_prompts(before + 1)
         self.assertTrue(self.wick.prompts[-1][1].startswith("while you were down"))
 
+    def test_wick_say_warns_once_when_the_brake_is_about_to_close(self):
+        a = self.run_wick_say("chatA", "go")
+        with mock.patch.object(self.p, "BRAKE_MAX", 2):
+            with self.p._edit_state() as s:
+                s["traffic"] = {a: [time.time()]}  # this Wick session is one message from the brake
+            self.run_wick_say("chatA", "again")
+        self.assertEqual(self.wick.prompts[-1][1].count("Bridge brake:"), 1)  # not once per peek
+
     def test_plain_wick_say_starts_a_session_for_a_new_chat(self):
         a = self.run_wick_say("chatA", "go")
         self.assertEqual(self.wick.rows[a], {"id": a, "title": "Hermes", "projectId": self.p.DEFAULT_PROJECT, "updatedAt": 1})
@@ -1018,6 +1120,36 @@ class Pairing(unittest.TestCase):
         self.assertEqual(sent["session_id"], "recent")
         self.assertTrue(sent["text"].startswith("Message from 🤖 Wick · Fix login v2 (@wick):\n"))
         self.assertEqual(self.incoming("ses_user"), (200, "recent"))
+
+    def test_hermes_wake_peeks_the_chat_it_will_land_in(self):
+        with mock.patch.object(self.p, "BRAKE_MAX", 1):
+            self.p.pass_brake("recent", "ses_user")  # the unpaired fallback chat is full for this Wick session
+            with self.assertRaises(SystemExit): self.run_hermes_wake("ses_user", "hi")
+            self.assertEqual(len(self.p._load_state()["traffic"]["recent"]), 1)  # a refusal counts nothing
+
+    def test_hermes_wake_session_with_a_title_charges_the_session(self):
+        self.run_hermes_wake("ses_user", "--session", "chatB", "--title", "T", "hi")
+        traffic = self.p._load_state()["traffic"]
+        self.assertEqual((len(traffic["chatB"]), len(traffic["ses_user"])), (1, 1))
+
+    def test_hermes_wake_title_chat_is_not_held_by_the_braked_pair(self):
+        a = self.send("chatA")["wick_session"]
+        cli = load(HERMES_WAKE, "hermes_wake_under_test")
+        class Bridge:
+            def call(_, method, params):
+                if method == "session.create": return {"result": {"session_id": "fresh1", "stored_session_id": "fresh1"}}
+                return {"result": {"session_id": params.get("session_id"), "admission_id": "x"}}
+        with mock.patch.object(self.p, "BRAKE_MAX", 1), self.p._edit_state() as s:
+            s["traffic"] = {"chatA": [time.time()]}  # the paired chat is full, this Wick session is not
+        env = {k: v for k, v in os.environ.items() if k != "HERMES_WAKE_SESSION"} | {"WICK_SESSION_DIR": f"/x/{a}"}
+        with mock.patch.object(cli, "load_pairing", lambda: self.p), mock.patch.object(cli, "Bridge", Bridge), \
+             mock.patch.object(sys, "argv", ["hermes-wake", "--no-wait", "--title", "New Chat", "hi"]), \
+             mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(io.StringIO()), \
+             contextlib.redirect_stderr(io.StringIO()):
+            cli.main()
+        traffic = self.p._load_state()["traffic"]
+        self.assertNotIn("fresh1", traffic)  # a title chat is no pair's claim: only the Wick session counts
+        self.assertEqual(len(traffic[a]), 1)
 
     def test_hermes_wake_replaces_a_deleted_chat(self):
         a = self.send("chatA")["wick_session"]
@@ -1079,7 +1211,7 @@ class Pairing(unittest.TestCase):
     def test_a_non_json_history_answer_is_unknown_not_a_failed_start(self):
         start = {"wick_session": "ses_user", "text": "x", "at": time.time()}
         with mock.patch.object(self.p, "_wick", return_value=(200, "not json")):
-            self.assertIsNone(self.p._start_failure(start))
+            self.assertIs(self.p._start_failure(start), self.p._UNKNOWN)
 
     def test_session_ids_are_quoted_in_wick_paths(self):
         paths = []

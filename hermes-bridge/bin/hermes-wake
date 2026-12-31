@@ -262,7 +262,7 @@ def create_session(b, title):
 def _persist_bridge_session(new_id, title):
     """Atomic: a crash mid-write would corrupt the remembered Wick Bridge chat."""
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = STATE_FILE.with_name(STATE_FILE.name + ".tmp")
+    tmp = STATE_FILE.with_name(STATE_FILE.name + f".tmp{os.getpid()}")
     tmp.write_text(json.dumps({"session_id": new_id, "title": title}) + "\n")
     os.replace(tmp, STATE_FILE)
 
@@ -286,6 +286,7 @@ def ensure_session(b, title, explicit, force_new):
             if got:
                 return got
         new_id = create_session(b, title)
+        if not new_id: die(f"session.create gave no id for {title!r}")
         resume_session(b, new_id)
         if title == "Wick Bridge":
             _persist_bridge_session(new_id, title)
@@ -298,6 +299,7 @@ def ensure_session(b, title, explicit, force_new):
                 return got
     new_title = title or "Wick Bridge"
     new_id = create_session(b, new_title)
+    if not new_id: die(f"session.create gave no id for {new_title!r}")
     resume_session(b, new_id)
     if new_title == "Wick Bridge":
         _persist_bridge_session(new_id, new_title)
@@ -336,9 +338,20 @@ def main():
     if not args.raw:
         text = (pairing.notice_prefix(title) if pairing else "Message from 🤖 Wick (@wick):\n") + text
     target = args.session or os.environ.get("HERMES_WAKE_SESSION")
+    explicit = target
+    b = Bridge()
     if pairing:
         # Brake first, on the claimed chat: resolving a deleted one below creates a successor chat.
-        claimed = target or pairing.owner_of(wick, rows)
+        # The claim is the explicit chat, or (unless a title/new chat is asked for) the chat this
+        # message will land in: the paired owner, else the gateway's most recent chat.
+        dest = explicit or (None if (args.title or args.new) else pairing.owner_of(wick, rows))
+        if not dest and not (args.title or args.new):
+            try:
+                r = b.call("session.most_recent", {})
+                dest = r.get("result", {}).get("session_id") if "result" in r else None
+            except Exception:
+                dest = None
+        claimed = explicit or (None if (args.title or args.new) else dest)
         refusal, warning = pairing.pass_brake(pairing._lineage(claimed)[0] if claimed else None, wick, count=False)
         if refusal:
             die(refusal)
@@ -348,7 +361,6 @@ def main():
         asked, target = target, pairing._target(wick, rows, target)[-1]
         if asked and asked != target:
             print(f"hermes-wake: chat {asked} was deleted; using {target}", file=sys.stderr)
-    b = Bridge()
 
     sid = ensure_session(b, args.title, target, args.new)
     submission_id = uuid.uuid4().hex
@@ -362,7 +374,7 @@ def main():
     if "result" not in r:
         die(f"prompt.submit failed: {json.dumps(r.get('error'))}")
     if pairing:
-        pairing.pass_brake(None if args.title or args.new else sid, wick)  # counted once the gateway accepted it
+        pairing.pass_brake(sid if (explicit or not (args.title or args.new)) else None, wick, force=True)  # counted once the gateway accepted it
         pairing._remember(wick, sid, title=title)
     admission_id = r["result"].get("admission_id")
     if args.no_wait:

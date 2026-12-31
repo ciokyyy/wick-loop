@@ -117,7 +117,7 @@ def main():
         else:
             args.new = True
     if pairing:
-        refusal, warning = pairing.pass_brake(owner, sid, count=False)
+        refusal, warning = pairing.pass_brake(pairing._lineage(owner)[0] if owner else None, sid, count=False)
         if refusal:
             sys.exit(f"wick-say: {refusal}")
         if warning:
@@ -156,28 +156,29 @@ def main():
         at = time.time()
         start = {"wick_session": sid, "hermes_session": owner, "text": text, "at": at}
         key = pairing._msg_id(sid, text, at)
+        refusal, warning = pairing.pass_brake(pairing._lineage(owner)[0], sid, count=False)
+        if refusal:
+            sys.exit(f"wick-say: {refusal}")
+        if warning and "Bridge brake:" not in text:
+            text += f"\n\n{warning}"; start["text"] = text; key = pairing._msg_id(sid, text, at)
         with pairing._edit_state() as s:
             waits = any(p["wick_session"] == sid and k != key and k not in pairing._sending()
                         for k, p in (s.get("starting") or {}).items())
             s["starting"][key] = start
-        refusal, _ = pairing.pass_brake(pairing._lineage(owner)[0], sid, count=False)
-        if refusal:
-            with pairing._edit_state() as s: s["starting"].pop(key, None)
-            sys.exit(f"wick-say: {refusal}")
         if waits:
-            pairing.pass_brake(pairing._lineage(owner)[0], sid)
+            pairing.pass_brake(pairing._lineage(owner)[0], sid, force=True)
             print(f"queued behind an earlier message to {sid}; it goes after that one")
             return
         st, body = pairing._wick("POST", f"/api/sessions/{urllib.parse.quote(sid, safe='')}/prompt", {"text": text, "origin": "hermes"}, timeout=30)
         if st == 0:
-            pairing.pass_brake(pairing._lineage(owner)[0], sid)
+            pairing.pass_brake(pairing._lineage(owner)[0], sid, force=True)
             print(f"Wick is down; queued for {sid} and sent when it returns (up to an hour)")
             return
         with pairing._edit_state() as s: s["starting"].pop(key, None)
         if st not in (200, 201, 202):
             print(f"wick-say: HTTP {st} POST /api/sessions/{sid}/prompt: {body[:400]}", file=sys.stderr)
             sys.exit(3)
-        pairing.pass_brake(pairing._lineage(owner)[0], sid)  # counted now that Wick accepted it
+        pairing.pass_brake(pairing._lineage(owner)[0], sid, force=True)  # counted now that Wick accepted it
         pairing._learn_route(owner)
         pairing._remember(sid, owner, sent=True, switch=not named or owner == chat)
         print(f"sent to {sid}: ok")
