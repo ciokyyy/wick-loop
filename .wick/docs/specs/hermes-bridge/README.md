@@ -73,7 +73,8 @@ processes the message and answers by calling the opposite tool. No long-held HTT
   chat (Telegram etc.) in `routes`, because it cannot be derived.
 - Fragile: this depends on Hermes internals that are not plugin API: the route key format,
   `gateway.run._gateway_runner_ref`, `local_live_for_route` and `bound_session_key`. After a Hermes update run
-  `python3 e2e.py`. If delivery stopped, `wick_status` shows a growing `pending`: messages wait, they are not lost.
+  `python3 e2e.py`. `wick_status`, called by the model in a Hermes chat, checks these
+  names (`delivery`). If delivery stopped, messages wait in `pending`; they are not lost.
 - Wick session id: `ses_<hex>`. In `bash`/`execute`, `WICK_SESSION_DIR` is exported as
   `<data root>/sessions/<sid>` (crates/tools/AGENTS.md); the skill tells the agent to run
   `basename "$WICK_SESSION_DIR"` once per session and pass it.
@@ -126,7 +127,7 @@ Hermes session: `kwargs.get("session_id")`.
 return compact JSON `[{"id","title","updatedAt","projectId"}]` newest first (filter by projectId
 if given).
 
-`wick_status` args: `{}` → `{"wick_daemon": "ok"|"unreachable", "listener": "ok"|"down", "pairs": n, "pending": n, "last_hermes_session": "..."}`.
+`wick_status` args: `{}` → `{"wick_daemon": "ok"|"unreachable", "listener": "ok"|"down", "delivery": "ok"|"broken: <what>"|"unknown: <why>", "pairs": n, "pending": n, "last_hermes_session": "..."}`.
 
 A prompt is answered by Wick only when the engine has started. `wick_send` waits 1 s for that (normally 0.3 s for a
 cold session, 0.01 s for a running one), then returns `ok: true`. If the start fails later, the chat gets a notice
@@ -148,7 +149,7 @@ as `{"ok": false, "error": "<status> <body[:200]>"}` (never raise into the agent
   Delivered → 200 `{"ok": true, "hermes_session": "..."}`.
   Chat not loaded in the gateway, or injection refused → 200 with `"queued": true` as well. A thread retries
   every 5 s, also after a restart or reload. Do not resend.
-  Chat deleted → 404 `hermes session <id> does not exist`. State not writable → 500.
+  Chat deleted → the next chat in line gets the message and `note` names the deleted one. State not writable → 500.
   50 messages already waiting for that chat → 429; the new one is refused, the waiting ones stay.
   Body limit 64 KiB; anything else → 400.
 - Listener never blocks: `inject_message` just queues; the Hermes turn runs on its own thread.
@@ -192,7 +193,9 @@ back into a plain user bubble.
 2. A reply without `hermes_session` goes to the owner. With `hermes_session` (the footer names the
    asking chat) that one message goes there and the owner stays.
 3. A Wick subagent without a pair uses the owner of its `parentId` chain.
-4. Only a Wick session that was never paired falls back to `last_hermes_session`, and then keeps it.
+4. Only a Wick session without a pair (never paired, or its chat was deleted) falls back to `last_hermes_session`, and
+   then keeps it. A deleted chat is dropped from the state at the first message for it. What waited for it moves to
+   the next chat; with no chat left it waits for the first chat that uses the bridge. Archived is not deleted.
 5. Hermes gives a chat a new id on compaction. The route key keeps the first id, so delivery still works.
 6. `wick-say` and `hermes-wake` load this plugin and use the same state, under a file lock.
 
@@ -281,6 +284,6 @@ present/enabled, `mcp.json` contains `plugin.hermes-bridge`, and a fresh session
 
 ## Testing
 
-- `python3 test_pairing.py`: offline, about 10 s. Pairing, queue, formats, both shell helpers.
+- `python3 test_pairing.py`: offline, about 15 s. Pairing, queue, formats, both shell helpers.
 - `python3 e2e.py [Wick model]`: live round trip, about 15 s. It creates and removes its own Hermes chat and Wick
   session, and costs one short model turn on each side. Run it after each Hermes or Wick update.

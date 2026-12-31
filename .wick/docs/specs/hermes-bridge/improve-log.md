@@ -210,7 +210,50 @@ Backlog items 5 and 6.
 
 - Nothing to reload.
 
-## State of the bridge (after iteration 4)
+## Iteration 5 (2026-12-31): deleted chats and a delivery self-check
+
+### What changed
+
+- Local commit `e373eb0`, not pushed: dotted-name fix, feed row, this folder.
+- Deleted Hermes chat: the bridge drops it from pairs, `active`, `routes` and `last_hermes_session`. The Wick session
+  goes to the next chat (asked chat, owner, last chat that used the bridge) and stays there. The answer has a `note`.
+- Messages that waited for a deleted chat move with their Wick session. With no chat left they wait; none is dropped.
+  This differs from the plan ("drop and tell Wick"): the sender was already told not to resend.
+- `hermes-wake` leaves a deleted owner chat. Before, it stopped with `cannot resume`.
+- `wick_status` has `delivery`: `ok`, `broken: <missing name or wrong route>`, or `unknown` outside the gateway.
+
+### Root cause
+
+- There was no 409 any more, but a worse fault. The gateway keeps a deleted chat loaded, so the bridge called it open.
+  Probe with the iteration 4 plugin: answer `200 {"ok": true}`, bridge.log `delivered`, gateway.log
+  `Plugin message injection refused by the session authority ... (storage_unavailable)`. The message was lost.
+- The bridge now asks the Hermes session store whether the chat exists. A store fault does not count as deleted.
+
+### Files
+
+- `~/.hermes/plugins/wick-bridge/__init__.py`: `_gone`, `_forget`, `_target`, `_rehome`, `_delivery`.
+- `~/.local/bin/hermes-wake`, `test_pairing.py`, README.md, the Wick skill, two Hermes-side notes.
+
+### Evidence
+
+- `python3 test_pairing.py`: 27 tests OK. The iteration 4 plugin fails 6 of them.
+- Live, throwaway chats: chat A owned a session and was deleted while loaded. Two messages reached chat B (gateway.log
+  `admitted` 01:35:58), the pair moved to B, A was gone from `state.json`.
+- Live, in the gateway: `wick_status` answered `"delivery": "ok"`.
+- `python3 e2e.py`: OK, 0.25 s / 2.35 s / 5.03 s. All throwaway chats and sessions are deleted.
+
+### Open risks
+
+- `hermes-wake` cannot tell a deleted chat that is still loaded from a store fault (`storage_unavailable`). It then
+  uses the most recent chat for that one message and keeps the pair.
+- A chat of another Hermes profile is not in this store, so it would count as deleted.
+- Messages of a deleted chat reach another chat of the same user. The notice names the Wick session.
+
+### NEEDS HERMES
+
+- Nothing. The plugin was reloaded twice during this iteration and runs the final code.
+
+## State of the bridge (after iteration 5)
 
 ### Solid
 
@@ -223,9 +266,9 @@ Backlog items 5 and 6.
 
 - Delivery uses private Hermes names (route key format, `_gateway_runner_ref`, `local_live_for_route`,
   `bound_session_key`). A Hermes update can stop it. Messages then wait in `pending`.
-- The feed row and the dotted-name fix are uncommitted in this repo. A release built from a clean checkout loses both,
+- The feed row and the dotted-name fix are committed locally only. A release from a checkout without `e373eb0` loses both,
   and without the dotted-name fix `hermes_send` cannot be called at all.
-- Messages for a chat that was deleted while they waited stay in `pending` for ever.
+- A deleted chat hands over to the last chat that used the bridge. That is a guess, only stated in the answer.
 - A crash between injection and save can deliver a message twice.
 - A Hermes subagent that calls `wick_send` pairs the session with its own id, not with the parent chat.
 - After a compaction, plain `wick-say` falls back to the latest Wick session. `wick_send` does not.
@@ -234,9 +277,7 @@ Backlog items 5 and 6.
 
 ### Next three improvements
 
-1. Deleted chats: drop their waiting messages, remove the pair and tell the Wick session. Today only a new send
-   gets the 404.
-2. Self-check in `wick_status`: resolve the private Hermes names and the route of the current chat, and report
-   `delivery: broken` with the missing name. Today the only sign is a growing `pending`.
+1. Make a double delivery impossible: give each message an id and skip an id that the chat already has.
+2. Test Telegram live: the learned route, a closed chat, a deleted chat.
 3. An `origin` field on the Wick prompt event, set by the bridge, in place of the footer regex in `feed.ts`. A changed
    footer then cannot break the row. This needs a Wick core change and a daemon release.

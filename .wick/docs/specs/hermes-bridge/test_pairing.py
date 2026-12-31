@@ -60,16 +60,17 @@ ROUTE = "agent:main:local:dm:"
 
 class FakeCtx:
     """Answers like gateway/run_plugin_injection.py: only the route key of a loaded chat is delivered; a key
-    the gateway does not know still returns True and the text is dropped."""
+    the gateway does not know still returns True and the text is dropped, and so is
+    the text for a deleted chat, which stays loaded."""
     def __init__(self):
         self.injected, self.chains, self.closed, self.deleted = [], {}, set(), set()
         self.sessions = types.SimpleNamespace(
             lineage=lambda h: next((c for c in self.chains.values() if h in c), []),
             get=lambda h: None if h in self.deleted else {"id": h})
     def loaded(self, route):
-        return route.startswith(ROUTE) and route[len(ROUTE):] not in self.closed | self.deleted
+        return route.startswith(ROUTE) and route[len(ROUTE):] not in self.closed
     def inject_message(self, content, role, session_key):
-        if self.loaded(session_key): self.injected.append((session_key[len(ROUTE):], content))
+        if self.loaded(session_key) and session_key[len(ROUTE):] not in self.deleted: self.injected.append((session_key[len(ROUTE):], content))
         return True
 
 class Pairing(unittest.TestCase):
@@ -192,12 +193,83 @@ class Pairing(unittest.TestCase):
             self.assertTrue(self.post(a, "one")[1]["queued"])
         self.assertEqual(self.ctx.injected, [])
 
-    def test_deleted_chat_is_an_error(self):
+    def poll(self, seconds=0.2):
+        """Runs the retry thread of the plugin for a moment."""
+        self.p.RETRY_S = 0.02
+        self.p._holder()["handle"] = self.p.handle_incoming
+        poller = threading.Thread(target=self.p._retry_pending, daemon=True)
+        poller.start()
+        time.sleep(seconds)
+        self.p._holder()["handle"] = None
+        poller.join(2)
+
+    def test_deleted_owner_hands_over_for_good(self):
+        a = self.send("chatA")["wick_session"]
+        self.send("chatB")
+        self.ctx.deleted.add("chatA")
+        code, answer = self.post(a, "one")
+        self.assertEqual((code, answer["hermes_session"]), (200, "chatB"))
+        self.assertIn("chatA was deleted", answer["note"])
+        self.send("chatC")  # now the last active one
+        self.assertEqual(self.incoming(a), (200, "chatB"))
+        self.assertNotIn("chatA", json.dumps(self.p._load_state()))
+
+    def test_deleted_chat_named_by_a_footer_falls_back_to_the_owner(self):
+        a = self.send("chatA")["wick_session"]
+        self.send("chatB", session=a)
+        self.ctx.deleted.add("chatB")
+        for _ in range(2):  # Wick may copy the dead id from the footer again
+            self.assertEqual(self.incoming(a, hermes_session="chatB"), (200, "chatA"))
+
+    def test_without_a_chat_left_wick_is_told(self):
         a = self.send("chatA")["wick_session"]
         self.ctx.deleted.add("chatA")
-        self.assertEqual(self.post(a, "one")[0], 404)
+        self.assertEqual(self.post(a, "one"), (404, {"ok": False, "error": "no hermes session mapped"}))
         self.assertEqual(self.p._load_state()["pending"], {})
+        self.send("chatB")
+        self.assertEqual(self.incoming(a), (200, "chatB"))
 
+    def test_waiting_messages_leave_a_deleted_chat(self):
+        a = self.send("chatA")["wick_session"]
+        self.ctx.closed.add("chatA")
+        self.post(a, "one"), self.post(a, "two")
+        self.ctx.closed.clear()
+        self.ctx.deleted.add("chatA")
+        self.poll()
+        self.assertEqual(self.ctx.injected, [])
+        self.assertEqual(len(self.p._load_state()["pending"]["chatA"]), 2)  # no chat left: kept, not lost
+        self.send("chatB")
+        self.poll()
+        self.assertEqual([chat for chat, _ in self.ctx.injected], ["chatB", "chatB"])
+        self.assertEqual(self.bodies(), ["one", "two"])
+        self.assertEqual(self.p._load_state()["pending"], {})
+        self.assertEqual(self.p._load_state()["pairs"][a]["hermes_session"], "chatB")
+
+    def test_store_fault_is_not_a_deleted_chat(self):
+        a = self.send("chatA")["wick_session"]
+        self.send("chatB")
+        self.ctx.sessions.get = mock.Mock(side_effect=RuntimeError("store unavailable"))
+        self.assertEqual(self.incoming(a), (200, "chatA"))
+
+    def delivery(self, chat="chatA"):
+        return json.loads(self.p.wick_status({}, session_id=chat))["delivery"]
+
+    def test_status_checks_delivery(self):
+        context, run = sys.modules["gateway.session_context"], sys.modules["gateway.run"]
+        self.assertTrue(self.delivery().startswith("unknown"))  # no chat bound
+        context.bound_session_key = lambda: ROUTE + "chatA"
+        self.assertEqual(self.delivery(), "ok")
+        context.bound_session_key = lambda: "agent:v2:chatA"
+        self.assertIn("broken: this chat's route is agent:v2:chatA", self.delivery())
+        context.bound_session_key = lambda: ROUTE + "chatA"
+        self.ctx.closed.add("chatA")
+        self.assertIn("does not find this open chat", self.delivery())
+        del run._gateway_runner_ref
+        self.assertEqual(self.delivery(), "broken: gateway.run._gateway_runner_ref is missing")
+        del sys.modules["gateway.session_setting_commands"].local_live_for_route
+        self.assertIn("broken: cannot import name 'local_live_for_route'", self.delivery())
+        del sys.modules["gateway.run"]  # any other process, with or without Hermes on its path
+        self.assertEqual(self.delivery(), "unknown: not called inside the gateway")
     def test_unsaved_message_is_an_error(self):
         a = self.send("chatA")["wick_session"]
         with mock.patch.object(self.p, "_save_state", lambda s: False), self.assertRaises(OSError):
@@ -276,18 +348,21 @@ class Pairing(unittest.TestCase):
         self.assertEqual(self.run_wick_say("chatA", "--no-hint", "more"), a)
         self.assertIn("more\n\n[bridge] from Hermes", self.wick.prompts[-1])
 
-    def run_hermes_wake(self, wick, *argv):
+    def run_hermes_wake(self, wick, *argv, resume_error="not_found"):
         cli = load(HERMES_WAKE, "hermes_wake_under_test")
         calls = []
         class FakeBridge:
-            def call(self, method, params):
+            def call(_, method, params):
                 calls.append((method, params))
+                if method == "session.resume" and params["session_id"] in self.ctx.deleted:
+                    return {"error": {"code": 4001, "message": resume_error}}
                 sid = "recent" if method == "session.most_recent" else params.get("session_id")
                 return {"result": {"session_id": sid, "admission_id": "x"}}
         env = {k: v for k, v in os.environ.items() if k != "HERMES_WAKE_SESSION"} | {"WICK_SESSION_DIR": f"/x/{wick}"}
         with mock.patch.object(cli, "load_pairing", lambda: self.p), mock.patch.object(cli, "Bridge", FakeBridge), \
              mock.patch.object(sys, "argv", ["hermes-wake", "--no-wait", *argv]), \
-             mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(io.StringIO()):
+             mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(io.StringIO()), \
+             contextlib.redirect_stderr(io.StringIO()):
             cli.main()
         return next(p for m, p in calls if m == "prompt.submit")
 
@@ -299,6 +374,15 @@ class Pairing(unittest.TestCase):
         self.assertTrue(sent["text"].startswith("Message from 🤖 Wick · Fix login v2 (@wick):\n"))
         self.assertEqual(self.incoming("ses_user"), (200, "recent"))
 
+    def test_hermes_wake_leaves_a_deleted_chat(self):
+        a = self.send("chatA")["wick_session"]
+        self.ctx.deleted.add("chatA")
+        self.assertEqual(self.run_hermes_wake(a, "x", resume_error="storage_unavailable")["session_id"], "recent")
+        self.assertEqual(self.p._load_state()["pairs"][a]["hermes_session"], "chatA")
+        self.assertEqual(self.run_hermes_wake(a, "x")["session_id"], "recent")
+        self.assertEqual(self.p._load_state()["pairs"][a]["hermes_session"], "recent")
+        with self.assertRaises(SystemExit):
+            self.run_hermes_wake(a, "--session", "chatA", "x")
 
 if __name__ == "__main__":
     unittest.main()
