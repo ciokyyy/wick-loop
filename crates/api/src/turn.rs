@@ -211,23 +211,34 @@ async fn publish_driver_failure(
     }
 }
 
-/// Runs a prompt turn: the attachments, the `Prompt` and `working` events, then the driver. A turn
-/// already running takes the message as a steer.
+/// Axum drops a handler when its client leaves; a dropped engine start never ends its turn.
+async fn outlive_client(
+    turn: impl std::future::Future<Output = Result<(), Error>> + Send + 'static,
+) -> Result<(), Error> {
+    tokio::spawn(turn)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+}
+
+/// Runs a prompt turn. A turn already running takes the message as a steer.
 pub(crate) async fn prompt(
     state: &AppState,
     id: &str,
     payload: PromptRequest,
 ) -> Result<(), Error> {
-    match prepare_prompt(state, id, payload).await? {
-        PreparedPrompt::Steered => Ok(()),
-        PreparedPrompt::Ready { text, images, .. } => state
-            .driver
-            .prompt(id, &text, images)
-            .await
-            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error)),
-    }
+    let (state, id) = (state.clone(), id.to_string());
+    outlive_client(async move {
+        match prepare_prompt(&state, &id, payload).await? {
+            PreparedPrompt::Steered => Ok(()),
+            PreparedPrompt::Ready { text, images, .. } => state
+                .driver
+                .prompt(&id, &text, images)
+                .await
+                .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error)),
+        }
+    })
+    .await
 }
-
 pub(crate) async fn prompt_async(
     state: &AppState,
     id: &str,
@@ -254,6 +265,11 @@ pub(crate) async fn prompt_async(
 
 /// Queues a steer: the entry, its feed event, then the idle delivery a waiting Session needs.
 pub(crate) async fn steer(state: &AppState, id: &str, payload: SteerRequest) -> Result<(), Error> {
+    let (state, id) = (state.clone(), id.to_string());
+    outlive_client(async move { queue_steer(&state, &id, payload).await }).await
+}
+
+async fn queue_steer(state: &AppState, id: &str, payload: SteerRequest) -> Result<(), Error> {
     let Some(meta) = state.sessions.get(id).await else {
         return Err((StatusCode::NOT_FOUND, "Session not found".into()));
     };

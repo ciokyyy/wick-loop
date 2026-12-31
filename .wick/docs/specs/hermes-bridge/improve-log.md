@@ -438,8 +438,43 @@ Nothing. The plugin is installed and reloaded.
 1. Run `/root/projects/emberloop-rs/hermes-bridge/check_hermes.py` after each Hermes update and gateway restart. On exit
    code 1, tell the user which line says `broken`. On 0, run `e2e.py`.
 
-## State of the bridge (after iteration 9)
+## Iteration 10 (2026-12-31): a prompt survives its sender
 
+### What changed
+
+- Wick core: `POST /prompt` and `POST /steer` run in their own task (`outlive_client` in `crates/api/src/turn.rs`). Before,
+  Axum dropped the handler when the client left, and the engine start with it: no error, no idle status, session `working`
+  for good, and the hung engine process stayed. Steer had the same fault and was found while fixing prompt.
+- `test_pairing.py` removes all `HERMES_*` variables before each test. The test Hermes saw fail was right to expect
+  `ses_user`, and `wick-say` was right too: the shell of a Hermes chat sets `HERMES_SESSION_CHAT_ID`, so `wick-say` saw a
+  chat and started a session for it. The test cleared only `HERMES_SESSION_ID`.
+
+### Files
+
+- `crates/api/src/turn.rs`, `crates/api/tests/session_setup.rs`, `test_pairing.py`, `README.md`
+
+### Evidence
+
+- New Rust test `a_message_outlives_a_client_that_leaves_during_the_engine_start`, prompt and steer. Each failed before its fix.
+- `scripts/check` passed. Release 0.0.228 built, not installed, not published.
+- Scratch daemons with an engine that hangs, client gone after 3 s, looked at 41 s after the prompt. 0.0.227: `prompt`,
+  `working`, nothing more. 0.0.228: `error claude exited`, `error Process error: claude did not init`, `idle`.
+- `test_pairing.py`: 48 tests OK in a clean shell and with the variables of a Hermes chat, subagent and cron run set.
+  With those variables 4 tests failed before.
+
+### Open risks
+
+- A daemon stop during an engine start still ends without an error event. Not looked at here.
+- 0.0.228 is not tested with the bridge live. Run `e2e.py` after the install.
+
+### NEEDS HERMES
+
+1. Install, when the user agrees. It only queues; the daemon switches when idle:
+   `cd /root/projects/emberloop-rs && target/release/wick --data-root /root/.local/share/emberloop-rs update --file "$PWD/target/release/wick" --session ses_4bf7e190cd4e`
+2. `curl -s http://127.0.0.1:3000/api/version` must say 0.0.228. Then run `python3 e2e.py`.
+3. Rollback: `target/release/wick --data-root /root/.local/share/emberloop-rs update --rollback`
+
+## State of the bridge (after iteration 10)
 ### Solid
 
 - Pairing: a Wick session answers into the chat that owns it, also from Wick and Hermes
@@ -459,11 +494,11 @@ Nothing. The plugin is installed and reloaded.
 - An edit to an installed copy instead of `hermes-bridge/` is lost at the next install, except for one `~` backup.
 - A deleted chat hands over to the last chat that used the bridge. That is a guess, only stated in the answer.
 - A subagent of a messaging chat that uses `wick-say` pairs with its own id.
-- A Wick session whose engine hangs at its start stays `working` when the sender is gone.
+- Until 0.0.228 is installed, a Wick session whose engine hangs at its start stays `working` when the sender is gone.
 - Not tested live: messaging chats (Telegram is not configured on this Hermes).
 
 ### Next three improvements
 
-1. Wick core: finish an engine start, and log its failure, when the client of the prompt has gone away.
+1. When an owner chat was deleted, start a new Hermes chat instead of using the last active one.
 2. Pair `wick-say` in a subagent of a messaging chat with the parent chat.
-3. When an owner chat was deleted, start a new Hermes chat instead of using the last active one.
+3. Save an accepted prompt before it is sent, so a gateway stop within the first second of `wick_send` leaves a record.

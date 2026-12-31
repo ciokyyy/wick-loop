@@ -76,8 +76,8 @@ impl SessionDriver for BlockingDriver {
     async fn cancel(&self, _: &str) -> Result<(), String> {
         Ok(())
     }
-    async fn wake(&self, _: &str, _: &str, _: Vec<PromptImageDto>) -> Result<(), String> {
-        Ok(())
+    async fn wake(&self, id: &str, text: &str, images: Vec<PromptImageDto>) -> Result<(), String> {
+        self.prompt(id, text, images).await
     }
     async fn connect(&self, _: &str) -> Result<(), String> {
         Ok(())
@@ -666,6 +666,38 @@ async fn async_prompt_returns_202_after_persisting_prompt_and_working_status() {
     )
     .await
     .unwrap();
+}
+
+#[tokio::test]
+async fn a_message_outlives_a_client_that_leaves_during_the_engine_start() {
+    for route in ["prompt", "steer"] {
+        client_leaves_during_the_engine_start(route).await;
+    }
+}
+
+async fn client_leaves_during_the_engine_start(route: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let driver = Arc::new(BlockingDriver {
+        started: tokio::sync::Notify::new(),
+        release: tokio::sync::Notify::new(),
+        finished: tokio::sync::Notify::new(),
+        fail: true,
+    });
+    let state = state_with_driver(dir.path(), driver.clone()).await;
+    let request = req(
+        "POST",
+        &format!("/api/sessions/s1/{route}"),
+        serde_json::json!({"text": "hello"}),
+    );
+    let two_seconds = std::time::Duration::from_secs(2);
+    tokio::select! {
+        response = build_router(state).oneshot(request) => panic!("answered early: {response:?}"),
+        started = tokio::time::timeout(two_seconds, driver.started.notified()) => started.unwrap(),
+    }
+    driver.release.notify_one();
+    tokio::time::timeout(two_seconds, driver.finished.notified())
+        .await
+        .unwrap_or_else(|_| panic!("{route}: the engine start was dropped with its client"));
 }
 
 #[tokio::test]

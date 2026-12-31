@@ -23,7 +23,8 @@ same pairing state.
 ## Non-goals
 
 - No panel, no streaming, no file transfer.
-- No changes to Hermes core. Wick got two: dotted MCP server names (0.0.226) and the feed row under "Wick feed".
+- No changes to Hermes core. Wick got three: dotted MCP server names (0.0.226), the feed row under "Wick feed" (0.0.227),
+  and a prompt or steer that finishes when its sender goes away (0.0.228).
 
 ## Processes & ports (this host)
 
@@ -297,7 +298,7 @@ present/enabled, `mcp.json` contains `plugin.hermes-bridge`, and a fresh session
 
 The source of the plugins and shell helpers is `hermes-bridge/` in this repository; its README says what goes where.
 
-- `python3 test_pairing.py`: offline, about 25 s, tests `hermes-bridge/`. Pairing, queue, duplicates, listener guard, formats, both shell helpers.
+- `python3 test_pairing.py`: offline, about 30 s, tests `hermes-bridge/`. Pairing, queue, duplicates, listener guard, formats, both shell helpers.
 - `python3 e2e.py [Wick model]`: refuses to run when the installed copies differ; live round trip and a refused resend, about 15 s. It creates and removes its own Hermes chat and Wick
   session, and costs one short model turn on each side. Run it after each Hermes or Wick update.
 - `hermes-bridge/check_hermes.py`: about 3 s, checks the private Hermes names against the installed Hermes and plugin. Sends nothing,

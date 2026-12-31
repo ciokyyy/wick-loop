@@ -109,6 +109,11 @@ class Pairing(unittest.TestCase):
                    "gateway.session_context": types.SimpleNamespace(bound_session_key=lambda: ""),
                    "gateway.session_setting_commands": types.SimpleNamespace(
                        local_live_for_route=lambda runner, route: runner.loaded(route) or None)}
+        # A Hermes chat's shell has these set; a test names its chat itself.
+        shell = mock.patch.dict(os.environ)
+        shell.start()
+        self.addCleanup(shell.stop)
+        for name in [n for n in os.environ if n.startswith("HERMES_")]: del os.environ[name]
         modules = mock.patch.dict(sys.modules, gateway)
         modules.start()
         self.addCleanup(modules.stop)
