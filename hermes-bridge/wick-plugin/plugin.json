@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "hermes-bridge",
+  "title": "Hermes Bridge",
+  "version": "0.1.0",
+  "capabilities": ["sessions.write", "projects.read"],
+  "mcp": {
+    "command": ["python3", "${WICK_PLUGIN_DIR}/bin/hermes_bridge_mcp.py"],
+    "env": {"HERMES_BRIDGE_URL": "http://127.0.0.1:9177"}
+  },
+  "skills": "skills"
+}

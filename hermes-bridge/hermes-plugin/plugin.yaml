@@ -1,0 +1,4 @@
+name: wick-bridge
+version: "0.1.0"
+description: Native bidirectional bridge between Hermes and Wick (send + wake, session-pinned).
+author: Sebastian

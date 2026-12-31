@@ -1,0 +1,355 @@
+#!/usr/bin/python3
+"""hermes-wake — hand a message to Hermes from a Wick session (or anywhere on the host).
+
+Sends `text` as a user turn into the dedicated Hermes desktop session "Wick Bridge"
+(talking to the running Hermes gateway over its local WebSocket RPC, 127.0.0.1:9120),
+waits until that turn finishes, and prints Hermes's reply on stdout.
+
+Usage:
+  hermes-wake "text"                 # send, wait for reply, print it
+  hermes-wake --no-wait "text"       # send and return immediately
+  hermes-wake --timeout 600 "text"   # wait up to N seconds (default 240)
+
+Where the message lands (first match wins):
+  --session local-…          -> explicit Hermes session id (this is what wick-say passes along:
+                                Wick work asked from a Hermes chat replies back into that chat)
+  $HERMES_WAKE_SESSION      -> session id from the environment
+  --title "Name"            -> named session (reused if it exists, created otherwise)
+  the paired chat           -> the Hermes chat this Wick session ($WICK_SESSION_DIR) is paired with
+  default                   -> the most recently active human Hermes session; the Wick session
+                               is then paired with it
+  --new                     -> force a fresh "Wick Bridge" session instead
+
+The message text is prefixed with "Message from 🤖 Wick · <session title> (@wick):" unless --raw
+is given; Hermes desktop renders that as an agent notice.
+
+Exit codes: 0 reply received / accepted (--no-wait), 2 timed out waiting, 3 RPC failure.
+"""
+import argparse
+import base64
+import importlib.util
+import json
+import os
+import select
+import socket
+import struct
+import sys
+import time
+import urllib.parse
+import uuid
+from pathlib import Path
+
+TOKEN_FILE = Path("/root/.hermes-webapp-session-token.env")
+WS_HOST = "127.0.0.1"
+WS_PORT = 9120
+WS_PATH = "/api/ws"
+STATE_FILE = Path("/root/.hermes/bridge-session.json")
+
+
+class MiniWS:
+    """Dependency-free RFC6455 client (text frames + ping/pong), stdlib only."""
+
+    def __init__(self, host, port, path, timeout=10.0):
+        self.sock = socket.create_connection((host, port), timeout=timeout)
+        self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        key = base64.b64encode(os.urandom(16)).decode()
+        req = (f"GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\n"
+               f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n")
+        self.sock.sendall(req.encode())
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                raise ConnectionError("websocket handshake: connection closed")
+            buf += chunk
+        head, _, rest = buf.partition(b"\r\n\r\n")
+        first = head.split(b"\r\n", 1)[0]
+        if b" 101" not in first:
+            raise ConnectionError(f"websocket handshake failed: {first.decode(errors='replace')}")
+        self.buf = bytearray(rest)
+        self.sock.settimeout(None)
+
+    def _read(self, n):
+        while len(self.buf) < n:
+            chunk = self.sock.recv(max(4096, n - len(self.buf)))
+            if not chunk:
+                raise ConnectionError("websocket closed")
+            self.buf += chunk
+        out = bytes(self.buf[:n])
+        del self.buf[:n]
+        return out
+
+    def _frame(self, opcode, payload):
+        hdr = bytearray([0x80 | opcode])
+        n = len(payload)
+        if n < 126:
+            hdr.append(0x80 | n)
+        elif n < 65536:
+            hdr.append(0x80 | 126)
+            hdr += struct.pack("!H", n)
+        else:
+            hdr.append(0x80 | 127)
+            hdr += struct.pack("!Q", n)
+        mask = os.urandom(4)
+        hdr += mask
+        masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+        self.sock.sendall(bytes(hdr) + masked)
+
+    def send_text(self, text):
+        self._frame(0x1, text.encode("utf-8"))
+
+    def recv_text(self, timeout):
+        """Next complete text message, or None if nothing arrives within timeout."""
+        message = bytearray()
+        while True:
+            r, _, _ = select.select([self.sock], [], [], max(0.0, timeout))
+            if not r:
+                return None
+            b0, b1 = self._read(2)
+            fin = bool(b0 & 0x80)
+            opcode = b0 & 0x0F
+            masked = bool(b1 & 0x80)
+            n = b1 & 0x7F
+            if n == 126:
+                n = struct.unpack("!H", self._read(2))[0]
+            elif n == 127:
+                n = struct.unpack("!Q", self._read(8))[0]
+            mask = self._read(4) if masked else None
+            data = self._read(n) if n else b""
+            if mask:
+                data = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
+            if opcode == 0x9:   # ping -> pong
+                self._frame(0xA, data)
+                continue
+            if opcode == 0xA:   # pong
+                continue
+            if opcode == 0x8:   # close
+                raise ConnectionError("websocket closed by server")
+            if opcode in (0x1, 0x0):
+                message += data
+                if fin:
+                    return message.decode("utf-8")
+
+
+def die(msg, code=3):
+    print(f"hermes-wake: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def load_pairing():
+    """The wick-bridge Hermes plugin owns the pairing state; None when it cannot load."""
+    try:
+        spec = importlib.util.spec_from_file_location("wick_bridge_pairing", "/root/.hermes/plugins/wick-bridge/__init__.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception as e:
+        print(f"hermes-wake: pairing unavailable: {e}", file=sys.stderr)
+        return None
+
+def read_token():
+    if not TOKEN_FILE.exists():
+        die(f"token file missing: {TOKEN_FILE}")
+    for line in TOKEN_FILE.read_text().splitlines():
+        if line.startswith("HERMES_DASHBOARD_SESSION_TOKEN="):
+            tok = line.split("=", 1)[1].strip()
+            if tok:
+                return tok
+    die("HERMES_DASHBOARD_SESSION_TOKEN not found in token file")
+
+
+class Bridge:
+    def __init__(self):
+        tok = urllib.parse.quote(read_token(), safe="")
+        self.ws = MiniWS(WS_HOST, WS_PORT, f"{WS_PATH}?token={tok}", timeout=10.0)
+        self.rid = 0
+        self._wait_ready()
+
+    def _recv(self, timeout):
+        try:
+            raw = self.ws.recv_text(max(0.01, timeout))
+        except (TimeoutError, ConnectionError):
+            return None
+        if raw is None:
+            return None
+        try:
+            return json.loads(raw)
+        except Exception:
+            return None
+
+    def _decline(self, frame):
+        # The bridge cannot answer interactive cards (clarify / approval): decline them so
+        # the turn does not hang forever waiting on a human.
+        print(f"hermes-wake: auto-declining interactive request {frame.get('method')}", file=sys.stderr)
+        self.ws.send_text(json.dumps({
+            "jsonrpc": "2.0",
+            "id": frame["id"],
+            "error": {"code": -32000, "message": "hermes-wake is unattended: interactive requests cannot be answered"},
+        }))
+
+    def _wait_ready(self, timeout=15):
+        end = time.time() + timeout
+        while time.time() < end:
+            m = self._recv(end - time.time())
+            if m and m.get("params", {}).get("type") == "gateway.ready":
+                return
+        die("gateway did not send gateway.ready (is the Hermes service up on 127.0.0.1:9120?)")
+
+    def call(self, method, params, timeout=30):
+        self.rid += 1
+        my = self.rid
+        self.ws.send_text(json.dumps({"jsonrpc": "2.0", "id": my, "method": method, "params": params}))
+        end = time.time() + timeout
+        while time.time() < end:
+            m = self._recv(end - time.time())
+            if m is None:
+                continue
+            if m.get("id") == my and "method" not in m:
+                return m
+            if "method" in m and "id" in m and m["method"] != "event":
+                self._decline(m)
+        return {"error": {"code": -1, "message": f"timeout waiting for {method}"}}
+
+    def wait_reply(self, admission_id, timeout):
+        end = time.time() + timeout
+        while time.time() < end:
+            m = self._recv(end - time.time())
+            if m is None:
+                continue
+            if "method" in m and "id" in m and m["method"] != "event":
+                self._decline(m)
+                continue
+            if m.get("method") != "event":
+                continue
+            params = m.get("params") or {}
+            ptype = params.get("type")
+            payload = params.get("payload") or {}
+            if ptype == "message.complete" and payload.get("admission_id") == admission_id:
+                return payload
+            if ptype in ("turn.error", "turn.failed") and payload.get("admission_id") in (None, admission_id):
+                return {"text": payload.get("text") or payload.get("message") or "", "outcome": "error",
+                        "error": payload}
+        return None
+
+
+def resume_session(b, sid):
+    r = b.call("session.resume", {"session_id": sid})
+    if "result" not in r:
+        return None
+    res = r["result"]
+    return res.get("stored_session_id") or res.get("session_id") or sid
+
+
+def create_session(b, title):
+    r = b.call("session.create", {"title": title, "cwd": "/root"})
+    if "result" not in r:
+        die(f"session.create failed: {json.dumps(r.get('error'))}")
+    res = r["result"]
+    return res.get("stored_session_id") or res.get("session_id")
+
+
+def ensure_session(b, title, explicit, force_new):
+    explicit = explicit or os.environ.get("HERMES_WAKE_SESSION") or None
+    if explicit:
+        got = resume_session(b, explicit)
+        if not got:
+            die(f"session {explicit}: cannot resume")
+        return got
+    if title and not force_new:
+        sid = None
+        if title == "Wick Bridge" and STATE_FILE.exists():
+            try:
+                sid = json.loads(STATE_FILE.read_text()).get("session_id")
+            except Exception:
+                sid = None
+        if sid:
+            got = resume_session(b, sid)
+            if got:
+                return got
+        new_id = create_session(b, title)
+        resume_session(b, new_id)
+        if title == "Wick Bridge":
+            STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            STATE_FILE.write_text(json.dumps({"session_id": new_id, "title": title}) + "\n")
+        return new_id
+    if not force_new:
+        r = b.call("session.most_recent", {})
+        if "result" in r and r["result"].get("session_id"):
+            got = resume_session(b, r["result"]["session_id"])
+            if got:
+                return got
+    new_title = title or "Wick Bridge"
+    new_id = create_session(b, new_title)
+    resume_session(b, new_id)
+    if new_title == "Wick Bridge":
+        STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        STATE_FILE.write_text(json.dumps({"session_id": new_id, "title": new_title}) + "\n")
+    return new_id
+
+
+def main():
+    ap = argparse.ArgumentParser(add_help=True, description="Send a message to a Hermes session and optionally wait for the reply.")
+    ap.add_argument("text", nargs="+", help="message for Hermes")
+    ap.add_argument("--timeout", type=float, default=240, help="seconds to wait for the reply (default 240)")
+    ap.add_argument("--no-wait", action="store_true", help="do not wait for the reply")
+    ap.add_argument("--title", default=None, help="named Hermes session (reused if it exists, created otherwise); default: most recent human session")
+    ap.add_argument("--session", default=None, help="explicit Hermes session id")
+    ap.add_argument("--new", action="store_true", help="force a fresh session instead of using the latest one")
+    ap.add_argument("--raw", action="store_true", help="do not wrap the text as a 'Message from Wick' agent notice")
+    ap.add_argument("--json", action="store_true", help="print full result JSON instead of reply text")
+    args = ap.parse_args()
+    text = " ".join(args.text)
+
+    wick = os.path.basename(os.environ.get("WICK_SESSION_DIR", "").rstrip("/"))
+    pairing = load_pairing() if wick else None
+    rows = pairing._wick_rows() if pairing else {}
+    title = pairing.wick_title(wick, rows) if pairing else None
+    if not args.raw:
+        text = (pairing.notice_prefix(title) if pairing else "Message from 🤖 Wick (@wick):\n") + text
+    target = args.session or os.environ.get("HERMES_WAKE_SESSION")
+    b = Bridge()
+    owned = pairing and not (target or args.title or args.new)
+    while owned and (target := pairing.owner_of(wick, rows)):
+        reason = (b.call("session.resume", {"session_id": target}).get("error") or {}).get("message")
+        if reason not in ("not_found", "storage_unavailable"):
+            break
+        print(f"hermes-wake: paired chat {target} is gone ({reason}); trying the next chat", file=sys.stderr)
+        if reason == "storage_unavailable":  # deleted while loaded, or a fault: too vague to drop the pair
+            target = None
+            break
+        pairing._forget(target)
+
+    sid = ensure_session(b, args.title, target, args.new)
+    submission_id = uuid.uuid4().hex
+    r = b.call("prompt.submit", {
+        "session_id": sid,
+        "text": text,
+        "submission_id": submission_id,
+        "finite": True,
+        "queued": True,
+    })
+    if "result" not in r:
+        die(f"prompt.submit failed: {json.dumps(r.get('error'))}")
+    if pairing:
+        pairing._remember(wick, sid, title=title)
+    admission_id = r["result"].get("admission_id")
+    if args.no_wait:
+        print(json.dumps({"session_id": sid, "admission_id": admission_id, "status": r["result"].get("status")}))
+        return
+    payload = b.wait_reply(admission_id, args.timeout)
+    if payload is None:
+        die(f"no reply within {args.timeout:.0f}s (admission {admission_id} still running or stalled)", 2)
+    if payload.get("outcome") == "error":
+        die(f"turn failed: {json.dumps(payload.get('error') or payload)[:500]}", 3)
+    if args.json:
+        print(json.dumps({"session_id": sid, "admission_id": admission_id, "outcome": payload.get("outcome"),
+                          "text": payload.get("text", "")}))
+    else:
+        sys.stdout.write((payload.get("text") or "").rstrip() + "\n")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(130)

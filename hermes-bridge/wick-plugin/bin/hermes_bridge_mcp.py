@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""MCP stdio server: hermes_send / hermes_status via Hermes wick-bridge listener. Stdlib only."""
+import json, os, sys, urllib.error, urllib.request
+
+BASE = os.environ.get("HERMES_BRIDGE_URL", "http://127.0.0.1:9177").rstrip("/")
+
+def _http(method, path, body=None, timeout=10):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, method=method,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")
+    except Exception as e:
+        return 0, str(e)
+
+def _text(t, is_error=False):
+    return {"content": [{"type": "text", "text": t}], "isError": is_error}
+
+TOOLS = [
+    {"name": "hermes_send", "description": "Send a message to the paired Hermes session (wakes Hermes).",
+     "inputSchema": {"type": "object", "properties": {
+        "text": {"type": "string"},
+        "wick_session": {"type": "string"},
+        "hermes_session": {"type": "string"}}, "required": ["text"]}},
+    {"name": "hermes_status", "description": "Check Hermes wick-bridge listener health.",
+     "inputSchema": {"type": "object", "properties": {}}},
+]
+
+def _call(params):
+    name = (params or {}).get("name")
+    args = (params or {}).get("arguments") or {}
+    if not isinstance(args, dict): args = {}
+    if name == "hermes_status":
+        st, body = _http("GET", "/health", timeout=10)
+        if st == 200: return _text(body)
+        return _text(json.dumps({"ok": False, "error": f"{st} {body[:200]}"}), True)
+    if name == "hermes_send":
+        text = args.get("text")
+        if not isinstance(text, str) or not text:
+            return _text(json.dumps({"ok": False, "error": "text required"}), True)
+        wick = args.get("wick_session") or os.path.basename(os.environ.get("WICK_SESSION_DIR", "").rstrip("/")) or "unknown"
+        payload = {"wick_session": wick, "text": text}
+        if args.get("hermes_session"): payload["hermes_session"] = args["hermes_session"]
+        st, body = _http("POST", "/incoming", payload, timeout=10)
+        if st == 200: return _text(body)
+        return _text(json.dumps({"ok": False, "error": f"{st} {body[:200]}"}), True)
+    return _text(json.dumps({"ok": False, "error": f"unknown tool {name}"}), True)
+
+def main():
+    for line in sys.stdin:
+        line = line.strip()
+        if not line: continue
+        try: req = json.loads(line)
+        except Exception:
+            print(json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}), flush=True); continue
+        rid = req.get("id"); method = req.get("method"); params = req.get("params") or {}
+        if method == "notifications/initialized" or (isinstance(method, str) and method.startswith("notifications/")):
+            continue
+        if rid is None: continue
+        if method == "initialize":
+            result = {"protocolVersion": params.get("protocolVersion") or "2024-11-05",
+                      "capabilities": {"tools": {}},
+                      "serverInfo": {"name": "hermes-bridge", "version": "0.1.0"}}
+        elif method == "ping":
+            result = {}
+        elif method == "tools/list":
+            result = {"tools": TOOLS}
+        elif method == "tools/call":
+            try: result = _call(params)
+            except Exception as e: result = _text(json.dumps({"ok": False, "error": str(e)}), True)
+        else:
+            print(json.dumps({"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": f"method not found: {method}"}}), flush=True); continue
+        print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": result}), flush=True)
+
+if __name__ == "__main__":
+    main()

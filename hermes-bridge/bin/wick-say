@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""wick-say — drive a Wick session from the command line (Hermes side of the Hermes<->Wick bridge).
+
+Wick's daemon listens on http://127.0.0.1:3000.
+
+Usage:
+  wick-say "text..."                            # prompt the most recently active Wick session
+  wick-say --project proj_xxx "text..."        # prompt that project's latest session (== --title: matching title)
+  wick-say --session ses_xxx "text..."         # prompt an explicit Wick session
+  wick-say --new --project proj_xxx ["--title T"] "text..."   # force a fresh session first
+  wick-say list [--limit 15]                    # recent Wick sessions (id, project, title)
+  wick-say projects                             # list Wick projects (id, name, root)
+
+Default behaviour reuses sessions (few sessions, one conversation per project); pass --new
+to open a new Wick session. From a Hermes chat, plain `wick-say "text"` continues that chat's
+current Wick session. A Wick session can call Hermes back with `hermes-wake`.
+
+Hints:
+  - A Wick session can call back into Hermes with the `hermes-wake` CLI
+    (e.g. `hermes-wake --timeout 300 "question or brief"` prints Hermes's reply).
+  - Project of the scintilla-chat-v3 workspace: proj_dfc05a1a3094 (check `wick-say projects`).
+"""
+import argparse
+import importlib.util
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+BASE = "http://127.0.0.1:3000"
+
+
+def load_pairing():
+    """The wick-bridge Hermes plugin owns the pairing state; None when it cannot load."""
+    try:
+        spec = importlib.util.spec_from_file_location("wick_bridge_pairing", "/root/.hermes/plugins/wick-bridge/__init__.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception as e:
+        print(f"wick-say: pairing unavailable: {e}", file=sys.stderr)
+        return None
+
+def req(method, path, body=None, timeout=60):
+    data = json.dumps(body).encode() if body is not None else None
+    r = urllib.request.Request(BASE + path, data=data, method=method,
+                               headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(r, timeout=timeout) as resp:
+            raw = resp.read().decode()
+            return json.loads(raw) if raw else None
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode()[:400]
+        print(f"wick-say: HTTP {e.code} {method} {path}: {detail}", file=sys.stderr)
+        sys.exit(3)
+    except urllib.error.URLError as e:
+        print(f"wick-say: cannot reach Wick at {BASE}: {e}", file=sys.stderr)
+        sys.exit(3)
+
+
+def cmd_list(args):
+    sessions = req("GET", "/api/sessions") or []
+    sessions.sort(key=lambda s: s.get("updatedAt") or 0, reverse=True)
+    for s in sessions[: args.limit]:
+        print(f"{s.get('id')}  {s.get('projectId')}  {s.get('model') or '-'}  {s.get('title') or ''}")
+
+
+def cmd_projects():
+    for p in req("GET", "/api/projects") or []:
+        print(f"{p.get('id')}  {p.get('name')}  {p.get('root')}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Send prompts to Wick sessions (localhost:3000).")
+    ap.add_argument("text", nargs="*", help="prompt text (or the subcommand: list / projects)")
+    ap.add_argument("--session", help="existing Wick session id")
+    ap.add_argument("--project", help="project id for a new session")
+    ap.add_argument("--title", help="prefer a session with this title (created if none matches)")
+    ap.add_argument("--new", action="store_true", help="force creating a new session")
+    ap.add_argument("--model", help="model for the new session (optional)")
+    ap.add_argument("--effort", help="thoughtLevel for the new session, e.g. high (optional)")
+    ap.add_argument("--limit", type=int, default=15)
+    ap.add_argument("--no-hint", action="store_true", help="do not append the Hermes reply-to session hint")
+    args = ap.parse_args()
+
+    if args.text and args.text[0] == "list":
+        args.limit = args.limit
+        return cmd_list(args)
+    if args.text and args.text[0] == "projects":
+        return cmd_projects()
+
+    text = " ".join(args.text).strip()
+    if not text:
+        ap.error("no prompt text given")
+    owner = os.environ.get("HERMES_SESSION_ID") or os.environ.get("HERMES_SESSION_CHAT_ID")
+    pairing = load_pairing() if owner else None
+    sid = args.session
+    if not sid and pairing and not (args.project or args.title or args.new):
+        current = pairing.active_wick(owner)
+        if current in {s.get("id") for s in req("GET", "/api/sessions") or []}:
+            sid = current
+    if not sid:
+        sessions = req("GET", "/api/sessions") or []
+        pool = [s for s in sessions if not args.project or s.get("projectId") == args.project]
+        pool.sort(key=lambda s: s.get("updatedAt") or 0, reverse=True)
+        if args.title:
+            pool = [s for s in pool if s.get("title") == args.title]
+        if not args.new and pool:
+            sid = pool[0]["id"]
+            print(f"reusing session {sid} ({pool[0].get('title') or ''})")
+        else:
+            if not args.project:
+                ap.error("no existing Wick session to reuse; give --project <id> (see `wick-say projects`)")
+            body = {"projectId": args.project}
+            if args.title:
+                body["title"] = args.title
+            if args.model:
+                body["model"] = args.model
+            if args.effort:
+                body["thoughtLevel"] = args.effort
+            created = req("POST", "/api/sessions", body)
+            sid = created.get("id") if isinstance(created, dict) else None
+            if not sid:
+                print(f"wick-say: unexpected create response: {str(created)[:300]}", file=sys.stderr)
+                sys.exit(3)
+    if owner and args.no_hint:
+        text += "\n\n[bridge] from Hermes"
+    elif owner:
+        text += (f"\n\n[bridge] To reply to Hermes (session {owner}) run in shell: "
+                 f"hermes-wake --session {owner} \"your message\" — it prints Hermes's answer; "
+                 f"add --no-wait to fire and forget.")
+    res = req("POST", f"/api/sessions/{sid}/prompt", {"text": text, "origin": "hermes"})
+    if pairing:
+        pairing._remember(sid, owner, sent=True)
+    print(f"sent to {sid}: {json.dumps(res)[:300] if res is not None else 'ok'}")
+
+
+if __name__ == "__main__":
+    main()
