@@ -17,9 +17,11 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import urllib.parse
 from concurrent.futures import Future, TimeoutError as NotYet
 from contextlib import closing, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+_OPEN = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # loopback calls only: a proxy env must not hijack them
 
 WICK_API = os.environ.get("WICK_API_URL", "http://127.0.0.1:3000").rstrip("/")
 STATE_DIR = "/root/.hermes/wick-bridge"
@@ -67,6 +69,8 @@ def _log(msg):
             if os.path.getsize(LOG_PATH) > 1024 * 1024:
                 with open(LOG_PATH, "rb") as f:
                     f.seek(-512 * 1024, 2); data = f.read()
+                cut = data.find(b"\n")  # keep whole lines only
+                if cut >= 0: data = data[cut + 1:]
                 with open(LOG_PATH, "wb") as f: f.write(data)
         except OSError: pass
         with open(LOG_PATH, "a", encoding="utf-8") as f:
@@ -291,7 +295,11 @@ def _reopen(chat):
     open it again, so hermes-wake does."""
     ids = _lineage(chat)
     if ":local:" not in _route(ids) or not _due(chat): return False
-    run = subprocess.run([HERMES_WAKE, "--open", ids[-1]], capture_output=True, text=True, timeout=30)
+    try:
+        run = subprocess.run([HERMES_WAKE, "--open", ids[-1]], capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        _log(f"open hermes={ids[-1]} timed out after 30 s")
+        return False
     _log(f"open hermes={ids[-1]} rc={run.returncode} {run.stderr.strip()[-200:]}")
     return run.returncode == 0
 
@@ -439,7 +447,7 @@ def _wick(method, path, body=None, timeout=15):
     req = urllib.request.Request(WICK_API + path, data=data, method=method,
                                  headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with _OPEN.open(req, timeout=timeout) as r:
             return r.status, r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode("utf-8", "replace")
@@ -454,7 +462,7 @@ def _post(key, start):
     _sending().add(key)
     answer = Future()
     threading.Thread(target=lambda: answer.set_result(_wick(
-        "POST", f"/api/sessions/{start['wick_session']}/prompt", {"text": start["text"], "origin": "hermes"}, timeout=START_S)), daemon=True).start()
+        "POST", f"/api/sessions/{urllib.parse.quote(start['wick_session'], safe='')}/prompt", {"text": start["text"], "origin": "hermes"}, timeout=START_S)), daemon=True).start()
     return answer
 
 def _sending(): return _holder().setdefault("sending", set())
@@ -505,9 +513,10 @@ def _start_failure(start):
     the log does not tell, False when Wick never got the prompt."""
     after, before = [], ""
     while True:
-        st, body = _wick("GET", f"/api/sessions/{start['wick_session']}/history?limit=100{before}")
+        st, body = _wick("GET", f"/api/sessions/{urllib.parse.quote(start['wick_session'], safe='')}/history?limit=100{before}")
         if st != 200: return None  # Wick did not answer: unknown here, never read below as "not sent"
-        page = json.loads(body)
+        try: page = json.loads(body)
+        except ValueError: return None  # a non-JSON answer is unknown too, never "not sent"
         after = [e for e in page if e["at"] >= start["at"] * 1000] + after
         if not page or page[0]["at"] < start["at"] * 1000: break
         before = f"&before={page[0]['seq']}"

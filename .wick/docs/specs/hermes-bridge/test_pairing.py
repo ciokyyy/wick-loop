@@ -1064,5 +1064,53 @@ class Pairing(unittest.TestCase):
         self.poll()
         self.assertNotIn("chatGone", self.p._load_state().get("pending") or {})
 
+
+    def test_reopen_timeout_is_a_failed_reopen_not_a_crashed_tick(self):
+        boom = subprocess.TimeoutExpired("hermes-wake", 30)
+        with mock.patch.object(self.p, "REOPEN_S", 0), mock.patch.object(self.p.subprocess, "run", side_effect=boom):
+            self.assertFalse(self.p._reopen("chatA"))
+
+    def test_local_calls_ignore_a_proxy_env(self):
+        dead = {"http_proxy": "http://127.0.0.1:1", "https_proxy": "http://127.0.0.1:1"}
+        with mock.patch.dict(os.environ, dead):
+            self.assertEqual(self.p._wick("GET", "/api/sessions")[0], 200)
+            self.assertEqual(self.run_wick_say("", "hi"), "ses_user")
+
+    def test_a_non_json_history_answer_is_unknown_not_a_failed_start(self):
+        start = {"wick_session": "ses_user", "text": "x", "at": time.time()}
+        with mock.patch.object(self.p, "_wick", return_value=(200, "not json")):
+            self.assertIsNone(self.p._start_failure(start))
+
+    def test_session_ids_are_quoted_in_wick_paths(self):
+        paths = []
+        def fake(method, path, body=None, timeout=None):
+            paths.append(path); return 202, "[]"
+        with mock.patch.object(self.p, "_wick", fake):
+            self.assertEqual(self.p._post("k", {"wick_session": "a/b?c", "text": "t"}).result(timeout=5), (202, "[]"))
+            self.p._start_failure({"wick_session": "a/b?c", "text": "t", "at": time.time()})
+        self.assertTrue(all("/api/sessions/a%2Fb%3Fc/" in p for p in paths), paths)
+
+    def test_plain_wick_say_quotes_the_session_id(self):
+        cli = load(WICK_SAY, "wick_say_under_test")
+        paths = []
+        def fake(method, path, body=None, timeout=60):
+            paths.append(path); return {}
+        with mock.patch.object(cli, "req", fake), mock.patch.object(sys, "argv", ["wick-say", "--session", "a/b?c", "hello"]), contextlib.redirect_stdout(io.StringIO()):
+            cli.main()
+        self.assertEqual(paths, ["/api/sessions/a%2Fb%3Fc/prompt"])
+
+    def test_bridge_session_file_is_written_atomically(self):
+        import pathlib
+        cli = load(HERMES_WAKE, "hermes_wake_under_test")
+        cli.STATE_FILE = pathlib.Path(self.dir.name) / "chat" / "bridge-session.json"
+        cli._persist_bridge_session("ses_x", "Wick Bridge")
+        self.assertEqual(json.loads(cli.STATE_FILE.read_text()), {"session_id": "ses_x", "title": "Wick Bridge"})
+        self.assertEqual([f for f in os.listdir(cli.STATE_FILE.parent) if f.endswith(".tmp")], [])
+
+    def test_log_truncation_keeps_whole_lines(self):
+        with open(self.p.LOG_PATH, "w") as f: f.write(("a" * 1024 + "\n") * 1100)
+        self.p._log("tail")
+        with open(self.p.LOG_PATH) as f: first = f.readline().rstrip("\n")
+        self.assertEqual(first, "a" * 1024)
 if __name__ == "__main__":
     unittest.main()

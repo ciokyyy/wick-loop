@@ -259,6 +259,14 @@ def create_session(b, title):
     return res.get("stored_session_id") or res.get("session_id")
 
 
+def _persist_bridge_session(new_id, title):
+    """Atomic: a crash mid-write would corrupt the remembered Wick Bridge chat."""
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE_FILE.with_name(STATE_FILE.name + ".tmp")
+    tmp.write_text(json.dumps({"session_id": new_id, "title": title}) + "\n")
+    os.replace(tmp, STATE_FILE)
+
+
 def ensure_session(b, title, explicit, force_new):
     explicit = explicit or os.environ.get("HERMES_WAKE_SESSION") or None
     if explicit:
@@ -280,8 +288,7 @@ def ensure_session(b, title, explicit, force_new):
         new_id = create_session(b, title)
         resume_session(b, new_id)
         if title == "Wick Bridge":
-            STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-            STATE_FILE.write_text(json.dumps({"session_id": new_id, "title": title}) + "\n")
+            _persist_bridge_session(new_id, title)
         return new_id
     if not force_new:
         r = b.call("session.most_recent", {})
@@ -293,8 +300,7 @@ def ensure_session(b, title, explicit, force_new):
     new_id = create_session(b, new_title)
     resume_session(b, new_id)
     if new_title == "Wick Bridge":
-        STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-        STATE_FILE.write_text(json.dumps({"session_id": new_id, "title": new_title}) + "\n")
+        _persist_bridge_session(new_id, new_title)
     return new_id
 
 

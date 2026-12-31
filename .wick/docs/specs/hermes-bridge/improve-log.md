@@ -765,7 +765,31 @@ Open risks (remaining reviewer findings, for Hermes/Claude):
 
 NEEDS HERMES: reload the gateway plugin, rerun `e2e.py` live, and review this commit (Claude opus too, when available).
 
-## State of the bridge (after iteration 17)
+## Iteration 18 (2026-12-31): remaining reviewer findings — real ones fixed, the rest decided not defects
+
+Implemented by muse-ember-1.1 (this Wick session, ses_4bf7e190cd4e); reviewed by Hermes (pending). Works the medium/low findings left from the iteration 16 review:
+
+Fixed (each with a test):
+- `_reopen` timeout: `hermes-wake --open` taking over 30 s raised `TimeoutExpired` through the retry tick, aborting the other chats that tick. It is now a logged failed reopen.
+- Proxy env: the plugin and `wick-say` made loopback calls through urllib's default opener, so a stray `http_proxy` could hijack 127.0.0.1 requests. Both now use a no-proxy opener (`ProxyHandler({})`).
+- Session ids in Wick paths are URL-quoted (`wick-say --session`, the plugin's prompt/history calls): an id containing `/` or `?` can no longer change the request path.
+- `hermes-wake` writes `bridge-session.json` atomically (temp file + `os.replace`); a crash mid-write no longer corrupts the remembered Wick Bridge chat.
+- `_start_failure` treats a non-JSON 200 history body as unknown (it raised through the tick before).
+- The bridge log cap keeps whole lines when it rewrites the tail (no partial first line).
+
+Decided not defects (no code):
+- Cold-start resend in `_check_starts`: in-flight sends are skipped in-process, and Wick appends the prompt/`steer_queued` event synchronously at accept (`crates/api/src/turn.rs` `queue_steer`, before `driver.connect`), so after a restart the history check finds an accepted prompt. A repost happens only when the POST never reached Wick, which is the point. The HTTP-error half was already fixed in iteration 17.
+- Brake who-duplicates: fixed in iteration 17 (`dict.fromkeys` in `_brake`). Reset from `times[0]`: the times are pruned to the window first, so oldest + window is exactly when the next slot frees.
+- `hermes-wake` `call()` dropping event frames: by design. `call()` is request/response matched by id; events are consumed by `wait_reply`.
+
+Files: `hermes-bridge/hermes-plugin/__init__.py`, `hermes-bridge/bin/wick-say`, `hermes-bridge/bin/hermes-wake`, `test_pairing.py`, this log. README unchanged: no sentence in it was falsified.
+
+Evidence: `test_pairing.py` 90 tests OK in 54.0 s (7 new: reopen timeout, proxy env ignored by plugin and `wick-say`, non-JSON history is unknown, session ids quoted in plugin and `wick-say` paths, atomic bridge-session write, log truncation keeps whole lines). `install.sh` rc=0, `check_hermes.py` 9/9 OK, `e2e.py` OK live on the installed copies (wick_send 0.29 s, hermes_send delivered 3.58 s, answered 9.61 s; the gateway still ran the iteration 17 plugin load until Hermes reloads, so the new paths are covered offline). `scripts/check` passed cleanly (rc=0, 38 s stage sum, detached run writing `/tmp/check18.rc`).
+
+Open risks (still for Hermes/Claude): the listener has no auth token (loopback plus Origin/Host checks only); `wick-say`'s plain-shell path still hardcodes the daemon port.
+
+NEEDS HERMES: reload the gateway plugin, rerun `e2e.py` live, and review this commit.
+## State of the bridge (after iteration 18)
 ### Solid
 
 - Pairing: a Wick session answers into the chat that owns it, also from Wick and Hermes
@@ -794,6 +818,6 @@ NEEDS HERMES: reload the gateway plugin, rerun `e2e.py` live, and review this co
 
 ### Next three improvements
 
-1. Decide on the remaining reviewer findings: a listener auth token, and the cold-start resend in `_check_starts`.
-2. Reload the gateway plugin after iteration 17, rerun `e2e.py`, and confirm the new paths are live.
-3. Review iteration 17 (Claude opus too, when available).
+1. Decide on the remaining reviewer findings: a listener auth token (the cold-start resend was decided not a defect in iteration 18).
+2. Reload the gateway plugin after iteration 18, rerun `e2e.py`, and confirm the new paths are live.
+3. Review iteration 18 (Claude opus too, when available).
