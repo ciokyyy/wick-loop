@@ -24,4 +24,16 @@ put 644 wick-plugin/skills/hermes-bridge/SKILL.md "$wick/skills/hermes-bridge/SK
 put 755 bin/hermes-wake "$HOME/.local/bin/hermes-wake"
 put 755 bin/wick-say "$HOME/.local/bin/wick-say"
 put 755 bin/wick-brake "$HOME/.local/bin/wick-brake"
+bridge_home="${HERMES_HOME:-$HOME/.hermes}/wick-bridge"
+if [ -s "$bridge_home/token" ]; then
+    :
+elif [ "${check:-}" ]; then
+    echo "differs: $bridge_home/token (missing; run install.sh)"; rc=1
+else
+    mkdir -p "$bridge_home"
+    (umask 077; head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$bridge_home/token.tmp")
+    mv "$bridge_home/token.tmp" "$bridge_home/token"
+    chmod 600 "$bridge_home/token"
+    echo "created listener token: $bridge_home/token"
+fi
 exit $rc

@@ -858,7 +858,26 @@ Evidence: `test_pairing.py` 103/103 OK in 60.5 s; `install.sh` rc=0; `check_herm
 NEEDS HERMES: review this commit, reload the plugin, run `e2e.py` on the reload; decide on a listener auth token.
 
 
-## State of the bridge (after iteration 21)
+## Iteration 22 — listener token
+
+Implementer: muse-ember-1.1 (this Wick session). Reviewer: Hermes (Claude pending).
+
+What changed:
+- Shared listener token at `~/.hermes/wick-bridge/token` (sibling of state.json, so tests patching STATE_DIR isolate it): 64 hex chars from `secrets`, mode 0600, created with O_EXCL when absent, an empty file is rewritten, never logged. The plugin reads it per call (`bridge_token()`).
+- `_serve`: every POST to /incoming needs header `X-Bridge-Token`, compared constant-time; missing/wrong → 401 `unauthorized`, before any body read. `GET /health` stays open and now returns only `{"ok": true}`.
+- Clients read the same file and send the header: Wick-side `hermes_bridge_mcp.py` (`_token()`), `wick-say` (module global `TOKEN` set in main after pairing load — `pairing` is local to main, req() is module-level), check_hermes, e2e.
+- install.sh creates the token via /dev/urandom when absent (check mode reports it would differ). Recovery/rotation: delete the file and reload (a new token is created), or write a new 64-hex secret and reload; clients read per call so they follow at once. Documented in the spec README.
+- check_hermes gains 3 checks (16 total): token file exists with mode 0600 and 64 hex chars; an unauthenticated POST gets 401; an authenticated POST passes (and /health returns only {"ok": true}).
+
+Files: hermes-bridge/hermes-plugin/__init__.py, hermes-bridge/bin/wick-say, hermes-bridge/wick-plugin/bin/hermes_bridge_mcp.py, hermes-bridge/install.sh, hermes-bridge/check_hermes.py, test_pairing.py, e2e.py, README.md (spec), hermes-bridge/README.md, improve-log.md.
+
+Evidence: test_pairing.py 105 tests OK (new: token file 0600+64 hex, listener refuses POSTs without the token; raw-socket oversize/negative-Content-Length tests now carry the header). install.sh created the live token (0600, 64 chars). check_hermes live: token-file check OK; the gate and health checks FAIL until Hermes reloads the plugin — the gateway still runs the iteration 21 load, which ignores the token and returns plugin/pairs on /health; the offline tests prove the new logic. e2e.py OK live on the installed copies (pre-token gateway ignores the header). scripts/check passed cleanly (rc=0, 36 s stage sum, harness background run).
+
+Open risks: the token is read per call, so a gateway running the old load keeps accepting unauthenticated POSTs until reload — Hermes reload closes that. A token file another process cannot read makes every POST 401 (fail-closed, by design).
+
+NEEDS HERMES: review this commit, reload the plugin, then check_hermes should read 16/16 and e2e pass on the token gate.
+
+## State of the bridge (after iteration 22)
 ### Solid
 
 - Pairing: a Wick session answers into the chat that owns it, also from Wick and Hermes
@@ -882,12 +901,12 @@ NEEDS HERMES: review this commit, reload the plugin, run `e2e.py` on the reload;
   the dotted-name fix, and without that fix `hermes_send` cannot be called at all.
 - An edit to an installed copy instead of `hermes-bridge/` is lost at the next install, except for one `~` backup.
 - 0.0.230 is installed (iteration 13): a parent agent is told once when its subagent died with the daemon.
-- The listener has no token, and agent text reaches Hermes in the user role.
+- The listener needs the token file; a deleted file is recreated on the next call, but a file another process cannot read silences POSTs (401) until fixed. Agent text still reaches Hermes in the user role.
 - Not tested live: messaging chats (Telegram is not configured on this Hermes).
 
 - Iteration 20 findings fixed in iteration 21 (see above).
 ### Next three improvements
 
 1. Fresh-eyes review of the iteration 21 diff.
-2. Decide on a listener auth token.
+2. Fresh-eyes review of the iteration 22 diff.
 3. Review iteration 20 (Claude opus too, when available).

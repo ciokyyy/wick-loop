@@ -30,9 +30,9 @@ same pairing state.
 
 | Thing | Where |
 |---|---|
-| Wick daemon API (unauthenticated, loopback) | `http://127.0.0.1:3000` |
+| Wick daemon API (loopback; POSTs need the token) | `http://127.0.0.1:3000` |
 | Hermes gateway + webapp + plugin host process | `hermes.service` (pid of `gateway run --replace`), WS gateway `127.0.0.1:9120` |
-| Hermes plugin `wick-bridge` HTTP listener | `http://127.0.0.1:9177` (unauthenticated, loopback) |
+| Hermes plugin `wick-bridge` HTTP listener | `http://127.0.0.1:9177` (loopback; POSTs need the token) |
 | Hermes plugin dir | `/root/.hermes/plugins/wick-bridge/` |
 | Hermes plugin state/log | `/root/.hermes/wick-bridge/state.json`, `bridge.log` |
 | Wick external plugin dir | `/root/.config/emberloop-rs/plugins/hermes-bridge/` |
@@ -144,7 +144,7 @@ as `{"ok": false, "error": "<status> <body[:200]>"}` (never raise into the agent
 
 ### Inbound listener (Wick → Hermes)
 
-- `GET /health` → 200 `{"ok": true, "plugin": "wick-bridge", "pairs": <n>}`.
+- `GET /health` → 200 `{"ok": true}`. Open on purpose: it carries nothing else.
 - `POST /incoming` body `{"wick_session": "ses_...", "text": "...", "hermes_session": optional}`.
   The Hermes chat is resolved by the rules under "Pairing"; none ⇒ 404
   `{"ok": false, "error": "no hermes session mapped"}`, and a `wick_session` that is not a `ses_` id
@@ -167,7 +167,7 @@ as `{"ok": false, "error": "<status> <body[:200]>"}` (never raise into the agent
   Brake reached (see "Brake") → 429 `brake: NOT sent. ...`.
   Body over 64 KiB → 413 from its Content-Length header, before the body is read (the rest is drained, bounded, so the client sees the 413); the reply asks for a file path instead. Bad JSON, a bad id or empty text → 400.
   An `Origin` header or a foreign `Host` → 403, a content type other than `application/json` → 415: a web page open in
-  a browser on this host could otherwise write to a chat. There is no token; every local process may post.
+  a browser on this host could otherwise write to a chat. Every POST also needs the listener token: a 64-hex secret in `~/.hermes/wick-bridge/token` (0600, created by the plugin or install.sh when absent, never logged), sent as `X-Bridge-Token` and compared in constant time; missing or wrong → 401. The plugin reads the file per call, and so do the Wick-side MCP, `wick-say`, check_hermes and the e2e, so rotating it is: write a new 64-hex secret into the file (or delete it and reload — a new one is created) and reload the plugin; clients pick it up at once. A deleted file is no outage: the plugin creates a fresh token on the next call.
   Control characters are dropped, `[wick-bridge` in the text becomes `(wick-bridge`, and the reply note says that an
   agent wrote the text, not the user.
 - The listener's handler class stays from the first plugin load, so it only calls `_serve`, which a reload replaces.
@@ -322,8 +322,8 @@ present/enabled, `mcp.json` contains `plugin.hermes-bridge`, and a fresh session
 
 The source of the plugins and shell helpers is `hermes-bridge/` in this repository; its README says what goes where.
 
-- `python3 test_pairing.py`: offline, about 50 s, tests `hermes-bridge/`. Pairing, queue, duplicates, listener guard and lock owner, formats, all shell helpers.
+- `python3 test_pairing.py`: offline, about 50 s, tests `hermes-bridge/`. Pairing, queue, duplicates, listener guard, token and lock owner, formats, all shell helpers.
 - `python3 e2e.py [Wick model]`: refuses to run when the installed copies differ; live round trip, a refused resend and a mid-turn delivery (a Wick message posted while Hermes is busy arrives once, after the turn), about a minute. It creates and removes its own Hermes chat and Wick
   session, and costs one short model turn on each side. Run it after each Hermes or Wick update.
-- `hermes-bridge/check_hermes.py`: about 3 s, checks the private Hermes names, that the gateway holds `listener.lock`, that `wick-brake status` reads the brake limit/window, that the installed copies match `hermes-bridge/`, and that the Wick daemon answers `/api/version`. Sends nothing,
+- `hermes-bridge/check_hermes.py`: about 3 s, checks the private Hermes names, that the gateway holds `listener.lock`, that `wick-brake status` reads the brake limit/window, that the installed copies match `hermes-bridge/`, and that the Wick daemon answers `/api/version`, that the token file is 0600, an unauthenticated POST is refused (401) and an authenticated one passes. The two token probes post a fake session the bridge refuses (no mapping), so nothing is delivered. Sends nothing else,
   costs nothing, exit code 1 when one is broken. Run it after each Hermes update, before `e2e.py`.

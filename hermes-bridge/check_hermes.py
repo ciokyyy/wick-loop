@@ -3,7 +3,7 @@
 
   check_hermes.py [Hermes source folder]     prints OK or broken per check; exit code 1 when one is broken
 
-It also checks the bridge invariants: listener.lock held by the gateway, wick-brake readable, every
+It also checks the bridge invariants: listener.lock held by the gateway, the listener token file and gate, wick-brake readable, every
 install.sh copy undrifted, Wick daemon answering. It loads the Hermes source and the installed plugin
 in its own process; that process never sends a message and must not end up owning listener.lock.
 """
@@ -16,6 +16,8 @@ import os
 import sqlite3
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 import types
 
 ROOT = next((a for a in sys.argv[1:] if not a.startswith("-")), "/root/.hermes/hermes-agent")
@@ -107,6 +109,40 @@ def checks():
             fcntl.flock(fh, fcntl.LOCK_UN)
         raise AssertionError("listener.lock is free: no process owns port 9177 (gateway down or not reloaded)")
     yield "listener.lock held by the gateway", lock_owner
+
+    def _listener(method, path, body=None, token=None):
+        headers = {"Content-Type": "application/json"}
+        if token: headers["X-Bridge-Token"] = token
+        req = urllib.request.Request("http://127.0.0.1:9177" + path, data=body, method=method, headers=headers)
+        try:
+            with bridge["_OPEN"].open(req, timeout=5) as r: return r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode()
+
+    def _token_value():
+        return open(os.path.join(bridge["STATE_DIR"], "token"), encoding="utf-8").read().strip()
+
+    def token_file():
+        path = os.path.join(bridge["STATE_DIR"], "token")
+        assert os.path.isfile(path), f"no listener token at {path} (run install.sh or reload the plugin)"
+        assert os.stat(path).st_mode & 0o777 == 0o600, "the listener token is not 0600"
+        value = _token_value()
+        assert len(value) == 64 and all(c in "0123456789abcdef" for c in value), "the listener token is not 64 hex chars"
+    yield "listener token file (0600, 64 hex)", token_file
+
+    def token_gate():
+        code, _ = _listener("POST", "/incoming", b"not json")
+        assert code == 401, f"a POST without the token got {code}, want 401"
+        code, _ = _listener("POST", "/incoming", b"not json", token="0" * 64)
+        assert code == 401, f"a POST with a wrong token got {code}, want 401"
+        code, _ = _listener("POST", "/incoming", b"not json", token=_token_value())
+        assert code == 400, f"a POST with the token got {code}, want 400 (bad json: auth passed, nothing delivered)"
+    yield "listener refuses POSTs without the token (401), accepts it", token_gate
+
+    def health_open():
+        code, body = _listener("GET", "/health")
+        assert code == 200 and json.loads(body) == {"ok": True}, f"/health answered {code} {body[:120]}"
+    yield "listener /health open, ok only", health_open
 
     def brake_helper():
         exe = os.path.expanduser("~/.local/bin/wick-brake")

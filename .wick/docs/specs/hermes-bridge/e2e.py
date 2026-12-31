@@ -64,7 +64,7 @@ def run(chat, wick):
     assert sender == f"Wick · {TOKEN} @wick", sender
 
     text = notice.split("\n", 1)[1].rsplit("\n\n[wick-bridge ", 1)[0]
-    request = urllib.request.Request(f"http://127.0.0.1:{plugin.PORT}/incoming", headers={"Content-Type": "application/json"},
+    request = urllib.request.Request(f"http://127.0.0.1:{plugin.PORT}/incoming", headers={"Content-Type": "application/json", "X-Bridge-Token": plugin.bridge_token()},
                                      data=json.dumps({"wick_session": wick, "text": text}).encode())
     with urllib.request.urlopen(request, timeout=10) as response: again = json.load(response)
     assert again.get("duplicate"), again
@@ -112,7 +112,7 @@ def mid_turn(ids):
     start = time.time()
     wait("mid-turn start", lambda: any("sleep 25" in (t or "") for r, t, _ in hermes_rows(chat) if r == "user"))
     assert not any(done in (t or "") for r, t, _ in hermes_rows(chat) if r == "assistant"), "the turn finished before the Wick message arrived; rerun"
-    request = urllib.request.Request(f"http://127.0.0.1:{plugin.PORT}/incoming", headers={"Content-Type": "application/json"},
+    request = urllib.request.Request(f"http://127.0.0.1:{plugin.PORT}/incoming", headers={"Content-Type": "application/json", "X-Bridge-Token": plugin.bridge_token()},
                                      data=json.dumps({"wick_session": wick, "text": marker}).encode())
     with urllib.request.urlopen(request, timeout=10) as response: posted = json.load(response)
     print(f"mid-turn message posted  {time.time() - start:6.2f} s ({posted})")

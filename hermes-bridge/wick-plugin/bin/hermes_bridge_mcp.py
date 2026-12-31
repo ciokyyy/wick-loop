@@ -3,11 +3,17 @@
 import json, os, sys, urllib.error, urllib.request
 
 BASE = os.environ.get("HERMES_BRIDGE_URL", "http://127.0.0.1:9177").rstrip("/")
+TOKEN_PATH = os.path.join(os.environ.get("HERMES_HOME") or "/root/.hermes", "wick-bridge", "token")
+
+def _token():
+    try:
+        with open(TOKEN_PATH, encoding="utf-8") as f: return f.read().strip()
+    except OSError: return ""
 
 def _http(method, path, body=None, timeout=10):
     data = json.dumps(body, ensure_ascii=False).encode("utf-8", "replace") if body is not None else None
     req = urllib.request.Request(BASE + path, data=data, method=method,
-                                 headers={"Content-Type": "application/json"})
+                                 headers={"Content-Type": "application/json", **({"X-Bridge-Token": t} if (t := _token()) else {})})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status, r.read().decode("utf-8", "replace")

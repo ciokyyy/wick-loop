@@ -318,7 +318,7 @@ class Pairing(unittest.TestCase):
         self.p._holder()["handle"] = self.p.handle_incoming
         self.addCleanup(self.p._holder().update, handle=None)
         s = socket.create_connection(("127.0.0.1", self.p.PORT), timeout=3)
-        s.sendall(f"POST /incoming HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {self.p.BODY_MAX + 1}\r\nConnection: close\r\n\r\n".encode() + b"x" * 10)
+        s.sendall(f"POST /incoming HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nX-Bridge-Token: {self.p.bridge_token()}\r\nContent-Length: {self.p.BODY_MAX + 1}\r\nConnection: close\r\n\r\n".encode() + b"x" * 10)
         answer = b""
         while b"too long" not in answer:
             chunk = s.recv(4096)
@@ -335,7 +335,7 @@ class Pairing(unittest.TestCase):
         self.p._holder()["handle"] = self.p.handle_incoming
         self.addCleanup(self.p._holder().update, handle=None)
         s = socket.create_connection(("127.0.0.1", self.p.PORT), timeout=3)
-        s.sendall(b"POST /incoming HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: -5\r\nConnection: close\r\n\r\n")
+        s.sendall(f"POST /incoming HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nX-Bridge-Token: {self.p.bridge_token()}\r\nContent-Length: -5\r\nConnection: close\r\n\r\n".encode())
         answer = b""
         while b"bad Content-Type" not in answer and b"bad Content-Length" not in answer:
             chunk = s.recv(4096)
@@ -837,7 +837,9 @@ class Pairing(unittest.TestCase):
         self.addCleanup(self.p._holder().update, handle=None)
         def post(body, **headers):
             c = http.client.HTTPConnection("127.0.0.1", self.p.PORT, timeout=3)
-            c.request("POST", "/incoming", body, {"Content-Type": "application/json", **{k.replace("_", "-"): v for k, v in headers.items()}})
+            h = {"Content-Type": "application/json", "X-Bridge-Token": self.p.bridge_token()}
+            h.update({k.replace("_", "-"): v for k, v in headers.items()})
+            c.request("POST", "/incoming", body, h)
             answer = c.getresponse()
             return answer.status, json.loads(answer.read())
         good = lambda text: json.dumps({"wick_session": a, "text": text}).encode()
@@ -850,6 +852,45 @@ class Pairing(unittest.TestCase):
         code, answer = post(good("x" * 300_000))
         self.assertEqual((code, "save it to a file" in answer["error"]), (413, True))
         self.assertEqual(self.bodies(), ["one"])
+
+    def test_the_listener_token_is_a_0600_file_with_64_hex_chars(self):
+        token = self.p.bridge_token()
+        path = os.path.join(os.path.dirname(self.p.STATE_PATH), "token")
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        self.assertEqual(len(token), 64)
+        self.assertTrue(all(c in "0123456789abcdef" for c in token))
+        with open(path, encoding="utf-8") as f: held = f.read().strip()
+        self.assertEqual(held, token)  # the file holds the value
+        self.assertEqual(self.p.bridge_token(), token)  # created once, then read back
+
+    def test_the_listener_refuses_posts_without_the_token(self):
+        a = self.send("chatA")["wick_session"]
+        with socket.create_server(("127.0.0.1", 0)) as port: self.p.PORT = port.getsockname()[1]
+        self.p._holder().update(started=False, serve=getattr(self.p, "_serve", None))
+        self.poll()
+        self.p._holder()["handle"] = self.p.handle_incoming
+        self.addCleanup(self.p._holder().update, handle=None)
+        def post(body, **headers):
+            c = http.client.HTTPConnection("127.0.0.1", self.p.PORT, timeout=3)
+            c.request("POST", "/incoming", body, {"Content-Type": "application/json", **{k.replace("_", "-"): v for k, v in headers.items()}})
+            answer = c.getresponse()
+            return answer.status, answer.read().decode()
+        good = json.dumps({"wick_session": a, "text": "guarded"}).encode()
+        code, body = post(good)
+        self.assertEqual(code, 401)  # no token header: refused before anything else
+        self.assertNotIn(self.p.bridge_token(), body)  # the refusal never carries the token
+        code, _ = post(good, X_Bridge_Token="0" * 64)
+        self.assertEqual(code, 401)  # a wrong token
+        code, _ = post(b"not json", X_Bridge_Token=self.p.bridge_token())
+        self.assertEqual(code, 400)  # the right token passes auth and reaches the body checks
+        code, _ = post(good, X_Bridge_Token=self.p.bridge_token())
+        self.assertEqual(code, 200)
+        self.assertEqual(self.bodies(), ["guarded"])  # delivered once, by the authenticated post
+        c = http.client.HTTPConnection("127.0.0.1", self.p.PORT, timeout=3)
+        c.request("GET", "/health")
+        answer = c.getresponse()
+        self.assertEqual(answer.status, 200)  # health stays open without a token
+        self.assertEqual(json.loads(answer.read()), {"ok": True})  # and says only ok
 
     def test_sender_text_cannot_pose_as_the_bridge(self):
         a = self.send("chatA")["wick_session"]

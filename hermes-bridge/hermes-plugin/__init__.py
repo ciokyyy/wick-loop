@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import socket
 import sqlite3
 import subprocess
@@ -744,14 +745,45 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_response(code); self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
 
+
+def bridge_token():
+    """The shared listener token (`token` next to the state file): read per call, created when absent
+    (0600, 64 hex chars), never logged. Delete the file and reload the plugin to rotate it."""
+    path = os.path.join(os.path.dirname(STATE_PATH), "token")
+    t = ""
+    for _ in range(2):
+        try:
+            with open(path, encoding="utf-8") as f: t = f.read().strip()
+            if t: return t
+        except OSError: pass
+        t = secrets.token_hex(32)
+        try:
+            os.makedirs(os.path.dirname(path), 0o700, exist_ok=True)
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            continue  # another process created it first; re-read
+        except OSError as e:
+            _log(f"token file failed: {e}"); return ""
+        with os.fdopen(fd, "w") as f: f.write(t)
+        return t
+    try:  # the file exists but stays empty: rewrite it (the state directory is ours alone)
+        with open(path, "w", encoding="utf-8") as f: f.write(t)
+        os.chmod(path, 0o600)
+        return t
+    except OSError as e:
+        _log(f"token file failed: {e}"); return ""
+
 def _serve(request):
     path = request.path.split("?")[0]
     # A web page open in a browser on this host can reach the port too, also under a name of its own (DNS rebinding).
     if request.headers.get("Origin") or (request.headers.get("Host") or "").split(":")[0] not in ("127.0.0.1", "localhost"):
         return request._send(403, {"ok": False, "error": "local clients only"})
     if request.command == "GET" and path == "/health":
-        return request._send(200, {"ok": True, "plugin": "wick-bridge", "pairs": len(_load_state().get("pairs") or {})})
+        return request._send(200, {"ok": True})
     if request.command != "POST" or path != "/incoming": return request._send(400, {"ok": False, "error": "bad path"})
+    token = bridge_token()
+    if not token or not secrets.compare_digest(request.headers.get("X-Bridge-Token") or "", token):
+        return request._send(401, {"ok": False, "error": "unauthorized"})
     if request.headers.get_content_type() != "application/json":
         return request._send(415, {"ok": False, "error": "Content-Type must be application/json"})
     try: n = int(request.headers.get("Content-Length") or 0)

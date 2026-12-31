@@ -31,6 +31,7 @@ import urllib.request
 import urllib.parse
 
 BASE = "http://127.0.0.1:3000"
+TOKEN = ""  # the listener token, set in main once the pairing module is loaded
 _OPEN = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # loopback only: never via a proxy env
 
 
@@ -47,8 +48,9 @@ def load_pairing():
 
 def req(method, path, body=None, timeout=60):
     data = json.dumps(body).encode() if body is not None else None
-    r = urllib.request.Request(BASE + path, data=data, method=method,
-                               headers={"Content-Type": "application/json"})
+    headers = {"Content-Type": "application/json"}
+    if TOKEN: headers["X-Bridge-Token"] = TOKEN
+    r = urllib.request.Request(BASE + path, data=data, method=method, headers=headers)
     try:
         with _OPEN.open(r, timeout=timeout) as resp:
             raw = resp.read().decode()
@@ -98,6 +100,10 @@ def main():
         ap.error("no prompt text given")
     chat = os.environ.get("HERMES_SESSION_ID") or os.environ.get("HERMES_SESSION_CHAT_ID")
     pairing = load_pairing() if chat else None
+    global TOKEN
+    if pairing is not None:
+        try: TOKEN = pairing.bridge_token()
+        except Exception: TOKEN = ""
     owner = pairing._hermes_session({"session_id": chat}) if pairing else chat  # a subagent's is its parent chat
     sid = args.session
     named = args.session or args.project or args.title or args.new
