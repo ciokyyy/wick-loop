@@ -76,7 +76,8 @@ processes the message and answers by calling the opposite tool. No long-held HTT
   `gateway.run._gateway_runner_ref`, `local_live_for_route` and `bound_session_key`. After a Hermes update run
   `hermes-bridge/check_hermes.py` and `python3 e2e.py`. `wick_status`, called by the model in a Hermes chat, checks these
   names (`delivery`). If a private name is gone, messages to local chats go through `hermes-wake` (see "Inbound listener"),
-  later but not lost. Without `_gateway_runner_ref` the listener does not start and `hermes_send` fails at once.
+  later but not lost. Without `_gateway_runner_ref` the listener still starts (the retry thread runs in every process
+  that registers the plugin) and delivery goes through the `hermes-wake` client; `wick_status` then reports `delivery` as `ok: gateway client (...)`, not `broken`.
 - Wick session id: `ses_<hex>`. In `bash`/`execute`, `WICK_SESSION_DIR` is exported as
   `<data root>/sessions/<sid>` (crates/tools/AGENTS.md); the skill tells the agent to run
   `basename "$WICK_SESSION_DIR"` once per session and pass it.
@@ -130,7 +131,7 @@ Hermes session: `kwargs.get("session_id")`.
 return compact JSON `[{"id","title","updatedAt","projectId"}]` newest first (filter by projectId
 if given).
 
-`wick_status` args: `{}` → `{"wick_daemon": "ok"|"unreachable", "listener": "ok"|"down", "delivery": "ok"|"broken: <what>"|"unknown: <why>", "pairs": n, "braked": ["<id>"], "pending": n, "last_hermes_session": "..."}`.
+`wick_status` args: `{}` → `{"wick_daemon": "ok"|"unreachable", "listener": "ok"|"down", "delivery": "ok"|"broken: <what>"|"unknown: <why>", "pairs": n, "braked": ["<id>"], "brake_limit": n, "brake_reason": ["<id>: n/limit in the last hour; next possible at HH:MM"], "pending": n, "last_hermes_session": "..."}`.
 
 A prompt is answered by Wick only when the engine has started. `wick_send` waits 1 s for that (normally 0.3 s for a
 cold session, 0.01 s for a running one), then returns `ok: true`. If the start fails later, the chat gets a notice
@@ -139,7 +140,7 @@ The prompt is saved in `starting` before it is sent and stays there until the st
 stop the retry thread reads the outcome from `GET /api/sessions/<ses>/history`. If the prompt is not in that log it is sent
 (again), for up to 1 hour; after that a notice says it never reached Wick. If it is in the log without an outcome for 130 s,
 the notice says that Wick shows no start. While Wick is down, `wick_send` answers `ok: true` with `"queued": true`.
-So does a newer `wick_send` to a session that still has an unsent one: they go out in order, one per pass (5 s). `wick-say` does not wait.
+So does a newer `wick_send` to a session that still has an unsent one: they go out in order, one per pass (5 s). `wick-say` in a Hermes chat does the same: it queues behind a waiting start, and while Wick is down it saves its prompt in `starting` for the retry thread instead of failing. Plain-shell `wick-say` is unchanged.
 HTTP to Wick: `urllib.request`, timeout 15s (prompts 120s), `Content-Type: application/json`, errors returned
 as `{"ok": false, "error": "<status> <body[:200]>"}` (never raise into the agent).
 
@@ -155,6 +156,7 @@ as `{"ok": false, "error": "<status> <body[:200]>"}` (never raise into the agent
   The content is saved in `pending` first, then injected, oldest first.
   Delivered → 200 `{"ok": true, "hermes_session": "..."}`.
   Chat not loaded in the gateway, or injection refused → 200 with `"queued": true` as well. A thread retries
+  (it runs in every process that registers the plugin, gateway or not, so no `_gateway_runner_ref` is needed for it)
   every 5 s, also after a restart or reload. Do not resend. Hermes closes a chat about 5 minutes after its last turn when
   no client views it, so the thread first opens a local chat with `hermes-wake --open <id>`, at most once a minute per chat.
   Still not delivered in the open chat (a Hermes update renamed a private name) → the thread sends it with
@@ -227,7 +229,7 @@ Check: `python3 test_pairing.py` in this folder (offline).
 ### Brake
 
 Two agents that answer each other never stop by themselves. Rule: one Hermes chat, and one Wick session, takes part in at
-most 30 bridge messages an hour, both directions together (`BRAKE_MAX`, `BRAKE_S`). The busiest real chat had 6.
+most 30 bridge messages an hour by default, both directions together (`BRAKE_MAX`, `BRAKE_S`). The busiest real chat had 6.
 
 - Message 30 is delivered and ends with `Bridge brake: this was message 30 in an hour ... Do not answer; tell the user.`
 - The next one is refused, not queued: `brake: NOT sent. ... Next one possible at HH:MM.` This holds for `wick_send`,
@@ -235,6 +237,7 @@ most 30 bridge messages an hour, both directions together (`BRAKE_MAX`, `BRAKE_S
 - Not counted: duplicates, refused messages, and the bridge's own failure notices. A message that creates a Wick session
   counts for the chat only. `wick-say` from a plain shell is a person, so it has no brake.
 - `braked` in `wick_status` lists the chats and sessions at the limit; `bridge.log` has `brake reached` and `brake refused`.
+  `wick_status` also returns `brake_limit` and `brake_reason` (per id at the limit: count over limit in the last hour, next possible time). The limit comes from `WICK_BRIDGE_BRAKE_MAX` at plugin load (default 30; invalid or below 1 falls back to 30), so changing it needs the gateway (or shell helper) restarted.
 ### State file
 
 `/root/.hermes/wick-bridge/state.json` (created on demand, atomic replace via tmp+rename; one that does not parse is kept as `state.json.broken`):
@@ -321,7 +324,7 @@ present/enabled, `mcp.json` contains `plugin.hermes-bridge`, and a fresh session
 
 The source of the plugins and shell helpers is `hermes-bridge/` in this repository; its README says what goes where.
 
-- `python3 test_pairing.py`: offline, about 35 s, tests `hermes-bridge/`. Pairing, queue, duplicates, listener guard, formats, both shell helpers.
+- `python3 test_pairing.py`: offline, about 40 s, tests `hermes-bridge/`. Pairing, queue, duplicates, listener guard, formats, both shell helpers.
 - `python3 e2e.py [Wick model]`: refuses to run when the installed copies differ; live round trip and a refused resend, about 15 s. It creates and removes its own Hermes chat and Wick
   session, and costs one short model turn on each side. Run it after each Hermes or Wick update.
 - `hermes-bridge/check_hermes.py`: about 3 s, checks the private Hermes names against the installed Hermes and plugin. Sends nothing,

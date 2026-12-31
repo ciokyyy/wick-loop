@@ -36,7 +36,9 @@ ACK_S = 1
 START_S = 120
 PENDING_MAX = 50
 BODY_MAX = 64 * 1024
-BRAKE_MAX = 30  # messages per BRAKE_S for one Hermes chat or one Wick session, both directions together
+try: BRAKE_MAX = int(os.environ.get("WICK_BRIDGE_BRAKE_MAX") or 30)  # messages per BRAKE_S, both directions
+except ValueError: BRAKE_MAX = 30
+if BRAKE_MAX < 1: BRAKE_MAX = 30
 BRAKE_S = 3600
 LATE_S = 3600  # a prompt Wick never got is old news after this
 RESEND_S = 120  # a model that saw a timeout sends the same text again
@@ -287,19 +289,20 @@ def _due(chat):
     return True
 
 def _retry_pending():
-    """Polls: no hook fires when a client reconnects to its chat after a gateway restart."""
+    """Polls: no hook fires when a client reconnects to its chat after a gateway restart. Runs in every
+    process that registers the plugin, gateway or not: a renamed or absent `_gateway_runner_ref` must not
+    stop the listener or the hermes-wake client fallback."""
     while _holder().get("handle") is handle_incoming:  # a reload starts its own
         try:
-            if _runner():
-                _start_listener()
-                for chat, queue in (_load_state().get("pending") or {}).items():
-                    ids = _lineage(chat)
-                    if _gone(ids):
-                        if not _due(chat): continue
-                        chat = _successor(ids, queue[0]["wick_session"], _wick_rows())[0]
-                        if chat == ids[0]: continue
-                    if _flush(chat) and _reopen(chat) and _flush(chat): _flush(chat, client=True)
-                _check_starts()
+            _start_listener()
+            for chat, queue in (_load_state().get("pending") or {}).items():
+                ids = _lineage(chat)
+                if _gone(ids):
+                    if not _due(chat): continue
+                    chat = _successor(ids, queue[0]["wick_session"], _wick_rows())[0]
+                    if chat == ids[0]: continue
+                if _flush(chat) and _reopen(chat) and _flush(chat): _flush(chat, client=True)
+            _check_starts()
         except Exception as e: _log(f"retry failed: {e}")
         time.sleep(RETRY_S)
 
@@ -554,15 +557,17 @@ def _listening():
     return True
 
 def _delivery(hermes_session):
-    """Wick -> Hermes rests on private gateway names; a Hermes update that renames one shows here."""
+    """Wick -> Hermes rests on private gateway names; a Hermes update that renames one falls back to the
+    gateway client (hermes-wake), so it shows here as ok with that reason, not broken."""
     run = sys.modules.get("gateway.run")
     if run is None: return "unknown: not called inside the gateway"
+    if not hasattr(run, "_gateway_runner_ref"):
+        return "ok: gateway client (gateway.run._gateway_runner_ref is missing)"
+    if _runner() is None: return "ok: gateway client (no gateway runner in this process)"
     try:
         from gateway.session_context import bound_session_key
         from gateway.session_setting_commands import local_live_for_route  # noqa: F401
-    except ImportError as e: return f"broken: {e}"
-    if not hasattr(run, "_gateway_runner_ref"): return "broken: gateway.run._gateway_runner_ref is missing"
-    if _runner() is None: return "unknown: not called inside the gateway"
+    except ImportError as e: return f"ok: gateway client (a gateway name is missing: {e})"
     bound = bound_session_key()
     if not (bound and hermes_session): return "unknown: no chat is bound to this call"
     route = _route(_lineage(hermes_session))
@@ -573,12 +578,19 @@ def wick_status(args, **kwargs):
     try:
         st, _ = _wick("GET", "/api/sessions")
         s = _load_state()
+        now = time.time()
+        braked = {w: sorted(t for t in times if now - t < BRAKE_S)
+                  for w, times in (s.get("traffic") or {}).items()}
+        braked = {w: times for w, times in braked.items() if len(times) >= BRAKE_MAX}
         return json.dumps({"wick_daemon": "ok" if st == 200 else "unreachable",
                            "listener": "ok" if _listening() else "down",
                            "delivery": _delivery(_hermes_session(kwargs)),
                            "pairs": len(s.get("pairs") or {}),
-                           "braked": [w for w, times in (s.get("traffic") or {}).items()
-                                      if sum(time.time() - t < BRAKE_S for t in times) >= BRAKE_MAX],
+                           "braked": list(braked),
+                           "brake_limit": BRAKE_MAX,
+                           "brake_reason": [f"{w}: {len(times)}/{BRAKE_MAX} in the last hour; "
+                                            f"next possible at {time.strftime('%H:%M', time.localtime(times[0] + BRAKE_S))}"
+                                            for w, times in braked.items()],
                            "pending": sum(map(len, (s.get("pending") or {}).values())),
                            "last_hermes_session": s.get("last_hermes_session")})
     except Exception as e:
@@ -658,8 +670,8 @@ def _serve(request):
 
 
 def _start_listener():
-    """Only _retry_pending calls this, and only inside the gateway: any `hermes` command loads the plugin,
-    and one that held the port would answer for a gateway that is down."""
+    """Started by _retry_pending in every process that registers the plugin. One process holds the port;
+    the rest retry the bind. No gateway name gates this: delivery falls back to the hermes-wake client."""
     h = _holder()
     if h.get("started"): return
     h["started"] = True

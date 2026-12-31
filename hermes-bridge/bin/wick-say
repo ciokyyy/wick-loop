@@ -25,6 +25,7 @@ import importlib.util
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -100,13 +101,19 @@ def main():
     named = args.session or args.project or args.title or args.new
     if owner and not named:
         current = pairing and pairing.active_wick(owner)
-        if current in {s.get("id") for s in req("GET", "/api/sessions") or []}:
+        if pairing:
+            st, body = pairing._wick("GET", "/api/sessions")
+            try: known = {s.get("id") for s in json.loads(body)} if st == 200 else set()
+            except Exception: known = set()
+            if current in known or (current and st == 0): sid = current  # Wick down: trust the pairing, queue below
+            else:
+                args.new = True
+                args.title = pairing.DEFAULT_TITLE
+                args.project = pairing._load_state().get("default_project") or pairing.DEFAULT_PROJECT
+        elif current in {s.get("id") for s in req("GET", "/api/sessions") or []}:
             sid = current
         else:
             args.new = True
-            if pairing:
-                args.title = pairing.DEFAULT_TITLE
-                args.project = pairing._load_state().get("default_project") or pairing.DEFAULT_PROJECT
     if pairing:
         refusal, warning = pairing.pass_brake(pairing._lineage(owner)[0], sid)
         if refusal:
@@ -143,10 +150,30 @@ def main():
         text += (f"\n\n[bridge] To reply to Hermes (session {owner}) run in shell: "
                  f"hermes-wake --session {owner} \"your message\" — it prints Hermes's answer; "
                  f"add --no-wait to fire and forget.")
-    res = req("POST", f"/api/sessions/{sid}/prompt", {"text": text, "origin": "hermes"})
     if pairing:
+        at = time.time()
+        start = {"wick_session": sid, "hermes_session": owner, "text": text, "at": at}
+        key = pairing._msg_id(sid, text, at)
+        with pairing._edit_state() as s:
+            waits = any(p["wick_session"] == sid and k != key and k not in pairing._sending()
+                        for k, p in (s.get("starting") or {}).items())
+            s["starting"][key] = start
+        if waits:
+            print(f"queued behind an earlier message to {sid}; it goes after that one")
+            return
+        st, body = pairing._wick("POST", f"/api/sessions/{sid}/prompt", {"text": text, "origin": "hermes"}, timeout=30)
+        if st == 0:
+            print(f"Wick is down; queued for {sid} and sent when it returns (up to an hour)")
+            return
+        with pairing._edit_state() as s: s["starting"].pop(key, None)
+        if st not in (200, 201, 202):
+            print(f"wick-say: HTTP {st} POST /api/sessions/{sid}/prompt: {body[:400]}", file=sys.stderr)
+            sys.exit(3)
         pairing._learn_route(owner)
         pairing._remember(sid, owner, sent=True, switch=not named or owner == chat)
+        print(f"sent to {sid}: ok")
+        return
+    res = req("POST", f"/api/sessions/{sid}/prompt", {"text": text, "origin": "hermes"})
     print(f"sent to {sid}: {json.dumps(res)[:300] if res is not None else 'ok'}")
 
 

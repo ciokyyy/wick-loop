@@ -227,6 +227,31 @@ class Pairing(unittest.TestCase):
         self.assertEqual([c[-1].splitlines()[1] for c in calls[1:]], ["one", "two"])
         self.assertEqual((self.ctx.injected, self.p._load_state()["pending"]), ([], {}))
 
+    def test_a_missing_runner_ref_still_delivers_as_a_client(self):
+        a = self.send("chatA")["wick_session"]
+        run = sys.modules["gateway.run"]
+        ref = run._gateway_runner_ref
+        del run._gateway_runner_ref
+        self.addCleanup(setattr, run, "_gateway_runner_ref", ref)
+        delivered = os.path.join(self.dir.name, "delivered.txt")
+        fake = os.path.join(self.dir.name, "hermes-wake")
+        with open(fake, "w") as f:
+            f.write("#!/usr/bin/env python3\nimport sys\n"
+                    "if sys.argv[1] == '--open': sys.exit(0)\n"
+                    f"open({delivered!r}, 'a').write(sys.argv[-1] + chr(10))\n")
+        os.chmod(fake, 0o755)
+        self.p.HERMES_WAKE = fake
+        with socket.create_server(("127.0.0.1", 0)) as port: self.p.PORT = port.getsockname()[1]
+        self.p._holder()["started"] = False
+        self.p.REOPEN_S = 0
+        code, reply = self.post(a, "one")
+        self.assertEqual((code, reply["queued"]), (200, True))
+        self.poll(1.5)
+        self.assertEqual(self.ctx.injected, [])  # nothing went in through the private names
+        with open(delivered) as f: self.assertIn("one", f.read())
+        self.assertEqual(self.p._load_state()["pending"], {})
+        self.assertTrue(self.p._listening())
+
     def test_hermes_wake_open_sends_nothing(self):
         cli, calls = load(HERMES_WAKE, "hermes_wake_under_test"), []
         bridge = types.SimpleNamespace(call=lambda method, params: calls.append((method, params)) or {"result": {}})
@@ -466,11 +491,27 @@ class Pairing(unittest.TestCase):
         self.ctx.closed.add("chatA")
         self.assertIn("does not find this open chat", self.delivery())
         del run._gateway_runner_ref
-        self.assertEqual(self.delivery(), "broken: gateway.run._gateway_runner_ref is missing")
+        self.assertEqual(self.delivery(), "ok: gateway client (gateway.run._gateway_runner_ref is missing)")
+        run._gateway_runner_ref = lambda: self.ctx
         del sys.modules["gateway.session_setting_commands"].local_live_for_route
-        self.assertIn("broken: cannot import name 'local_live_for_route'", self.delivery())
+        client = self.delivery()
+        self.assertTrue(client.startswith("ok: gateway client"), client)
+        self.assertIn("local_live_for_route", client)
         del sys.modules["gateway.run"]  # any other process, with or without Hermes on its path
         self.assertEqual(self.delivery(), "unknown: not called inside the gateway")
+
+    def test_status_shows_the_brake_limit_and_reason(self):
+        with mock.patch.object(self.p, "BRAKE_MAX", 2):
+            with self.p._edit_state() as s: s["traffic"] = {"chatA": [time.time()] * 2}
+            status = json.loads(self.p.wick_status({}))
+        self.assertEqual(status["brake_limit"], 2)
+        self.assertEqual(status["braked"], ["chatA"])
+        self.assertTrue(status["brake_reason"][0].startswith("chatA: 2/2 in the last hour; next possible at "), status)
+
+    def test_the_brake_limit_comes_from_the_environment(self):
+        for value, expected in (("7", 7), ("0", 30), ("-1", 30), ("many", 30)):
+            with mock.patch.dict(os.environ, {"WICK_BRIDGE_BRAKE_MAX": value}):
+                self.assertEqual(load(PLUGIN, "plugin_brake_env").BRAKE_MAX, expected)
 
     def test_a_resend_arrives_once(self):
         a = self.send("chatA")["wick_session"]
@@ -525,20 +566,18 @@ class Pairing(unittest.TestCase):
         self.assertEqual(self.bodies(), ["one"])
         self.assertEqual(self.p._load_state()["pending"], {})
 
-    def test_only_the_gateway_listens(self):
+    def test_the_listener_starts_without_a_gateway_ref(self):
         ctx, port = mock.Mock(), socket.create_server(("127.0.0.1", 0))
         self.p.PORT = port.getsockname()[1]
         port.close()
         self.p.RETRY_S = 0.02
         self.p._holder()["started"] = False
         self.addCleanup(self.p._holder().update, handle=None)
-        with mock.patch.dict(sys.modules, {"gateway.run": types.SimpleNamespace(_gateway_runner_ref=lambda: None)}):
+        with mock.patch.dict(sys.modules, {"gateway.run": types.SimpleNamespace()}):
             self.p.register(ctx)  # what every `hermes` command does
             time.sleep(0.2)
-            self.assertFalse(self.p._listening())
+            self.assertTrue(self.p._listening())  # no gateway ref: the listener still starts
             self.assertEqual(ctx.register_tool.call_count, 3)
-        time.sleep(0.2)
-        self.assertTrue(self.p._listening())
 
     def test_a_taken_port_is_retried_and_logged_once(self):
         with socket.create_server(("127.0.0.1", 0)) as port:
@@ -735,6 +774,60 @@ class Pairing(unittest.TestCase):
              mock.patch.dict(os.environ, {"HERMES_SESSION_ID": chat}), contextlib.redirect_stdout(out):
             cli.main()
         return self.wick.prompts[-1][0]
+
+    def wick_say_out(self, chat, *argv):
+        cli = load(WICK_SAY, "wick_say_under_test")
+        cli.BASE = self.p.WICK_API
+        out = io.StringIO()
+        with mock.patch.object(cli, "load_pairing", lambda: self.p), mock.patch.object(sys, "argv", ["wick-say", *argv]), \
+             mock.patch.dict(os.environ, {"HERMES_SESSION_ID": chat}), contextlib.redirect_stdout(out):
+            cli.main()
+        return out.getvalue()
+
+    def wait_for_prompts(self, count):
+        for _ in range(100):
+            if len(self.wick.prompts) >= count: return
+            time.sleep(0.05)
+        self.fail(f"prompts: {self.wick.prompts}")
+
+    def test_wick_say_queues_behind_a_waiting_wick_send(self):
+        a = self.run_wick_say("chatA", "first")
+        with self.p._edit_state() as s:
+            s["starting"]["earlier"] = {"wick_session": a, "hermes_session": "chatA",
+                                         "text": "earlier", "at": time.time() - 100}
+        before = len(self.wick.prompts)
+        out = self.wick_say_out("chatA", "later")
+        self.assertIn("queued behind", out)
+        self.assertEqual(len(self.wick.prompts), before)  # nothing jumped the queue
+        self.assertEqual(len(self.p._load_state()["starting"]), 2)
+        self.p._check_starts()
+        self.wait_for_prompts(before + 1)  # the earlier one goes first, alone
+        for _ in range(100):
+            if len(self.p._load_state()["starting"]) == 1: break
+            time.sleep(0.05)
+        with self.p._edit_state() as s:
+            for start in s["starting"].values(): start["at"] = time.time() - 100
+        self.p._check_starts()
+        self.wait_for_prompts(before + 2)
+        sent = [text.splitlines()[0] for _, text in self.wick.prompts[before:]]
+        self.assertEqual(sent, ["earlier", "later"])
+
+    def test_wick_say_waits_for_wick_when_it_is_down(self):
+        self.run_wick_say("chatA", "first")
+        before = len(self.wick.prompts)
+        probe = socket.create_server(("127.0.0.1", 0)); down_port = probe.getsockname()[1]; probe.close()
+        up = self.p.WICK_API
+        self.p.WICK_API = f"http://127.0.0.1:{down_port}"
+        out = self.wick_say_out("chatA", "while you were down")
+        self.assertIn("Wick is down; queued", out)
+        self.assertEqual(len(self.wick.prompts), before)
+        self.assertEqual(len(self.p._load_state()["starting"]), 1)
+        self.p.WICK_API = up
+        with self.p._edit_state() as s:
+            for start in s["starting"].values(): start["at"] = time.time() - 100
+        self.p._check_starts()
+        self.wait_for_prompts(before + 1)
+        self.assertTrue(self.wick.prompts[-1][1].startswith("while you were down"))
 
     def test_plain_wick_say_starts_a_session_for_a_new_chat(self):
         a = self.run_wick_say("chatA", "go")

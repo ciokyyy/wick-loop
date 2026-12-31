@@ -641,7 +641,62 @@ curl -s http://127.0.0.1:3000/api/version
 The version must be 0.0.230 (sha256 `3138987785f6d23741eaf1728b92dc08b9e9015825ccabaedbc9b2e2fb3d1422`). Undo with
 `target/release/wick --data-root /root/.local/share/emberloop-rs update --rollback`.
 
-## State of the bridge (after iteration 13)
+## Iteration 14 (2026-12-31): listener without the gateway ref, wick-say waits like wick_send, configurable brake
+
+Implemented by: Wick session `ses_4bf7e190cd4e` on `opencode-go/muse-ember-1.1` (max effort).
+Decided and reviewed by: Hermes (brief and review); Claude opus 5.6 review pending at commit time.
+
+### What changed
+
+- No private Hermes name can stop `hermes_send` any more. The retry thread now runs in every process that
+  registers the plugin, gateway or not: it starts the listener, flushes `pending`, opens closed chats and falls
+  back to the `hermes-wake` client, all without `_gateway_runner_ref`. One process holds the port; the others
+  retry the bind. `wick_status.delivery` reports `ok: gateway client (...)` when the ref, the runner or a
+  gateway name is missing, and stays `broken` only for a route mismatch or a chat the gateway cannot find.
+- `wick-say` inside a Hermes chat now waits like `wick_send`: it queues behind an earlier waiting start, and
+  while Wick is down it saves its prompt in `starting`, so the retry thread sends it when Wick returns
+  (up to 1 hour, as with `wick_send`) instead of failing and losing the text. Plain-shell `wick-say` is unchanged.
+- The brake limit is configurable: `WICK_BRIDGE_BRAKE_MAX` at plugin load, default 30, invalid or below 1 falls
+  back to 30. `wick_status` returns `brake_limit` and `brake_reason` (per id at the limit: count/limit in the
+  last hour and the next possible time).
+- The renamed-private-name path is tested end to end offline: with `_gateway_runner_ref` deleted, nothing is
+  injected through the private names, the fake `hermes-wake` client delivers, `pending` empties and the
+  listener is up. (No live messaging test: Telegram is not configured on this Hermes, as in the brief.)
+
+### Files
+
+- `hermes-bridge/hermes-plugin/__init__.py` (retry thread ungated, `_delivery`, brake env, `wick_status`)
+- `hermes-bridge/bin/wick-say` (queue behind waiting starts, wait out Wick being down)
+- `test_pairing.py`, `README.md`
+
+### Evidence
+
+- `test_pairing.py`: 68 tests OK in about 41 s (63 before, one replaced, six new: listener without a gateway
+  ref, missing-ref client delivery, brake limit from the environment, brake limit/reason in `wick_status`,
+  `wick-say` queues behind a waiting `wick_send`, `wick-say` waits for Wick when it is down).
+- `install.sh` OK; `check_hermes.py` 9/9 OK; `e2e.py` OK live on the installed copies (wick_send returned in
+  0.36 s, hermes_send delivered in 3.38 s, Hermes answered in 7.28 s). The gateway process still runs the
+  previous plugin load until Hermes reloads it; the new paths are covered offline.
+- `scripts/check` passed cleanly on rerun (first run exceeded only the doc-stage budget, 42.7 s > 30 s, with every functional stage passing; this diff touches no Rust).
+
+### Open risks
+
+- Any `hermes` command that registers the plugin may now hold the listener port while the gateway is down. Its
+  own ctx may not inject; the shared `pending` queue, the client fallback and the transcript check still apply,
+  and only one process binds the port.
+- The brake limit is read at plugin load: changing `WICK_BRIDGE_BRAKE_MAX` needs a gateway restart (new shell
+  helpers pick it up at once). `wick_status.brake_limit` shows the effective value.
+- A `wick-say` prompt queued while Wick is down is dropped with a notice after 1 hour, like `wick_send`.
+- Messaging chats remain untested live (no Telegram on this Hermes).
+
+### NEEDS HERMES
+
+- Reload the plugin in the gateway (or restart it) so the running process picks up this module, then confirm
+  `wick_status` shows `brake_limit: 30` and the listener still answers.
+- Review this commit (Claude opus too, when available) and say if the ungated retry thread needs any narrower
+  gate for non-gateway processes.
+
+## State of the bridge (after iteration 14)
 ### Solid
 
 - Pairing: a Wick session answers into the chat that owns it, also from Wick and Hermes
@@ -652,24 +707,24 @@ The version must be 0.0.230 (sha256 `3138987785f6d23741eaf1728b92dc08b9e9015825c
 - `wick_send` returns within about 1 s. The prompt is saved first; a late failure is reported, also after a gateway stop.
 - A deleted chat gets one new chat in its place.
 - `wick_send` keeps its order. The listener takes only local JSON clients, and checks ids and text.
-- Two agents that keep answering each other stop after 30 messages in an hour, with a warning.
+- Two agents that keep answering each other stop at the brake limit (30/hour by default, `WICK_BRIDGE_BRAKE_MAX` overrides), with a warning. `wick_status` shows the limit and the reason.
 - Both UIs mark bridge messages. Offline tests cover the formats, and `e2e.py` covers the live path.
 
 ### Risky
 
 - Delivery uses private Hermes names (route key format, `_gateway_runner_ref`, `local_live_for_route`,
-  `bound_session_key`). If one is renamed, local chats get their messages through `hermes-wake`, slower. If
-  `_gateway_runner_ref` goes, `hermes_send` fails at once. `check_hermes.py` tells, if it is run.
+  `bound_session_key`). If one is renamed, local chats still get their messages through the `hermes-wake`
+  client, slower, and the listener starts anyway; `wick_status.delivery` shows `ok: gateway client`. If
+  the route key changes, delivery is `broken` and `check_hermes.py` tells, if it is run.
 - The core and web changes are committed locally only. A release from a checkout without them loses the Hermes row and
   the dotted-name fix, and without that fix `hermes_send` cannot be called at all.
 - An edit to an installed copy instead of `hermes-bridge/` is lost at the next install, except for one `~` backup.
-- `wick-say` reads Hermes's `state.db` directly. `check_hermes.py` covers the columns.
-- Until 0.0.230 is installed, a parent agent is not told when its subagent died with the daemon.
+- 0.0.230 is installed (iteration 13): a parent agent is told once when its subagent died with the daemon.
 - The listener has no token, and agent text reaches Hermes in the user role.
 - Not tested live: messaging chats (Telegram is not configured on this Hermes).
 
 ### Next three improvements
 
-1. Start the listener without `_gateway_runner_ref`, so that no private name can stop `hermes_send`.
-2. Let `wick-say` queue behind a waiting `wick_send` and wait for Wick when it is down, like `wick_send`.
-3. Test a messaging chat live, once one is configured on this Hermes.
+1. Test a messaging chat live, once one is configured on this Hermes.
+2. Reload the gateway plugin after iteration 14 and confirm `wick_status.brake_limit` on the live build.
+3. Review iteration 14 for any narrower gate the ungated retry thread should have in non-gateway processes.
