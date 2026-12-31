@@ -92,8 +92,15 @@ def _edit_state(must=False):
         if not _save_state(s) and must: raise OSError("bridge state not saved")
 
 def _hermes_session(kwargs):
+    """The calling chat; a subagent counts as the chat that started it, because its own id ends with its task."""
     # No HERMES_SESSION_ID fallback: in the gateway process it holds whichever chat ran last.
-    return (kwargs or {}).get("session_id") or None
+    h = (kwargs or {}).get("session_id") or None
+    c = _ctx()
+    try:
+        while c and h and (info := c.sessions.get(h)) and info["source"] == "subagent" and info["parent_session_id"]:
+            h = info["parent_session_id"]
+    except Exception as e: _log(f"parent chat lookup failed: {e}")
+    return h
 
 def _lineage(hermes_session):
     """Hermes gives a chat a new id on compaction; every id it had, newest last."""
@@ -102,17 +109,25 @@ def _lineage(hermes_session):
     except Exception as e: _log(f"lineage failed: {e}"); ids = []
     return ids or [hermes_session]
 
-def _remember(wick_session, hermes_session, sent=False, title=None):
+def _remember(wick_session, hermes_session, sent=False, title=None, switch=True):
     """The first Hermes chat a Wick session is paired with owns its replies for good. `sent` marks a
-    Hermes -> Wick message, which also makes it that chat's current Wick session."""
+    Hermes -> Wick message, which also makes it that chat's current Wick session; without `switch` only
+    when the chat has none."""
     if not hermes_session: return
+    cron = _cron(hermes_session)
     with _edit_state() as s:
         pair = s["pairs"].setdefault(wick_session, {"hermes_session": hermes_session})
         pair["updated"] = int(time.time())
         if title: pair["title"] = title
         if sent:
-            s["active"][hermes_session] = wick_session
-            s["last_hermes_session"] = hermes_session
+            if switch or hermes_session not in s["active"]: s["active"][hermes_session] = wick_session
+            if not cron: s["last_hermes_session"] = hermes_session
+def _cron(hermes_session):
+    """A scheduled run: nobody reads its chat, so new Wick sessions must not land there."""
+    c = _ctx()
+    if not c: return os.environ.get("HERMES_CRON_SESSION") == "1"
+    try: return (c.sessions.get(hermes_session) or {}).get("source") == "cron"
+    except Exception: return False
 
 def _runner():
     """The gateway of this process, None elsewhere (the CLI loads this plugin too)."""
@@ -153,7 +168,7 @@ def _forget(hermes_session):
         s["pairs"] = {w: p for w, p in s["pairs"].items() if p.get("hermes_session") != hermes_session}
         for key in ("active", "routes"): s[key].pop(hermes_session, None)
         if s.get("last_hermes_session") == hermes_session:
-            newest = max(s["pairs"].values(), key=lambda p: p.get("updated") or 0, default={})
+            newest = max((p for p in s["pairs"].values() if not _cron(p.get("hermes_session"))), key=lambda p: p.get("updated") or 0, default={})
             s["last_hermes_session"] = newest.get("hermes_session")
     _log(f"forgot deleted hermes={hermes_session}")
 
@@ -261,9 +276,12 @@ def owner_of(wick_session, rows):
     return None
 
 def active_wick(hermes_session):
-    """Wick session this Hermes chat last wrote to."""
-    active = _load_state().get("active") or {}
-    return next((active[h] for h in reversed(_lineage(hermes_session)) if h in active), None) if hermes_session else None
+    """Wick session this Hermes chat last wrote to, else the last one that wrote to it."""
+    if not hermes_session: return None
+    s, ids = _load_state(), _lineage(hermes_session)
+    active = s.get("active") or {}
+    paired = {w: p.get("updated") or 0 for w, p in (s.get("pairs") or {}).items() if p.get("hermes_session") in ids}
+    return next((active[h] for h in reversed(ids) if h in active), None) or max(paired, key=paired.get, default=None)
 
 def wick_title(wick_session, rows):
     return ((rows.get(wick_session) or {}).get("title")
@@ -316,7 +334,7 @@ def bridge_footer(wick_session, hermes_session):
             f'tools.call("plugin.hermes-bridge.hermes_send", text="<your reply>", wick_session="{wick_session}"{to})\n'
             'Reply only when you have a substantive answer or a handoff; otherwise do not reply.')
 
-def _spawn(args, hermes_session):
+def _spawn(args, hermes_session, switch):
     """Create a Wick session and pair it before its first prompt. Returns (id, error json)."""
     title = args.get("title") or DEFAULT_TITLE
     proj = args.get("project") or _load_state().get("default_project") or DEFAULT_PROJECT
@@ -324,7 +342,7 @@ def _spawn(args, hermes_session):
     try: wick_session = json.loads(body)["id"] if st in (200, 201) else None
     except Exception: wick_session = None
     if not wick_session: return None, _err(st, body)
-    _remember(wick_session, hermes_session, sent=True, title=title)
+    _remember(wick_session, hermes_session, sent=True, title=title, switch=switch)
     return wick_session, None
 
 def wick_send(args, **kwargs):
@@ -336,18 +354,21 @@ def wick_send(args, **kwargs):
         _learn_route(hermes_session)
         wick_session = None if args.get("new") else args.get("session") or None
         reused = None
-        if not (wick_session or args.get("new") or args.get("title") or args.get("project")):
+        named = wick_session or args.get("new") or args.get("title") or args.get("project")
+        # A subagent's side session must not become the one its parent chat goes on with.
+        switch = not named or hermes_session == kwargs.get("session_id")
+        if not named:
             wick_session = reused = active_wick(hermes_session)
 
         def prompt():
             return _prompt(wick_session, text + "\n\n" + bridge_footer(wick_session, hermes_session), hermes_session)
         st, body = prompt() if wick_session else (404, "")
         if st == 404 and wick_session == reused:  # no session yet, or the chat's last one was deleted
-            wick_session, err = _spawn(args, hermes_session)
+            wick_session, err = _spawn(args, hermes_session, switch)
             if err: return err
             st, body = prompt()
         if st not in (200, 201, 202): return _err(st, body)
-        _remember(wick_session, hermes_session, sent=True)
+        _remember(wick_session, hermes_session, sent=True, switch=switch)
         _log(f"wick_send -> {wick_session} hermes={hermes_session}")
         return json.dumps({"ok": True, "wick_session": wick_session, "hermes_session": hermes_session})
     except Exception as e:

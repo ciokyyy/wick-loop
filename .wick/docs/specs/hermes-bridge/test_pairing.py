@@ -66,11 +66,12 @@ class FakeCtx:
     the gateway does not know still returns True and the text is dropped, and so is
     the text for a deleted chat, which stays loaded."""
     def __init__(self):
-        self.injected, self.chains, self.closed, self.deleted = [], {}, set(), set()
+        self.injected, self.chains, self.closed, self.deleted, self.parents = [], {}, set(), set(), {}
         self.sessions = types.SimpleNamespace(
             lineage=lambda h: next((c for c in self.chains.values() if h in c), []),
             transcript=lambda h, limit: [{"role": "user", "text": c, "timestamp": time.time()} for to, c in self.injected if to == h],
-            get=lambda h: None if h in self.deleted else {"id": h})
+            get=lambda h: None if h in self.deleted else {
+                "id": h, "source": "subagent" if h in self.parents else "cron" if h.startswith("cron") else "local", "parent_session_id": self.parents.get(h)})
     def loaded(self, route):
         return route.startswith(ROUTE) and route[len(ROUTE):] not in self.closed
     def inject_message(self, content, role, session_key):
@@ -441,6 +442,55 @@ class Pairing(unittest.TestCase):
         for t in threads: t.start()
         for t in threads: t.join()
         self.assertEqual(len(self.p._load_state()["pairs"]), 40)
+
+    def test_hermes_subagent_uses_its_parent_chat(self):
+        a = self.send("chatA")["wick_session"]
+        self.ctx.parents = {"sub": "chatA", "subsub": "sub"}
+        self.assertEqual(self.send("subsub")["wick_session"], a)
+        side = self.send("sub", new=True)
+        self.assertEqual(side["hermes_session"], "chatA")
+        self.assertIn('hermes_session="chatA"', self.wick.prompts[-1][1])
+        self.assertEqual(self.incoming(side["wick_session"]), (200, "chatA"))
+        self.send("sub", session="ses_user")
+        self.assertEqual(self.send("chatA")["wick_session"], a)  # the parent goes on where it was
+        self.assertEqual(self.incoming("ses_fresh"), (200, "chatA"))
+
+    def test_a_cron_run_is_not_the_last_chat(self):
+        self.send("chatA")
+        nightly = self.send("cron1")["wick_session"]
+        with mock.patch.dict(os.environ, {"HERMES_CRON_SESSION": "1"}), mock.patch.object(self.p, "_ctx", lambda: None):
+            self.run_wick_say("cron2", "--session", "ses_user", "poke")
+        self.assertEqual(self.incoming("ses_fresh"), (200, "chatA"))
+        self.assertEqual(self.incoming(nightly), (200, "cron1"))
+        self.send("chatB")
+        self.ctx.deleted.add("chatB")
+        self.assertEqual(self.incoming("ses_fresh2"), (200, "chatA"))
+
+    def test_first_session_of_a_subagent_becomes_the_parents(self):
+        self.ctx.parents = {"sub": "chatA"}
+        a = self.send("sub")["wick_session"]
+        self.assertEqual(self.send("chatA")["wick_session"], a)
+        self.wick.rows["ses_gone"] = self.wick.rows.pop(a)
+        b = self.send("sub")["wick_session"]
+        self.assertNotEqual(b, a)
+        self.assertEqual(self.send("chatA")["wick_session"], b)
+
+    def test_a_chat_wick_wrote_to_first_answers_there(self):
+        self.wick.rows["ses_other"] = {"id": "ses_other", "projectId": "p", "updatedAt": 99}
+        self.p._remember("ses_user", "chatA")
+        self.assertEqual(self.run_wick_say("chatA", "hi"), "ses_user")
+        self.p._remember("ses_user", "chatB")
+        self.p._remember("ses_other", "chatC")
+        self.assertEqual(self.send("chatC")["wick_session"], "ses_other")
+
+    def test_wick_say_in_a_subagent_uses_the_parent_chat(self):
+        a = self.run_wick_say("local-A", "--project", "p", "--new", "go")
+        with mock.patch.dict(os.environ, {"HERMES_DELEGATED_CHILD_CONTEXT": "1", "HERMES_SESSION_CHAT_ID": "local-A"}):
+            self.assertEqual(self.run_wick_say("20261231_sub", "more"), a)
+            side = self.run_wick_say("20261231_sub", "--project", "p", "--new", "side")
+        self.assertIn("(session local-A)", self.wick.prompts[-1][1])
+        self.assertEqual(self.incoming(side), (200, "local-A"))
+        self.assertEqual(self.run_wick_say("local-A", "again"), a)
 
     def run_wick_say(self, chat, *argv):
         cli = load(WICK_SAY, "wick_say_under_test")

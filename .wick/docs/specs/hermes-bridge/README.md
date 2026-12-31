@@ -43,7 +43,7 @@ same pairing state.
 ```
 Hermes agent turn
   └─ tool wick_send(session|new, text)            [in-process Hermes plugin, gets session_id kwarg]
-       ├─ target: session, else active[chat], else a new Wick session
+       ├─ target: session, else active[chat], else the chat's newest pair, else a new Wick session
        ├─ POST 127.0.0.1:3000/api/sessions/{sid}/prompt {text + footer, origin}
        └─ state.json: pairs[wick_session] = owner chat, active[chat] = wick_session
 
@@ -67,7 +67,7 @@ processes the message and answers by calling the opposite tool. No long-held HTT
   env and `session["session_key"]` in the TUI/desktop session table).
   The bridge tools take it only from the `session_id` kwarg injected into the handler
   (`tools/registry.py` signature-inspected kwargs). `HERMES_SESSION_ID` is not a fallback: in the
-  gateway process it holds whichever chat ran last.
+  gateway process it holds whichever chat ran last. A Hermes subagent counts as its parent chat.
 - `inject_message` does not take that id. It takes the gateway route key, `agent:main:local:dm:<first id of
   the chat>`. With a wrong key it returns True and drops the text. `wick_send` records the key of a messaging
   chat (Telegram etc.) in `routes`, because it cannot be derived.
@@ -199,10 +199,11 @@ Older daemons ignore the field. Prompts stored before 0.0.227 have no origin and
 2. A reply without `hermes_session` goes to the owner. With `hermes_session` (the footer names the
    asking chat) that one message goes there and the owner stays.
 3. A Wick subagent without a pair uses the owner of its `parentId` chain.
-4. Only a Wick session without a pair (never paired, or its chat was deleted) falls back to `last_hermes_session`, and
-   then keeps it. A deleted chat is dropped from the state at the first message for it. What waited for it moves to
+4. Only a Wick session without a pair (never paired, or its chat was deleted) falls back to `last_hermes_session` (never a
+   cron run), and then keeps it. A deleted chat is dropped from the state at the first message for it. What waited for it moves to
    the next chat; with no chat left it waits for the first chat that uses the bridge. Archived is not deleted.
-5. Hermes gives a chat a new id on compaction. The route key keeps the first id, so delivery still works.
+5. A Hermes subagent uses the pair of its parent chat. A session it names or starts does not become the parent's
+   current one, unless the parent has none. Compaction keeps the chat id (Hermes compacts in place).
 6. `wick-say` and `hermes-wake` load this plugin and use the same state, under a file lock.
 
 Check: `python3 test_pairing.py` in this folder (offline).
@@ -211,7 +212,7 @@ Check: `python3 test_pairing.py` in this folder (offline).
 
 `/root/.hermes/wick-bridge/state.json` (created on demand, atomic replace via tmp+rename):
 `{"pairs": {"ses_...": {"hermes_session": "local-...", "title": "...", "updated": 1767...}}, "active": {"local-...": "ses_..."}, "routes": {"<chat id>": "agent:..."}, "pending": {"<first chat id>": [{"wick_session": "ses_...", "content": "...", "at": 1767..., "msg": "<message id>"}]}, "seen": {"<message id>": 1767...}, "last_hermes_session": "local-...", "default_project": "proj_e4b40d5f94a3"}`
-`pairs` maps a Wick session to its owner chat; `active` maps a chat to the Wick session it last wrote to;
+`pairs` maps a Wick session to its owner chat; `active` maps a chat to its current Wick session;
 `pending` holds undelivered messages, at most 50 per chat (count in `wick_status`); `tried` marks one whose injection
 has started. `seen` holds the message ids of the last 120 s.
 
@@ -293,6 +294,6 @@ present/enabled, `mcp.json` contains `plugin.hermes-bridge`, and a fresh session
 
 The source of the plugins and shell helpers is `hermes-bridge/` in this repository; its README says what goes where.
 
-- `python3 test_pairing.py`: offline, about 20 s, tests `hermes-bridge/`. Pairing, queue, duplicates, listener guard, formats, both shell helpers.
+- `python3 test_pairing.py`: offline, about 25 s, tests `hermes-bridge/`. Pairing, queue, duplicates, listener guard, formats, both shell helpers.
 - `python3 e2e.py [Wick model]`: refuses to run when the installed copies differ; live round trip and a refused resend, about 15 s. It creates and removes its own Hermes chat and Wick
   session, and costs one short model turn on each side. Run it after each Hermes or Wick update.

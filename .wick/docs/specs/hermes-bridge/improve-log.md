@@ -350,11 +350,57 @@ target/release/wick --data-root /root/.local/share/emberloop-rs update --rollbac
 
 Nothing. The plugin is installed and reloaded.
 
-## State of the bridge (after iteration 7)
+## Iteration 8 (2026-12-31): subagents, plain wick-say, late failure notice
+
+### What changed
+
+- A Hermes subagent that calls `wick_send` or `wick-say` now uses its parent chat. Before, it took the pair, the current
+  session and `last_hermes_session`, so answers went to a finished subagent. A session that a subagent names or starts
+  becomes the parent's current one only if the parent has none.
+- Plain `wick-say`, and `wick_send` without `session`, now use the chat's newest pair when the chat has no current session.
+  Before, a chat that Wick had written to first was ignored: `wick-say` took the latest Wick session of all.
+- Extra defect: a cron run could become `last_hermes_session`. The hourly watchdog job for this loop mentions `wick-say`;
+  one send from it would have moved every new unpaired Wick session to a chat nobody reads. Cron runs are now excluded.
+
+### Correction to iterations 1-7
+
+Compaction does not change the chat id on this Hermes: it always compacts in place (`agent/agent_init.py:1377`). A live
+`/compress` (16 to 8 messages) kept the id. The logged risk "after a compaction" had the wrong cause; the missing use of
+the pair was the real fault.
+
+### Files
+
+`hermes-bridge/hermes-plugin/__init__.py`, `hermes-bridge/bin/wick-say`, `test_pairing.py`, `README.md`, the two Hermes notes.
+
+### Evidence
+
+- `test_pairing.py`: 43 of 43, five of them new. The iteration 7 plugin fails 6 of the first 42; 2 of those only because
+  it lacks an argument that the new `wick-say` passes.
+- Live subagent, by tool and by shell: the pair names the parent chat, and the parent's current session stayed.
+- Live late failure: the engine process of a throwaway Wick session was frozen at its start. `wick_send` returned ok.
+  29 s later the chat got `wick_send to ses_f44f8672b7b8 failed after it was accepted: 500 Process error: claude did not init`.
+- Live cron job that used both ways to send: `last_hermes_session` did not move.
+- Plain `wick-say` in a paired chat without a current session went to the paired session. That session was also the newest
+  of all, so only the offline test proves the choice.
+- `e2e.py`: OK, 0.32 / 3.02 / 5.88 s, resend refused.
+- The first live run failed although all tests passed: `sessions.get` returns a dict in the gateway, while the Hermes SDK
+  documents an object. The test fake now returns a dict.
+
+### Open risks
+
+- A subagent of a messaging chat that uses `wick-say` still pairs with its own id. `wick_send` does not.
+- A late failure notice is lost if the gateway stops before the start fails.
+
+### NEEDS HERMES
+
+Nothing. The plugin is installed and reloaded.
+
+## State of the bridge (after iteration 8)
 
 ### Solid
 
-- Pairing: a Wick session answers into the chat that owns it, also after a compaction and from Wick subagents.
+- Pairing: a Wick session answers into the chat that owns it, also from Wick and Hermes
+  subagents. Cron runs do not attract unpaired sessions.
 - Delivery to a closed chat: saved first, then the bridge opens the chat. Survives a reload.
 - All bridge files are in `hermes-bridge/`, with an install script and a drift check.
 - A resend of the same text, or a retry after a crash, does not reach the chat twice (limits under iteration 6).
@@ -369,12 +415,13 @@ Nothing. The plugin is installed and reloaded.
   the dotted-name fix, and without that fix `hermes_send` cannot be called at all.
 - An edit to an installed copy instead of `hermes-bridge/` is lost at the next install, except for one `~` backup.
 - A deleted chat hands over to the last chat that used the bridge. That is a guess, only stated in the answer.
-- A Hermes subagent that calls `wick_send` pairs the session with its own id, not with the parent chat.
-- After a compaction, plain `wick-say` falls back to the latest Wick session. `wick_send` does not.
-- Not tested live: messaging chats (Telegram is not configured on this Hermes), and the late failure notice.
+- Plain `wick-say` in a chat without any pair takes the most recently updated Wick session of all. That is a guess.
+- A subagent of a messaging chat that uses `wick-say` pairs with its own id.
+- A late failure notice is lost if the gateway stops before it.
+- Not tested live: messaging chats (Telegram is not configured on this Hermes).
 
 ### Next three improvements
 
-1. Pair a Hermes subagent's `wick_send` with its parent chat.
-2. Let plain `wick-say` follow a compaction.
-3. Test the late failure notice live.
+1. Let plain `wick-say` in a chat without a pair start a new session, as `wick_send` does, instead of guessing.
+2. Save an accepted prompt until its start is confirmed, so a gateway stop does not lose the failure notice.
+3. Run `e2e.py` automatically after a Hermes update, because the bridge uses private Hermes names.
