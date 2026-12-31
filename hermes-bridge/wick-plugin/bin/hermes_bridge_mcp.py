@@ -5,22 +5,27 @@ import json, os, sys, urllib.error, urllib.request
 BASE = os.environ.get("HERMES_BRIDGE_URL", "http://127.0.0.1:9177").rstrip("/")
 TOKEN_PATH = os.path.join(os.environ.get("HERMES_HOME") or "/root/.hermes", "wick-bridge", "token")
 
+_OPEN = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # loopback only: never via a proxy env
+
+
 def _token():
     try:
-        with open(TOKEN_PATH, encoding="utf-8") as f: return f.read().strip()
-    except OSError: return ""
+        with open(TOKEN_PATH, encoding="utf-8") as f: t = f.read().strip()
+    except (OSError, ValueError): return ""
+    return "" if any(c.isspace() for c in t) else t  # a corrupt token fails closed, never into a header or an error
 
 def _http(method, path, body=None, timeout=10):
     data = json.dumps(body, ensure_ascii=False).encode("utf-8", "replace") if body is not None else None
+    t = _token() if body is not None else ""  # the token goes only on the POST that needs it, never on /health
     req = urllib.request.Request(BASE + path, data=data, method=method,
-                                 headers={"Content-Type": "application/json", **({"X-Bridge-Token": t} if (t := _token()) else {})})
+                                 headers={"Content-Type": "application/json", **({"X-Bridge-Token": t} if t else {})})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with _OPEN.open(req, timeout=timeout) as r:
             return r.status, r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode("utf-8", "replace")
     except Exception as e:
-        return 0, str(e)
+        return 0, str(e).replace(t, "<redacted>") if t else str(e)
 
 def _text(t, is_error=False):
     return {"content": [{"type": "text", "text": t}], "isError": is_error}

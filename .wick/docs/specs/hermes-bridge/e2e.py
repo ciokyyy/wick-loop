@@ -67,7 +67,7 @@ def run(chat, wick):
     text = notice.split("\n", 1)[1].rsplit("\n\n[wick-bridge ", 1)[0]
     request = urllib.request.Request(f"http://127.0.0.1:{plugin.PORT}/incoming", headers={"Content-Type": "application/json", "X-Bridge-Token": plugin.bridge_token()},
                                      data=json.dumps({"wick_session": wick, "text": text}).encode())
-    with urllib.request.urlopen(request, timeout=10) as response: again = json.load(response)
+    with plugin._OPEN.open(request, timeout=10) as response: again = json.load(response)
     assert again.get("duplicate"), again
     print("resend refused")
 
@@ -75,7 +75,7 @@ def run(chat, wick):
         (e for e in wick_events(wick) if isinstance(e["data"], dict) and str(e["data"].get("text")).startswith(f"pong-{TOKEN}")
          and f"from Hermes session {chat}." in e["data"]["text"]), None))
     print(f"Hermes answered        {pong['at'] / 1000 - start:6.2f} s")
-    print(f"latency: first delivery {delivered_s:.2f} s")
+    print(f"latency: wick_send->Hermes-row {delivered_s:.2f} s (includes the Wick turn, not bridge-only)")
     assert plugin.owner_of(wick, plugin._wick_rows()) == chat
     assert sum(role == "user" and TOKEN in (text or "") for role, text, _ in hermes_rows(chat)) == 1
 
@@ -116,7 +116,7 @@ def mid_turn(ids):
     assert not any(done in (t or "") for r, t, _ in hermes_rows(chat) if r == "assistant"), "the turn finished before the Wick message arrived; rerun"
     request = urllib.request.Request(f"http://127.0.0.1:{plugin.PORT}/incoming", headers={"Content-Type": "application/json", "X-Bridge-Token": plugin.bridge_token()},
                                      data=json.dumps({"wick_session": wick, "text": marker}).encode())
-    with urllib.request.urlopen(request, timeout=10) as response: posted = json.load(response)
+    with plugin._OPEN.open(request, timeout=10) as response: posted = json.load(response)
     print(f"mid-turn message posted  {time.time() - start:6.2f} s ({posted})")
     out = turn.communicate(timeout=300)[0]
     print(f"mid-turn turn finished  {time.time() - start:6.2f} s")

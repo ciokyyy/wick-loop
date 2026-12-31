@@ -30,7 +30,7 @@ same pairing state.
 
 | Thing | Where |
 |---|---|
-| Wick daemon API (loopback; POSTs need the token) | `http://127.0.0.1:3000` |
+| Wick daemon API (loopback, no auth) | `http://127.0.0.1:3000` |
 | Hermes gateway + webapp + plugin host process | `hermes.service` (pid of `gateway run --replace`), WS gateway `127.0.0.1:9120` |
 | Hermes plugin `wick-bridge` HTTP listener | `http://127.0.0.1:9177` (loopback; POSTs need the token) |
 | Hermes plugin dir | `/root/.hermes/plugins/wick-bridge/` |
@@ -84,7 +84,7 @@ processes the message and answers by calling the opposite tool. No long-held HTT
 
 ### How the bridge works (one screen)
 
-- **Inbound (Wick → Hermes):** `hermes_send` (MCP) or `wick-say` → `POST 127.0.0.1:9177/incoming` with `X-Bridge-Token` →
+- **Inbound (Wick → Hermes):** `hermes_send` (MCP) → `POST 127.0.0.1:9177/incoming` with `X-Bridge-Token` (`wick-say` never posts here; it talks to Wick on :3000) →
   the process holding `listener.lock` → brake peek → pairing resolves the chat
   (asked → owner → `last_hermes_session`) → saved into `pending` (at most 50 per chat) → injected at once, or the retry thread
   (every 5 s, first tick immediate) opens the closed chat (`hermes-wake --open`, at most once a minute per chat, reset on
@@ -343,7 +343,7 @@ present/enabled, `mcp.json` contains `plugin.hermes-bridge`, and a fresh session
 
 The source of the plugins and shell helpers is `hermes-bridge/` in this repository; its README says what goes where.
 
-- `python3 test_pairing.py`: offline, 106 tests, about 60 s, tests `hermes-bridge/`. Pairing, queue, duplicates, listener guard, token and lock owner, formats, all shell helpers.
+- `python3 test_pairing.py`: offline, 111 tests, about 65 s, tests `hermes-bridge/`. Pairing, queue, duplicates, listener guard, token and lock owner, formats, all shell helpers.
 - `python3 e2e.py [Wick model]`: refuses to run when the installed copies differ; live round trip, a refused resend and a mid-turn delivery (a Wick message posted while Hermes is busy arrives once, after the turn), about a minute. It creates and removes its own Hermes chat and Wick
   session, and costs one short model turn on each side. Run it after each Hermes or Wick update.
 - `hermes-bridge/check_hermes.py` (16 checks): about 3 s, checks the private Hermes names, that the gateway holds `listener.lock`, that `wick-brake status` reads the brake limit/window, that the installed copies match `hermes-bridge/`, and that the Wick daemon answers `/api/version`, that the token file is 0600, an unauthenticated POST is refused (401) and an authenticated one passes. The two token probes post a fake session the bridge refuses (no mapping), so nothing is delivered. Sends nothing else,

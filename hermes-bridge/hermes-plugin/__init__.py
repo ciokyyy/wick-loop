@@ -750,12 +750,18 @@ def bridge_token():
     """The shared listener token (`token` next to the state file): read per call, created when absent
     (0600, 64 hex chars), never logged. Delete the file and reload the plugin to rotate it."""
     path = os.path.join(os.path.dirname(STATE_PATH), "token")
-    t = ""
-    for _ in range(2):
+    def _read():
         try:
             with open(path, encoding="utf-8") as f: t = f.read().strip()
+        except (OSError, ValueError): return ""
+        return "" if any(c.isspace() for c in t) else t
+    for _ in range(2):
+        t = _read()
+        if t: return t
+        for _ in range(20):  # a creator in another process may be mid-write
+            time.sleep(0.005)
+            t = _read()
             if t: return t
-        except OSError: pass
         t = secrets.token_hex(32)
         try:
             os.makedirs(os.path.dirname(path), 0o700, exist_ok=True)
@@ -764,12 +770,18 @@ def bridge_token():
             continue  # another process created it first; re-read
         except OSError as e:
             _log(f"token file failed: {e}"); return ""
-        with os.fdopen(fd, "w") as f: f.write(t)
+        try:
+            with os.fdopen(fd, "w") as f: f.write(t)
+        except OSError as e:
+            _log(f"token file failed: {e}"); return ""
         return t
-    try:  # the file exists but stays empty: rewrite it (the state directory is ours alone)
-        with open(path, "w", encoding="utf-8") as f: f.write(t)
+    try:  # the file exists but stays empty (a creator died mid-write): take it over, perms first.
+        # A non-empty but corrupt token is never overwritten: fail closed (401) instead.
+        if os.path.getsize(path) != 0: return ""
         os.chmod(path, 0o600)
-        return t
+        t = secrets.token_hex(32)
+        with open(path, "w", encoding="utf-8") as f: f.write(t)
+        return _read() or t
     except OSError as e:
         _log(f"token file failed: {e}"); return ""
 
@@ -782,7 +794,8 @@ def _serve(request):
         return request._send(200, {"ok": True})
     if request.command != "POST" or path != "/incoming": return request._send(400, {"ok": False, "error": "bad path"})
     token = bridge_token()
-    if not token or not secrets.compare_digest(request.headers.get("X-Bridge-Token") or "", token):
+    given = (request.headers.get("X-Bridge-Token") or "").encode("latin-1", "replace")  # headers arrive latin-1 decoded; bytes keep compare_digest from crashing on non-ASCII
+    if not token or not secrets.compare_digest(given, token.encode("utf-8", "replace")):
         return request._send(401, {"ok": False, "error": "unauthorized"})
     if request.headers.get_content_type() != "application/json":
         return request._send(415, {"ok": False, "error": "Content-Type must be application/json"})

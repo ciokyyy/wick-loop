@@ -22,6 +22,13 @@ import types
 
 ROOT = next((a for a in sys.argv[1:] if not a.startswith("-")), "/root/.hermes/hermes-agent")
 
+MIN_DAEMON = (0, 0, 230)  # dotted MCP names + the subagent-died-with-the-daemon notice
+
+
+def _version_tuple(v):
+    parts = str(v).strip().split(".")
+    return tuple(int(p) for p in parts) if len(parts) == 3 and all(p.isdigit() for p in parts) else None
+
 
 def session_store(ctx):
     """The fields the plugin reads, from the newest chat that is not deleted while this runs."""
@@ -113,20 +120,24 @@ def checks():
     def _listener(method, path, body=None, token=None):
         headers = {"Content-Type": "application/json"}
         if token: headers["X-Bridge-Token"] = token
-        req = urllib.request.Request("http://127.0.0.1:9177" + path, data=body, method=method, headers=headers)
+        req = urllib.request.Request(f"http://127.0.0.1:{bridge['PORT']}" + path, data=body, method=method, headers=headers)
         try:
             with bridge["_OPEN"].open(req, timeout=5) as r: return r.status, r.read().decode()
         except urllib.error.HTTPError as e:
             return e.code, e.read().decode()
 
     def _token_value():
-        return open(os.path.join(bridge["STATE_DIR"], "token"), encoding="utf-8").read().strip()
+        # a corrupt token must fail the checks below, never echo into a header error
+        try: value = open(os.path.join(bridge["STATE_DIR"], "token"), encoding="utf-8").read().strip()
+        except (OSError, ValueError): return "0" * 64
+        return value if len(value) == 64 and all(c in "0123456789abcdef" for c in value) else "0" * 64
 
     def token_file():
         path = os.path.join(bridge["STATE_DIR"], "token")
         assert os.path.isfile(path), f"no listener token at {path} (run install.sh or reload the plugin)"
         assert os.stat(path).st_mode & 0o777 == 0o600, "the listener token is not 0600"
-        value = _token_value()
+        try: value = open(path, encoding="utf-8").read().strip()
+        except (OSError, ValueError): raise AssertionError("the listener token is not valid UTF-8 text") from None
         assert len(value) == 64 and all(c in "0123456789abcdef" for c in value), "the listener token is not 64 hex chars"
     yield "listener token file (0600, 64 hex)", token_file
 
@@ -176,7 +187,12 @@ def checks():
         version = json.loads(raw).get("version")
         assert version, f"/api/version answered {raw[:120]!r}"
         print(f"Wick daemon version: {version}", file=sys.stderr)
-    yield "Wick daemon reachable, version reported", daemon_version
+        parsed = _version_tuple(version)
+        if parsed is None:
+            print(f"WARN    Wick daemon version {version!r} not understood; cannot require >= {'.'.join(map(str, MIN_DAEMON))}", file=sys.stderr)
+        else:
+            assert parsed >= MIN_DAEMON, f"Wick daemon {version} < {'.'.join(map(str, MIN_DAEMON))}: upgrade the daemon (the bridge needs the dotted-name fix and the subagent-died notice)"
+    yield "Wick daemon reachable, version >= 0.0.230", daemon_version
 
 
 def main():

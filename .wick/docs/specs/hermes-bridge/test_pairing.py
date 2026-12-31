@@ -28,6 +28,7 @@ PLUGIN = sys.argv.pop(1) if len(sys.argv) > 1 and sys.argv[1].endswith(".py") el
 WICK_SAY = f"{BRIDGE}/bin/wick-say"
 HERMES_WAKE = f"{BRIDGE}/bin/hermes-wake"
 WICK_BRAKE = f"{BRIDGE}/bin/wick-brake"
+CHECK_HERMES = f"{BRIDGE}/check_hermes.py"
 MESSAGE_TSX = "/root/.hermes/hermes-agent/apps/desktop/src/components/assistant-ui/thread/user-message.tsx"
 
 
@@ -48,12 +49,14 @@ class FakeWick(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
     def do_GET(self):
+        self.server.token_headers.append(self.headers.get("X-Bridge-Token"))
         if "/history" not in self.path: return self.reply(200, list(self.server.rows.values()))
         if getattr(self.server, "history_status", 200) != 200: return self.reply(self.server.history_status, {"error": "boom"})
         before = int((re.search(r"before=(\d+)", self.path) or [0, 10**9])[1])
         self.reply(200, [e for e in self.server.events if e["seq"] < before][-100:])
     def event(self, kind, **data): self.server.log(kind, **data)
     def do_POST(self):
+        self.server.token_headers.append(self.headers.get("X-Bridge-Token"))
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         parts = self.path.split("?")[0].split("/")
         if parts[-1] != "prompt":
@@ -92,7 +95,7 @@ class Pairing(unittest.TestCase):
     def setUp(self):
         self.wick = ThreadingHTTPServer(("127.0.0.1", 0), FakeWick)
         self.wick.rows = {"ses_user": {"id": "ses_user", "title": "Fix: login (v2)", "projectId": "p", "updatedAt": 9}}
-        self.wick.prompts, self.wick.origins = [], []
+        self.wick.prompts, self.wick.origins, self.wick.token_headers = [], [], []
         self.wick.engine_start, self.wick.prompt_status = 0, 202
         self.wick.history_status = 200
         events = self.wick.events = []
@@ -445,6 +448,59 @@ class Pairing(unittest.TestCase):
         with open(delivered) as f: self.assertIn("one", f.read())
         self.assertEqual(self.p._load_state()["pending"], {})
         self.assertTrue(self.p._listening())
+
+    def test_the_daemon_version_floor_parses_versions(self):
+        check_hermes = load(CHECK_HERMES, "check_hermes_under_test")
+        self.assertEqual(check_hermes._version_tuple("0.0.230"), (0, 0, 230))
+        self.assertLess(check_hermes._version_tuple("0.0.229"), check_hermes.MIN_DAEMON)
+        self.assertGreaterEqual(check_hermes._version_tuple("1.0.0"), check_hermes.MIN_DAEMON)
+        for weird in ("x", "0.1", "1.2.3.4", "0.0.230-dev", ""):
+            self.assertIsNone(check_hermes._version_tuple(weird), weird)  # unknown format: warn, never fail
+
+    def test_a_non_ascii_token_header_gets_401_not_a_dropped_connection(self):
+        with socket.create_server(("127.0.0.1", 0)) as port: self.p.PORT = port.getsockname()[1]
+        self.p._holder().update(started=False, serve=getattr(self.p, "_serve", None))
+        self.poll()
+        self.p._holder()["handle"] = self.p.handle_incoming
+        self.addCleanup(self.p._holder().update, handle=None)
+        s = socket.create_connection(("127.0.0.1", self.p.PORT), timeout=3)
+        s.sendall(b"POST /incoming HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nX-Bridge-Token: caf\xe9\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+        answer = b""
+        while b"401" not in answer:
+            chunk = s.recv(4096)
+            if not chunk: break
+            answer += chunk
+        s.close()
+        self.assertIn(b"401", answer)
+        self.assertIn(b"unauthorized", answer)
+
+    def test_a_corrupt_token_file_fails_closed_without_crashing(self):
+        token_path = os.path.join(self.dir.name, "token")  # beside the patched STATE_PATH
+        with open(token_path, "wb") as f: f.write(b"\xff\xfe not utf-8\n")
+        self.assertEqual(self.p.bridge_token(), "")
+        with open(token_path, "w") as f: f.write("abc def\n")
+        self.assertEqual(self.p.bridge_token(), "")
+        with open(token_path, "w") as f: f.write("")
+        created = self.p.bridge_token()  # an empty file is still taken over and created properly
+        self.assertEqual(len(created), 64)
+        self.assertEqual(self.p.bridge_token(), created)
+
+    def test_wick_say_never_sends_the_listener_token_to_wick(self):
+        self.run_wick_say("chatA", "hello")
+        self.assertTrue(self.wick.token_headers)  # wick-say did call Wick's API
+        self.assertTrue(all(h is None for h in self.wick.token_headers), self.wick.token_headers)
+
+    def test_the_mcp_server_never_leaks_a_corrupt_token(self):
+        mcp = load(f"{BRIDGE}/wick-plugin/bin/hermes_bridge_mcp.py", "mcp_under_test")
+        token_path = os.path.join(self.dir.name, "token")
+        with open(token_path, "w") as f: f.write("leakme-token\nsecond-line\n")
+        mcp.TOKEN_PATH = token_path
+        mcp.BASE = "http://127.0.0.1:1"  # closed port: the send fails with no header carrying the secret
+        self.assertEqual(mcp._token(), "")
+        result = mcp._call({"name": "hermes_send", "arguments": {"text": "x", "wick_session": "ses_x"}})
+        text = result["content"][0]["text"]
+        self.assertNotIn("leakme-token", text)
+        self.assertNotIn("second-line", text)
 
     def test_a_reload_does_not_wait_out_the_old_threads_reopen_throttle(self):
         a = self.send("chatA")["wick_session"]

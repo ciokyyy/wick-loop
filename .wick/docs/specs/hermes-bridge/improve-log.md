@@ -910,6 +910,26 @@ Evidence: install.sh rc=0 (syncs the installed SKILL copy); install.sh --check r
 
 NEEDS HERMES: review this commit and confirm the State / Next-three wording.
 
+## Iteration 25 — fresh-eyes review of 037e447..HEAD, token hardening, daemon floor
+
+Implementer: muse-ember-1.1 (this Wick session). Reviewer: scout subagent ses_afd5beb0ff97, tier top, fresh context, read-only (spawn has no model parameter, so the requested claude-opus-5-6 is NOT verified); Hermes/Claude review of the fixes pending.
+
+Review findings (2 high, 7 medium, 2 low):
+- HIGH fixed: a non-ASCII `X-Bridge-Token` header made `secrets.compare_digest` raise TypeError, dropping the connection instead of answering 401.
+- HIGH fixed: `wick-say` sent the listener token to the Wick daemon on :3000. It never posts to :9177, and the daemon needs no auth there.
+- Mediums fixed or hardened: `bridge_token()` could read a torn file while install.sh creates the token, an empty file could be raced, and a corrupt token could crash callers (rewritten: poll-re-read, O_EXCL create, caught write errors, empty-file takeover with chmod first, non-empty corrupt or whitespace-containing token → "" fail-closed); the MCP server sent the token on /health too, followed proxy env, and echoed error bodies (now proxy-free opener, token only on POST, invalid token → "", generic errors); check_hermes hardcoded port 9177 and crashed on a corrupt token (now the plugin's PORT and sanitized dummy probes, the token-file check itself reads raw and fails cleanly); the e2e latency line claimed bridge-only timing (relabelled: it includes the Wick turn).
+- Medium accepted: the reload race — the old retry thread, mid-tick at a reload, can re-mark `reopened` after register clears it (its own chain then delivers) or duplicate an `--open` (idempotent). Window: one tick.
+- Mediums accepted: install.sh token creation uses a fixed `.tmp` name and checks `-s` before creating (TOCTOU between concurrent installs; the tmp is created under umask 077 and chmodded 0600 after the move). Mitigated live by the check_hermes token-file check (0600, 64 hex).
+- Low deferred: plugin `STATE_DIR` is hardcoded under /root/.hermes while install.sh honours HERMES_HOME, so on a non-default HERMES_HOME the plugin and install.sh could disagree on the token path. This host uses the default.
+
+Also (brief item b): check_hermes now asserts Wick daemon version >= 0.0.230 when /api/version parses; an unparseable version prints a WARN to stderr and passes instead of failing.
+
+Files: hermes-bridge/hermes-plugin/__init__.py, hermes-bridge/bin/wick-say, hermes-bridge/wick-plugin/bin/hermes_bridge_mcp.py, hermes-bridge/check_hermes.py, test_pairing.py (5 new tests: daemon floor parsing, non-ASCII token header 401, corrupt token fail-closed, wick-say never sends the token to Wick, MCP never leaks a corrupt token), e2e.py, spec README.md, improve-log.md.
+
+Evidence: test_pairing.py 111 tests OK. install.sh rc=0. check_hermes.py rc=0, 16/16 OK incl. "Wick daemon reachable, version >= 0.0.230" (live daemon 0.0.230). e2e.py OK live (first delivery 2.55 s on the relabelled line; gateway still runs the iteration 23 plugin load until Hermes reloads). scripts/check passed cleanly (rc=0, 40 s stage sum, harness background run).
+
+NEEDS HERMES: review this commit, reload the plugin so the token hardening is live in the gateway, then re-run check_hermes and e2e.
+
 ## State of the bridge (after iteration 24)
 
 ### How it works (one screen)
@@ -927,7 +947,7 @@ Full flow: spec README, "How the bridge works".
 - Delivery to closed or deleted chats survives reloads and restarts; a reload's first tick is immediate and no longer waits out the old thread's reopen throttle (iteration 23).
 - Pairing, dedupe and sending order hold in both directions. `wick_send` returns in about 1 s, saves the prompt first, and reports a late failure; a parent is told once when its subagent died with the daemon (0.0.230 installed, iteration 13).
 - One process owns the listener (flock); POSTs are token-gated, bodies over 64 KiB are refused from the header, and only local JSON clients pass.
-- Everything lives in `hermes-bridge/` with an install script and drift check; `check_hermes.py` runs 16 checks, `test_pairing.py` 106 offline tests, `e2e.py` the live round trip incl. mid-turn delivery and a latency line.
+- Everything lives in `hermes-bridge/` with an install script and drift check; `check_hermes.py` runs 16 checks, `test_pairing.py` 111 offline tests, `e2e.py` the live round trip incl. mid-turn delivery and a latency line.
 - Both UIs mark bridge messages; the wire formats are covered by tests and stable.
 
 ### Risky
@@ -941,6 +961,6 @@ Full flow: spec README, "How the bridge works".
 
 ### Next three improvements
 
-1. Fresh-eyes review of the iteration 22–23 diff (token gate, reload throttle reset).
+1. Fresh-eyes review of the iteration 25 diff (token hardening, daemon version floor).
 2. Land the local core/web commits in a release — or assert daemon ≥ 0.0.230 in check_hermes — so a rebuild cannot silently lose `hermes_send`.
 3. One live messaging-chat test once a non-local chat (e.g. Telegram) is configured; until then that route path is offline-only.
