@@ -149,7 +149,8 @@ as `{"ok": false, "error": "<status> <body[:200]>"}` (never raise into the agent
   The content is saved in `pending` first, then injected, oldest first.
   Delivered → 200 `{"ok": true, "hermes_session": "..."}`.
   Chat not loaded in the gateway, or injection refused → 200 with `"queued": true` as well. A thread retries
-  every 5 s, also after a restart or reload. Do not resend.
+  every 5 s, also after a restart or reload. Do not resend. Hermes closes a chat about 5 minutes after its last turn when
+  no client views it, so the thread first opens a local chat with `hermes-wake --open <id>`, at most once a minute per chat.
   Same message id again while it waits, or within 120 s → 200 with `"duplicate": true`; nothing is sent. The id is a
   hash of Wick session, chat and text, so a resend after a timeout is caught. A changed text is a new message.
   After a crash between injection and save, the retry looks for `msg=<id>` in the newest 100 rows of the chat.
@@ -290,6 +291,8 @@ present/enabled, `mcp.json` contains `plugin.hermes-bridge`, and a fresh session
 
 ## Testing
 
-- `python3 test_pairing.py`: offline, about 20 s. Pairing, queue, duplicates, listener guard, formats, both shell helpers.
-- `python3 e2e.py [Wick model]`: live round trip and a refused resend, about 15 s. It creates and removes its own Hermes chat and Wick
+The source of the plugins and shell helpers is `hermes-bridge/` in this repository; its README says what goes where.
+
+- `python3 test_pairing.py`: offline, about 20 s, tests `hermes-bridge/`. Pairing, queue, duplicates, listener guard, formats, both shell helpers.
+- `python3 e2e.py [Wick model]`: refuses to run when the installed copies differ; live round trip and a refused resend, about 15 s. It creates and removes its own Hermes chat and Wick
   session, and costs one short model turn on each side. Run it after each Hermes or Wick update.

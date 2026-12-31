@@ -20,9 +20,10 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
-PLUGIN = sys.argv.pop(1) if len(sys.argv) > 1 and sys.argv[1].endswith(".py") else "/root/.hermes/plugins/wick-bridge/__init__.py"
-WICK_SAY = "/root/.local/bin/wick-say"
-HERMES_WAKE = "/root/.local/bin/hermes-wake"
+BRIDGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../hermes-bridge")
+PLUGIN = sys.argv.pop(1) if len(sys.argv) > 1 and sys.argv[1].endswith(".py") else f"{BRIDGE}/hermes-plugin/__init__.py"
+WICK_SAY = f"{BRIDGE}/bin/wick-say"
+HERMES_WAKE = f"{BRIDGE}/bin/hermes-wake"
 MESSAGE_TSX = "/root/.hermes/hermes-agent/apps/desktop/src/components/assistant-ui/thread/user-message.tsx"
 
 
@@ -93,7 +94,8 @@ class Pairing(unittest.TestCase):
         self.p.LOG_PATH = os.path.join(self.dir.name, "bridge.log")
         self.p.WICK_API = f"http://127.0.0.1:{self.wick.server_port}"
         self.ctx = FakeCtx()
-        self.p._holder().update(ctx=self.ctx, started=True, injected=set())
+        self.p._holder().update(ctx=self.ctx, started=True, injected=set(), reopened={})
+        self.p.HERMES_WAKE = "/bin/false"
         gateway = {"gateway": types.ModuleType("gateway"),
                    "gateway.run": types.SimpleNamespace(_gateway_runner_ref=lambda: self.ctx),
                    "gateway.session_context": types.SimpleNamespace(bound_session_key=lambda: ""),
@@ -148,6 +150,29 @@ class Pairing(unittest.TestCase):
         self.assertNotIn("queued", self.post(a, "three")[1])
         self.assertEqual(self.bodies(), ["one", "two", "three"])
         self.assertEqual(self.p._load_state()["pending"], {})
+
+    def test_a_closed_chat_is_opened(self):
+        a = self.send("chatA")["wick_session"]
+        self.ctx.closed.add("chatA")
+        self.post(a, "one")
+        opened = []
+        def hermes_wake(argv, **kw):
+            opened.append(argv[1:])
+            if len(opened) == 2: self.ctx.closed.clear()
+            return subprocess.CompletedProcess(argv, 0 if len(opened) == 2 else 3, "", "cannot resume")
+        with mock.patch.object(self.p.subprocess, "run", hermes_wake):
+            self.poll()
+            self.assertEqual((opened, self.bodies()), ([["--open", "chatA"]], []))  # a failure is not tried at every poll
+            self.p.REOPEN_S = 0
+            self.poll()
+        self.assertEqual((len(opened), self.bodies()), (2, ["one"]))
+
+    def test_hermes_wake_open_sends_nothing(self):
+        cli, calls = load(HERMES_WAKE, "hermes_wake_under_test"), []
+        bridge = types.SimpleNamespace(call=lambda method, params: calls.append((method, params)) or {"result": {}})
+        with mock.patch.object(cli, "Bridge", lambda: bridge), mock.patch.object(sys, "argv", ["hermes-wake", "--open", "chatA"]):
+            cli.main()
+        self.assertEqual(calls, [("session.resume", {"session_id": "chatA"})])
 
     def test_full_queue_refuses_and_keeps_what_waits(self):
         a = self.send("chatA")["wick_session"]

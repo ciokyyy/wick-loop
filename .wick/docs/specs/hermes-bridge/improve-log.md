@@ -307,12 +307,56 @@ curl -s http://127.0.0.1:3000/api/version    # after the restart: 0.0.227
 target/release/wick --data-root /root/.local/share/emberloop-rs update --rollback
 ```
 
-## State of the bridge (after iteration 6)
+## Iteration 7 (2026-12-31): files under version control, closed chats open again
+
+### Origin check on 0.0.227
+
+- The live binary is the one built in iteration 6 (same sha256). A prompt sent with `origin: hermes` keeps it in the event.
+- In the live feed the two Hermes messages sent after the update show as `Message from Hermes`. Older ones are plain
+  bubbles, as expected. During a run they sit inside the folded `N earlier calls` group.
+- `e2e.py` on 0.0.227: OK.
+
+### What changed
+
+- `hermes-bridge/` in this repository is now the source of the Hermes plugin, the Wick plugin, `hermes-wake` and
+  `wick-say`. `install.sh` copies changed files and keeps the old ones as `<file>~`. `install.sh --check` lists differences.
+- The bridge opens a closed chat itself. Before, a Wick answer that came more than about 5 minutes after the last Hermes
+  turn waited until someone opened the chat. The retry thread now runs `hermes-wake --open <id>`, which resumes the chat
+  and sends nothing. At most one try per minute and chat.
+- The tests load the repository files. `e2e.py` stops when the installed copies differ.
+
+### Files
+
+- `hermes-bridge/` (new), `test_pairing.py`, `e2e.py`, `README.md`, the Hermes notes of the `wick-sessions` skill.
+
+### Evidence
+
+- `python3 test_pairing.py`: 38 tests OK. The iteration 6 plugin fails the new test for a closed chat.
+- `install.sh` in a scratch HOME: install, check, drift, second install. Then on this host; `--check` is clean.
+- Live, chat that the gateway never loaded: message there after 1.5 s.
+- Live, chat idle for 375 s without a viewer: answer `queued: true`, log `open ... rc=0`, message there after 4.6 s,
+  and the model answered.
+- `e2e.py` after the reload: 0.31 s / 2.11 s / 5.15 s, resend refused. All throwaways deleted.
+- `scripts/check`: clean.
+
+### Open risks
+
+- A closed chat now runs a model turn when a Wick message arrives, also when nobody watches.
+- `hermes-wake --open` needs the Hermes token file. Without it the message waits as before; `bridge.log` has the reason.
+- Only local chats are opened this way.
+- The folder holds paths, the default project id and an author name of this host. Check them before a push.
+
+### NEEDS HERMES
+
+Nothing. The plugin is installed and reloaded.
+
+## State of the bridge (after iteration 7)
 
 ### Solid
 
 - Pairing: a Wick session answers into the chat that owns it, also after a compaction and from Wick subagents.
-- Delivery to a chat that is not open: saved first, retried every 5 s, survives a reload.
+- Delivery to a closed chat: saved first, then the bridge opens the chat. Survives a reload.
+- All bridge files are in `hermes-bridge/`, with an install script and a drift check.
 - A resend of the same text, or a retry after a crash, does not reach the chat twice (limits under iteration 6).
 - `wick_send` returns within about 1 s. A start that fails later is reported to the chat.
 - Both UIs mark bridge messages. Offline tests cover the formats, and `e2e.py` covers the live path.
@@ -323,8 +367,7 @@ target/release/wick --data-root /root/.local/share/emberloop-rs update --rollbac
   `bound_session_key`). A Hermes update can stop it. Messages then wait in `pending`.
 - The core and web changes are committed locally only. A release from a checkout without them loses the Hermes row and
   the dotted-name fix, and without that fix `hermes_send` cannot be called at all.
-- The plugin and the shell helpers are in no repository. Only the backups in the agent-work folder exist.
-- A message for a chat that Hermes closed (about 5 minutes without a viewer) waits until someone opens it.
+- An edit to an installed copy instead of `hermes-bridge/` is lost at the next install, except for one `~` backup.
 - A deleted chat hands over to the last chat that used the bridge. That is a guess, only stated in the answer.
 - A Hermes subagent that calls `wick_send` pairs the session with its own id, not with the parent chat.
 - After a compaction, plain `wick-say` falls back to the latest Wick session. `wick_send` does not.
@@ -332,7 +375,6 @@ target/release/wick --data-root /root/.local/share/emberloop-rs update --rollbac
 
 ### Next three improvements
 
-1. Let the bridge open a closed chat itself, as `hermes-wake` does. Now an answer that takes longer than about 5 minutes
-   waits unseen.
-2. Put the plugin, `wick-say` and `hermes-wake` under version control, with an install script.
-3. Pair a Hermes subagent's `wick_send` with its parent chat, and let plain `wick-say` follow a compaction.
+1. Pair a Hermes subagent's `wick_send` with its parent chat.
+2. Let plain `wick-say` follow a compaction.
+3. Test the late failure notice live.

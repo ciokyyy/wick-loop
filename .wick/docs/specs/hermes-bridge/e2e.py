@@ -12,7 +12,7 @@ import time
 import urllib.request
 import uuid
 
-from test_pairing import HERMES_WAKE, MESSAGE_TSX, PLUGIN, load
+from test_pairing import BRIDGE, HERMES_WAKE, MESSAGE_TSX, PLUGIN, load
 
 MODEL = sys.argv[1] if len(sys.argv) > 1 else "opencode-go/deepseek-v4.1-flash"
 TOKEN = "e2e-" + uuid.uuid4().hex[:8]
@@ -77,6 +77,7 @@ def run(chat, wick):
 
 
 def main():
+    subprocess.run([f"{BRIDGE}/install.sh", "--check"], check=True)  # the gateway runs the installed copy
     last = plugin._load_state().get("last_hermes_session")
     chat = wick = None
     try:

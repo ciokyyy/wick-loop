@@ -10,6 +10,7 @@ import json
 import os
 import re
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -27,6 +28,8 @@ DEFAULT_PROJECT = "proj_e4b40d5f94a3"
 PORT = int(os.environ.get("WICK_BRIDGE_PORT") or 9177)
 DEFAULT_TITLE = "Hermes"
 RETRY_S = 5
+REOPEN_S = 60
+HERMES_WAKE = "/root/.local/bin/hermes-wake"
 ACK_S = 1
 START_S = 120
 PENDING_MAX = 50
@@ -206,6 +209,17 @@ def _flush(chat):
     injected.difference_update(done)
     return len(queue)
 
+def _reopen(chat):
+    """Hermes closes a chat about 5 minutes after its last turn when no client views it. Only a gateway client can
+    open it again, so hermes-wake does. At most once per REOPEN_S and chat."""
+    ids, tried = _lineage(chat), _holder().setdefault("reopened", {})
+    route = _route(ids)
+    if ":local:" not in route or _live(route) or time.time() - tried.get(chat, 0) < REOPEN_S: return False
+    tried[chat] = time.time()
+    run = subprocess.run([HERMES_WAKE, "--open", ids[-1]], capture_output=True, text=True, timeout=30)
+    _log(f"open hermes={ids[-1]} rc={run.returncode} {run.stderr.strip()[-200:]}")
+    return run.returncode == 0
+
 def _retry_pending():
     """Polls: no hook fires when a client reconnects to its chat after a gateway restart."""
     while _holder().get("handle") is handle_incoming:  # a reload starts its own
@@ -214,7 +228,7 @@ def _retry_pending():
                 _start_listener()
                 for chat in list(_load_state().get("pending") or {}):
                     if _gone(_lineage(chat)): _rehome(chat)
-                    else: _flush(chat)
+                    elif _flush(chat) and _reopen(chat): _flush(chat)
         except Exception as e: _log(f"retry failed: {e}")
         time.sleep(RETRY_S)
 
@@ -416,7 +430,7 @@ def handle_incoming(payload, state_cache=None):
     notes = [f"Hermes chat {asked} was deleted; this went to the chat named here."] if asked and asked not in ids else []
     if waiting:
         answer["queued"] = True
-        notes.append("Hermes chat not open; delivered when it is. Do not resend.")
+        notes.append("Hermes chat is closed; the bridge opens it and then delivers. Do not resend.")
     if notes: answer["note"] = " ".join(notes)
     return 200, answer
 

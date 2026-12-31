@@ -1,0 +1,25 @@
+# Hermes bridge
+
+Lets a Hermes chat and a Wick session on this host message each other. Design and wire formats:
+`.wick/docs/specs/hermes-bridge/README.md`.
+
+This folder is the source. Hermes and Wick run the installed copies:
+
+| Here | Installed as | Active after |
+|------|--------------|--------------|
+| `hermes-plugin/` | `~/.hermes/plugins/wick-bridge/` | a plugin reload in Hermes |
+| `wick-plugin/` | `~/.config/emberloop-rs/plugins/hermes-bridge/` | a new Wick session |
+| `bin/hermes-wake`, `bin/wick-say` | `~/.local/bin/` | at once |
+
+1. Edit here, then run `python3 .wick/docs/specs/hermes-bridge/test_pairing.py`. It tests this folder.
+2. Run `hermes-bridge/install.sh`. It keeps each file it replaces as `<file>~`. `install.sh --check` only lists differences.
+3. Reload the Hermes plugins: `reload_gateway_plugins(Path("/root/.hermes"))` from `gateway.control_socket`, run with the
+   Python of Hermes.
+4. Run `python3 .wick/docs/specs/hermes-bridge/e2e.py`. It tests the installed copies live.
+
+Not in this folder, needed on a new host:
+
+- `wick-bridge` enabled in Hermes (`hermes plugins enable wick-bridge`).
+- `plugin.hermes-bridge` in the Wick `mcp.json`; Wick writes it when the plugin is enabled.
+- The Hermes token file that `hermes-wake` reads.
+- The paths and the default project id at the top of the scripts. They are those of this host.

@@ -18,6 +18,7 @@ Where the message lands (first match wins):
   the paired chat           -> the Hermes chat this Wick session ($WICK_SESSION_DIR) is paired with
   default                   -> the most recently active human Hermes session; the Wick session
                                is then paired with it
+  --open local-…            -> only open that chat in the gateway, send nothing
   --new                     -> force a fresh "Wick Bridge" session instead
 
 The message text is prefixed with "Message from 🤖 Wick · <session title> (@wick):" unless --raw
@@ -289,7 +290,8 @@ def ensure_session(b, title, explicit, force_new):
 
 def main():
     ap = argparse.ArgumentParser(add_help=True, description="Send a message to a Hermes session and optionally wait for the reply.")
-    ap.add_argument("text", nargs="+", help="message for Hermes")
+    ap.add_argument("text", nargs="*", help="message for Hermes")
+    ap.add_argument("--open", metavar="ID", default=None, help="only open this Hermes session in the gateway")
     ap.add_argument("--timeout", type=float, default=240, help="seconds to wait for the reply (default 240)")
     ap.add_argument("--no-wait", action="store_true", help="do not wait for the reply")
     ap.add_argument("--title", default=None, help="named Hermes session (reused if it exists, created otherwise); default: most recent human session")
@@ -298,6 +300,11 @@ def main():
     ap.add_argument("--raw", action="store_true", help="do not wrap the text as a 'Message from Wick' agent notice")
     ap.add_argument("--json", action="store_true", help="print full result JSON instead of reply text")
     args = ap.parse_args()
+    if args.open:
+        ensure_session(Bridge(), None, args.open, False)
+        return
+    if not args.text:
+        ap.error("text required")
     text = " ".join(args.text)
 
     wick = os.path.basename(os.environ.get("WICK_SESSION_DIR", "").rstrip("/"))
