@@ -10,6 +10,7 @@ import json
 import os
 import re
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -104,6 +105,7 @@ class Pairing(unittest.TestCase):
         self.ctx = FakeCtx()
         self.p._holder().update(ctx=self.ctx, started=True, injected=set(), reopened={})
         self.p.HERMES_WAKE = "/bin/false"
+        self.p.HERMES_DB = os.path.join(self.dir.name, "hermes.db")
         gateway = {"gateway": types.ModuleType("gateway"),
                    "gateway.run": types.SimpleNamespace(_gateway_runner_ref=lambda: self.ctx),
                    "gateway.session_context": types.SimpleNamespace(bound_session_key=lambda: ""),
@@ -247,6 +249,50 @@ class Pairing(unittest.TestCase):
         self.assertEqual(len(self.bodies()), 1)
         self.assertIn(f"wick_send to {a} was accepted, but Wick shows no start", self.bodies()[0])
 
+    def test_a_prompt_waits_for_wick(self):
+        a = self.send("chatA")["wick_session"]
+        with mock.patch.object(self.p, "WICK_API", "http://127.0.0.1:1"):
+            answer = self.send("chatA", text="later")
+            self.assertEqual((answer["ok"], answer["queued"], answer["wick_session"]), (True, True, a))
+            self.poll()
+        self.assertEqual(len(self.wick.prompts), 1)
+        self.poll()
+        self.assertEqual([(s, t.split("\n")[0]) for s, t in self.wick.prompts[1:]], [(a, "later")])
+        self.assertEqual((self.p._load_state()["starting"], self.bodies()), ({}, []))
+
+    def test_a_prompt_that_arrived_is_not_sent_again(self):
+        a = self.send("chatA")["wick_session"]
+        real = self.p._wick
+        with mock.patch.object(self.p, "_wick", lambda m, path, *r, **k: (real(m, path, *r, **k), (0, "reset"))[1] if path.endswith("/prompt") else real(m, path, *r, **k)):
+            self.assertTrue(self.send("chatA")["queued"])  # Wick stopped before it could answer
+        self.poll()
+        self.assertEqual((len(self.wick.prompts), len(self.p._load_state()["starting"])), (2, 1))
+        self.p.START_S = -10
+        self.poll()
+        self.assertEqual(len(self.wick.prompts), 2)
+        self.assertIn(f"wick_send to {a} was accepted, but Wick shows no start", self.bodies()[0])
+
+    def test_a_prompt_is_saved_before_it_is_sent(self):
+        saved = []
+        real = self.p._wick
+        def wick(method, path, *rest, **kw):
+            if path.endswith("/prompt"): saved.extend(self.p._load_state()["starting"].values())
+            return real(method, path, *rest, **kw)
+        with mock.patch.object(self.p, "_wick", wick): self.send("chatA", text="keep me")
+        self.assertTrue(saved[0]["text"].startswith("keep me"))
+        self.assertEqual(self.p._load_state()["starting"], {})
+
+    def test_an_old_or_homeless_prompt_is_told_not_sent(self):
+        a = self.send("chatA")["wick_session"]
+        with mock.patch.object(self.p, "WICK_API", "http://127.0.0.1:1"): self.send("chatA")
+        with mock.patch.object(self.p, "LATE_S", 0): self.poll()
+        with mock.patch.object(self.p, "WICK_API", "http://127.0.0.1:1"): self.send("chatA", text="more")
+        self.wick.rows.pop(a)
+        self.poll()
+        self.assertEqual(self.bodies(), [f"wick_send to {a} never reached Wick. Send the text again if it still matters.",
+                                         f"wick_send to {a} failed after it was accepted: the session was deleted"])
+        self.assertEqual(len(self.wick.prompts), 1)
+
     def test_a_confirmed_start_is_forgotten(self):
         self.send("chatA")
         self.p.ACK_S, self.wick.engine_start = 0.05, 0.2
@@ -290,16 +336,34 @@ class Pairing(unittest.TestCase):
         self.p._holder()["handle"] = None
         poller.join(2)
 
-    def test_deleted_owner_hands_over_for_good(self):
-        a = self.send("chatA")["wick_session"]
+    @contextlib.contextmanager
+    def new_chats(self):
+        """hermes-wake --create of a running gateway: the same title gives the same chat."""
+        titles = []
+        def hermes_wake(argv, **kw):
+            self.assertEqual(argv[1], "--create")
+            titles.append(argv[2])
+            return subprocess.CompletedProcess(argv, 0, f"new {argv[2]}\n", "")
+        with mock.patch.object(self.p.subprocess, "run", hermes_wake): yield titles
+
+    def test_a_deleted_owner_gets_one_new_chat(self):
+        a, b = self.send("chatA", title="Fix")["wick_session"], self.send("chatA", new=True)["wick_session"]
         self.send("chatB")
         self.ctx.deleted.add("chatA")
-        code, answer = self.post(a, "one")
-        self.assertEqual((code, answer["hermes_session"]), (200, "chatB"))
-        self.assertIn("chatA was deleted", answer["note"])
-        self.send("chatC")  # now the last active one
-        self.assertEqual(self.incoming(a), (200, "chatB"))
+        with self.new_chats() as titles:
+            code, answer = self.post(a, "one")
+            self.assertEqual((code, answer["hermes_session"]), (200, "new Wick · Fix"))
+            self.assertIn("chatA was deleted", answer["note"])
+            self.assertEqual(self.incoming(b), (200, "new Wick · Fix"))
+            self.assertEqual(self.incoming(a, hermes_session="chatA"), (200, "new Wick · Fix"))  # from an old footer
+        self.assertEqual(titles, ["Wick · Fix"])
+        self.assertEqual(self.p.active_wick("new Wick · Fix"), b)
         self.assertNotIn("chatA", json.dumps(self.p._load_state()))
+
+    def test_a_deleted_last_chat_is_replaced_for_a_new_session(self):
+        self.send("chatA")
+        self.ctx.deleted.add("chatA")
+        with self.new_chats(): self.assertEqual(self.incoming("ses_user"), (200, "new Wick · Fix login v2"))
 
     def test_deleted_chat_named_by_a_footer_falls_back_to_the_owner(self):
         a = self.send("chatA")["wick_session"]
@@ -308,29 +372,24 @@ class Pairing(unittest.TestCase):
         for _ in range(2):  # Wick may copy the dead id from the footer again
             self.assertEqual(self.incoming(a, hermes_session="chatB"), (200, "chatA"))
 
-    def test_without_a_chat_left_wick_is_told(self):
-        a = self.send("chatA")["wick_session"]
-        self.ctx.deleted.add("chatA")
-        self.assertEqual(self.post(a, "one"), (404, {"ok": False, "error": "no hermes session mapped"}))
-        self.assertEqual(self.p._load_state()["pending"], {})
-        self.send("chatB")
-        self.assertEqual(self.incoming(a), (200, "chatB"))
+    def test_without_any_chat_wick_is_told(self):
+        self.assertEqual(self.post("ses_user", "one"), (404, {"ok": False, "error": "no hermes session mapped"}))
 
-    def test_waiting_messages_leave_a_deleted_chat(self):
+    def test_messages_wait_until_the_new_chat_exists(self):
         a = self.send("chatA")["wick_session"]
         self.ctx.closed.add("chatA")
-        self.post(a, "one"), self.post(a, "two")
+        self.post(a, "one")
         self.ctx.closed.clear()
         self.ctx.deleted.add("chatA")
+        self.assertTrue(self.post(a, "two")[1]["queued"])  # hermes-wake fails
         self.poll()
-        self.assertEqual(self.ctx.injected, [])
-        self.assertEqual(len(self.p._load_state()["pending"]["chatA"]), 2)  # no chat left: kept, not lost
-        self.send("chatB")
-        self.poll()
-        self.assertEqual([chat for chat, _ in self.ctx.injected], ["chatB", "chatB"])
+        self.assertEqual((self.ctx.injected, len(self.p._load_state()["pending"]["chatA"])), ([], 2))
+        self.p.REOPEN_S = 0
+        with self.new_chats(): self.poll()
+        self.assertEqual([chat for chat, _ in self.ctx.injected], ["new Wick"] * 2)
         self.assertEqual(self.bodies(), ["one", "two"])
         self.assertEqual(self.p._load_state()["pending"], {})
-        self.assertEqual(self.p._load_state()["pairs"][a]["hermes_session"], "chatB")
+        self.assertEqual(self.p._load_state()["pairs"][a]["hermes_session"], "new Wick")
 
     def test_store_fault_is_not_a_deleted_chat(self):
         a = self.send("chatA")["wick_session"]
@@ -516,13 +575,9 @@ class Pairing(unittest.TestCase):
     def test_a_cron_run_is_not_the_last_chat(self):
         self.send("chatA")
         nightly = self.send("cron1")["wick_session"]
-        with mock.patch.dict(os.environ, {"HERMES_CRON_SESSION": "1"}), mock.patch.object(self.p, "_ctx", lambda: None):
-            self.run_wick_say("cron2", "--session", "ses_user", "poke")
+        with self.shell(("cron2", "cron", None, None)): self.run_wick_say("cron2", "--session", "ses_user", "poke")
         self.assertEqual(self.incoming("ses_fresh"), (200, "chatA"))
         self.assertEqual(self.incoming(nightly), (200, "cron1"))
-        self.send("chatB")
-        self.ctx.deleted.add("chatB")
-        self.assertEqual(self.incoming("ses_fresh2"), (200, "chatA"))
 
     def test_first_session_of_a_subagent_becomes_the_parents(self):
         self.ctx.parents = {"sub": "chatA"}
@@ -541,14 +596,25 @@ class Pairing(unittest.TestCase):
         self.p._remember("ses_other", "chatC")
         self.assertEqual(self.send("chatC")["wick_session"], "ses_other")
 
+    @contextlib.contextmanager
+    def shell(self, *rows):
+        """The shell helpers run outside Hermes and read its database."""
+        with contextlib.closing(sqlite3.connect(self.p.HERMES_DB)) as db, db:
+            db.execute("CREATE TABLE IF NOT EXISTS sessions (id, source, parent_session_id, session_key)")
+            db.executemany("INSERT INTO sessions VALUES (?, ?, ?, ?)", rows)
+        with mock.patch.object(self.p, "_ctx", lambda: None): yield
+
     def test_wick_say_in_a_subagent_uses_the_parent_chat(self):
-        a = self.run_wick_say("local-A", "--project", "p", "--new", "go")
-        with mock.patch.dict(os.environ, {"HERMES_DELEGATED_CHILD_CONTEXT": "1", "HERMES_SESSION_CHAT_ID": "local-A"}):
-            self.assertEqual(self.run_wick_say("20261231_sub", "more"), a)
-            side = self.run_wick_say("20261231_sub", "--project", "p", "--new", "side")
-        self.assertIn("(session local-A)", self.wick.prompts[-1][1])
-        self.assertEqual(self.incoming(side), (200, "local-A"))
-        self.assertEqual(self.run_wick_say("local-A", "again"), a)
+        telegram = "agent:main:telegram:dm:42"
+        for chat, route in (("local-A", ROUTE + "local-A"), ("20261231_tg", telegram)):
+            with self.shell((chat, "local", None, route), ("sub" + chat, "subagent", chat, None)):
+                a = self.run_wick_say(chat, "--project", "p", "--new", "go")
+                self.assertEqual(self.run_wick_say("sub" + chat, "more"), a)
+                side = self.run_wick_say("sub" + chat, "--project", "p", "--new", "side")
+                self.assertIn(f"(session {chat})", self.wick.prompts[-1][1])
+                self.assertEqual(self.p.owner_of(side, {}), chat)
+                self.assertEqual(self.run_wick_say(chat, "again"), a)
+        self.assertEqual(self.p._load_state()["routes"], {"20261231_tg": telegram})
 
     def run_wick_say(self, chat, *argv):
         cli = load(WICK_SAY, "wick_say_under_test")
@@ -577,14 +643,14 @@ class Pairing(unittest.TestCase):
         self.assertEqual(self.run_wick_say("chatA", "--no-hint", "more"), a)
         self.assertIn("more\n\n[bridge] from Hermes", self.wick.prompts[-1])
 
-    def run_hermes_wake(self, wick, *argv, resume_error="not_found"):
+    def run_hermes_wake(self, wick, *argv):
         cli = load(HERMES_WAKE, "hermes_wake_under_test")
         calls = []
         class FakeBridge:
             def call(_, method, params):
                 calls.append((method, params))
                 if method == "session.resume" and params["session_id"] in self.ctx.deleted:
-                    return {"error": {"code": 4001, "message": resume_error}}
+                    return {"error": {"code": 4001, "message": "not_found"}}
                 sid = "recent" if method == "session.most_recent" else params.get("session_id")
                 return {"result": {"session_id": sid, "admission_id": "x"}}
         env = {k: v for k, v in os.environ.items() if k != "HERMES_WAKE_SESSION"} | {"WICK_SESSION_DIR": f"/x/{wick}"}
@@ -603,15 +669,22 @@ class Pairing(unittest.TestCase):
         self.assertTrue(sent["text"].startswith("Message from 🤖 Wick · Fix login v2 (@wick):\n"))
         self.assertEqual(self.incoming("ses_user"), (200, "recent"))
 
-    def test_hermes_wake_leaves_a_deleted_chat(self):
+    def test_hermes_wake_replaces_a_deleted_chat(self):
         a = self.send("chatA")["wick_session"]
         self.ctx.deleted.add("chatA")
-        self.assertEqual(self.run_hermes_wake(a, "x", resume_error="storage_unavailable")["session_id"], "recent")
-        self.assertEqual(self.p._load_state()["pairs"][a]["hermes_session"], "chatA")
-        self.assertEqual(self.run_hermes_wake(a, "x")["session_id"], "recent")
-        self.assertEqual(self.p._load_state()["pairs"][a]["hermes_session"], "recent")
-        with self.assertRaises(SystemExit):
-            self.run_hermes_wake(a, "--session", "chatA", "x")
+        with self.assertRaises(SystemExit): self.run_hermes_wake(a, "x")  # no new chat: an error, and the pair stays
+        self.assertEqual(self.p.owner_of(a, {}), "chatA")
+        with self.new_chats():
+            self.assertEqual(self.run_hermes_wake(a, "--session", "chatA", "x")["session_id"], "new Wick")
+            self.assertEqual(self.run_hermes_wake(a, "x")["session_id"], "new Wick")
+        self.assertEqual(self.p.owner_of(a, {}), "new Wick")
+
+    def test_hermes_wake_create_prints_the_id(self):
+        cli, out = load(HERMES_WAKE, "hermes_wake_under_test"), io.StringIO()
+        bridge = types.SimpleNamespace(call=lambda method, params: {"result": {"stored_session_id": f"{method} {params['title']}"}})
+        with mock.patch.object(cli, "Bridge", lambda: bridge), mock.patch.object(sys, "argv", ["hermes-wake", "--create", "T"]), contextlib.redirect_stdout(out):
+            cli.main()
+        self.assertEqual(out.getvalue(), "session.create T\n")
 
 if __name__ == "__main__":
     unittest.main()

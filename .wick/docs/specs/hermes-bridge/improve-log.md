@@ -456,7 +456,9 @@ Nothing. The plugin is installed and reloaded.
 ### Evidence
 
 - New Rust test `a_message_outlives_a_client_that_leaves_during_the_engine_start`, prompt and steer. Each failed before its fix.
-- `scripts/check` passed. Release 0.0.228 built, not installed, not published.
+- `scripts/check` passed. Release 0.0.228 built, not published.
+- After the install, live on 0.0.228: `e2e.py` OK (0.25 / 2.88 / 5.83 s). A frozen engine with its sender killed ended after 30 s
+  with `error Process error: claude did not init` and `idle`.
 - Scratch daemons with an engine that hangs, client gone after 3 s, looked at 41 s after the prompt. 0.0.227: `prompt`,
   `working`, nothing more. 0.0.228: `error claude exited`, `error Process error: claude did not init`, `idle`.
 - `test_pairing.py`: 48 tests OK in a clean shell and with the variables of a Hermes chat, subagent and cron run set.
@@ -465,8 +467,7 @@ Nothing. The plugin is installed and reloaded.
 ### Open risks
 
 - A daemon stop during an engine start still ends without an error event. Not looked at here.
-- 0.0.228 is not tested with the bridge live. Run `e2e.py` after the install.
-
+- None other known after the install.
 ### NEEDS HERMES
 
 1. Install, when the user agrees. It only queues; the daemon switches when idle:
@@ -474,7 +475,57 @@ Nothing. The plugin is installed and reloaded.
 2. `curl -s http://127.0.0.1:3000/api/version` must say 0.0.228. Then run `python3 e2e.py`.
 3. Rollback: `target/release/wick --data-root /root/.local/share/emberloop-rs update --rollback`
 
-## State of the bridge (after iteration 10)
+## Iteration 11 (2026-12-31): deleted chats, messaging subagents, prompts saved first
+
+### The one-off `broken` of `check_hermes.py`
+
+- The Wick switch did not cause it; no check talks to Wick. The check `ctx.sessions` read the chat that used the bridge last.
+  At that moment the `e2e.py` run after the install deleted its throwaway chat, which was that last chat.
+- Reproduced: 15 runs beside `e2e.py`, 2 of them in the delete window, both
+  `broken  ctx.sessions: TypeError: 'NoneType' object is not subscriptable`. It would have stayed broken after a user deleted
+  the last chat.
+- Fixed: the check takes the newest chat that Hermes lists and skips one that is deleted meanwhile. 10 runs beside `e2e.py`: all OK.
+
+### What changed
+
+- A deleted owner chat is replaced by one new Hermes chat, named like the Wick session. It takes over all pairs, waiting
+  messages and the current Wick session. The last active chat is no longer used as a guess. If no chat can be made,
+  messages wait. `hermes-wake` does the same, also for `--session <deleted id>`. New option `hermes-wake --create TITLE`.
+- `wick-say` in a subagent finds the parent chat in Hermes's `state.db`, so it works for messaging chats too. It also
+  learns the route of a messaging chat.
+- A prompt is saved with its text before it is sent. If Wick is down, `wick_send` says `queued: true` and the
+  gateway sends it when Wick is back, for up to 1 hour. It is not sent again if Wick's log already has it.
+- `check_hermes.py` also checks the database columns that `wick-say` reads.
+
+### Files
+
+- `hermes-bridge/`: `hermes-plugin/__init__.py`, `bin/hermes-wake`, `bin/wick-say`, `check_hermes.py`
+- `test_pairing.py`, `README.md`, two Hermes notes (outside the repo)
+
+### Evidence
+
+- `test_pairing.py`: 54 tests OK. The iteration 10 plugin fails 10 of them.
+- `check_hermes.py`: 9 checks OK. A missing column, an empty chat list and a missing shell variable are each reported as broken.
+- Live, in the gateway: owner chat deleted, next message arrived in a new chat after 0.2 s with the note.
+- Live: a prompt that was only in `starting`, as after a crash before the send, was sent by the gateway and answered.
+- Live: `wick-say` in a subagent of a local chat paired with the parent chat.
+- `e2e.py` OK: 0.29 / 2.83 / 5.86 s, resend refused.
+- Scratch daemon killed during an engine start: the log keeps `prompt` and `working`, nothing more. The bridge then says
+  that Wick shows no start.
+
+### Open risks
+
+- Only tested offline: a subagent of a messaging chat, and `wick_send` while Wick is really down.
+- A new `wick_send` can overtake one that still waits for Wick.
+- `wick-say` itself still fails at once when Wick is down. Its caller sees the error.
+- `hermes-wake --session` with a wrong id now goes to the owner chat or a new chat. Only stderr says so.
+- `state.json` now holds the text of prompts until their start is confirmed.
+
+### NEEDS HERMES
+
+1. Nothing to install in Wick. The plugin is reloaded.
+
+## State of the bridge (after iteration 11)
 ### Solid
 
 - Pairing: a Wick session answers into the chat that owns it, also from Wick and Hermes
@@ -482,7 +533,8 @@ Nothing. The plugin is installed and reloaded.
 - Delivery to a closed chat: saved first, then the bridge opens the chat. Survives a reload.
 - All bridge files are in `hermes-bridge/`, with an install script and a drift check.
 - A resend of the same text, or a retry after a crash, does not reach the chat twice (limits under iteration 6).
-- `wick_send` returns within about 1 s. A start that fails later is reported to the chat, also after a gateway stop.
+- `wick_send` returns within about 1 s. The prompt is saved first; a late failure is reported, also after a gateway stop.
+- A deleted chat gets one new chat in its place.
 - Both UIs mark bridge messages. Offline tests cover the formats, and `e2e.py` covers the live path.
 
 ### Risky
@@ -492,13 +544,12 @@ Nothing. The plugin is installed and reloaded.
 - The core and web changes are committed locally only. A release from a checkout without them loses the Hermes row and
   the dotted-name fix, and without that fix `hermes_send` cannot be called at all.
 - An edit to an installed copy instead of `hermes-bridge/` is lost at the next install, except for one `~` backup.
-- A deleted chat hands over to the last chat that used the bridge. That is a guess, only stated in the answer.
-- A subagent of a messaging chat that uses `wick-say` pairs with its own id.
-- Until 0.0.228 is installed, a Wick session whose engine hangs at its start stays `working` when the sender is gone.
+- `wick-say` reads Hermes's `state.db` directly. `check_hermes.py` covers the columns.
+- A Wick session that was working when the daemon was killed keeps `working` as its last status in the log.
 - Not tested live: messaging chats (Telegram is not configured on this Hermes).
 
 ### Next three improvements
 
-1. When an owner chat was deleted, start a new Hermes chat instead of using the last active one.
-2. Pair `wick-say` in a subagent of a messaging chat with the parent chat.
-3. Save an accepted prompt before it is sent, so a gateway stop within the first second of `wick_send` leaves a record.
+1. Wick core: at the daemon start, log an error and `idle` for each session that was working when the daemon died.
+2. Keep the order: a new `wick_send` waits behind one for the same session that is still unsent.
+3. Test a messaging chat live, once one is configured on this Hermes.

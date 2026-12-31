@@ -10,6 +10,7 @@ import json
 import os
 import re
 import socket
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -17,13 +18,14 @@ import time
 import urllib.error
 import urllib.request
 from concurrent.futures import Future, TimeoutError as NotYet
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 WICK_API = os.environ.get("WICK_API_URL", "http://127.0.0.1:3000").rstrip("/")
 STATE_DIR = "/root/.hermes/wick-bridge"
 STATE_PATH = os.path.join(STATE_DIR, "state.json")
 LOG_PATH = os.path.join(STATE_DIR, "bridge.log")
+HERMES_DB = "/root/.hermes/state.db"
 DEFAULT_PROJECT = "proj_e4b40d5f94a3"
 PORT = int(os.environ.get("WICK_BRIDGE_PORT") or 9177)
 DEFAULT_TITLE = "Hermes"
@@ -33,6 +35,7 @@ HERMES_WAKE = "/root/.local/bin/hermes-wake"
 ACK_S = 1
 START_S = 120
 PENDING_MAX = 50
+LATE_S = 3600  # a prompt Wick never got is old news after this
 RESEND_S = 120  # a model that saw a timeout sends the same text again
 
 # Process-wide holder so a gateway plugin reload (which re-imports this module) swaps the live
@@ -91,13 +94,20 @@ def _edit_state(must=False):
         yield s
         if not _save_state(s) and must: raise OSError("bridge state not saved")
 
+def _info(hermes_session):
+    """Hermes's record of a chat, None without one. wick-say and hermes-wake have no ctx and read the database."""
+    c = _ctx()
+    if c: return c.sessions.get(hermes_session)
+    with closing(sqlite3.connect(f"file:{HERMES_DB}?mode=ro", uri=True, timeout=3)) as db:
+        db.row_factory = sqlite3.Row
+        return db.execute("SELECT source, parent_session_id, session_key FROM sessions WHERE id = ?", (hermes_session,)).fetchone()
+
 def _hermes_session(kwargs):
     """The calling chat; a subagent counts as the chat that started it, because its own id ends with its task."""
     # No HERMES_SESSION_ID fallback: in the gateway process it holds whichever chat ran last.
     h = (kwargs or {}).get("session_id") or None
-    c = _ctx()
     try:
-        while c and h and (info := c.sessions.get(h)) and info["source"] == "subagent" and info["parent_session_id"]:
+        while h and (info := _info(h)) and info["source"] == "subagent" and info["parent_session_id"]:
             h = info["parent_session_id"]
     except Exception as e: _log(f"parent chat lookup failed: {e}")
     return h
@@ -124,9 +134,7 @@ def _remember(wick_session, hermes_session, sent=False, title=None, switch=True)
             if not cron: s["last_hermes_session"] = hermes_session
 def _cron(hermes_session):
     """A scheduled run: nobody reads its chat, so new Wick sessions must not land there."""
-    c = _ctx()
-    if not c: return os.environ.get("HERMES_CRON_SESSION") == "1"
-    try: return (c.sessions.get(hermes_session) or {}).get("source") == "cron"
+    try: return _info(hermes_session)["source"] == "cron"
     except Exception: return False
 
 def _runner():
@@ -134,12 +142,15 @@ def _runner():
     return getattr(sys.modules.get("gateway.run"), "_gateway_runner_ref", lambda: None)()
 
 def _learn_route(hermes_session):
-    """Inside a tool call the gateway binds the chat's route key: the only source for a messaging chat's."""
+    """A messaging chat's route key is not made from its id. The gateway binds it in a tool call; the shell helpers
+    find it in Hermes's record."""
     try:
-        from gateway.session_context import bound_session_key
-        route = bound_session_key()
+        if _ctx():
+            from gateway.session_context import bound_session_key
+            route = bound_session_key()
+        else: route = _info(hermes_session)["session_key"]
     except Exception: return
-    if route and hermes_session and (_load_state().get("routes") or {}).get(hermes_session) != route:
+    if route and hermes_session and route != _route(_lineage(hermes_session)):
         with _edit_state() as s: s["routes"][hermes_session] = route
 
 def _route(ids):
@@ -156,42 +167,44 @@ def _live(route):
     return local_live_for_route(runner, route) is not None
 
 def _exists(hermes_session):
-    try: return _ctx().sessions.get(hermes_session) is not None
+    try: return _info(hermes_session) is not None
     except Exception: return True
 
 def _gone(ids):
     """Deleted in Hermes. The gateway can still hold such a chat as loaded; it then drops what it is sent."""
     return ":local:" in _route(ids) and not _exists(ids[-1])
 
-def _forget(hermes_session):
+def _successor(ids, wick_session, rows):
+    """A deleted chat gets one new chat in its place, with its Wick sessions and what waits for it. Hermes answers
+    the same title with the same chat, so messages that arrive together share it. If that fails, the ids of the
+    deleted chat come back: messages wait under them, and _retry_pending tries again."""
+    try:
+        run = subprocess.run([HERMES_WAKE, "--create", _notice_name(wick_title(wick_session, rows))],
+                             capture_output=True, text=True, timeout=5)
+        new, why = run.stdout.strip(), run.stderr.strip()[-200:]
+    except Exception as e: new, why = "", e
+    if not new:
+        _log(f"no new chat for deleted hermes={ids[-1]}: {why}")
+        return ids
     with _edit_state(must=True) as s:
-        s["pairs"] = {w: p for w, p in s["pairs"].items() if p.get("hermes_session") != hermes_session}
-        for key in ("active", "routes"): s[key].pop(hermes_session, None)
-        if s.get("last_hermes_session") == hermes_session:
-            newest = max((p for p in s["pairs"].values() if not _cron(p.get("hermes_session"))), key=lambda p: p.get("updated") or 0, default={})
-            s["last_hermes_session"] = newest.get("hermes_session")
-    _log(f"forgot deleted hermes={hermes_session}")
+        for pair in s["pairs"].values():
+            if pair.get("hermes_session") in ids: pair["hermes_session"] = new
+        for h in ids:
+            s["routes"].pop(h, None)
+            if h in s["active"]: s["active"].setdefault(new, s["active"].pop(h))
+            if h in s["pending"]: s["pending"].setdefault(new, []).extend(s["pending"].pop(h))
+        if s.get("last_hermes_session") in ids: s["last_hermes_session"] = new
+    _log(f"deleted hermes={ids[-1]} replaced by hermes={new}")
+    return [new]
 
 def _target(wick_session, rows, asked=None):
     """Ids of the Hermes chat that gets this Wick session's message: the asked one, else its owner, else the
-    chat that used the bridge last. A deleted chat is forgotten, so the next in line takes over for good."""
-    while key := asked or owner_of(wick_session, rows) or _load_state().get("last_hermes_session"):
-        ids = _lineage(key)
-        if not _gone(ids): return ids
-        _forget(key)
-        asked = None
-    return None
-
-def _rehome(chat):
-    """What waits for a deleted chat follows its Wick session to the next one. With no chat left it keeps
-    waiting for the first that uses the bridge."""
-    rows = _wick_rows()
-    heirs = {m["wick_session"]: _target(m["wick_session"], rows) for m in _load_state()["pending"][chat]}
-    with _edit_state(must=True) as s:
-        for m in s["pending"].pop(chat, []):
-            s["pending"].setdefault((heirs.get(m["wick_session"]) or [chat])[0], []).append(m)
-    for wick_session, ids in heirs.items():
-        if ids and wick_session.startswith("ses_"): _remember(wick_session, ids[-1])
+    chat that used the bridge last."""
+    if asked and not _gone(ids := _lineage(asked)): return ids
+    key = owner_of(wick_session, rows) or asked or _load_state().get("last_hermes_session")
+    if not key: return None
+    ids = _lineage(key)
+    return _successor(ids, wick_session, rows) if _gone(ids) else ids
 
 def _msg_id(*parts):
     return hashlib.sha256("\0".join(map(str, parts)).encode("utf-8", "replace")).hexdigest()[:12]
@@ -205,6 +218,7 @@ def _arrived(ids, message):
 def _flush(chat):
     """Inject what waits for this chat (its first id), oldest first. Returns how many messages still wait."""
     ids, done = _lineage(chat), []
+    if _gone(ids): return len(_load_state()["pending"].get(chat) or [])
     injected = _holder().setdefault("injected", set())  # by this process, kept until the dequeue is on disk
     with _edit_state(must=True) as s:
         queue = s["pending"].get(chat) or []
@@ -226,14 +240,20 @@ def _flush(chat):
 
 def _reopen(chat):
     """Hermes closes a chat about 5 minutes after its last turn when no client views it. Only a gateway client can
-    open it again, so hermes-wake does. At most once per REOPEN_S and chat."""
-    ids, tried = _lineage(chat), _holder().setdefault("reopened", {})
+    open it again, so hermes-wake does."""
+    ids = _lineage(chat)
     route = _route(ids)
-    if ":local:" not in route or _live(route) or time.time() - tried.get(chat, 0) < REOPEN_S: return False
-    tried[chat] = time.time()
+    if ":local:" not in route or _live(route) or not _due(chat): return False
     run = subprocess.run([HERMES_WAKE, "--open", ids[-1]], capture_output=True, text=True, timeout=30)
     _log(f"open hermes={ids[-1]} rc={run.returncode} {run.stderr.strip()[-200:]}")
     return run.returncode == 0
+
+def _due(chat):
+    """At most one hermes-wake per REOPEN_S and chat from the retry thread."""
+    tried = _holder().setdefault("reopened", {})
+    if time.time() - tried.get(chat, 0) < REOPEN_S: return False
+    tried[chat] = time.time()
+    return True
 
 def _retry_pending():
     """Polls: no hook fires when a client reconnects to its chat after a gateway restart."""
@@ -241,9 +261,13 @@ def _retry_pending():
         try:
             if _runner():
                 _start_listener()
-                for chat in list(_load_state().get("pending") or {}):
-                    if _gone(_lineage(chat)): _rehome(chat)
-                    elif _flush(chat) and _reopen(chat): _flush(chat)
+                for chat, queue in (_load_state().get("pending") or {}).items():
+                    ids = _lineage(chat)
+                    if _gone(ids):
+                        if not _due(chat): continue
+                        chat = _successor(ids, queue[0]["wick_session"], _wick_rows())[0]
+                        if chat == ids[0]: continue
+                    if _flush(chat) and _reopen(chat): _flush(chat)
                 _check_starts()
         except Exception as e: _log(f"retry failed: {e}")
         time.sleep(RETRY_S)
@@ -288,11 +312,15 @@ def wick_title(wick_session, rows):
     return ((rows.get(wick_session) or {}).get("title")
             or ((_load_state().get("pairs") or {}).get(wick_session) or {}).get("title"))
 
-def notice_prefix(title=None, sender=None):
-    """First line Hermes desktop's AGENT_MESSAGE_RE renders as an agent notice (name: 1-64 chars, no `:`, `(`, newline)."""
+def _notice_name(title=None, sender=None):
+    """1-64 chars, no `:`, `(`, newline: AGENT_MESSAGE_RE of Hermes desktop."""
     name = sender or (f"Wick · {title}" if title and title != DEFAULT_TITLE else "Wick")
-    name = " ".join(re.sub(r"[:()]", " ", str(name)).split())[:64].strip() or "Wick"
-    return f"Message from 🤖 {name} (@wick):\n"
+    return " ".join(re.sub(r"[:()]", " ", str(name)).split())[:64].strip() or "Wick"
+
+def notice_prefix(title=None, sender=None):
+    """First line Hermes desktop renders as an agent notice."""
+    return f"Message from 🤖 {_notice_name(title, sender)} (@wick):\n"
+
 def _wick(method, path, body=None, timeout=15):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(WICK_API + path, data=data, method=method,
@@ -308,23 +336,38 @@ def _wick(method, path, body=None, timeout=15):
 def _err(status, body):
     return json.dumps({"ok": False, "error": f"{status} {body[:200]}"})
 
-def _prompt(wick_session, text, hermes_session):
-    """Wick answers a prompt only when the engine has started. Past ACK_S this returns 202, and a later
-    failure comes back to the chat as a notice. `starting` keeps the prompt until then: see _check_starts."""
-    sent_at = time.time()
+def _post(key, start):
+    """Sends a saved prompt. The set names the requests this process still waits for, also across a plugin reload."""
+    _sending().add(key)
     answer = Future()
     threading.Thread(target=lambda: answer.set_result(_wick(
-        "POST", f"/api/sessions/{wick_session}/prompt", {"text": text, "origin": "hermes"}, timeout=START_S)), daemon=True).start()
-    try: return answer.result(ACK_S)
-    except NotYet: pass
-    key = _msg_id(wick_session, text, sent_at)
-    start = {"wick_session": wick_session, "hermes_session": hermes_session, "prompt": _msg_id(text), "at": sent_at}
+        "POST", f"/api/sessions/{start['wick_session']}/prompt", {"text": start["text"], "origin": "hermes"}, timeout=START_S)), daemon=True).start()
+    return answer
+
+def _sending(): return _holder().setdefault("sending", set())
+
+def _report(key, start, answer):
+    """The answer came after the chat went on. Without one (status 0) _check_starts reads Wick's log."""
+    st, body = answer.result()
+    if st: _settle(key, start, None if st in (200, 201, 202) else f"failed after it was accepted: {st} {body[:200]}")
+    _sending().discard(key)
+
+def _prompt(wick_session, text, hermes_session):
+    """Wick answers a prompt only when the engine has started. Past ACK_S this returns 202, and a later
+    failure comes back to the chat as a notice. `starting` keeps the prompt from before it is sent until Wick has
+    answered, so a stop of the gateway or of Wick loses nothing. Status 0: Wick is down, the prompt waits for it."""
+    start = {"wick_session": wick_session, "hermes_session": hermes_session, "text": text, "at": time.time()}
+    key = _msg_id(wick_session, text, start["at"])
     with _edit_state() as s: s["starting"][key] = start
-    def report(done):
-        st, body = done.result()
-        _settle(key, start, None if st in (200, 201, 202) else f"failed after it was accepted: {st} {body[:200]}")
-    answer.add_done_callback(report)
-    return 202, ""
+    answer = _post(key, start)
+    try: st, body = answer.result(ACK_S)
+    except NotYet:
+        answer.add_done_callback(lambda done: _report(key, start, done))
+        return 202, ""
+    if st:
+        with _edit_state() as s: s["starting"].pop(key, None)
+    _sending().discard(key)
+    return st, body
 
 def _settle(key, start, failure):
     """Tells the chat first and forgets the start second. A stop in between repeats the notice, and its id drops
@@ -339,7 +382,7 @@ def _settle(key, start, failure):
 
 def _start_failure(start):
     """What Wick's event log says about a prompt: "" when its engine started, the error when it did not, None when
-    the log does not tell."""
+    the log does not tell, False when Wick never got the prompt."""
     after, before = [], ""
     while True:
         st, body = _wick("GET", f"/api/sessions/{start['wick_session']}/history?limit=100{before}")
@@ -348,8 +391,8 @@ def _start_failure(start):
         if not page or page[0]["at"] < start["at"] * 1000: break
         before = f"&before={page[0]['seq']}"
     sent = next((i for i, e in enumerate(after) if e["kind"] in ("prompt", "steer_queued")
-                 and _msg_id(e["data"].get("text")) == start["prompt"]), None)
-    if sent is None: return None
+                 and e["data"].get("text") == start["text"]), None)
+    if sent is None: return False
     if after[sent]["kind"] == "steer_queued": return ""
     error = None
     for e in after[sent + 1:]:
@@ -359,15 +402,21 @@ def _start_failure(start):
     return error
 
 def _check_starts():
-    """A gateway stop ends the wait for these answers."""
+    """Prompts nobody waits for any more: the gateway stopped, or Wick did."""
     starts = _load_state().get("starting")
     rows = _wick_rows() if starts else {}
     if not rows: return
     for key, start in starts.items():
-        error = _start_failure(start) if start["wick_session"] in rows else None
-        if error is None and time.time() - start["at"] < START_S + 10: continue  # the request itself can still answer
-        _settle(key, start, "was accepted, but Wick shows no start. Check that session before you send the text again."
-                if error is None else error and f"failed after it was accepted: {error[:200]}")
+        age = time.time() - start["at"]
+        if key in _sending() or age < RETRY_S: continue  # the second is for a process that is not the gateway
+        error = _start_failure(start) if start["wick_session"] in rows else "the session was deleted"
+        if error is False and age < LATE_S:
+            _log(f"wick_send again -> {start['wick_session']}")
+            _post(key, start).add_done_callback(lambda done, key=key, start=start: _report(key, start, done))
+        elif error is False: _settle(key, start, "never reached Wick. Send the text again if it still matters.")
+        elif error is not None: _settle(key, start, error and f"failed after it was accepted: {error[:200]}")
+        elif age > START_S + 10:
+            _settle(key, start, "was accepted, but Wick shows no start. Check that session before you send the text again.")
 def bridge_footer(wick_session, hermes_session):
     # Naming the asking chat lets a second chat get its answer without taking over the pair.
     to = f', hermes_session="{hermes_session}"' if hermes_session else ""
@@ -408,10 +457,11 @@ def wick_send(args, **kwargs):
             wick_session, err = _spawn(args, hermes_session, switch)
             if err: return err
             st, body = prompt()
-        if st not in (200, 201, 202): return _err(st, body)
+        if st not in (0, 200, 201, 202): return _err(st, body)
         _remember(wick_session, hermes_session, sent=True, switch=switch)
+        waits = {} if st else {"queued": True, "note": "Wick is down; the bridge sends this when it is back. Do not resend."}
         _log(f"wick_send -> {wick_session} hermes={hermes_session}")
-        return json.dumps({"ok": True, "wick_session": wick_session, "hermes_session": hermes_session})
+        return json.dumps({"ok": True, "wick_session": wick_session, "hermes_session": hermes_session, **waits})
     except Exception as e:
         return json.dumps({"ok": False, "error": str(e)})
 def wick_list_sessions(args, **kwargs):

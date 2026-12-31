@@ -19,6 +19,7 @@ Where the message lands (first match wins):
   default                   -> the most recently active human Hermes session; the Wick session
                                is then paired with it
   --open local-…            -> only open that chat in the gateway, send nothing
+  --create "Name"          -> only open the chat with that title (new if none has it) and print its id
   --new                     -> force a fresh "Wick Bridge" session instead
 
 The message text is prefixed with "Message from 🤖 Wick · <session title> (@wick):" unless --raw
@@ -292,6 +293,7 @@ def main():
     ap = argparse.ArgumentParser(add_help=True, description="Send a message to a Hermes session and optionally wait for the reply.")
     ap.add_argument("text", nargs="*", help="message for Hermes")
     ap.add_argument("--open", metavar="ID", default=None, help="only open this Hermes session in the gateway")
+    ap.add_argument("--create", metavar="TITLE", default=None, help="only open the chat with this title, new if none has it, and print its id")
     ap.add_argument("--timeout", type=float, default=240, help="seconds to wait for the reply (default 240)")
     ap.add_argument("--no-wait", action="store_true", help="do not wait for the reply")
     ap.add_argument("--title", default=None, help="named Hermes session (reused if it exists, created otherwise); default: most recent human session")
@@ -302,6 +304,9 @@ def main():
     args = ap.parse_args()
     if args.open:
         ensure_session(Bridge(), None, args.open, False)
+        return
+    if args.create:
+        print(create_session(Bridge(), args.create))
         return
     if not args.text:
         ap.error("text required")
@@ -314,17 +319,11 @@ def main():
     if not args.raw:
         text = (pairing.notice_prefix(title) if pairing else "Message from 🤖 Wick (@wick):\n") + text
     target = args.session or os.environ.get("HERMES_WAKE_SESSION")
+    if pairing and not (args.title or args.new) and (target or pairing.owner_of(wick, rows)):
+        asked, target = target, pairing._target(wick, rows, target)[-1]
+        if asked and asked != target:
+            print(f"hermes-wake: chat {asked} was deleted; using {target}", file=sys.stderr)
     b = Bridge()
-    owned = pairing and not (target or args.title or args.new)
-    while owned and (target := pairing.owner_of(wick, rows)):
-        reason = (b.call("session.resume", {"session_id": target}).get("error") or {}).get("message")
-        if reason not in ("not_found", "storage_unavailable"):
-            break
-        print(f"hermes-wake: paired chat {target} is gone ({reason}); trying the next chat", file=sys.stderr)
-        if reason == "storage_unavailable":  # deleted while loaded, or a fault: too vague to drop the pair
-            target = None
-            break
-        pairing._forget(target)
 
     sid = ensure_session(b, args.title, target, args.new)
     submission_id = uuid.uuid4().hex

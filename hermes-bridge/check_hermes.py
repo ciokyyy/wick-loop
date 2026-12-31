@@ -6,9 +6,11 @@
 It loads the Hermes source and the installed plugin in its own process. It sends nothing, writes nothing to a
 chat and does not need the gateway. It cannot see a gateway that still runs the old code: restart that first.
 """
+import contextlib
 import inspect
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import types
@@ -16,10 +18,11 @@ import types
 ROOT = next((a for a in sys.argv[1:] if not a.startswith("-")), "/root/.hermes/hermes-agent")
 
 
-def session_store(ctx, chat):
-    """The fields the plugin reads, from the chat that used the bridge last."""
-    assert chat, "no chat has used the bridge yet, so there is none to check with"
-    info = ctx.sessions.get(chat)
+def session_store(ctx):
+    """The fields the plugin reads, from the newest chat that is not deleted while this runs."""
+    chats = [row["session_id"] for row in ctx.sessions.list_sessions(limit=20)]
+    chat, info = next(((c, i) for c in chats if (i := ctx.sessions.get(c))), (None, None))
+    assert chat, "Hermes lists no chat to check with"
     info["source"], info["parent_session_id"]
     assert chat in ctx.sessions.lineage(chat), "lineage does not name the chat"
     for row in ctx.sessions.transcript(chat, limit=100): row["role"], row["text"], row["timestamp"]
@@ -60,7 +63,12 @@ def checks():
         assert local_live_for_route(gateway, have + "x") is None, "a closed chat is found"
     yield "route key of a chat, local_live_for_route", route
 
-    yield "ctx.sessions", lambda: session_store(ctx, bridge["_load_state"]().get("last_hermes_session"))
+    yield "ctx.sessions", lambda: session_store(ctx)
+
+    def database():
+        with contextlib.closing(sqlite3.connect(f"file:{bridge['HERMES_DB']}?mode=ro", uri=True)) as db:
+            db.execute("SELECT id, source, parent_session_id, session_key FROM sessions LIMIT 1").fetchall()
+    yield "Hermes database for wick-say", database
     yield "ctx.inject_message", lambda: inspect.signature(ctx.inject_message).bind("text", role="user", session_key="key")
 
     def tool_call():
@@ -72,10 +80,8 @@ def checks():
     yield "session_id in a tool call", tool_call
 
     def shell_names():
-        from agent.delegation_context import DELEGATED_CHILD_ENV_MARKER
         from gateway.session_context import _VAR_MAP
-        missing = {"HERMES_SESSION_ID", "HERMES_SESSION_CHAT_ID", "HERMES_CRON_SESSION"} - set(_VAR_MAP)
-        if DELEGATED_CHILD_ENV_MARKER != "HERMES_DELEGATED_CHILD_CONTEXT": missing.add("HERMES_DELEGATED_CHILD_CONTEXT")
+        missing = {"HERMES_SESSION_ID", "HERMES_SESSION_CHAT_ID"} - set(_VAR_MAP)
         assert not missing, f"not set by Hermes: {missing}"
     yield "shell variables for wick-say", shell_names
 

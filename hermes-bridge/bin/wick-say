@@ -93,11 +93,9 @@ def main():
     text = " ".join(args.text).strip()
     if not text:
         ap.error("no prompt text given")
-    chat = os.environ.get("HERMES_SESSION_CHAT_ID") or ""
-    # In a subagent's shell the session id is the subagent's own, the chat id its parent's.
-    child = bool(os.environ.get("HERMES_DELEGATED_CHILD_CONTEXT")) and chat.startswith("local-")
-    owner = chat if child else os.environ.get("HERMES_SESSION_ID") or chat
-    pairing = load_pairing() if owner else None
+    chat = os.environ.get("HERMES_SESSION_ID") or os.environ.get("HERMES_SESSION_CHAT_ID")
+    pairing = load_pairing() if chat else None
+    owner = pairing._hermes_session({"session_id": chat}) if pairing else chat  # a subagent's is its parent chat
     sid = args.session
     named = args.session or args.project or args.title or args.new
     if owner and not named:
@@ -141,7 +139,8 @@ def main():
                  f"add --no-wait to fire and forget.")
     res = req("POST", f"/api/sessions/{sid}/prompt", {"text": text, "origin": "hermes"})
     if pairing:
-        pairing._remember(sid, owner, sent=True, switch=not (child and named))
+        pairing._learn_route(owner)
+        pairing._remember(sid, owner, sent=True, switch=not named or owner == chat)
     print(f"sent to {sid}: {json.dumps(res)[:300] if res is not None else 'ok'}")
 
 
