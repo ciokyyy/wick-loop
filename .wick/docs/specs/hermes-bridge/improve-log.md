@@ -789,7 +789,22 @@ Evidence: `test_pairing.py` 90 tests OK in 54.0 s (7 new: reopen timeout, proxy 
 Open risks (still for Hermes/Claude): the listener has no auth token (loopback plus Origin/Host checks only); `wick-say`'s plain-shell path still hardcodes the daemon port.
 
 NEEDS HERMES: reload the gateway plugin, rerun `e2e.py` live, and review this commit.
-## State of the bridge (after iteration 18)
+## Iteration 19 (2026-12-31): check_hermes covers the bridge invariants; mid-turn delivery proven live; docs refreshed
+
+Implemented by muse-ember-1.1 (this Wick session, ses_4bf7e190cd4e); reviewed by Hermes (pending).
+
+- `check_hermes.py` (now 13 checks, still a few seconds): besides the private Hermes names it verifies `listener.lock` is held by the gateway (and not taken by the check process itself), `wick-brake status` reads brake limit/window (`7`/`60` under env override), the installed copies of the plugin and all three `bin/` helpers match `hermes-bridge/` (no drift), and the Wick daemon answers `/api/version` (prints the version).
+- `e2e.py` gains a mid-turn scenario: a Hermes chat runs a 25 s shell turn; a Wick message is posted to the listener while it is busy; after the turn the message is in the chat exactly once, and the chat quotes its exact text back in the next turn. Live result: posted at 0.56 s into a 29.75 s turn, delivered once after it.
+- Docs refreshed for behavior changed since iteration 14: spec README (e2e time and mid-turn scenario, check_hermes invariants), `hermes-bridge/README.md` (check_hermes scope), the Wick `hermes-bridge` SKILL (brake limit is configurable; `hermes_status` shows `brake_limit`/`brake_window`), and the installed Hermes reference note (listener owner is the flock holder, not "only the gateway"; configurable brake; `wick_status` fields; check/e2e descriptions). The Hermes `wick-sessions` SKILL itself makes no brake claims, so it needed no change.
+
+Files: `hermes-bridge/check_hermes.py`, `e2e.py`, spec `README.md`, `hermes-bridge/README.md`, `wick-plugin/skills/hermes-bridge/SKILL.md`, this log; the Hermes reference note was updated in place under `~/.hermes` (not in this repo).
+
+Evidence: `check_hermes.py` 13/13 OK rc=0 (prints `Wick daemon version: 0.0.230`). `e2e.py` OK live rc=0 (round trip 0.21/1.70/5.99 s; mid-turn posted 0.56 s, turn finished 29.75 s, delivered once, marker recalled exactly). `test_pairing.py` unchanged by this iteration (90 OK last run). `scripts/check` passed cleanly (rc=0, 37 s stage sum, detached run writing `/tmp/check19.rc`).
+
+Open risks: unchanged from iteration 18 (listener auth token decision; `wick-say` plain-shell hardcoded port).
+
+NEEDS HERMES: rerun `e2e.py` live and review this commit (Claude opus too, when available).
+## State of the bridge (after iteration 19)
 ### Solid
 
 - Pairing: a Wick session answers into the chat that owns it, also from Wick and Hermes
@@ -819,5 +834,5 @@ NEEDS HERMES: reload the gateway plugin, rerun `e2e.py` live, and review this co
 ### Next three improvements
 
 1. Decide on the remaining reviewer findings: a listener auth token (the cold-start resend was decided not a defect in iteration 18).
-2. Reload the gateway plugin after iteration 18, rerun `e2e.py`, and confirm the new paths are live.
-3. Review iteration 18 (Claude opus too, when available).
+2. Reload the gateway plugin after iteration 19, rerun `e2e.py`, and confirm the new paths are live.
+3. Review iteration 19 (Claude opus too, when available).

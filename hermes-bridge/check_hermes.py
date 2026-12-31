@@ -3,10 +3,13 @@
 
   check_hermes.py [Hermes source folder]     prints OK or broken per check; exit code 1 when one is broken
 
-It loads the Hermes source and the installed plugin in its own process. It sends nothing, writes nothing to a
+It also checks the bridge invariants: listener.lock held by the gateway, wick-brake readable, installed copies
+undrifted, Wick daemon answering. It loads the Hermes source and the installed plugin in its own process.
 chat and does not need the gateway. It cannot see a gateway that still runs the old code: restart that first.
 """
 import contextlib
+import fcntl
+import filecmp
 import inspect
 import json
 import os
@@ -90,6 +93,47 @@ def checks():
         missing = {"session.resume", "session.create", "session.most_recent", "prompt.submit"} - set(server._methods)
         assert not missing, f"unknown methods: {missing}"
     yield "gateway methods for hermes-wake", rpc
+
+    def lock_owner():
+        path = os.path.join(bridge["STATE_DIR"], "listener.lock")
+        assert os.path.exists(path), f"no listener.lock at {path}"
+        assert not holder.get("owns_port"), "this check process took listener.lock: the gateway is not running it"
+        with open(path, "a+") as fh:
+            try:
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                return  # held by the gateway: single owner live
+            fcntl.flock(fh, fcntl.LOCK_UN)
+        raise AssertionError("listener.lock is free: no process owns port 9177 (gateway down or not reloaded)")
+    yield "listener.lock held by the gateway", lock_owner
+
+    def brake_helper():
+        exe = os.path.expanduser("~/.local/bin/wick-brake")
+        assert os.path.isfile(exe), f"wick-brake not installed at {exe} (run install.sh)"
+        env = {**os.environ, "WICK_BRIDGE_BRAKE_MAX": "7", "WICK_BRIDGE_BRAKE_WINDOW": "60"}
+        out = subprocess.run([exe, "status"], env=env, capture_output=True, text=True, timeout=15)
+        assert out.returncode == 0, f"wick-brake status rc={out.returncode}: {out.stderr.strip()[-200:]}"
+        status = json.loads(out.stdout)
+        assert status.get("brake_limit") == 7 and status.get("brake_window") == 60, status
+        assert "braked" in status and "brake_reason" in status, status
+    yield "wick-brake installed, brake limit/window readable", brake_helper
+
+    def no_drift():
+        here = os.path.dirname(os.path.abspath(__file__))
+        pairs = [(os.path.join(here, "hermes-plugin/__init__.py"), os.path.expanduser("~/.hermes/plugins/wick-bridge/__init__.py")),
+                 (os.path.join(here, "bin/hermes-wake"), os.path.expanduser("~/.local/bin/hermes-wake")),
+                 (os.path.join(here, "bin/wick-say"), os.path.expanduser("~/.local/bin/wick-say")),
+                 (os.path.join(here, "bin/wick-brake"), os.path.expanduser("~/.local/bin/wick-brake"))]
+        drift = [i for s, i in pairs if not os.path.isfile(i) or not filecmp.cmp(s, i, shallow=False)]
+        assert not drift, f"installed copy differs or is missing: {drift} (run hermes-bridge/install.sh)"
+    yield "installed copies match hermes-bridge/ (no drift)", no_drift
+
+    def daemon_version():
+        raw = bridge["_OPEN"].open(bridge["WICK_API"] + "/api/version", timeout=5).read().decode()
+        version = json.loads(raw).get("version")
+        assert version, f"/api/version answered {raw[:120]!r}"
+        print(f"Wick daemon version: {version}", file=sys.stderr)
+    yield "Wick daemon reachable, version reported", daemon_version
 
 
 def main():

@@ -1,7 +1,7 @@
 """Live round trip of the bridge. Run: python3 e2e.py [Wick model]
 
 wick_send (this process) -> Wick -> hermes_send -> listener in the gateway -> Hermes chat -> wick_send (gateway) -> Wick.
-Uses one throwaway Hermes chat and one throwaway Wick session, and removes both. Costs one short turn on each side.
+Also: a Wick message that arrives while the Hermes chat is mid-turn is queued, delivered after the turn, once.
 """
 import fcntl
 import os
@@ -95,11 +95,44 @@ def live_checks():
             print("WARNING: listener.lock free (gateway not reloaded on the new plugin yet)")
 
 
+
+def mid_turn(ids):
+    """A Wick message arriving while the Hermes chat is mid-turn is queued, delivered after the turn, once."""
+    token2, marker, done = TOKEN + "-mid", f"MIDTURN-{TOKEN}", f"TURN1DONE-{TOKEN}"
+    exe = os.path.expanduser("~/.local/bin/hermes-wake")
+    ids["chat"] = chat = wake.ensure_session(wake.Bridge(), token2, None, True)
+    status, body = plugin._wick("POST", "/api/sessions", {"projectId": plugin.DEFAULT_PROJECT, "title": token2, "model": MODEL})
+    assert status == 201, (status, body)
+    ids["wick"] = wick = json.loads(body)["id"]
+    plugin._remember(wick, chat)
+    print(f"mid-turn chat {chat}\nmid-turn wick {wick}")
+    turn = subprocess.Popen([exe, "--session", chat, "--timeout", "240",
+                             f"Run this with your shell tool: sleep 25. Then reply with exactly: {done}"],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    start = time.time()
+    wait("mid-turn start", lambda: any("sleep 25" in (t or "") for r, t, _ in hermes_rows(chat) if r == "user"))
+    assert not any(done in (t or "") for r, t, _ in hermes_rows(chat) if r == "assistant"), "the turn finished before the Wick message arrived; rerun"
+    request = urllib.request.Request(f"http://127.0.0.1:{plugin.PORT}/incoming", headers={"Content-Type": "application/json"},
+                                     data=json.dumps({"wick_session": wick, "text": marker}).encode())
+    with urllib.request.urlopen(request, timeout=10) as response: posted = json.load(response)
+    print(f"mid-turn message posted  {time.time() - start:6.2f} s ({posted})")
+    out = turn.communicate(timeout=300)[0]
+    print(f"mid-turn turn finished  {time.time() - start:6.2f} s")
+    wait("mid-turn message in the chat", lambda: sum(r == "user" and marker in (t or "") for r, t, _ in hermes_rows(chat)) == 1)
+    print("mid-turn message delivered once, after the turn")
+    again = subprocess.run([exe, "--session", chat, "--timeout", "240",
+                            "While you were busy a message arrived from Wick. Reply with its exact text and nothing else."],
+                           capture_output=True, text=True, timeout=300)
+    assert marker in again.stdout, again.stdout[-500:]
+    print("Hermes received the mid-turn message")
+
+
 def main():
     subprocess.run([f"{BRIDGE}/install.sh", "--check"], check=True)  # the gateway runs the installed copy
     live_checks()
     last = plugin._load_state().get("last_hermes_session")
     chat = wick = None
+    mid = {}
     try:
         chat = wake.ensure_session(wake.Bridge(), TOKEN, None, True)
         status, body = plugin._wick("POST", "/api/sessions", {"projectId": plugin.DEFAULT_PROJECT, "title": TOKEN, "model": MODEL})
@@ -107,18 +140,21 @@ def main():
         wick = json.loads(body)["id"]
         print(f"chat {chat}\nwick {wick} on {MODEL}")
         run(chat, wick)
+        mid_turn(mid)
         print("OK")
     finally:
         # Chat first: a Hermes turn that finds its Wick session gone starts a new one.
-        if chat: wait("deletion of the Hermes chat (refused while its turn runs)", lambda: subprocess.run(
-            ["hermes", "sessions", "delete", "--yes", chat], capture_output=True).returncode == 0)
-        if wick: print("delete Wick session:", plugin._wick("DELETE", f"/api/sessions/{wick}")[0])
+        for c, w in ((chat, wick), (mid.get("chat"), mid.get("wick"))):
+            if c: wait("deletion of the Hermes chat (refused while its turn runs)", lambda c=c: subprocess.run(
+                ["hermes", "sessions", "delete", "--yes", c], capture_output=True).returncode == 0)
+            if w: print("delete Wick session:", plugin._wick("DELETE", f"/api/sessions/{w}")[0])
         with plugin._edit_state() as s:
-            for w in [w for w, pair in s["pairs"].items() if pair["hermes_session"] == chat]:
-                del s["pairs"][w]
-                if w != wick: print("the chat also used Wick session", w, "- check and delete it by hand")
-            for part in ("active", "routes", "pending"): s[part].pop(chat, None)
-            if s.get("last_hermes_session") == chat: s["last_hermes_session"] = last
+            for c, w in ((chat, wick), (mid.get("chat"), mid.get("wick"))):
+                for x in [x for x, pair in s["pairs"].items() if pair["hermes_session"] == c]:
+                    del s["pairs"][x]
+                    if x != w: print("the chat also used Wick session", x, "- check and delete it by hand")
+                for part in ("active", "routes", "pending"): s[part].pop(c, None)
+            if s.get("last_hermes_session") in (chat, mid.get("chat")): s["last_hermes_session"] = last
 
 
 if __name__ == "__main__":

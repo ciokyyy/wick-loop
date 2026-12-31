@@ -18,7 +18,7 @@ This folder is the source. Hermes and Wick run the installed copies:
 4. Run `python3 .wick/docs/specs/hermes-bridge/e2e.py`. It tests the installed copies live.
 
 After each Hermes update, once the gateway runs the new code: run `hermes-bridge/check_hermes.py`. It checks the private
-Hermes names the bridge uses, prints `OK` or `broken` per name, and exits 1 if one is broken. It runs from this folder and
+Hermes names the bridge uses plus the invariants it guarantees (`listener.lock` held by the gateway, `wick-brake` status readable, installed copies undrifted, Wick daemon version), prints `OK` or `broken` per check, and exits 1 if one is broken. It runs from this folder and
 is not installed. When all is OK, run step 4 too.
 
 Not in this folder, needed on a new host:
