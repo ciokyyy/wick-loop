@@ -804,7 +804,34 @@ Evidence: `check_hermes.py` 13/13 OK rc=0 (prints `Wick daemon version: 0.0.230`
 Open risks: unchanged from iteration 18 (listener auth token decision; `wick-say` plain-shell hardcoded port).
 
 NEEDS HERMES: rerun `e2e.py` live and review this commit (Claude opus too, when available).
-## State of the bridge (after iteration 19)
+## Iteration 20 (2026-12-31): fresh-eyes review of iterations 17-19; findings only, no fixes
+
+Implemented by muse-ember-1.1 (this Wick session, ses_4bf7e190cd4e); reviewed by Hermes (pending). Read-only review by a fresh-context scout subagent (ses_d412c6d2f835, tier=top; `spawn` has no model parameter, so the underlying model is not verified as opus-5-6) of `git diff e400683..HEAD` over the plugin, `wick-say`, `hermes-wake`, `check_hermes.py` and their tests. 9 concrete defects (2 high, 4 medium, 3 low); no code changed this iteration, per brief.
+
+High:
+- `hermes-plugin/__init__.py:517-520` (`_check_starts` 545-554): `_start_failure` returns `None` both for "prompt is in history" and for a failed/non-JSON `/history` check. Past 130 s (`START_S + 10`) `_check_starts` settles on `None`, so a queued prompt older than 130 s (inside the 3600 s `LATE_S` window) is removed from `starting` and falsely reported as accepted on a single transient `/history` error; younger prompts skip the `busy` mark and can be overtaken out of order. No `isinstance(page, list)` check either: a 200 `{}` returns False and reposts, a non-empty dict or `null` raises TypeError and aborts `_check_starts`.
+- `hermes-plugin/__init__.py:682-690`: the `handle_incoming` brake peek tests `seen` without the `RESEND_S` (120 s) expiry (pruning runs only in `_deliver`, line 398) and `claimed` omits the `last_hermes_session` fallback that `_target` uses (line 225). A resend past 120 s, or an unpaired session falling back to a braked deleted `last_hermes_session`, bypasses the pre-target gate and triggers `_successor`; within 120 s, a braked+deleted `claimed` with an unbraked Wick session lets the exemption create a successor whose new chat id changes `msg` (line 695), so `_deliver` neither dedupes nor brakes it. Braked loops still create successors and can deliver into the fresh unbraked one.
+
+Medium:
+- `hermes-plugin/__init__.py:260-290`: `_flush`/`_successor` race. `_flush` reads lineage/`_gone` once before `flush_locks[chat]`, and `_successor` migrates `pending[chat]` without taking that lock; `injected` is keyed `(msg, at)` only, not by chat. Deletion mid-flush: the flush injects into the deleted chat (returns True while dropping text, line 195) and marks the key injected, so a concurrent `_flush(new)` dequeues it unsent (loss); or the successor runs after a live send and before dequeue, and the message is sent twice. Stale `ids` across a slow flush can also target a pre-compaction id.
+- `bin/hermes-wake:341-346,365` with `hermes-plugin/__init__.py:362-367`: `claimed` is computed even with `--title`/`--new` (line 365 charges `None` then), and `--session` combined with `--title`/`--new` sends to `--session` (line 272) uncharged. For an unpaired Wick session `claimed` is None, so `session.most_recent` (line 353) is never peeked before `prompt.submit`; and `_brake`'s early return when one id is full drops the other id's count on post-send charges (plugin line 599, `wick-say` 168/173/180, `hermes-wake` 365).
+- `bin/hermes-wake:262-267`: `_persist_bridge_session` writes a fixed `bridge-session.json.tmp` with no lock; concurrent `hermes-wake` runs creating the bridge chat race on it (an `os.replace` can publish a truncated file, or the other's fails with FileNotFoundError).
+- `check_hermes.py:121-129`: `no_drift` compares only 4 of the 8 files `install.sh` installs; `wick-plugin/bin/hermes_bridge_mcp.py`, `wick-plugin/plugin.json`, the Wick SKILL.md and `hermes-plugin/plugin.yaml` drift silently passes.
+
+Low:
+- `bin/wick-say:120,159-166`: with `--project`/`--title` reusing a session, `sid` is None at the first peek (line 120 peeks `(owner, None)`, dropping the lineage root used later), line 163 discards the `sid` brake warning, and the start is persisted (line 162) before the second brake check (line 165 removes it on refusal): a concurrent sender can queue behind a refused entry, and a kill in that window leaves it for `_check_starts` to post.
+- `hermes-plugin/__init__.py:738-740`: `max(0, int(...))` clamps a negative Content-Length to 0, so the `n < 0` rejection is dead and such requests get `400 bad json` instead of `400 bad Content-Length`. (The oversize 413-from-header and bounded drain are correct; the 413 is sent before draining.)
+- `check_hermes.py:6-8,37-41,97-107`: the docstring still says the check "does not need the gateway" (with a broken fragment), contradicting `lock_owner`, which fails when the gateway is down; and `discover_plugins()` starts `_retry_pending` before the holder handle is cleared, so a narrow race can make `lock_owner`'s second open hit EAGAIN on its own process's lock and falsely pass while the gateway is down.
+
+Cleared by the reviewer: the `_successor` literal-`None` guard (note `hermes-wake:288,300` `ensure_session` still does not guard a None `create_session` result before persisting), `_reopen` TimeoutExpired, the proxy-free opener, session-id URL-quoting at both call sites, the log tail line cut, the listener 413 + bounded drain, and the `brake_helper`/`daemon_version` checks.
+
+Files: this log only (no code changes, per brief).
+
+Evidence: review report from ses_d412c6d2f835 recorded above. `scripts/check` passed cleanly (rc=0, 38 s stage sum, detached run writing `/tmp/check20.rc`).
+
+NEEDS HERMES: pick the fix order (suggest the two highs first), review this log commit, and a Claude opus pass when available.
+
+## State of the bridge (after iteration 20)
 ### Solid
 
 - Pairing: a Wick session answers into the chat that owns it, also from Wick and Hermes
@@ -831,8 +858,9 @@ NEEDS HERMES: rerun `e2e.py` live and review this commit (Claude opus too, when 
 - The listener has no token, and agent text reaches Hermes in the user role.
 - Not tested live: messaging chats (Telegram is not configured on this Hermes).
 
+- Iteration 20 fresh-eyes review: 2 high, 4 medium, 3 low findings open in the changed code (see above); not fixed yet.
 ### Next three improvements
 
-1. Decide on the remaining reviewer findings: a listener auth token (the cold-start resend was decided not a defect in iteration 18).
-2. Reload the gateway plugin after iteration 19, rerun `e2e.py`, and confirm the new paths are live.
-3. Review iteration 19 (Claude opus too, when available).
+1. Fix the iteration 20 findings, the two highs first (`_start_failure` dropping old queued prompts; `handle_incoming` brake bypass), with tests.
+2. Decide on a listener auth token.
+3. Review iteration 20 (Claude opus too, when available).
