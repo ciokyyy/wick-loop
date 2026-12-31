@@ -111,7 +111,7 @@ class Pairing(unittest.TestCase):
         self.p.LOG_PATH = os.path.join(self.dir.name, "bridge.log")
         self.p.WICK_API = f"http://127.0.0.1:{self.wick.server_port}"
         self.ctx = FakeCtx()
-        self.p._holder().update(ctx=self.ctx, started=True, injected=set(), reopened={})
+        self.p._holder().update(ctx=self.ctx, started=True, injected=set(), reopened={}, epoch=0, epoch_reopened={})
         if self.p._holder().get("lock_fd") is not None: self.p._holder()["lock_fd"].close()
         self.p._holder().pop("lock_fd", None); self.p._holder().pop("owns_port", None)
         self.p.HERMES_WAKE = "/bin/false"
@@ -466,7 +466,7 @@ class Pairing(unittest.TestCase):
         s = socket.create_connection(("127.0.0.1", self.p.PORT), timeout=3)
         s.sendall(b"POST /incoming HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nX-Bridge-Token: caf\xe9\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
         answer = b""
-        while b"401" not in answer:
+        while b"unauthorized" not in answer:  # headers can arrive without the body
             chunk = s.recv(4096)
             if not chunk: break
             answer += chunk
@@ -558,6 +558,22 @@ class Pairing(unittest.TestCase):
         with mock.patch.dict(os.environ, {"HERMES_HOME": self.dir.name}):
             p2 = load(PLUGIN, "plugin_hermes_home")
         self.assertEqual(p2.STATE_DIR, os.path.join(self.dir.name, "wick-bridge"))
+
+    def test_a_previous_loads_thread_cannot_mark_the_new_loads_epoch(self):
+        p_old = self.p
+        p_old.RETRY_S = 0.02
+        p_old.register(mock.Mock())  # load N binds its epoch (setUp reset the holder to 0)
+        p_new = load(PLUGIN, "plugin_new_load")
+        for k in ("STATE_DIR", "STATE_PATH", "LOG_PATH", "WICK_API", "HERMES_WAKE", "HERMES_DB", "PORT", "RETRY_S"):
+            setattr(p_new, k, getattr(p_old, k))
+        p_new.register(mock.Mock())  # load N+1 binds the next epoch; load N's thread is superseded
+        h = p_new._holder()
+        h["ctx"] = self.ctx
+        self.addCleanup(h.update, handle=None)
+        self.assertFalse(p_old._due("chatA"))  # a superseded load marks nothing...
+        self.assertTrue(p_new._due("chatA"))   # ...so the new load is not throttled by it
+        self.assertFalse(p_new._due("chatA"))  # its own mark throttles
+        self.assertEqual([k for k in h.get("epoch_reopened", {}) if k[0] != 2], [])
 
     def test_a_reload_does_not_wait_out_the_old_threads_reopen_throttle(self):
         a = self.send("chatA")["wick_session"]

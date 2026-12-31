@@ -53,6 +53,8 @@ _UNKNOWN = object()  # _start_failure could not read Wick's history: neither sen
 # listener's behaviour without rebinding the port: the listener thread started by the FIRST load
 # dispatches every request to holder["serve"], which each reload replaces. Survives re-imports
 # because it hangs off the `sys` module.
+_EPOCH = 0  # this load's epoch, bound in register(): a superseded load's thread marks nothing in _due
+
 def _holder():
     h = getattr(sys, "_wick_bridge_live", None)
     if not isinstance(h, dict):
@@ -312,14 +314,13 @@ def _reopen(chat):
 
 def _due(chat):
     """At most one hermes-wake per REOPEN_S and chat from the retry thread.
-    Marks are keyed by the holder's epoch, bumped in register(): a previous load's thread may finish its tick after
-    a reload and mark again (in its own dict), and that must not throttle this load's thread."""
-    h = _holder()
-    epoch = h.get("epoch", 0)
-    tried = h.setdefault("epoch_reopened", {})
-    if time.time() - tried.get((epoch, chat), 0) < REOPEN_S: return False
-    tried[(epoch, chat)] = time.time()
-    for k in [k for k in tried if k[0] != epoch]: del tried[k]
+    Each load binds its own epoch in register() and marks are keyed by it. A superseded load's thread, finishing its
+    tick after a reload, marks nothing (its _EPOCH is no longer the holder's), so it cannot throttle the new load."""
+    if _EPOCH != _holder().get("epoch", 0): return False
+    tried = _holder().setdefault("epoch_reopened", {})
+    if time.time() - tried.get((_EPOCH, chat), 0) < REOPEN_S: return False
+    tried[(_EPOCH, chat)] = time.time()
+    for k in [k for k in tried if k[0] < _EPOCH]: tried.pop(k, None)
     return True
 
 def _own_port():
@@ -849,11 +850,13 @@ def _schema(name, description, props, required=None):
             "required": required or []}}
 
 def register(ctx):
+    global _EPOCH
     h = _holder()
     h["ctx"] = ctx
     h["handle"] = handle_incoming
     h["serve"] = _serve
     h["epoch"] = h.get("epoch", 0) + 1  # this load's reopen marks start clean; a previous load's thread cannot throttle it
+    _EPOCH = h["epoch"]
     threading.Thread(target=_retry_pending, daemon=True, name="wick-bridge-retry").start()
     try:
         ctx.register_tool(

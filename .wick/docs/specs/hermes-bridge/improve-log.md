@@ -945,7 +945,31 @@ Evidence: test_pairing.py 115 tests OK (new: epoch marks do not throttle across 
 
 NEEDS HERMES: review this commit and reload the plugin + MCP (new Wick sessions) so the epoch marks and token-path alignment are live.
 
-## State of the bridge (after iteration 26)
+## Iteration 27 — last fresh-eyes review (79ac8fa), epoch race fixed, loop stop
+
+Implementer: muse-ember-1.1 (this Wick session). Reviewer: scout subagent ses_7ee149350b1f, tier top, fresh context, read-only (spawn has no model parameter, so the requested claude-opus-5-6 is NOT verified); Hermes/Claude review of the fix pending.
+
+Findings: 1 high, 4 medium, 3 low.
+- HIGH fixed: between two loads running iteration-26 code, the old load's `_retry_pending` thread finishing its tick after a reload read the NEW holder epoch in `_due` and marked the new epoch, throttling the new load for REOPEN_S; concurrent prunes could also raise KeyError after marking. Fix: each load binds its own epoch in a module global `_EPOCH` at `register()`; a superseded load's `_due` returns False and marks nothing; pruning uses `pop(k, None)` for older epochs only. Regression test with two distinct module loads (`test_a_previous_loads_thread_cannot_mark_the_new_loads_epoch`); the iteration-26 test only wrote the legacy dict and masked this. `setUp` now also resets `epoch`/`epoch_reopened` (holder leaked them across tests). One flaky raw-socket read in the non-ASCII token test (loop stopped at the 401 header before the body) now reads to the body marker; the assertion is unchanged.
+- Mediums logged, not fixed: unset-HERMES_HOME defaults disagree (install.sh `$HOME/.hermes` vs plugin/MCP literal `/root/.hermes` — fine for root on this host, wrong for other users); install.sh empty-token takeover can race `bridge_token()`'s briefly-empty O_EXCL create and unlink a live token, non-EEXIST `ln` failures are misreported, and `$tmp` can leak if `rm` fails; a pre-existing non-empty token skips the 64-char verification in install and `--check`; the MCP missing-token early return blocks the very POST whose `_serve` would recreate the token (`bridge_token()` is not called at listener start), so "reload the plugin" alone does not recreate a deleted token — run install.sh or POST once through another client.
+- Lows logged, not fixed: MCP `os.path.isfile` swallows PermissionError (unreadable token reported as missing); install.sh token pipeline has no pipefail, so a failed `head`/`od` can link an empty tmp before the length check fails; the reload-throttle test still seeds only the legacy dict (the new two-load test covers the real race).
+
+Files: hermes-bridge/hermes-plugin/__init__.py, test_pairing.py, spec README.md (test count), improve-log.md.
+
+Evidence: test_pairing.py 116 tests OK (one new two-load test; first full run had the one raw-read flake, green after the read fix). install.sh rc=0. check_hermes.py rc=0. e2e.py OK live (first delivery 3.71 s; gateway still runs the iteration 26 plugin load until Hermes reloads). scripts/check passed cleanly (rc=0, 36 s stage sum, harness background run).
+
+### Loop stop
+
+The night loop ends around 08:30 CET after this iteration; no further bridge iterations are scheduled. The State section below is the current truth.
+
+What a human should do next:
+1. Review the local-only commits in this repo (`git log --oneline` — bridge iterations plus the core/web commits incl. 0.0.230) and push them when ready; a rebuild from a clean checkout without them loses `hermes_send`.
+2. When a messaging chat (e.g. Telegram) is configured, run one live Wick→Hermes and Hermes→Wick exchange on it and note the result here; that route path is still offline-only.
+3. Token rotation when wanted: write a new 64-hex secret (`head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'`) into `~/.hermes/wick-bridge/token`, `chmod 600` it, reload the Hermes plugin — clients read the file per call, so no Wick restart is needed. Verify with check_hermes (token checks) and e2e. Recovery from a lost token: delete the file and run install.sh (or reload + one POST).
+
+NEEDS HERMES: review this commit and reload the plugin so the per-load epoch binding is live in the gateway.
+
+## State of the bridge (after iteration 27)
 
 ### How it works (one screen)
 
@@ -962,7 +986,7 @@ Full flow: spec README, "How the bridge works".
 - Delivery to closed or deleted chats survives reloads and restarts; a reload's first tick is immediate and no longer waits out the old thread's reopen throttle (iteration 23); reopen marks are epoch-keyed since iteration 26, so even a mark from the old thread finishing its tick cannot throttle the new load.
 - Pairing, dedupe and sending order hold in both directions. `wick_send` returns in about 1 s, saves the prompt first, and reports a late failure; a parent is told once when its subagent died with the daemon (0.0.230 installed, iteration 13).
 - One process owns the listener (flock); POSTs are token-gated, bodies over 64 KiB are refused from the header, and only local JSON clients pass.
-- Everything lives in `hermes-bridge/` with an install script and drift check; `check_hermes.py` runs 16 checks, `test_pairing.py` 115 offline tests, `e2e.py` the live round trip incl. mid-turn delivery and a latency line.
+- Everything lives in `hermes-bridge/` with an install script and drift check; `check_hermes.py` runs 16 checks, `test_pairing.py` 116 offline tests, `e2e.py` the live round trip incl. mid-turn delivery and a latency line.
 - Both UIs mark bridge messages; the wire formats are covered by tests and stable.
 
 ### Risky
@@ -976,6 +1000,6 @@ Full flow: spec README, "How the bridge works".
 
 ### Next three improvements
 
-1. Fresh-eyes review of the iteration 25 diff (token hardening, daemon version floor).
+1. Fresh-eyes review of the iteration 27 diff (per-load epoch binding), when the loop next runs.
 2. Land the local core/web commits in a release: 0.0.230 is installed and check_hermes asserts it, but a rebuild from a clean checkout would still lose `hermes_send`.
 3. One live messaging-chat test once a non-local chat (e.g. Telegram) is configured; until then that route path is offline-only.
