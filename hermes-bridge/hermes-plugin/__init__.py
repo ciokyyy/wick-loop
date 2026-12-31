@@ -835,6 +835,7 @@ def register(ctx):
     h["ctx"] = ctx
     h["handle"] = handle_incoming
     h["serve"] = _serve
+    h.pop("reopened", None)  # a reload must not wait out the old thread's REOPEN_S throttle
     threading.Thread(target=_retry_pending, daemon=True, name="wick-bridge-retry").start()
     try:
         ctx.register_tool(

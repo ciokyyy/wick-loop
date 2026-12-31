@@ -877,7 +877,24 @@ Open risks: the token is read per call, so a gateway running the old load keeps 
 
 NEEDS HERMES: review this commit, reload the plugin, then check_hermes should read 16/16 and e2e pass on the token gate.
 
-## State of the bridge (after iteration 22)
+## Iteration 23 — first-send-after-reload latency
+
+Implementer: muse-ember-1.1 (this Wick session). Reviewer: Hermes (Claude pending).
+
+What changed:
+- The 32.17 s first `hermes_send` after the iteration 22 reload, probed offline (fake chats closed by the "reload", fake `hermes-wake --open` with timed delays, a fresh module re-registered on the shared holder, real RETRY_S unless noted): first tick after register with a live chat 0.03 s; five sends queued pre-reload delivered 0.06–0.11 s after it; a cold `--open` delays delivery 1:1 (3 s fake → 3.05 s), bounded by its 30 s subprocess timeout — gateway-side, by design. But a `_due` reopen mark made by the old thread just before the reload delayed delivery by the full REOPEN_S (6.06 s at REOPEN_S=6) even with an instant `--open`: the mark lives in the holder and survives the reload, so the new thread's first reopen waits out the old thread's throttle (up to 60 s). The 32 s e2e run fits a mark ~28 s old at reload.
+- Fix: `register()` pops the holder's `reopened` marks, so a reload's first tick can reopen at once. The old thread, if mid-tick at the reload, finishes its own chain and delivers anyway; at worst both threads open the same chat once (session.resume is idempotent).
+- e2e prints a `latency: first delivery X s` line, so a future post-reload stall is visible in the output itself.
+
+Files: hermes-bridge/hermes-plugin/__init__.py, test_pairing.py (test_a_reload_does_not_wait_out_the_old_threads_reopen_throttle), e2e.py, README.md, improve-log.md.
+
+Evidence: test_pairing.py 106 tests OK (1 new). install.sh rc=0. check_hermes.py rc=0, every check OK. e2e.py OK live with the latency line (first delivery 3.82 s; the gateway still ran the iteration 22 load — the fix takes effect on the next reload). scripts/check passed cleanly (rc=0, 38 s stage sum, harness background run).
+
+Open risks: a cold `--open` after a reload can still take up to its 30 s timeout, once per chat; that is gateway latency, not bridge waiting, and the throttle now starts at the reload instead of before it.
+
+NEEDS HERMES: review this commit, reload the plugin, and watch the e2e latency line on the first send after the reload.
+
+## State of the bridge (after iteration 23)
 ### Solid
 
 - Pairing: a Wick session answers into the chat that owns it, also from Wick and Hermes
@@ -907,6 +924,6 @@ NEEDS HERMES: review this commit, reload the plugin, then check_hermes should re
 - Iteration 20 findings fixed in iteration 21 (see above).
 ### Next three improvements
 
-1. Fresh-eyes review of the iteration 21 diff.
+1. Fresh-eyes review of the iteration 23 diff.
 2. Fresh-eyes review of the iteration 22 diff.
 3. Review iteration 20 (Claude opus too, when available).

@@ -446,6 +446,33 @@ class Pairing(unittest.TestCase):
         self.assertEqual(self.p._load_state()["pending"], {})
         self.assertTrue(self.p._listening())
 
+    def test_a_reload_does_not_wait_out_the_old_threads_reopen_throttle(self):
+        a = self.send("chatA")["wick_session"]
+        self.ctx.closed.add("chatA")  # the reload closed the chat; only --open, then the client send, can deliver
+        delivered = os.path.join(self.dir.name, "delivered.txt")
+        fake = os.path.join(self.dir.name, "hermes-wake")
+        with open(fake, "w") as f:
+            f.write("#!/usr/bin/env python3\nimport sys\n"
+                    "if sys.argv[1] == '--open': sys.exit(0)\n"
+                    f"open({delivered!r}, 'a').write(sys.argv[-1] + chr(10))\n")
+        os.chmod(fake, 0o755)
+        self.p.HERMES_WAKE = fake
+        with socket.create_server(("127.0.0.1", 0)) as port: self.p.PORT = port.getsockname()[1]
+        self.p._holder()["started"] = False
+        self.p.REOPEN_S = 30  # without the reset, the new thread waits this long to reopen
+        self.p.RETRY_S = 0.02
+        code, reply = self.post(a, "after-reload")
+        self.assertEqual((code, reply["queued"]), (200, True))
+        self.p._holder().setdefault("reopened", {})["chatA"] = time.time()  # the old thread tried just before the reload
+        self.addCleanup(self.p._holder().update, handle=None)
+        self.p.register(mock.Mock())  # a reload: register runs again on the shared holder
+        self.p._holder()["ctx"] = self.ctx
+        for _ in range(75):
+            if os.path.exists(delivered): break
+            time.sleep(0.02)
+        self.assertTrue(os.path.exists(delivered), "delivered within 1.5 s of the reload, not after REOPEN_S")
+        with open(delivered) as f: self.assertIn("after-reload", f.read())
+
     def test_hermes_wake_open_sends_nothing(self):
         cli, calls = load(HERMES_WAKE, "hermes_wake_under_test"), []
         bridge = types.SimpleNamespace(call=lambda method, params: calls.append((method, params)) or {"result": {}})

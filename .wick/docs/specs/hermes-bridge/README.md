@@ -156,7 +156,7 @@ as `{"ok": false, "error": "<status> <body[:200]>"}` (never raise into the agent
   Chat not loaded in the gateway, or injection refused → 200 with `"queued": true` as well. A thread retries
   (it runs in every process that registers the plugin, gateway or not, so no `_gateway_runner_ref` is needed for it)
   every 5 s, also after a restart or reload. Do not resend. Hermes closes a chat about 5 minutes after its last turn when
-  no client views it, so the thread first opens a local chat with `hermes-wake --open <id>`, at most once a minute per chat.
+  no client views it, so the thread first opens a local chat with `hermes-wake --open <id>`, at most once a minute per chat; a plugin reload resets that throttle, so its first tick can reopen at once (iteration 23).
   Still not delivered in the open chat (a Hermes update renamed a private name) → the thread sends it with
   `hermes-wake --raw`, as a gateway client like the desktop app. Log line `client hermes=<id> rc=0`.
   Same message id again while it waits, or within 120 s → 200 with `"duplicate": true`; nothing is sent. The id is a

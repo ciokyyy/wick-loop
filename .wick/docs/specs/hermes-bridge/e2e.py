@@ -57,7 +57,8 @@ def run(chat, wick):
 
     notice, at = wait("message in the Hermes chat", lambda: next(
         ((text, at) for role, text, at in hermes_rows(chat) if role == "user" and TOKEN in (text or "")), None))
-    print(f"hermes_send delivered  {at - start:6.2f} s")
+    delivered_s = at - start
+    print(f"hermes_send delivered  {delivered_s:6.2f} s")
     with open(MESSAGE_TSX, encoding="utf-8") as f: regex = re.search(r"AGENT_MESSAGE_RE =\s*(/\^.*/u)", f.read()).group(1)
     sender = subprocess.run(["node", "-e", f"console.log({json.dumps(notice)}.match({regex})?.slice(1, 3).join(' @'))"],
                             capture_output=True, text=True, check=True).stdout.strip()
@@ -74,6 +75,7 @@ def run(chat, wick):
         (e for e in wick_events(wick) if isinstance(e["data"], dict) and str(e["data"].get("text")).startswith(f"pong-{TOKEN}")
          and f"from Hermes session {chat}." in e["data"]["text"]), None))
     print(f"Hermes answered        {pong['at'] / 1000 - start:6.2f} s")
+    print(f"latency: first delivery {delivered_s:.2f} s")
     assert plugin.owner_of(wick, plugin._wick_rows()) == chat
     assert sum(role == "user" and TOKEN in (text or "") for role, text, _ in hermes_rows(chat)) == 1
 
