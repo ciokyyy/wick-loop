@@ -1,0 +1,304 @@
+"""Sticky Hermes<->Wick pairing. Run: python3 test_pairing.py [plugin __init__.py]
+
+Uses a fake Wick API, a fake Hermes ctx and a temporary state file; touches nothing live.
+"""
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import types
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
+
+PLUGIN = sys.argv.pop(1) if len(sys.argv) > 1 and sys.argv[1].endswith(".py") else "/root/.hermes/plugins/wick-bridge/__init__.py"
+WICK_SAY = "/root/.local/bin/wick-say"
+HERMES_WAKE = "/root/.local/bin/hermes-wake"
+MESSAGE_TSX = "/root/.hermes/hermes-agent/apps/desktop/src/components/assistant-ui/thread/user-message.tsx"
+
+
+def load(path, name):
+    loader = importlib.machinery.SourceFileLoader(name, path)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+    sys.dont_write_bytecode = True
+    loader.exec_module(module)
+    return module
+
+
+class FakeWick(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def reply(self, code, obj):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def do_GET(self): self.reply(200, list(self.server.rows.values()))
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        parts = self.path.split("?")[0].split("/")
+        if parts[-1] != "prompt":
+            sid = f"ses_new{len(self.server.rows)}"
+            self.server.rows[sid] = {"id": sid, "title": body.get("title"), "projectId": body["projectId"], "updatedAt": 1}
+            return self.reply(201, {"id": sid})
+        if parts[-2] not in self.server.rows: return self.reply(404, {"error": "not found"})
+        self.server.prompts.append((parts[-2], body["text"]))
+        time.sleep(self.server.engine_start)
+        self.reply(self.server.prompt_status, {})
+
+
+ROUTE = "agent:main:local:dm:"
+
+
+class FakeCtx:
+    """Answers like gateway/run_plugin_injection.py: only the route key of a loaded chat is delivered; a key
+    the gateway does not know still returns True and the text is dropped."""
+    def __init__(self):
+        self.injected, self.chains, self.closed, self.deleted = [], {}, set(), set()
+        self.sessions = types.SimpleNamespace(
+            lineage=lambda h: next((c for c in self.chains.values() if h in c), []),
+            get=lambda h: None if h in self.deleted else {"id": h})
+    def loaded(self, route):
+        return route.startswith(ROUTE) and route[len(ROUTE):] not in self.closed | self.deleted
+    def inject_message(self, content, role, session_key):
+        if self.loaded(session_key): self.injected.append((session_key[len(ROUTE):], content))
+        return True
+
+class Pairing(unittest.TestCase):
+    def setUp(self):
+        self.wick = ThreadingHTTPServer(("127.0.0.1", 0), FakeWick)
+        self.wick.rows = {"ses_user": {"id": "ses_user", "title": "Fix: login (v2)", "projectId": "p", "updatedAt": 9}}
+        self.wick.prompts = []
+        self.wick.engine_start, self.wick.prompt_status = 0, 202
+        threading.Thread(target=self.wick.serve_forever, daemon=True).start()
+        self.addCleanup(self.wick.server_close)
+        self.addCleanup(self.wick.shutdown)
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.p = load(PLUGIN, "plugin_under_test")
+        self.p.STATE_DIR = self.dir.name
+        self.p.STATE_PATH = os.path.join(self.dir.name, "state.json")
+        self.p.LOG_PATH = os.path.join(self.dir.name, "bridge.log")
+        self.p.WICK_API = f"http://127.0.0.1:{self.wick.server_port}"
+        self.ctx = FakeCtx()
+        self.p._holder()["ctx"] = self.ctx
+        gateway = {"gateway": types.ModuleType("gateway"),
+                   "gateway.run": types.SimpleNamespace(_gateway_runner_ref=lambda: self.ctx),
+                   "gateway.session_context": types.SimpleNamespace(bound_session_key=lambda: ""),
+                   "gateway.session_setting_commands": types.SimpleNamespace(
+                       local_live_for_route=lambda runner, route: runner.loaded(route) or None)}
+        modules = mock.patch.dict(sys.modules, gateway)
+        modules.start()
+        self.addCleanup(modules.stop)
+
+    def send(self, chat, **args):
+        return json.loads(self.p.wick_send({"text": "hi", **args}, session_id=chat))
+
+    def incoming(self, wick, **extra):
+        code, _ = self.p.handle_incoming({"wick_session": wick, "text": "yo", **extra})
+        return code, self.ctx.injected[-1][0] if self.ctx.injected else None
+
+    def test_two_chats_two_sessions(self):
+        a, b = self.send("chatA")["wick_session"], self.send("chatB")["wick_session"]
+        self.assertNotEqual(a, b)
+        self.assertEqual(self.incoming(a), (200, "chatA"))  # chatB was the last active one
+        self.assertEqual(self.incoming(b), (200, "chatB"))
+        self.assertEqual(self.send("chatA")["wick_session"], a)
+        self.assertEqual(self.send("chatB")["wick_session"], b)
+
+    def test_owner_survives_other_chats(self):
+        a = self.send("chatA")["wick_session"]
+        self.send("chatB", session=a)
+        self.assertIn('hermes_session="chatB"', self.wick.prompts[-1][1])
+        self.assertEqual(self.incoming(a, hermes_session="chatB"), (200, "chatB"))
+        self.assertEqual(self.incoming(a), (200, "chatA"))
+
+    def test_first_contact_sticks(self):
+        self.send("chatA")
+        self.assertEqual(self.incoming("ses_user"), (200, "chatA"))
+        self.send("chatB")
+        self.assertEqual(self.incoming("ses_user"), (200, "chatA"))
+
+    def bodies(self): return [c.split("\n")[1] for _, c in self.ctx.injected]
+
+    def post(self, wick, text):
+        return self.p.handle_incoming({"wick_session": wick, "text": text})
+
+    def test_closed_chat_queues_then_delivers_in_order(self):
+        a = self.send("chatA")["wick_session"]
+        self.ctx.closed.add("chatA")
+        for text in ("one", "two"):
+            code, reply = self.post(a, text)
+            self.assertEqual((code, reply["ok"], reply["queued"]), (200, True, True))
+        self.assertEqual(self.ctx.injected, [])
+        self.assertEqual(json.loads(self.p.wick_status({}))["pending"], 2)
+        self.ctx.closed.clear()
+        self.assertNotIn("queued", self.post(a, "three")[1])
+        self.assertEqual(self.bodies(), ["one", "two", "three"])
+        self.assertEqual(self.p._load_state()["pending"], {})
+
+    def test_full_queue_refuses_and_keeps_what_waits(self):
+        a = self.send("chatA")["wick_session"]
+        self.ctx.closed.add("chatA")
+        with mock.patch.object(self.p, "PENDING_MAX", 2):
+            self.assertEqual([self.post(a, t)[0] for t in ("one", "two", "three")], [200, 200, 429])
+        self.ctx.closed.clear()
+        self.post(a, "four")
+        self.assertEqual(self.bodies(), ["one", "two", "four"])
+
+    def test_slow_engine_start_does_not_block_the_chat(self):
+        a = self.send("chatA")["wick_session"]
+        self.p.ACK_S, self.wick.engine_start = 0.05, 0.4
+        start = time.time()
+        self.assertTrue(self.send("chatA")["ok"])
+        self.assertLess(time.time() - start, 0.3)
+        time.sleep(0.6)
+        self.assertEqual(self.ctx.injected, [])
+        self.wick.prompt_status = 500
+        self.assertTrue(self.send("chatA")["ok"])
+        time.sleep(0.6)
+        self.assertIn(f"wick_send to {a} failed after it was accepted: 500", self.bodies()[0])
+
+    def test_reload_delivers_what_waited(self):
+        a = self.send("chatA")["wick_session"]
+        self.ctx.closed.add("chatA")
+        self.post(a, "one")
+        again = load(PLUGIN, "plugin_reloaded")
+        again.STATE_DIR, again.STATE_PATH, again.LOG_PATH, again.RETRY_S = self.p.STATE_DIR, self.p.STATE_PATH, self.p.LOG_PATH, 0.02
+        holder = again._holder()
+        holder["handle"] = again.handle_incoming
+        poller = threading.Thread(target=again._retry_pending, daemon=True)
+        poller.start()
+        time.sleep(0.1)
+        self.assertEqual(self.ctx.injected, [])
+        self.ctx.closed.clear()
+        time.sleep(0.3)
+        self.assertEqual(self.bodies(), ["one"])
+        holder["handle"] = None  # the next reload replaces it
+        poller.join(2)
+        self.assertFalse(poller.is_alive())
+
+    def test_outside_the_gateway_nothing_is_injected(self):
+        a = self.send("chatA")["wick_session"]
+        with mock.patch.dict(sys.modules, {"gateway.run": types.SimpleNamespace(_gateway_runner_ref=lambda: None)}):
+            self.assertTrue(self.post(a, "one")[1]["queued"])
+        self.assertEqual(self.ctx.injected, [])
+
+    def test_deleted_chat_is_an_error(self):
+        a = self.send("chatA")["wick_session"]
+        self.ctx.deleted.add("chatA")
+        self.assertEqual(self.post(a, "one")[0], 404)
+        self.assertEqual(self.p._load_state()["pending"], {})
+
+    def test_unsaved_message_is_an_error(self):
+        a = self.send("chatA")["wick_session"]
+        with mock.patch.object(self.p, "_save_state", lambda s: False), self.assertRaises(OSError):
+            self.post(a, "one")
+
+    def test_messaging_chat_uses_the_route_it_was_seen_with(self):
+        with mock.patch.object(sys.modules["gateway.session_context"], "bound_session_key", lambda: "agent:main:telegram:dm:42"):
+            self.send("20261231_x")
+        self.assertEqual(self.p._route(["20261231_x"]), "agent:main:telegram:dm:42")
+    def test_unknown_wick_session_is_refused(self):
+        self.send("chatA")
+        self.assertEqual(self.incoming("unknown"), (404, None))
+
+    def test_subagent_inherits_owner(self):
+        a = self.send("chatA")["wick_session"]
+        self.send("chatB")
+        self.wick.rows["ses_kid"] = {"id": "ses_kid", "title": "kid", "parentId": a}
+        self.assertEqual(self.incoming("ses_kid"), (200, "chatA"))
+
+    def test_compacted_chat_keeps_both_directions(self):
+        a = self.send("chatA")["wick_session"]
+        self.ctx.chains["A"] = ["chatA", "chatA2"]
+        self.assertEqual(self.incoming(a), (200, "chatA"))  # the route keeps the first id
+        self.assertEqual(self.send("chatA2")["wick_session"], a)
+
+    def test_deleted_session_respawns(self):
+        a = self.send("chatA")["wick_session"]
+        self.wick.rows["ses_other"] = self.wick.rows.pop(a)
+        again = self.send("chatA")
+        self.assertTrue(again["ok"])
+        self.assertNotEqual(again["wick_session"], a)
+        self.assertFalse(self.send("chatA", session="ses_gone")["ok"])
+
+    def test_new_starts_another(self):
+        a = self.send("chatA")["wick_session"]
+        b = self.send("chatA", new=True)["wick_session"]
+        self.assertNotEqual(a, b)
+        self.assertEqual(self.send("chatA")["wick_session"], b)
+
+    def test_footer_names_the_live_tool(self):
+        self.send("chatA")
+        self.assertIn('tools.call("plugin.hermes-bridge.hermes_send"', self.wick.prompts[-1][1])
+        self.assertNotIn("hermebridge", self.wick.prompts[-1][1])
+
+    def test_notice_matches_desktop_regex(self):
+        with open(MESSAGE_TSX, encoding="utf-8") as f: source = f.read()
+        regex = re.search(r"AGENT_MESSAGE_RE =\s*(/\^.*/u)", source).group(1)
+        self.send("chatA")
+        self.incoming("ses_user")
+        long = self.p.notice_prefix("x" * 200) + "yo"
+        script = f"for (const s of {json.dumps([self.ctx.injected[-1][1], long])}) {{ const m = s.match({regex}); console.log(m && m[1], m && m[2]) }}"
+        out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout.splitlines()
+        self.assertEqual(out[0], "Wick · Fix login v2 wick")
+        self.assertTrue(out[1].endswith("x wick"), out[1])
+
+    def test_parallel_pairs_are_not_lost(self):
+        threads = [threading.Thread(target=self.p._remember, args=(f"ses_{i}", f"chat{i}")) for i in range(40)]
+        for t in threads: t.start()
+        for t in threads: t.join()
+        self.assertEqual(len(self.p._load_state()["pairs"]), 40)
+
+    def run_wick_say(self, chat, *argv):
+        cli = load(WICK_SAY, "wick_say_under_test")
+        cli.BASE = self.p.WICK_API
+        out = io.StringIO()
+        with mock.patch.object(cli, "load_pairing", lambda: self.p), mock.patch.object(sys, "argv", ["wick-say", *argv]), \
+             mock.patch.dict(os.environ, {"HERMES_SESSION_ID": chat}), contextlib.redirect_stdout(out):
+            cli.main()
+        return self.wick.prompts[-1][0]
+
+    def test_wick_say_pairs_and_continues(self):
+        a = self.run_wick_say("chatA", "--project", "p", "--title", "T", "--new", "go")
+        b = self.run_wick_say("chatB", "--project", "p", "--title", "U", "--new", "go")
+        self.assertNotEqual(a, b)
+        self.assertEqual(self.incoming(a), (200, "chatA"))
+        self.assertEqual(self.run_wick_say("chatA", "--no-hint", "more"), a)
+        self.assertIn("more\n\n[bridge] from Hermes", self.wick.prompts[-1])
+
+    def run_hermes_wake(self, wick, *argv):
+        cli = load(HERMES_WAKE, "hermes_wake_under_test")
+        calls = []
+        class FakeBridge:
+            def call(self, method, params):
+                calls.append((method, params))
+                sid = "recent" if method == "session.most_recent" else params.get("session_id")
+                return {"result": {"session_id": sid, "admission_id": "x"}}
+        env = {k: v for k, v in os.environ.items() if k != "HERMES_WAKE_SESSION"} | {"WICK_SESSION_DIR": f"/x/{wick}"}
+        with mock.patch.object(cli, "load_pairing", lambda: self.p), mock.patch.object(cli, "Bridge", FakeBridge), \
+             mock.patch.object(sys, "argv", ["hermes-wake", "--no-wait", *argv]), \
+             mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(io.StringIO()):
+            cli.main()
+        return next(p for m, p in calls if m == "prompt.submit")
+
+    def test_hermes_wake_uses_and_records_the_pair(self):
+        a = self.send("chatA")["wick_session"]
+        self.assertEqual(self.run_hermes_wake(a, "done")["session_id"], "chatA")
+        sent = self.run_hermes_wake("ses_user", "done")
+        self.assertEqual(sent["session_id"], "recent")
+        self.assertTrue(sent["text"].startswith("Message from 🤖 Wick · Fix login v2 (@wick):\n"))
+        self.assertEqual(self.incoming("ses_user"), (200, "recent"))
+
+
+if __name__ == "__main__":
+    unittest.main()

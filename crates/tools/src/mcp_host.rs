@@ -70,8 +70,12 @@ impl McpHost {
         budgets: Option<(Duration, Duration)>,
         env: &BTreeMap<String, String>,
     ) -> Result<String, HostError> {
-        let server = name.split_once('.').map_or(name, |(server, _)| server);
-        let registry = self.registry_for(root, gate, server, env).await?;
+        let config = self.registry(&self.config_root, &BTreeMap::new()).await?;
+        let server = config.server_for_call(name).unwrap_or_else(|| {
+            name.split_once('.')
+                .map_or(name.to_string(), |(s, _)| s.to_string())
+        });
+        let registry = self.registry_for(root, gate, &server, env).await?;
         let (connect_budget, call_budget) = budgets.unwrap_or((CONNECT_TIMEOUT, CALL_TIMEOUT));
         registry
             .call_within(name, args, connect_budget, call_budget)

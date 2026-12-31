@@ -137,6 +137,14 @@ function reportFromText(value: string): SubagentReport | undefined {
   return { sessionId: m[2], role: m[1], ticketPath: m[3] ?? '', status: m[4], summary: m[5], report: m[6] ?? '' };
 }
 
+// Hermes bridge prompts end with a footer for the model (wick_send, wick-say); the feed hides it.
+const HERMES_FOOTER = /\n\n(?:\[hermes-bridge\] from Hermes session [^\n]*\n[^\n]*\n[^\n]*|\[bridge\] (?:To reply to Hermes \(session |from Hermes)[^\n]*)\s*$/;
+
+export function hermesBody(value = ''): string | undefined {
+  const m = HERMES_FOOTER.exec(value);
+  return m ? value.slice(0, m.index) : undefined;
+}
+
 function statusFromFinish(data: Record<string, unknown>): ToolStatus {
   const status = text(data.status).toLowerCase();
   return status === 'failed' || status === 'error' ? 'failed' : 'completed';

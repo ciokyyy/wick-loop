@@ -1,0 +1,286 @@
+---
+type: spec
+status: implemented and live (Wick 0.0.226; history in build-log.md and improve-log.md)
+---
+
+# Hermes ↔ Wick native bridge (plugins on both sides)
+
+## Goal
+
+Two native plugins that make Hermes and Wick talk directly, with session context carried
+automatically and the other side woken automatically:
+
+- Hermes tool `wick_send` → wakes a Wick session (prompt via Wick daemon HTTP API).
+- Wick MCP tool `plugin.hermes-bridge.hermes_send` (called inside `execute`) → wakes a Hermes
+  session through Hermes's own `ctx.inject_message` (no WebSocket hack, no CLI hint).
+
+The session pairing is remembered on the Hermes side, so Wick only has to say *which Wick
+session it is*. The pairing rules are under "Pairing" below.
+
+The shell helpers `wick-say` (Hermes side) and `hermes-wake` (Wick side) stay as the fallback and share the
+same pairing state.
+
+## Non-goals
+
+- No panel, no streaming, no file transfer.
+- No changes to Hermes core. Wick got two: dotted MCP server names (0.0.226) and the feed row under "Wick feed".
+
+## Processes & ports (this host)
+
+| Thing | Where |
+|---|---|
+| Wick daemon API (unauthenticated, loopback) | `http://127.0.0.1:3000` |
+| Hermes gateway + webapp + plugin host process | `hermes.service` (pid of `gateway run --replace`), WS gateway `127.0.0.1:9120` |
+| Hermes plugin `wick-bridge` HTTP listener | `http://127.0.0.1:9177` (unauthenticated, loopback) |
+| Hermes plugin dir | `/root/.hermes/plugins/wick-bridge/` |
+| Hermes plugin state/log | `/root/.hermes/wick-bridge/state.json`, `bridge.log` |
+| Wick external plugin dir | `/root/.config/emberloop-rs/plugins/hermes-bridge/` |
+| Wick config root | `/root/.config/emberloop-rs/` (mcp.json, plugins.json) |
+| Wick repo (this spec) | `/root/projects/emberloop-rs` (project `proj_e4b40d5f94a3`) |
+
+## Architecture
+
+```
+Hermes agent turn
+  └─ tool wick_send(session|new, text)            [in-process Hermes plugin, gets session_id kwarg]
+       ├─ target: session, else active[chat], else a new Wick session
+       ├─ POST 127.0.0.1:3000/api/sessions/{sid}/prompt {text + footer}
+       └─ state.json: pairs[wick_session] = owner chat, active[chat] = wick_session
+
+Wick session (agent inside execute)
+  └─ tools.call("plugin.hermes-bridge.hermes_send", text=..., wick_session="ses_...")
+       └─ MCP stdio server (spawned by Wick for plugin.hermes-bridge)
+            └─ POST 127.0.0.1:9177/incoming {wick_session, text}
+                 └─ Hermes plugin listener thread
+                      ├─ target: hermes_session, else pairs[wick_session]
+                      ├─ state.json: pending[chat] += message     (retry thread, every 5 s)
+                      └─ ctx.inject_message(content, role="user", session_key=<route key of the chat>)
+                           → "Message from 🤖 Wick · <title>" in that chat; Hermes replies with wick_send
+```
+
+Both directions are **async wake**: the sender gets an immediate delivery ack, the receiver
+processes the message and answers by calling the opposite tool. No long-held HTTP waits.
+
+### Session identity
+
+- Hermes durable session key: `local-<sha256>` (same value as `HERMES_SESSION_ID` in the tool
+  env and `session["session_key"]` in the TUI/desktop session table).
+  The bridge tools take it only from the `session_id` kwarg injected into the handler
+  (`tools/registry.py` signature-inspected kwargs). `HERMES_SESSION_ID` is not a fallback: in the
+  gateway process it holds whichever chat ran last.
+- `inject_message` does not take that id. It takes the gateway route key, `agent:main:local:dm:<first id of
+  the chat>`. With a wrong key it returns True and drops the text. `wick_send` records the key of a messaging
+  chat (Telegram etc.) in `routes`, because it cannot be derived.
+- Fragile: this depends on Hermes internals that are not plugin API: the route key format,
+  `gateway.run._gateway_runner_ref`, `local_live_for_route` and `bound_session_key`. After a Hermes update run
+  `python3 e2e.py`. If delivery stopped, `wick_status` shows a growing `pending`: messages wait, they are not lost.
+- Wick session id: `ses_<hex>`. In `bash`/`execute`, `WICK_SESSION_DIR` is exported as
+  `<data root>/sessions/<sid>` (crates/tools/AGENTS.md); the skill tells the agent to run
+  `basename "$WICK_SESSION_DIR"` once per session and pass it.
+
+## Part A — Hermes plugin `wick-bridge`
+
+### Files
+
+`/root/.hermes/plugins/wick-bridge/plugin.yaml`
+
+```yaml
+name: wick-bridge
+version: "0.1.0"
+description: Native bidirectional bridge between Hermes and Wick (send + wake, session-pinned).
+author: Sebastian
+```
+
+`/root/.hermes/plugins/wick-bridge/__init__.py` — stdlib only, `def register(ctx): ...`
+(pattern: `/root/.hermes/plugins/rtk-rewrite/__init__.py`).
+
+### register(ctx)
+
+1. `ctx.register_tool(name="wick_send", toolset="wick-bridge", schema=..., handler=..., description=...)`
+   Signature: `register_tool(name, toolset, schema, handler, check_fn=None, requires_env=None, is_async=False, description="", emoji="", override=False, ...)`
+   (`hermes_cli/plugins_context.py:560`).
+2. `ctx.register_tool("wick_list_sessions", "wick-bridge", ...)`.
+3. `ctx.register_tool("wick_status", "wick-bridge", ...)`.
+4. Start the listener thread once per process: `ThreadingHTTPServer(("127.0.0.1", 9177), Handler)`, port override
+   env `WICK_BRIDGE_PORT`. If the bind fails (EADDRINUSE), log and continue; the tools still work.
+5. Keep `ctx` and `handle` in `sys._wick_bridge_live`, which survives a plugin reload. The old listener thread keeps
+   the port and calls the new `handle`. The `Handler` class itself changes only with a gateway restart.
+6. Start the retry thread for `pending`. The one from before a reload stops by itself.
+
+### Tool handlers
+
+Handlers: `def handler(args: dict, **kwargs) -> str`, return a JSON string.
+Hermes session: `kwargs.get("session_id")`.
+
+`wick_send` args: `{session?: string, new?: bool, project?: string, title?: string, text: string}`
+- If `session` given: `POST http://127.0.0.1:3000/api/sessions/{session}/prompt {"text": body}`.
+- Else, without `new`, `title` or `project`: continue the chat's current Wick session. If it has
+  none, or that one was deleted, create one.
+- Create: `POST /api/sessions {"projectId": project or state.default_project or "proj_e4b40d5f94a3", "title": title or "Hermes"}`;
+  take `id` from response, then prompt it.
+- `body = text + bridge_footer(wick_session, hermes_session)` (exact footer below).
+- Pair a created session before its first prompt, any other after the prompt was accepted.
+- Return `{"ok": true, "wick_session": "...", "hermes_session": "..."}` or `{"ok": false, "error": "..."}`.
+
+`wick_list_sessions` args: `{limit?: int (default 15), project?: string}` → `GET /api/sessions`,
+return compact JSON `[{"id","title","updatedAt","projectId"}]` newest first (filter by projectId
+if given).
+
+`wick_status` args: `{}` → `{"wick_daemon": "ok"|"unreachable", "listener": "ok"|"down", "pairs": n, "pending": n, "last_hermes_session": "..."}`.
+
+A prompt is answered by Wick only when the engine has started. `wick_send` waits 1 s for that (normally 0.3 s for a
+cold session, 0.01 s for a running one), then returns `ok: true`. If the start fails later, the chat gets a notice
+`wick_send to <ses> failed after it was accepted: ...`. Wick's `?async=true` is not used, because it hides that failure.
+
+HTTP to Wick: `urllib.request`, timeout 15s (prompts 120s), `Content-Type: application/json`, errors returned
+as `{"ok": false, "error": "<status> <body[:200]>"}` (never raise into the agent).
+
+### Inbound listener (Wick → Hermes)
+
+- `GET /health` → 200 `{"ok": true, "plugin": "wick-bridge", "pairs": <n>}`.
+- `POST /incoming` body `{"wick_session": "ses_...", "text": "...", "hermes_session": optional}`.
+  The Hermes chat is resolved by the rules under "Pairing"; none ⇒ 404
+  `{"ok": false, "error": "no hermes session mapped"}`, and a `wick_session` that is not a `ses_` id
+  without `hermes_session` ⇒ 404 `wick_session required: ...`.
+  `content = "Message from 🤖 Wick · <Wick session title> (@wick):\n" + text + "\n\n" + reply_note`
+  where reply_note = `[wick-bridge wick_session=<id>] To answer, call the wick_send tool with session="<id>". ...`
+  The content is saved in `pending` first, then injected, oldest first.
+  Delivered → 200 `{"ok": true, "hermes_session": "..."}`.
+  Chat not loaded in the gateway, or injection refused → 200 with `"queued": true` as well. A thread retries
+  every 5 s, also after a restart or reload. Do not resend.
+  Chat deleted → 404 `hermes session <id> does not exist`. State not writable → 500.
+  50 messages already waiting for that chat → 429; the new one is refused, the waiting ones stay.
+  Body limit 64 KiB; anything else → 400.
+- Listener never blocks: `inject_message` just queues; the Hermes turn runs on its own thread.
+- Log every req line to `/root/.hermes/wick-bridge/bridge.log` (rotating-ish: append, cap ~1 MiB).
+
+### Exact message formats (keep them stable; both UIs match on them)
+
+Hermes → Wick prompt appended by `wick_send`:
+
+```
+[hermes-bridge] from Hermes session <hermes_session>. To reply, inside execute call:
+tools.call("plugin.hermes-bridge.hermes_send", text="<your reply>", wick_session="<wick_session>", hermes_session="<hermes_session>")
+Reply only when you have a substantive answer or a handoff; otherwise do not reply.
+```
+
+The shell helper `wick-say` ends its prompt with `[bridge] To reply to Hermes (session <id>) run in shell: hermes-wake ...`,
+or with `[bridge] from Hermes` under `--no-hint`.
+
+Wick → Hermes content:
+
+```
+Message from 🤖 Wick · <Wick session title> (@wick):
+<text>
+
+[wick-bridge wick_session=<id>] To answer, call the wick_send tool with session="<id>". If no reply is needed, just note it and do nothing.
+```
+
+The first line must match Hermes desktop's `AGENT_MESSAGE_RE`, so the name loses `:()` and is cut at 64 characters.
+Hermes then shows a subagent-style notice, not a user message. `hermes-wake` sends the same first line (not with `--raw`).
+
+### Wick feed
+
+`hermesBody` in `web/src/lib/feed.ts` recognises the three Hermes → Wick footers at the end of a prompt or steer.
+`FeedRows.svelte` then shows a collapsed row `Message from Hermes` without the footer. A changed footer turns the row
+back into a plain user bubble.
+
+### Pairing
+
+1. The first Hermes chat a Wick session is paired with owns it for good: the chat that created it,
+   or the first one it exchanged a message with. Later messages from other chats do not move it.
+2. A reply without `hermes_session` goes to the owner. With `hermes_session` (the footer names the
+   asking chat) that one message goes there and the owner stays.
+3. A Wick subagent without a pair uses the owner of its `parentId` chain.
+4. Only a Wick session that was never paired falls back to `last_hermes_session`, and then keeps it.
+5. Hermes gives a chat a new id on compaction. The route key keeps the first id, so delivery still works.
+6. `wick-say` and `hermes-wake` load this plugin and use the same state, under a file lock.
+
+Check: `python3 test_pairing.py` in this folder (offline).
+
+### State file
+
+`/root/.hermes/wick-bridge/state.json` (created on demand, atomic replace via tmp+rename):
+`{"pairs": {"ses_...": {"hermes_session": "local-...", "title": "...", "updated": 1767...}}, "active": {"local-...": "ses_..."}, "routes": {"<chat id>": "agent:..."}, "pending": {"<first chat id>": [{"wick_session": "ses_...", "content": "...", "at": 1767...}]}, "last_hermes_session": "local-...", "default_project": "proj_e4b40d5f94a3"}`
+`pairs` maps a Wick session to its owner chat; `active` maps a chat to the Wick session it last wrote to;
+`pending` holds undelivered messages, at most 50 per chat (count in `wick_status`).
+
+### Hermes config activation
+
+`/root/.hermes/config.yaml` under `plugins:` has `wick-bridge` in `enabled:`, and:
+
+```yaml
+plugins:
+  entries:
+    wick-bridge:
+      allow_gateway_injection: true
+```
+
+Required: without `allow_gateway_injection` the listener gets False from `inject_message`
+(log line "inject_message: gateway injection denied for plugin wick-bridge...").
+A code change needs a plugin reload, not a restart: `reload_gateway_plugins(Path("/root/.hermes"))` from
+`gateway.control_socket` in the Hermes checkout. `hermes plugins enable wick-bridge` does not reload a plugin that is
+already enabled. Wick never restarts `hermes.service`.
+
+## Part B — Wick external plugin `hermes-bridge`
+
+Directory `/root/.config/emberloop-rs/plugins/hermes-bridge/` (model: `.../plugins/wickslate/`).
+Follow Wick's own external-plugin contract in `.wick/docs/specs/plugin-system-wave3/` and
+`crates/daemon/src/ext_plugins.rs` (RawManifest / RawMcp schema; `skills` = a single folder
+name inside the plugin dir).
+
+### plugin.json
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "hermes-bridge",
+  "title": "Hermes Bridge",
+  "version": "0.1.0",
+  "capabilities": ["sessions.write", "projects.read"],
+  "mcp": {
+    "command": ["python3", "${WICK_PLUGIN_DIR}/bin/hermes_bridge_mcp.py"],
+    "env": {"HERMES_BRIDGE_URL": "http://127.0.0.1:9177"}
+  },
+  "skills": "skills"
+}
+```
+
+`skills` is the name of one folder inside the plugin dir.
+
+The daemon syncs the `mcp` block into `mcp.json` under key `plugin.hermes-bridge`, so inside
+`execute` the tools are `tools.call("plugin.hermes-bridge.hermes_send", ...)`.
+
+### MCP stdio server `bin/hermes_bridge_mcp.py`
+
+- Python 3 stdlib only; newline-delimited JSON-RPC 2.0 on stdin/stdout; stderr for logs.
+- Methods: `initialize` (reply protocolVersion echo/`2024-11-05`, serverInfo name
+  `hermes-bridge` version `0.1.0`, capabilities `{"tools": {}}`), `notifications/initialized`
+  (no reply), `tools/list`, `tools/call`; unknown method → -32601; malformed → -32700.
+- Tools:
+  - `hermes_send`: `{text: string, wick_session?: string, hermes_session?: string}`.
+    `wick_session` default = basename of `WICK_SESSION_DIR` env if present, else `"unknown"`, which the listener
+    refuses with 404 unless `hermes_session` is given.
+    POST `{HERMES_BRIDGE_URL}/incoming` `{"wick_session","text","hermes_session"}` timeout 10s.
+    Return text content = response JSON on 200; on non-200 or connection error return text
+    `{"ok": false, "error": "..."}` with `isError: true` (so the Wick agent can fall back to
+    `hermes-wake` if configured).
+  - `hermes_status`: `{}` → GET `/health`; text content JSON.
+- Never crash on bad input; always answer the request id.
+
+### Skill `skills/hermes-bridge/SKILL.md`
+
+Tells a Wick session how to find its id, send, answer, and read the result codes. The file is the source; do not copy it here.
+
+### Registration
+
+`POST http://127.0.0.1:3000/api/plugins/external {"path": "/root/.config/emberloop-rs/plugins/hermes-bridge"}` → 201.
+Verify with `GET /api/plugins` (or the daemon's plugin status routes) that `hermes-bridge` is
+present/enabled, `mcp.json` contains `plugin.hermes-bridge`, and a fresh session can call
+`tools.call("plugin.hermes-bridge.hermes_send", ...)`.
+
+## Testing
+
+- `python3 test_pairing.py`: offline, about 10 s. Pairing, queue, formats, both shell helpers.
+- `python3 e2e.py [Wick model]`: live round trip, about 15 s. It creates and removes its own Hermes chat and Wick
+  session, and costs one short model turn on each side. Run it after each Hermes or Wick update.

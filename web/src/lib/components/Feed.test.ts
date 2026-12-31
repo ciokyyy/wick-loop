@@ -453,6 +453,30 @@ describe('message actions', () => {
   });
 });
 
+describe('Hermes bridge messages', () => {
+  const footer =
+    '\n\n[hermes-bridge] from Hermes session local-1. To reply, inside execute call:\ntools.call("plugin.hermes-bridge.hermes_send", text="<your reply>")\nReply only when you have a substantive answer.';
+  const cli = '\n\n[bridge] To reply to Hermes (session local-1) run in shell: hermes-wake "x"';
+
+  it.each([
+    ['user', footer],
+    ['steer', footer],
+    ['user', cli],
+    ['steer', '\n\n[bridge] from Hermes']
+  ])('labels a %s prompt and hides its footer', async (kind, end) => {
+    const view = render(Feed, { feed: state([{ id: 'h', kind, text: `Ship **it**${end}` } as FeedItem]) });
+    const row = view.getByTestId('hermes-message');
+    await fireEvent.click(view.getByRole('button', { name: /Message from Hermes/ }));
+    expect(row.querySelector('.md strong')?.textContent).toBe('it');
+    expect(row.textContent).not.toContain('To reply');
+  });
+
+  it('leaves a prompt that only quotes the footer alone', () => {
+    const view = render(Feed, { feed: state([{ id: 'u', kind: 'user', text: `Why this?${footer}\n\nIt looks odd.` } as FeedItem]) });
+    expect(view.queryByTestId('hermes-message')).toBeNull();
+  });
+});
+
 describe('delivered steer alignment', () => {
   it('aligns a delivered steer bubble on the right inside a flex-end wrapper', () => {
     const view = render(Feed, {

@@ -1,0 +1,242 @@
+---
+type: note
+---
+# Hermes ↔ Wick bridge: improvement log
+
+## Iteration 1 (2026-12-31): sticky session pairing, both directions (backlog item 2)
+
+### What changed
+
+- A Wick session belongs to the first Hermes chat it is paired with. Later messages from other chats
+  no longer move it. Rules: README.md, "Pairing".
+- `wick_send` without a session continues the chat's current Wick session. `new`, `title` or `project`
+  starts another one.
+- `wick-say` and `hermes-wake` read and write the same pairs. Before, sessions started with `wick-say`
+  had no pair at all.
+- The notice sender shows the Wick session title: `Message from 🤖 Wick · <title> (@wick):`.
+- A chat keeps its pair after a Hermes compaction gives it a new id.
+- `bridge_footer` still named the retired `hermebridge` alias on disk. It now names
+  `plugin.hermes-bridge.hermes_send`, and so does the skill.
+
+### Root causes
+
+1. `handle_incoming` re-paired on every explicit `hermes_session` and saved a `last_hermes_session` guess
+   as the pair. `wick_send` from a second chat overwrote the owner.
+2. `hermes-wake` without `--session` went to the most recently active chat.
+3. The plugin fell back to `HERMES_SESSION_ID`, which in the gateway process holds whichever chat ran last.
+4. Injection matches the exact session key, and compaction replaces that key
+   (`tui_gateway/session_lifecycle.py`, `_adopt_continuation_key`).
+
+### Files
+
+- `/root/.hermes/plugins/wick-bridge/__init__.py`
+- `/root/.local/bin/wick-say`, `/root/.local/bin/hermes-wake`
+- `/root/.config/emberloop-rs/plugins/hermes-bridge/skills/hermes-bridge/SKILL.md`
+- `README.md`, `test_pairing.py` (new) in this folder
+
+### Evidence
+
+- `python3 test_pairing.py`: 14 tests, OK. It uses a fake Wick API, a fake Hermes ctx and temporary state. One
+  test runs the notice through node with the regex read from Hermes desktop's `user-message.tsx`.
+- Same tests against the old plugin: 7 failures and 3 errors of 14. The errors are helpers that did not exist.
+- Real Wick API, throwaway session on a cheap model, new plugin code in a separate process: two `wick_send`
+  calls, the second without a session, both reached the same session in 0.01 s each. Session deleted.
+- `127.0.0.1:9177/health` answers `ok`.
+- Not checked: the new code inside the live gateway. That needs the reload below.
+
+### Open risks
+
+- An owner chat that was deleted or closed stays the owner, so a reply gets 409 (backlog item 3).
+- `wick-say` runs outside the gateway and cannot read chat lineage. After a compaction, plain `wick-say` falls
+  back to the latest Wick session. `wick_send` is not affected.
+- A Hermes subagent that calls `wick_send` pairs the session with its own id, not with the parent chat.
+- Backlog item 5: a prompt POST returned in 0.01 s here, so the suspected 15 s block did not show. Measure on a
+  slow engine before changing it.
+
+### NEEDS HERMES
+
+1. Reload the gateway plugins so `wick-bridge` runs the new code.
+2. After the reload, call `wick_send` twice from one chat without `session`. Both results must show the same
+   `wick_session`.
+3. Update your own `wick-sessions/references/hermes-wick-plugin-bridge.md`: it describes the old pairing and the
+   `hermebridge` alias.
+
+## Iteration 2 (2026-12-31): pending queue (item 3) and Wick feed row (item 4)
+
+### Correction to iteration 1
+
+Wick to Hermes through the listener (`hermes_send`) never delivered, before or after iteration 1. It answered
+`ok: true` and the message was lost. The gateway wants the route key `agent:main:local:dm:<chat id>`, and the
+plugin passed the bare chat id. The fake ctx in the iteration 1 tests accepted any key, so 14 of 14 passed.
+Root cause 4 of iteration 1 is also wrong for the gateway: the route keeps the first id of the chat after
+compaction. `hermes-wake` uses the gateway WebSocket and always worked.
+
+### What changed
+
+- The listener resolves the route key, so `hermes_send` reaches the chat.
+- `/incoming` saves the message first, then delivers. If the chat is not loaded it answers 200 with
+  `queued: true` and a "do not resend" note. A thread retries every 5 s, oldest first. The queue is in
+  `state.json` and survives a reload or restart.
+- An unknown chat gets 404. A message that cannot be saved gets 500. The old 409 is gone.
+- Hermes to Wick has no queue: `wick_send` returns the error at once, a deleted session is replaced, and a
+  busy session takes the prompt as a steer.
+- The Wick feed shows Hermes prompts as a collapsed `Message from Hermes` row, without the bridge footer.
+- `wick-say --no-hint` now appends `[bridge] from Hermes`. Without it the feed cannot tell the prompt from the
+  user's own, which is how the ITERATION 2 prompt was shown.
+
+### Files
+
+- `/root/.hermes/plugins/wick-bridge/__init__.py`, `/root/.local/bin/wick-say`
+- `/root/.config/emberloop-rs/plugins/hermes-bridge/skills/hermes-bridge/SKILL.md`
+- `web/src/lib/feed.ts`, `web/src/lib/components/FeedRows.svelte`, `web/src/lib/components/Feed.test.ts` (uncommitted)
+- `README.md`, `test_pairing.py` in this folder
+
+### Evidence
+
+- Old code, live: `Plugin message injection was not routed` (gateway.log 00:56:46) after an `ok: true` answer.
+- New code, live, open throwaway chat: `delivered ses_probe2` (bridge.log 00:01:43Z) and
+  `Plugin message injection admitted` (gateway.log 01:01:43).
+- New code, live, chat not loaded: `queued: true` at 00:02:46Z, delivered at 00:03:03Z after the chat opened.
+  Throwaway chats and pairs deleted.
+- `python3 test_pairing.py`: 19 tests, OK. The iteration 1 plugin fails 14 of them (9 failures, 5 errors).
+- `scripts/check` passed (67 s). Web tests: 1131 passed before the last `--no-hint` case was added.
+- `scripts/release --web-only` installed web `3a823e82ce3c` on 0.0.226 without a daemon restart. The row was seen
+  in a browser on port 3000, for the ITERATION 1 prompt.
+- Not checked: the row on a phone width; a real messaging-platform chat (only the fake ctx).
+
+### Open risks
+
+- The queue has no cap. A message for a chat deleted while it waits stays forever; `wick_status` shows `pending`.
+- The plugin reads private gateway names (`_gateway_runner_ref`, `local_live_for_route`). If Hermes renames them,
+  messages queue instead of being delivered.
+- A crash between delivery and saving the queue can deliver a message twice.
+- A messaging chat paired only by `wick-say` has no known route until its first `wick_send`.
+- A prompt posted to the Wick API by hand, or one sent before this change with `--no-hint`, shows as a user bubble.
+- `wick-say` had a syntax error for about two minutes (01:15 to 01:17 CET) during this iteration.
+
+### NEEDS HERMES
+
+1. No reload needed: the running gateway already has this plugin code, and `wick-say` is read on each call.
+2. Call `wick_send` from the real chat, then have Wick answer with `hermes_send`. Confirm the notice arrives.
+
+## Iteration 3 (2026-12-31): latency, one end-to-end check, queue cap
+
+Backlog items 5 and 6.
+
+### What changed
+
+- `wick_send` waits at most 1 s for Wick, then returns. Before, it waited until the engine had started, up to 15 s,
+  and then reported an error although the prompt could still run. A start that fails after the answer comes back to
+  the chat as a notice.
+- `e2e.py`: one command for the whole loop with a throwaway chat and session. It checks the notice against the real
+  desktop regex, delivery by `hermes_send`, the answer by the gateway's own `wick_send`, and the pairing.
+- The queue holds at most 50 messages per chat. The next one gets 429; nothing that waits is dropped.
+- README: which Hermes internals the route key depends on, and how to notice a break.
+- Found by the e2e run: `wick_status` said `listener: down` after a plugin reload although the listener was up. It
+  now probes the port.
+- Found by the e2e run: the Hermes model saw the tool name as the description of all three tools. The real
+  descriptions are now in the schemas.
+
+### Files
+
+- `/root/.hermes/plugins/wick-bridge/__init__.py`
+- `/root/.config/emberloop-rs/plugins/hermes-bridge/skills/hermes-bridge/SKILL.md`
+- `e2e.py` (new), `test_pairing.py`, `README.md` in this folder
+
+### Evidence
+
+| | Before | After |
+|---|---|---|
+| `wick_send`, engine start of 5 s (fake Wick) | 5.0 s | 1.0 s |
+| `wick_send`, cold session, live | 0.31 s | 0.25 to 0.35 s |
+| Message in the Hermes chat, live | 2.7 s | 2.2 to 5.6 s |
+| Hermes answer back in Wick, live | 8.4 s | 5.6 to 10.0 s |
+
+- The normal case did not get faster: 0.3 s is the engine start, the rest is model time. The gain is the slow start.
+  Before is one run, after is three, all with `opencode-go/deepseek-v4.1-flash`.
+- Wick API alone: cold prompt 0.34 s (deepseek), 0.39 s (Haiku); second prompt under 0.01 s.
+- `python3 e2e.py` passed 3 times with the new plugin, the last time after the reload. In that run the gateway's
+  `wick_status` answered `listener: ok`, which the old code did not.
+- `python3 test_pairing.py`: 21 tests, OK (new: queue cap, slow start with late failure).
+- The late failure notice was only tested with the fake Wick, not live.
+
+### Open risks
+
+- A Wick daemon that dies between the 1 s answer and the engine start gives a late notice, not an error.
+- If the gateway stops before a late failure arrives, that notice is lost; the failure is then only in the Wick feed.
+- `e2e.py` uses the plugin file on disk for the first `wick_send` and the loaded plugin for the rest. Reload before
+  you trust it for a new version.
+- An early version of `e2e.py` left two Wick sessions (`ses_d739ee3dc087`, `ses_6287ce0ee0c4`), created by the Hermes
+  model because its session was deleted too early. Both are deleted and the script now waits for the Hermes turn.
+- Every `hermes` command loads the plugin and tries to bind 9177. While the gateway is down such a command can hold
+  the port. Not changed here.
+
+### NEEDS HERMES
+
+1. Nothing to reload: done during this iteration.
+2. Run `python3 e2e.py` after each Hermes update.
+
+## Iteration 4 (2026-12-31): docs and skills, phone width (backlog item 7)
+
+### What changed
+
+- README.md describes the bridge as it runs: target choice, `active`, `pending`, routes, reload without a restart,
+  all message formats and the Wick feed row. The one-time installation steps are gone; build-log.md keeps that history.
+- The Wick skill said that a Hermes prompt starts with `[hermes-bridge]`. It ends with it. The skill now also covers
+  the `[bridge]` line of `wick-say` and says how Hermes shows the message.
+- build-log.md is marked as history. improve.md and the issue show the finished state.
+- The Hermes-side notes still named the dead `hermebridge` alias, the wrong injection key and a test command that
+  writes into the last active chat of the user. Corrected in the `wick-sessions` skill and its bridge reference.
+- `hermes plugins enable wick-bridge` does not reload a plugin that is already enabled (`cmd_enable` stops there).
+  README.md names the call that does.
+- No code changed.
+
+### Files
+
+- `README.md`, `build-log.md`, `improve.md`, `issues/01-hermes-wick-bridge/issue.md` in this folder
+- `/root/.config/emberloop-rs/plugins/hermes-bridge/skills/hermes-bridge/SKILL.md`
+- `/root/.hermes/skills/autonomous-ai-agents/wick-sessions/SKILL.md` and `references/hermes-wick-plugin-bridge.md`
+
+### Evidence
+
+- `python3 test_pairing.py`: 21 tests, OK.
+- `python3 e2e.py` against the live gateway: OK. `wick_send` returned in 0.33 s, `hermes_send` delivered after 3.19 s,
+  Hermes answered after 6.30 s.
+- Row `Message from Hermes` on the live UI in Chrome with the viewport set to 390 and 320 px: no horizontal scroll,
+  44 px high, the preview is cut with an ellipsis, the opened text stays inside its box. No change needed. Not checked
+  on a real phone, nor with the `pending` chip.
+
+### NEEDS HERMES
+
+- Nothing to reload.
+
+## State of the bridge (after iteration 4)
+
+### Solid
+
+- Pairing: a Wick session answers into the chat that owns it, also after a compaction and from Wick subagents.
+- Delivery to a chat that is not open: saved first, retried every 5 s, survives a reload.
+- `wick_send` returns within about 1 s. A start that fails later is reported to the chat.
+- Both UIs mark bridge messages. Offline tests cover the formats, and `e2e.py` covers the live path.
+
+### Risky
+
+- Delivery uses private Hermes names (route key format, `_gateway_runner_ref`, `local_live_for_route`,
+  `bound_session_key`). A Hermes update can stop it. Messages then wait in `pending`.
+- The feed row and the dotted-name fix are uncommitted in this repo. A release built from a clean checkout loses both,
+  and without the dotted-name fix `hermes_send` cannot be called at all.
+- Messages for a chat that was deleted while they waited stay in `pending` for ever.
+- A crash between injection and save can deliver a message twice.
+- A Hermes subagent that calls `wick_send` pairs the session with its own id, not with the parent chat.
+- After a compaction, plain `wick-say` falls back to the latest Wick session. `wick_send` does not.
+- Any `hermes` command loads the plugin. With the gateway down it can hold port 9177.
+- Not tested live: Telegram and other messaging chats, and the late failure notice.
+
+### Next three improvements
+
+1. Deleted chats: drop their waiting messages, remove the pair and tell the Wick session. Today only a new send
+   gets the 404.
+2. Self-check in `wick_status`: resolve the private Hermes names and the route of the current chat, and report
+   `delivery: broken` with the missing name. Today the only sign is a growing `pending`.
+3. An `origin` field on the Wick prompt event, set by the bridge, in place of the footer regex in `feed.ts`. A changed
+   footer then cannot break the row. This needs a Wick core change and a daemon release.

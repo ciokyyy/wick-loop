@@ -54,7 +54,7 @@
 </script>
 
 <script lang="ts">
-  import type { FeedState } from '$lib/feed';
+  import { hermesBody, type FeedState } from '$lib/feed';
   import { api, sessionFileBase } from '$lib/api';
   import { fileEmbeds } from '$lib/fileEmbeds';
   import { renderMarkdown } from '$lib/markdown';
@@ -184,7 +184,10 @@
 {/if}
 
 {#snippet feedItemRow(item: FeedItem)}
-  {#if item.kind === 'user'}
+  {@const fromHermes = item.kind === 'user' || item.kind === 'steer' ? hermesBody(item.text) : undefined}
+  {#if fromHermes !== undefined}
+    {@render hermesRow(item, fromHermes)}
+  {:else if item.kind === 'user'}
     {@render userBubble(item)}
   {:else if item.kind === 'assistant'}
     {@const parts = splitOpenUIBlocks(item.text ?? '')}
@@ -326,6 +329,30 @@
           <span class="copy-label">Copy</span>
         </button>
       </div>
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet hermesRow(item: FeedItem, body: string)}
+  <div class="my-1.5" data-testid="hermes-message" in:rise|global={{ skip: !arrived.has(item.id) }}>
+    <button
+      type="button"
+      class="group/row flex min-h-[44px] w-full items-center gap-2.5 rounded-lg border border-white/[0.08] bg-surface-card/90 px-2.5 text-left select-none transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:min-h-[32px]"
+      aria-expanded={opened.has(item.id)}
+      onclick={() => ontoggle(item.id)}
+    >
+      <span class="shrink-0 text-[13px] text-fg-2">Message from Hermes</span>
+      <span class="min-w-0 flex-1 truncate text-[12px] text-fg-4">{body}</span>
+      {#if item.route === 'pending'}
+        <span class="chip shrink-0 text-status-needs">{routeLabel(item.route)}</span>
+      {/if}
+      <span
+        class="shrink-0 text-[13px] leading-none text-fg-4 transition-transform duration-[var(--dur-micro)] {opened.has(item.id) ? 'rotate-90' : ''}"
+        aria-hidden="true"
+      >›</span>
+    </button>
+    {#if opened.has(item.id)}
+      <div transition:collapse|global class="md mt-1 min-w-0 rounded-lg border border-border/70 bg-surface-1/90 p-2.5 text-[13.5px] [overflow-wrap:anywhere]">{@html renderMarkdown(body)}</div>
     {/if}
   </div>
 {/snippet}

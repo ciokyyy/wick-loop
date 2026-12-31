@@ -234,6 +234,31 @@ async fn a_global_server_serves_two_roots_with_one_process() {
 }
 
 #[tokio::test]
+async fn a_dotted_server_name_resolves_by_longest_prefix() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let log = dir.path().join("starts.log");
+    let dotted = fake(&log, json!({"scope": "global"}));
+    let config = config(dir.path(), json!({"plugin.myplug": dotted}));
+    let host = host(dir.path(), &config);
+    let root = root(dir.path(), "project");
+
+    assert_eq!(
+        host.call(
+            &root,
+            &ToolPolicy::default(),
+            "plugin.myplug.echo",
+            &json!({"x": 1}),
+            None,
+            &BTreeMap::new()
+        )
+        .await
+        .expect("dotted call"),
+        "echo:{\"x\":1}"
+    );
+    assert_eq!(starts(&log), 1);
+}
+
+#[tokio::test]
 async fn a_reaped_root_starts_its_server_again() {
     let dir = tempfile::tempdir().expect("tempdir");
     let log = dir.path().join("starts.log");

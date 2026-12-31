@@ -413,6 +413,33 @@ async fn mcp_call_reaches_the_server_and_returns_its_text() {
 }
 
 #[tokio::test]
+async fn dotted_server_names_resolve_by_longest_prefix() {
+    let fixture = setup();
+    let short_log = fixture.root.join("short.log");
+    let long_log = fixture.root.join("long.log");
+    let servers = json!({
+        "plugin": fake("plugin", json!({"env": {"WICK_FAKE_MCP_START_LOG": short_log.to_string_lossy()}})).as_object().unwrap().get("plugin").unwrap().clone(),
+        "plugin.myplug": fake("plugin.myplug", json!({"env": {"WICK_FAKE_MCP_START_LOG": long_log.to_string_lossy()}})).as_object().unwrap().get("plugin.myplug").unwrap().clone(),
+    });
+    let toolbox = toolbox_with(&fixture, servers);
+
+    let out = toolbox
+        .call("plugin.myplug.echo", &json!({"x": 1}))
+        .await
+        .expect("dotted call");
+    assert_eq!(out, "echo:{\"x\":1}");
+    assert_eq!(starts(&long_log), 1);
+    assert_eq!(starts(&short_log), 0);
+
+    let out = toolbox
+        .call("plugin.echo", &json!({"x": 2}))
+        .await
+        .expect("short call");
+    assert_eq!(out, "echo:{\"x\":2}");
+    assert_eq!(starts(&short_log), 1);
+}
+
+#[tokio::test]
 async fn the_connection_test_lists_a_server_tools() {
     let fixture = setup();
     let entry = json!({

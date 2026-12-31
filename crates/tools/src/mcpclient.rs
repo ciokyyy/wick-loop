@@ -589,7 +589,9 @@ impl McpRegistry {
     }
 
     async fn attempt_retry(&self, name: &str, args: &Value) -> ToolResult<String> {
-        let server = name.split_once('.').map_or(name, |(server, _)| server);
+        let server = self
+            .split_call(name)
+            .map_or_else(|| name.split_once('.').map_or(name, |(s, _)| s), |(s, _)| s);
         if self.link(server).is_some() {
             return self.attempt(name, args).await;
         }
@@ -611,6 +613,20 @@ impl McpRegistry {
             .filter(|server| server.error.is_none())
             .map(|server| server.name.clone())
             .collect()
+    }
+
+    fn split_call<'a>(&'a self, name: &'a str) -> Option<(&'a str, &'a str)> {
+        self.servers
+            .iter()
+            .filter_map(|it| {
+                let tool = name.strip_prefix(it.name.as_str())?.strip_prefix('.')?;
+                (!tool.is_empty()).then_some((it.name.as_str(), tool))
+            })
+            .max_by_key(|(server, _)| server.len())
+    }
+
+    pub(crate) fn server_for_call(&self, name: &str) -> Option<String> {
+        self.split_call(name).map(|(server, _)| server.to_string())
     }
 
     /// Whether `name` is a configured server that has not failed to load.
@@ -793,7 +809,7 @@ impl McpRegistry {
         call_budget: Duration,
     ) -> Result<String, WithinError> {
         self.loaded().map_err(WithinError::Failed)?;
-        let Some((server_name, _)) = name.split_once('.') else {
+        let Some((server_name, _)) = self.split_call(name) else {
             return Err(WithinError::Failed(ToolError::msg(format!(
                 "unknown tool {name:?}"
             ))));
@@ -875,7 +891,7 @@ impl McpRegistry {
 
     async fn attempt(&self, name: &str, args: &Value) -> ToolResult<String> {
         self.loaded()?;
-        let Some((server_name, tool)) = name.split_once('.') else {
+        let Some((server_name, tool)) = self.split_call(name) else {
             return Err(ToolError::msg(format!("unknown tool {name:?}")));
         };
         let Some(server) = self.servers.iter().find(|it| it.name == server_name) else {
