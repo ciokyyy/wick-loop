@@ -8,9 +8,17 @@ TOKEN_PATH = os.path.join(os.environ.get("HERMES_HOME") or "/root/.hermes", "wic
 _OPEN = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # loopback only: never via a proxy env
 
 
+_MISSING_LOGGED = False
+
 def _token():
+    global _MISSING_LOGGED
     try:
         with open(TOKEN_PATH, encoding="utf-8") as f: t = f.read().strip()
+    except FileNotFoundError:
+        if not _MISSING_LOGGED:
+            _MISSING_LOGGED = True
+            print(f"hermes_bridge_mcp: no listener token at {TOKEN_PATH}; run hermes-bridge/install.sh or reload the Hermes plugin (sends fail closed)", file=sys.stderr, flush=True)
+        return ""
     except (OSError, ValueError): return ""
     return "" if any(c.isspace() for c in t) else t  # a corrupt token fails closed, never into a header or an error
 
@@ -52,6 +60,8 @@ def _call(params):
         text = args.get("text")
         if not isinstance(text, str) or not text:
             return _text(json.dumps({"ok": False, "error": "text required"}), True)
+        if not _token() and not os.path.isfile(TOKEN_PATH):
+            return _text(json.dumps({"ok": False, "error": f"no listener token at {TOKEN_PATH}; run hermes-bridge/install.sh or reload the Hermes plugin"}), True)
         wick = args.get("wick_session") or os.path.basename(os.environ.get("WICK_SESSION_DIR", "").rstrip("/")) or "unknown"
         payload = {"wick_session": wick, "text": text}
         if args.get("hermes_session"): payload["hermes_session"] = args["hermes_session"]

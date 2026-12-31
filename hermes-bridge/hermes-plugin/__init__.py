@@ -25,7 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 _OPEN = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # loopback calls only: a proxy env must not hijack them
 
 WICK_API = os.environ.get("WICK_API_URL", "http://127.0.0.1:3000").rstrip("/")
-STATE_DIR = "/root/.hermes/wick-bridge"
+STATE_DIR = os.path.join(os.environ.get("HERMES_HOME") or "/root/.hermes", "wick-bridge")  # the token file lives beside state.json; the MCP and install.sh resolve it the same way
 STATE_PATH = os.path.join(STATE_DIR, "state.json")
 LOG_PATH = os.path.join(STATE_DIR, "bridge.log")
 HERMES_DB = "/root/.hermes/state.db"
@@ -311,10 +311,15 @@ def _reopen(chat):
     return run.returncode == 0
 
 def _due(chat):
-    """At most one hermes-wake per REOPEN_S and chat from the retry thread."""
-    tried = _holder().setdefault("reopened", {})
-    if time.time() - tried.get(chat, 0) < REOPEN_S: return False
-    tried[chat] = time.time()
+    """At most one hermes-wake per REOPEN_S and chat from the retry thread.
+    Marks are keyed by the holder's epoch, bumped in register(): a previous load's thread may finish its tick after
+    a reload and mark again (in its own dict), and that must not throttle this load's thread."""
+    h = _holder()
+    epoch = h.get("epoch", 0)
+    tried = h.setdefault("epoch_reopened", {})
+    if time.time() - tried.get((epoch, chat), 0) < REOPEN_S: return False
+    tried[(epoch, chat)] = time.time()
+    for k in [k for k in tried if k[0] != epoch]: del tried[k]
     return True
 
 def _own_port():
@@ -848,7 +853,7 @@ def register(ctx):
     h["ctx"] = ctx
     h["handle"] = handle_incoming
     h["serve"] = _serve
-    h.pop("reopened", None)  # a reload must not wait out the old thread's REOPEN_S throttle
+    h["epoch"] = h.get("epoch", 0) + 1  # this load's reopen marks start clean; a previous load's thread cannot throttle it
     threading.Thread(target=_retry_pending, daemon=True, name="wick-bridge-retry").start()
     try:
         ctx.register_tool(

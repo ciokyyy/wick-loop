@@ -502,6 +502,63 @@ class Pairing(unittest.TestCase):
         self.assertNotIn("leakme-token", text)
         self.assertNotIn("second-line", text)
 
+    def test_marks_from_a_previous_load_do_not_throttle_the_new_thread(self):
+        h = self.p._holder()
+        h["epoch"] = 7
+        h["epoch_reopened"] = {(7, "chatA"): time.time()}  # marked by the previous load just before the reload
+        h["reopened"] = {"chatA": time.time()}  # the old format, still being written by that load's thread
+        self.p.REOPEN_S = 30
+        self.p.RETRY_S = 0.02
+        self.addCleanup(h.update, handle=None)
+        self.p.register(mock.Mock())  # a reload bumps the epoch
+        h["ctx"] = self.ctx
+        self.assertTrue(self.p._due("chatA"))   # the previous load's mark does not throttle this load
+        self.assertFalse(self.p._due("chatA"))  # this load's own mark does
+        h["reopened"]["chatB"] = time.time()    # the old thread finishing its tick marks again, old format
+        self.assertTrue(self.p._due("chatB"))   # ignored
+
+    def test_install_sh_creates_the_listener_token_atomically_and_verifies_it(self):
+        home = self.dir.name
+        env = {**os.environ, "HOME": home, "HERMES_HOME": os.path.join(home, ".hermes"),
+               "XDG_CONFIG_HOME": os.path.join(home, ".config")}
+        def run_install(*args):
+            return subprocess.run(["sh", f"{BRIDGE}/install.sh", *args], env=env, capture_output=True, text=True)
+        token = os.path.join(home, ".hermes", "wick-bridge", "token")
+        r = run_install()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(token) as f: first = f.read()
+        self.assertEqual((len(first), os.stat(token).st_mode & 0o777), (64, 0o600))
+        r = run_install()
+        self.assertEqual(r.returncode, 0, r.stderr)  # a second install keeps the token, never replaces it
+        with open(token) as f: self.assertEqual(f.read(), first)
+        os.chmod(token, 0o644)
+        self.assertEqual(run_install("--check").returncode, 1)  # wrong perms are reported...
+        r = run_install()
+        self.assertEqual(r.returncode, 0, r.stderr)  # ...and fixed, content kept
+        self.assertEqual(os.stat(token).st_mode & 0o777, 0o600)
+        with open(token) as f: self.assertEqual(f.read(), first)
+        self.assertEqual(run_install("--check").returncode, 0)
+
+    def test_the_mcp_server_reads_the_token_via_hermes_home_and_says_when_it_is_missing(self):
+        with mock.patch.dict(os.environ, {"HERMES_HOME": self.dir.name}):
+            mcp = load(f"{BRIDGE}/wick-plugin/bin/hermes_bridge_mcp.py", "mcp_hermes_home")
+        self.assertEqual(mcp.TOKEN_PATH, os.path.join(self.dir.name, "wick-bridge", "token"))
+        mcp.BASE = "http://127.0.0.1:1"
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(mcp._token(), "")
+            self.assertEqual(mcp._token(), "")  # logged once, not per call
+        self.assertEqual(err.getvalue().count("no listener token"), 1)
+        result = mcp._call({"name": "hermes_send", "arguments": {"text": "x", "wick_session": "ses_x"}})
+        text = result["content"][0]["text"]
+        self.assertIn("no listener token", text)
+        self.assertIn(mcp.TOKEN_PATH, text)
+
+    def test_the_plugin_state_dir_follows_hermes_home(self):
+        with mock.patch.dict(os.environ, {"HERMES_HOME": self.dir.name}):
+            p2 = load(PLUGIN, "plugin_hermes_home")
+        self.assertEqual(p2.STATE_DIR, os.path.join(self.dir.name, "wick-bridge"))
+
     def test_a_reload_does_not_wait_out_the_old_threads_reopen_throttle(self):
         a = self.send("chatA")["wick_session"]
         self.ctx.closed.add("chatA")  # the reload closed the chat; only --open, then the client send, can deliver

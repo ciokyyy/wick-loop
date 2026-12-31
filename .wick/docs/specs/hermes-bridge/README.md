@@ -343,7 +343,7 @@ present/enabled, `mcp.json` contains `plugin.hermes-bridge`, and a fresh session
 
 The source of the plugins and shell helpers is `hermes-bridge/` in this repository; its README says what goes where.
 
-- `python3 test_pairing.py`: offline, 111 tests, about 65 s, tests `hermes-bridge/`. Pairing, queue, duplicates, listener guard, token and lock owner, formats, all shell helpers.
+- `python3 test_pairing.py`: offline, 115 tests, about 68 s, tests `hermes-bridge/`. Pairing, queue, duplicates, listener guard, token and lock owner, formats, all shell helpers.
 - `python3 e2e.py [Wick model]`: refuses to run when the installed copies differ; live round trip, a refused resend and a mid-turn delivery (a Wick message posted while Hermes is busy arrives once, after the turn), about a minute. It creates and removes its own Hermes chat and Wick
   session, and costs one short model turn on each side. Run it after each Hermes or Wick update.
 - `hermes-bridge/check_hermes.py` (16 checks): about 3 s, checks the private Hermes names, that the gateway holds `listener.lock`, that `wick-brake status` reads the brake limit/window, that the installed copies match `hermes-bridge/`, and that the Wick daemon answers `/api/version`, that the token file is 0600, an unauthenticated POST is refused (401) and an authenticated one passes. The two token probes post a fake session the bridge refuses (no mapping), so nothing is delivered. Sends nothing else,
