@@ -578,7 +578,7 @@ Nothing. The plugin is installed and reloaded.
 
 ### NEEDS HERMES
 
-- Ask the user, then queue the update to 0.0.229 (command in the report and below).
+- Done: Hermes installed 0.0.229, and `e2e.py` passes on it. The commands were:
 
 ```
 cd /root/projects/emberloop-rs
@@ -589,7 +589,59 @@ curl -s http://127.0.0.1:3000/api/version
 The version must be 0.0.229 (sha256 `c0c75d4a228d49a8777f215fe24593604e29c4c5ab1d6eecc7ab44f9062c9c70`). Undo with
 `target/release/wick --data-root /root/.local/share/emberloop-rs update --rollback`.
 
-## State of the bridge (after iteration 12)
+## Iteration 13 (2026-12-31): brake for agent loops, parent told of a dead subagent, no stranded messages
+
+### What changed
+
+- Brake: one Hermes chat, and one Wick session, takes part in at most 30 bridge messages an hour, both directions
+  together. Message 30 carries a visible warning, the next one is refused with the time it opens again. All four
+  ways to send obey it. README, "Brake", has the full rule. The busiest real chat had 6 messages in an hour.
+- Wick core (0.0.230): when a subagent's turn died with the daemon, its parent gets one report at the next start and is
+  woken. A child that had already reported is not reported again, and a second restart adds nothing.
+- Weakest spot: delivery rested on private Hermes names, and a renamed one left messages waiting until someone ran
+  `check_hermes.py`. Now the bridge opens the chat and, if it still cannot inject, sends as a gateway client with `hermes-wake`.
+
+### Files
+
+- `crates/api/src/supervision/mod.rs` (`queue_death`), `crates/api/src/turn.rs`, `crates/daemon/src/lib.rs`, and their tests
+- `hermes-bridge/hermes-plugin/__init__.py`, `hermes-bridge/bin/{wick-say,hermes-wake}`, the Wick skill
+- `test_pairing.py`, `README.md`
+
+### Evidence
+
+- Brake live after the reload, with the count of a throwaway chat set to 29: the next message arrived with the warning and Hermes
+  told its user about it; the one after it got 429 `brake: NOT sent. ... Next one possible at 06:02.`
+- `test_pairing.py`: 63 tests OK (3 new: rule, warning above the footer, renamed name).
+- Fallback: the send as a client delivered to a throwaway chat live. The whole path with a renamed name ran offline only.
+- Core: `a_parent_hears_once_that_its_subagent_died_with_the_daemon`, and the daemon acceptance test with a real process.
+- `scripts/check` passed. Earlier runs failed on lint and comment budget (fixed) and on the 30 s limit of `doc` after a full
+  rebuild (31.6 s, 33.6 s; cached 3 s).
+- `e2e.py` and `check_hermes.py` OK.
+- Hermes's main chat was busy, so Hermes did the plugin-only reload in the throwaway chat.
+
+### Open risks
+
+- 30 is a guess from one day of use. A long honest exchange also stops there; there is no override but `BRAKE_MAX`.
+- The brake counts messages, not cost: 30 expensive turns still pass.
+- A dead subagent is reported, not restarted, and the report costs the parent one model turn. A dead subagent with a dead
+  child of its own is woken too.
+- The fallback works for local chats only, at most once a minute per chat, and not if `_gateway_runner_ref` is gone. Then
+  the listener does not start and `hermes_send` fails at once.
+
+### NEEDS HERMES
+
+- Ask the user, then queue the update to 0.0.230:
+
+```
+cd /root/projects/emberloop-rs
+target/release/wick --data-root /root/.local/share/emberloop-rs update --file "$PWD/target/release/wick" --session ses_4bf7e190cd4e
+curl -s http://127.0.0.1:3000/api/version
+```
+
+The version must be 0.0.230 (sha256 `3138987785f6d23741eaf1728b92dc08b9e9015825ccabaedbc9b2e2fb3d1422`). Undo with
+`target/release/wick --data-root /root/.local/share/emberloop-rs update --rollback`.
+
+## State of the bridge (after iteration 13)
 ### Solid
 
 - Pairing: a Wick session answers into the chat that owns it, also from Wick and Hermes
@@ -600,23 +652,24 @@ The version must be 0.0.229 (sha256 `c0c75d4a228d49a8777f215fe24593604e29c4c5ab1
 - `wick_send` returns within about 1 s. The prompt is saved first; a late failure is reported, also after a gateway stop.
 - A deleted chat gets one new chat in its place.
 - `wick_send` keeps its order. The listener takes only local JSON clients, and checks ids and text.
+- Two agents that keep answering each other stop after 30 messages in an hour, with a warning.
 - Both UIs mark bridge messages. Offline tests cover the formats, and `e2e.py` covers the live path.
 
 ### Risky
 
 - Delivery uses private Hermes names (route key format, `_gateway_runner_ref`, `local_live_for_route`,
-  `bound_session_key`). A Hermes update can stop it. Messages then wait in `pending`. `check_hermes.py` tells, if it is run.
+  `bound_session_key`). If one is renamed, local chats get their messages through `hermes-wake`, slower. If
+  `_gateway_runner_ref` goes, `hermes_send` fails at once. `check_hermes.py` tells, if it is run.
 - The core and web changes are committed locally only. A release from a checkout without them loses the Hermes row and
   the dotted-name fix, and without that fix `hermes_send` cannot be called at all.
 - An edit to an installed copy instead of `hermes-bridge/` is lost at the next install, except for one `~` backup.
 - `wick-say` reads Hermes's `state.db` directly. `check_hermes.py` covers the columns.
-- Until 0.0.229 is installed, a session that was working when the daemon was killed keeps `working` in the log.
+- Until 0.0.230 is installed, a parent agent is not told when its subagent died with the daemon.
 - The listener has no token, and agent text reaches Hermes in the user role.
-- Nothing stops two agents that keep answering each other.
 - Not tested live: messaging chats (Telegram is not configured on this Hermes).
 
 ### Next three improvements
 
-1. A brake for agent loops: after a number of messages per pair without a user turn, hold the next one and say so.
-2. Wick core: tell the parent agent, once, when its subagent died with the daemon.
+1. Start the listener without `_gateway_runner_ref`, so that no private name can stop `hermes_send`.
+2. Let `wick-say` queue behind a waiting `wick_send` and wait for Wick when it is down, like `wick_send`.
 3. Test a messaging chat live, once one is configured on this Hermes.

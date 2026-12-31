@@ -935,6 +935,9 @@ impl Daemon {
                     tracing::warn!(%error, %session, "could not re-prompt the Session after the update");
                     if let Some(meta) = state.sessions.get(&session).await {
                         api::close_dead_turn(&state, &meta, &error).await;
+                        if let Err(error) = state.supervisor.recover(&state).await {
+                            tracing::warn!(?error, %session, "could not tell its parent");
+                        }
                     }
                 }
             });

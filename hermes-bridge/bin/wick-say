@@ -107,6 +107,12 @@ def main():
             if pairing:
                 args.title = pairing.DEFAULT_TITLE
                 args.project = pairing._load_state().get("default_project") or pairing.DEFAULT_PROJECT
+    if pairing:
+        refusal, warning = pairing.pass_brake(pairing._lineage(owner)[0], sid)
+        if refusal:
+            sys.exit(f"wick-say: {refusal}")
+        if warning:
+            text += f"\n\n{warning}"
     if not sid:
         sessions = req("GET", "/api/sessions") or []
         pool = [s for s in sessions if not args.project or s.get("projectId") == args.project]

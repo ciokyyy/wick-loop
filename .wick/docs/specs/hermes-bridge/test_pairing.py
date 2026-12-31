@@ -128,6 +128,33 @@ class Pairing(unittest.TestCase):
         code, _ = self.p.handle_incoming({"wick_session": wick, "text": f"yo {time.time_ns()}", **extra})
         return code, self.ctx.injected[-1][0] if self.ctx.injected else None
 
+    def test_brake_stops_agents_that_answer_each_other(self):
+        a = self.send("chatA")["wick_session"]
+        for _ in range(14):
+            self.assertEqual(self.incoming(a)[0], 200)
+            self.assertTrue(self.send("chatA")["ok"])
+        self.assertNotIn("Bridge brake", self.wick.prompts[-1][1])
+        self.assertEqual(self.post(a, "message 30")[0], 200)
+        self.assertIn("Bridge brake: this was message 30", self.ctx.injected[-1][1])
+        sent, delivered = len(self.wick.prompts), len(self.ctx.injected)
+        self.assertEqual(self.post(a, "message 30")[1].get("duplicate"), True)  # a retry is no new message
+        code, answer = self.post(a, "message 31")
+        self.assertEqual((code, "tell the user" in answer["error"]), (429, True))
+        for extra in ({}, {"new": True}, {"session": "ses_user"}):
+            self.assertIn("brake: NOT sent", self.send("chatA", **extra)["error"])
+        with self.assertRaises(SystemExit): self.run_wick_say("chatA", "go")
+        with self.assertRaises(SystemExit): self.run_hermes_wake(a, "go")
+        self.assertEqual((sent, delivered), (len(self.wick.prompts), len(self.ctx.injected)))
+        self.assertEqual(json.loads(self.p.wick_status({}))["braked"], ["chatA"])
+        self.assertTrue(self.send("chatB")["ok"])
+        with mock.patch.object(self.p.time, "time", lambda now=time.time(): now + self.p.BRAKE_S):
+            self.assertTrue(self.send("chatA")["ok"])
+
+    def test_last_prompt_before_the_brake_warns_above_the_footer(self):
+        with mock.patch.object(self.p, "BRAKE_MAX", 1): self.send("chatA")
+        body, footer = self.wick.prompts[-1][1].rsplit("\n\n[hermes-bridge] ", 1)
+        self.assertIn("Bridge brake: this was message 1 ", body)
+
     def test_two_chats_two_sessions(self):
         a, b = self.send("chatA")["wick_session"], self.send("chatB")["wick_session"]
         self.assertNotEqual(a, b)
@@ -182,6 +209,23 @@ class Pairing(unittest.TestCase):
             self.p.REOPEN_S = 0
             self.poll()
         self.assertEqual((len(opened), self.bodies()), (2, ["one"]))
+
+    def test_renamed_hermes_names_do_not_strand_a_message(self):
+        a = self.send("chatA")["wick_session"]
+        del sys.modules["gateway.session_setting_commands"].local_live_for_route
+        for text in ("one", "two"): self.assertTrue(self.post(a, text)[1]["queued"])
+        calls = []
+        def hermes_wake(argv, env=None, **kw):
+            calls.append(argv[1:])
+            self.assertNotIn("WICK_SESSION_DIR", env or {})
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        with mock.patch.object(self.p.subprocess, "run", hermes_wake), mock.patch.dict(os.environ, {"WICK_SESSION_DIR": "/x/y"}):
+            self.p.REOPEN_S = 0
+            self.poll()
+        self.assertEqual(calls[0], ["--open", "chatA"])
+        self.assertEqual([c[:-1] for c in calls[1:]], [["--raw", "--no-wait", "--session", "chatA", "--"]] * 2)
+        self.assertEqual([c[-1].splitlines()[1] for c in calls[1:]], ["one", "two"])
+        self.assertEqual((self.ctx.injected, self.p._load_state()["pending"]), ([], {}))
 
     def test_hermes_wake_open_sends_nothing(self):
         cli, calls = load(HERMES_WAKE, "hermes_wake_under_test"), []
@@ -370,8 +414,7 @@ class Pairing(unittest.TestCase):
             self.assertEqual(self.incoming(a, hermes_session="chatA"), (200, "new Wick · Fix"))  # from an old footer
         self.assertEqual(titles, ["Wick · Fix"])
         self.assertEqual(self.p.active_wick("new Wick · Fix"), b)
-        self.assertNotIn("chatA", json.dumps(self.p._load_state()))
-
+        self.assertNotIn("chatA", json.dumps({**self.p._load_state(), "traffic": {}}))
     def test_a_deleted_last_chat_is_replaced_for_a_new_session(self):
         self.send("chatA")
         self.ctx.deleted.add("chatA")

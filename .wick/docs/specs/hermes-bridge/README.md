@@ -1,6 +1,6 @@
 ---
 type: spec
-status: implemented and live (Wick 0.0.228; history in build-log.md and improve-log.md)
+status: implemented and live (Wick 0.0.229; 0.0.230 built; history in build-log.md and improve-log.md)
 ---
 
 # Hermes ↔ Wick native bridge (plugins on both sides)
@@ -25,8 +25,7 @@ same pairing state.
 - No panel, no streaming, no file transfer.
 - No changes to Hermes core. Wick got three: dotted MCP server names (0.0.226), the feed row under "Wick feed" (0.0.227),
   a prompt or steer that finishes when its sender goes away (0.0.228), and an error plus `idle` at the daemon start
-  for a turn that died with the daemon (0.0.229).
-
+  for a turn that died with the daemon (0.0.229), which the parent agent of a subagent hears of once (0.0.230).
 ## Processes & ports (this host)
 
 | Thing | Where |
@@ -76,7 +75,8 @@ processes the message and answers by calling the opposite tool. No long-held HTT
 - Fragile: this depends on Hermes internals that are not plugin API: the route key format,
   `gateway.run._gateway_runner_ref`, `local_live_for_route` and `bound_session_key`. After a Hermes update run
   `hermes-bridge/check_hermes.py` and `python3 e2e.py`. `wick_status`, called by the model in a Hermes chat, checks these
-  names (`delivery`). If delivery stopped, messages wait in `pending`; they are not lost.
+  names (`delivery`). If a private name is gone, messages to local chats go through `hermes-wake` (see "Inbound listener"),
+  later but not lost. Without `_gateway_runner_ref` the listener does not start and `hermes_send` fails at once.
 - Wick session id: `ses_<hex>`. In `bash`/`execute`, `WICK_SESSION_DIR` is exported as
   `<data root>/sessions/<sid>` (crates/tools/AGENTS.md); the skill tells the agent to run
   `basename "$WICK_SESSION_DIR"` once per session and pass it.
@@ -130,7 +130,7 @@ Hermes session: `kwargs.get("session_id")`.
 return compact JSON `[{"id","title","updatedAt","projectId"}]` newest first (filter by projectId
 if given).
 
-`wick_status` args: `{}` → `{"wick_daemon": "ok"|"unreachable", "listener": "ok"|"down", "delivery": "ok"|"broken: <what>"|"unknown: <why>", "pairs": n, "pending": n, "last_hermes_session": "..."}`.
+`wick_status` args: `{}` → `{"wick_daemon": "ok"|"unreachable", "listener": "ok"|"down", "delivery": "ok"|"broken: <what>"|"unknown: <why>", "pairs": n, "braked": ["<id>"], "pending": n, "last_hermes_session": "..."}`.
 
 A prompt is answered by Wick only when the engine has started. `wick_send` waits 1 s for that (normally 0.3 s for a
 cold session, 0.01 s for a running one), then returns `ok: true`. If the start fails later, the chat gets a notice
@@ -157,11 +157,14 @@ as `{"ok": false, "error": "<status> <body[:200]>"}` (never raise into the agent
   Chat not loaded in the gateway, or injection refused → 200 with `"queued": true` as well. A thread retries
   every 5 s, also after a restart or reload. Do not resend. Hermes closes a chat about 5 minutes after its last turn when
   no client views it, so the thread first opens a local chat with `hermes-wake --open <id>`, at most once a minute per chat.
+  Still not delivered in the open chat (a Hermes update renamed a private name) → the thread sends it with
+  `hermes-wake --raw`, as a gateway client like the desktop app. Log line `client hermes=<id> rc=0`.
   Same message id again while it waits, or within 120 s → 200 with `"duplicate": true`; nothing is sent. The id is a
   hash of Wick session, chat and text, so a resend after a timeout is caught. A changed text is a new message.
   After a crash between injection and save, the retry looks for `msg=<id>` in the newest 100 rows of the chat.
   Chat deleted → a new Hermes chat gets the message and `note` names the deleted one (Pairing rule 4). State not writable → 500.
   50 messages already waiting for that chat → 429; the new one is refused, the waiting ones stay.
+  Brake reached (see "Brake") → 429 `brake: NOT sent. ...`.
   Body limit 64 KiB → 413, which asks for a file path instead. Bad JSON, a bad id or empty text → 400.
   An `Origin` header or a foreign `Host` → 403, a content type other than `application/json` → 415: a web page open in
   a browser on this host could otherwise write to a chat. There is no token; every local process may post.
@@ -221,6 +224,17 @@ Older daemons ignore the field. Prompts stored before 0.0.227 have no origin and
 
 Check: `python3 test_pairing.py` in this folder (offline).
 
+### Brake
+
+Two agents that answer each other never stop by themselves. Rule: one Hermes chat, and one Wick session, takes part in at
+most 30 bridge messages an hour, both directions together (`BRAKE_MAX`, `BRAKE_S`). The busiest real chat had 6.
+
+- Message 30 is delivered and ends with `Bridge brake: this was message 30 in an hour ... Do not answer; tell the user.`
+- The next one is refused, not queued: `brake: NOT sent. ... Next one possible at HH:MM.` This holds for `wick_send`,
+  `hermes_send`, `wick-say` and `hermes-wake`, and `new` does not get around it. It opens by itself as the hour passes.
+- Not counted: duplicates, refused messages, and the bridge's own failure notices. A message that creates a Wick session
+  counts for the chat only. `wick-say` from a plain shell is a person, so it has no brake.
+- `braked` in `wick_status` lists the chats and sessions at the limit; `bridge.log` has `brake reached` and `brake refused`.
 ### State file
 
 `/root/.hermes/wick-bridge/state.json` (created on demand, atomic replace via tmp+rename; one that does not parse is kept as `state.json.broken`):
@@ -228,7 +242,7 @@ Check: `python3 test_pairing.py` in this folder (offline).
 `pairs` maps a Wick session to its owner chat; `active` maps a chat to its current Wick session;
 `pending` holds undelivered messages, at most 50 per chat (count in `wick_status`); `tried` marks one whose injection
 has started. `seen` holds the message ids of the last 120 s. `starting` holds the prompts that are being sent or whose engine start is not confirmed yet.
-
+`traffic` holds the times of the last hour's messages per chat and Wick session, for the brake.
 ### Hermes config activation
 
 `/root/.hermes/config.yaml` under `plugins:` has `wick-bridge` in `enabled:`, and:

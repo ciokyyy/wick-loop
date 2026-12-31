@@ -1111,15 +1111,12 @@ impl Supervisor {
     }
 }
 
-async fn notify_failure(
-    state: &AppState,
+fn failure_report(
     child: &SessionMeta,
+    assignment: &ReviewerAssignment,
     status: &str,
     message: &str,
-) -> Result<(), Error> {
-    let Some(assignment) = &child.reviewer else {
-        return Ok(());
-    };
+) -> SubagentReport {
     let (summary, report) = if assignment.is_reviewer() {
         (
             format!("{} reviewer {status}", assignment.role),
@@ -1137,20 +1134,68 @@ async fn notify_failure(
             ),
         )
     };
-    deliver(
-        state,
-        &assignment.parent_id,
-        SubagentReport {
-            session_id: child.id.clone(),
-            role: assignment.role.clone(),
-            ticket_path: assignment.ticket_path.clone(),
-            status: status.into(),
-            summary,
-            report,
-            title: report_title(child),
-        },
-    )
-    .await?;
+    SubagentReport {
+        session_id: child.id.clone(),
+        role: assignment.role.clone(),
+        ticket_path: assignment.ticket_path.clone(),
+        status: status.into(),
+        summary,
+        report,
+        title: report_title(child),
+    }
+}
+
+async fn notify_failure(
+    state: &AppState,
+    child: &SessionMeta,
+    status: &str,
+    message: &str,
+) -> Result<(), Error> {
+    if let Some(assignment) = &child.reviewer {
+        let report = failure_report(child, assignment, status, message);
+        deliver(state, &assignment.parent_id, report).await?;
+    }
+    Ok(())
+}
+
+pub(crate) async fn queue_death(
+    state: &AppState,
+    child: &SessionMeta,
+    turn_start: u64,
+    message: &str,
+) -> Result<(), Error> {
+    let Some(assignment) = &child.reviewer else {
+        return Ok(());
+    };
+    let parent = &assignment.parent_id;
+    let gone = state
+        .sessions
+        .get(parent)
+        .await
+        .is_none_or(|meta| meta.state == store::SessionState::Archived);
+    if gone {
+        return Ok(());
+    }
+    let queue = state.steers.queue(parent);
+    let waiting = queue.entries().await.into_iter().any(|entry| {
+        entry.queued_at >= turn_start && entry.report.is_some_and(|r| r.session_id == child.id)
+    });
+    let log = state.get_event_log(parent).await.map_err(internal)?;
+    let events = log
+        .kind_tail(&EventKind::SteerQueued, usize::MAX)
+        .await
+        .map_err(internal)?;
+    let reported = events.iter().any(|event| {
+        event.at >= turn_start && event.data["report"]["sessionId"] == child.id.as_str()
+    });
+    if waiting || reported {
+        return Ok(());
+    }
+    queue
+        .enqueue_report(failure_report(child, assignment, "error", message))
+        .await
+        .map_err(internal)?;
+    queue.complete_batch_member(&child.id).await;
     Ok(())
 }
 

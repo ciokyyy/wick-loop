@@ -702,6 +702,7 @@ async fn planned_update_resumes_active_agents_and_reviewers_but_not_idle_reviewe
         ("spec", Some("spec")),
         ("standards", Some("standards")),
         ("idle-reviewer", Some("spec")),
+        ("idle-parent", None),
     ] {
         let mut meta = template.clone();
         meta.id = id.into();
@@ -709,7 +710,7 @@ async fn planned_update_resumes_active_agents_and_reviewers_but_not_idle_reviewe
         meta.resume_token = Some(format!("saved-{id}"));
         meta.reviewer = role.map(|role| store::sessions::ReviewerAssignment {
             parent_id: if id == "idle-reviewer" {
-                "ordinary".into()
+                "idle-parent".into()
             } else {
                 requester.clone()
             },
@@ -722,11 +723,11 @@ async fn planned_update_resumes_active_agents_and_reviewers_but_not_idle_reviewe
         std::fs::create_dir_all(env.daemon.data_root.session_dir(id)).unwrap();
         env.daemon.sessions.save(&meta).await.unwrap();
         let log = env.daemon.app_state.get_event_log(id).await.unwrap();
-        let working = json!({"state": "working"});
-        log.append(SessionEvent::new(id, 0, EventKind::Status, working))
+        let status = json!({"state": if id == "idle-parent" { "idle" } else { "working" }});
+        log.append(SessionEvent::new(id, 0, EventKind::Status, status))
             .await
             .unwrap();
-        if id != "idle-reviewer" {
+        if !id.starts_with("idle-") {
             active.push(id.to_string());
         }
     }
@@ -779,7 +780,10 @@ done
         .unwrap_or_default()
     };
     let completed = tokio::time::timeout(Duration::from_secs(3), async {
-        while received(&requester).is_empty() || active.iter().any(|id| received(id).is_empty()) {
+        while received(&requester).is_empty()
+            || received("idle-parent").is_empty()
+            || active.iter().any(|id| received(id).is_empty())
+        {
             tokio::task::yield_now().await;
         }
     })
@@ -810,6 +814,7 @@ done
     assert!(!logged("ordinary").contains(died), "it was continued");
     let dead = logged("idle-reviewer");
     assert!(dead.contains(died), "{dead}");
+    assert_eq!(received("idle-parent").matches(died).count(), 1);
     assert!(dead.ends_with(r#""state":"idle"}}"#), "{dead}");
 }
 #[tokio::test]

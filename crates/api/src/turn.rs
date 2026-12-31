@@ -221,14 +221,21 @@ pub async fn close_dead_turn(state: &AppState, meta: &store::SessionMeta, messag
         return;
     };
     let latest = log.latest(&EventKind::Status).await.ok().flatten();
-    if latest.is_none_or(|status| status.data["state"] != "working") {
+    let Some(working) = latest.filter(|status| status.data["state"] == "working") else {
         return;
+    };
+    if let Err(error) = crate::supervision::queue_death(state, meta, working.at, message).await {
+        tracing::warn!(?error, session = %meta.id, "could not tell the parent of a dead turn");
     }
+    append_end(&log, &meta.id, message).await;
+}
+
+async fn append_end(log: &store::EventLog, id: &str, message: &str) {
     let error = serde_json::json!({ "message": message, "terminal": true, "source": "api" });
     let idle = serde_json::json!({ "state": "idle" });
     for (kind, data) in [(EventKind::Error, error), (EventKind::Status, idle)] {
-        if let Err(error) = log.append(SessionEvent::new(&meta.id, 0, kind, data)).await {
-            tracing::warn!(%error, session = %meta.id, "could not end a dead turn");
+        if let Err(error) = log.append(SessionEvent::new(id, 0, kind, data)).await {
+            tracing::warn!(%error, session = %id, "could not end a dead turn");
         }
     }
 }

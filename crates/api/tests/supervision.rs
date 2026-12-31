@@ -445,6 +445,46 @@ async fn recovery_restores_a_report_saved_before_its_event_without_retrying_revi
 }
 
 #[tokio::test]
+async fn a_parent_hears_once_that_its_subagent_died_with_the_daemon() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, _) = setup(dir.path()).await;
+    let dead = spawn(&state, "spec", "ticket.md").await;
+    let done = spawn(&state, "standards", "ticket.md").await;
+    for id in [&dead, &done] {
+        let working = json!({"state": "working"});
+        let event = wick_core::events::SessionEvent::new(id, 0, EventKind::Status, working);
+        let log = state.get_event_log(id).await.unwrap();
+        log.append(event).await.unwrap();
+    }
+    let report = json!({"action":"submit","status":"done","summary":"Fine","report":"Report"});
+    let (status, body) = call(&state, &done, report).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let root = state.data_root.clone();
+    let driver = Arc::new(Driver::default());
+    let restored = AppState::new(
+        root.clone(),
+        ProjectsStore::load(root.projects_file()).await.unwrap(),
+        SessionsStore::load(root).await.unwrap(),
+        Arc::new(EventBus::default()),
+    )
+    .with_driver(driver.clone());
+    for _ in 0..2 {
+        for id in [&dead, &done] {
+            let meta = restored.sessions.get(id).await.unwrap();
+            api::close_dead_turn(&restored, &meta, "The daemon stopped.").await;
+        }
+        restored.supervisor.recover(&restored).await.unwrap();
+    }
+    let prompts = driver.prompts.lock().unwrap().join("\n");
+    assert_eq!(prompts.matches("The daemon stopped.").count(), 1);
+    assert!(prompts.contains(&format!("spec reviewer ({dead})")));
+    let log = restored.get_event_log("parent").await.unwrap();
+    let reports = log.kind_tail(&EventKind::SteerQueued, 10).await.unwrap();
+    assert_eq!(reports.len(), 2, "one from each: {reports:?}");
+}
+
+#[tokio::test]
 async fn worker_spawn_creates_fresh_sessions_and_steer_reuses_cache() {
     let dir = tempfile::tempdir().unwrap();
     let (state, driver) = setup(dir.path()).await;

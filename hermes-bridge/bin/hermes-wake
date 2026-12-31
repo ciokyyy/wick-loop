@@ -323,6 +323,12 @@ def main():
         asked, target = target, pairing._target(wick, rows, target)[-1]
         if asked and asked != target:
             print(f"hermes-wake: chat {asked} was deleted; using {target}", file=sys.stderr)
+    if pairing:
+        refusal, warning = pairing.pass_brake(None if args.title or args.new else target, wick)
+        if refusal:
+            die(refusal)
+        if warning:
+            text += f"\n\n{warning}"
     b = Bridge()
 
     sid = ensure_session(b, args.title, target, args.new)
