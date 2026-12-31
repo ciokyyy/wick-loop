@@ -726,8 +726,27 @@ Implementer: muse-ember-1.1 (this Wick session). Reviewer: Hermes (Claude opus p
 
 - Reload the plugin in the gateway, then rerun `e2e.py`: expect `listener.lock held by the gateway` (no WARNING) and `wick_status` with `brake_window`.
 - Review this commit (Claude opus too, when available).
+## Iteration 16 (2026-12-31): fresh-eyes review of all bridge code; two real defects fixed
 
-## State of the bridge (after iteration 15)
+Implemented by muse-ember-1.1 (this Wick session, ses_4bf7e190cd4e); reviewed by Hermes. Read-only review by a fresh-context reviewer subagent this session (scout, tier top, ses_93b6a4289934); Hermes asked for claude/claude-opus-5-6, but spawn has no model parameter, so the run is recorded as the reviewer that actually ran.
+
+What changed:
+- The reviewer read all bridge code (plugin, `wick-say`, `wick-brake`, `hermes-wake`, the Wick-side bridge MCP, listener HTTP) and judged the core sound (`_edit_state` flock with atomic replace, argv-form subprocess calls, Origin/Host checks, dedup), but found 16 concrete defects: 6 high, 7 medium, 3 low. Findings 1 and 5 (`hermes-wake`) and 4 (plugin) are fixed here with tests; the rest are recorded below as open risks for Hermes/Claude to pick from.
+- Finding 1+5 (`hermes-wake`): `MiniWS.recv_text` selected the socket before checking its own buffer, so a frame already coalesced into the buffer stalled until the timeout (lost reply), and `Bridge._recv` swallowed a disconnect as `None` and spun at 100% CPU until the deadline. Now the buffer is checked first, one monotonic deadline drives per-read socket timeouts, and a disconnect propagates out as `OSError` (exit 3).
+- Finding 4 (plugin): `_deliver`'s `setdefault` persisted an empty `pending[chat] = []` for a duplicate delivery, and `_retry_pending` then crashed on `queue[0]` every tick, wedging pending work. Queues are now created only on append, and an empty queue left by older state is dropped, not indexed.
+
+Files: `hermes-bridge/bin/hermes-wake`, `hermes-bridge/hermes-plugin/__init__.py`, `test_pairing.py`, this log.
+
+Evidence: `test_pairing.py` 76 tests OK (4 new: buffered frame read without a socket wait, disconnect propagates instead of spinning, duplicate delivery creates no empty pending queue, an existing empty queue is dropped not indexed). `scripts/check` rc=0.
+
+Open risks (reviewer findings not fixed here, for Hermes/Claude):
+- High: `_flush` holds `state.json.lock` across the 30 s `_submit` while the Wick-side MCP times out at 10 s (duplicate cascade); the listener is unauthenticated, drains up to 1 MiB before rejecting bodies over 64 KiB, and resolves the target before the brake; `pass_brake` is charged with unresolved (None) ids before resolution (brake bypass).
+- Medium: `_check_starts` can resend during a cold start over 5 s; `_start_failure` returns `[]` on an HTTP error (duplicates); `pass_brake` charged on failed sends, duplicate who entries, brake reset from `times[0]`; `_successor` accepts a literal `None` id; `_report` settles before discard without a finally; `wick-brake clear ''` wipes all; `wick-say` hardcodes port 3000, catches narrow errors, and drops prompts that begin with a subcommand word.
+- Low: flock inode/reload token flakiness, `_reopen` `TimeoutExpired`, dropped event frames in `call()`, non-atomic `STATE_FILE` writes, `wick-say --session` path-injection surface, proxy env on local calls, log truncation.
+
+NEEDS HERMES: reload the gateway plugin (the new `hermes-wake` lands via `install.sh`), rerun `e2e.py` live, and pick the next findings to fix (the flush-lock/MCP-timeout pair first, per reviewer severity).
+
+## State of the bridge (after iteration 16)
 ### Solid
 
 - Pairing: a Wick session answers into the chat that owns it, also from Wick and Hermes
@@ -756,6 +775,6 @@ Implementer: muse-ember-1.1 (this Wick session). Reviewer: Hermes (Claude opus p
 
 ### Next three improvements
 
-1. Test a messaging chat live, once one is configured on this Hermes.
-2. Reload the gateway plugin after iteration 15, rerun `e2e.py`, and confirm `listener.lock` is held and `wick_status` shows `brake_window` on the live build.
-3. Review iteration 15 (Claude opus too, when available).
+1. Pick and fix the next reviewer findings below (flush lock vs the MCP timeout first).
+2. Reload the gateway plugin after iteration 16, rerun `e2e.py`, and confirm the new `hermes-wake` is live.
+3. Review iteration 16 (Claude opus too, when available).

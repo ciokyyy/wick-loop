@@ -315,6 +315,9 @@ def _retry_pending():
             if _own_port():
                 _start_listener()
                 for chat, queue in (_load_state().get("pending") or {}).items():
+                    if not queue:
+                        with _edit_state() as s: s["pending"].pop(chat, None)
+                        continue
                     ids = _lineage(chat)
                     if _gone(ids):
                         if not _due(chat): continue
@@ -369,14 +372,14 @@ def _deliver(chat, wick_session, content, msg, brake=False):
     now = int(time.time())
     with _edit_state(must=True) as s:
         seen = s["seen"] = {m: at for m, at in (s.get("seen") or {}).items() if now - at < RESEND_S}
-        queue = s["pending"].setdefault(chat, [])
+        queue = s["pending"].get(chat) or []
         if msg in seen or any(m.get("msg") == msg for m in queue): return "duplicate"
         if len(queue) >= PENDING_MAX: return None
         refusal, warning = _brake(s, chat, wick_session) if brake else ("", "")
         if refusal: return refusal
         if warning: content += f"\n\n{warning}"
         seen[msg] = now
-        queue.append({"wick_session": wick_session, "msg": msg, "content": content, "at": now})
+        s["pending"].setdefault(chat, []).append({"wick_session": wick_session, "msg": msg, "content": content, "at": now})
     return _flush(chat)
 
 def _wick_rows():

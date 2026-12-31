@@ -103,21 +103,30 @@ class MiniWS:
     def recv_text(self, timeout):
         """Next complete text message, or None if nothing arrives within timeout."""
         message = bytearray()
+        end = time.monotonic() + timeout
         while True:
-            r, _, _ = select.select([self.sock], [], [], max(0.0, timeout))
-            if not r:
+            if not self.buf:
+                left = end - time.monotonic()
+                if left <= 0:
+                    return None
+                r, _, _ = select.select([self.sock], [], [], left)
+                if not r:
+                    return None
+            try:
+                self.sock.settimeout(max(0.01, end - time.monotonic()))
+                b0, b1 = self._read(2)
+                fin = bool(b0 & 0x80)
+                opcode = b0 & 0x0F
+                masked = bool(b1 & 0x80)
+                n = b1 & 0x7F
+                if n == 126:
+                    n = struct.unpack("!H", self._read(2))[0]
+                elif n == 127:
+                    n = struct.unpack("!Q", self._read(8))[0]
+                mask = self._read(4) if masked else None
+                data = self._read(n) if n else b""
+            except (TimeoutError, socket.timeout):
                 return None
-            b0, b1 = self._read(2)
-            fin = bool(b0 & 0x80)
-            opcode = b0 & 0x0F
-            masked = bool(b1 & 0x80)
-            n = b1 & 0x7F
-            if n == 126:
-                n = struct.unpack("!H", self._read(2))[0]
-            elif n == 127:
-                n = struct.unpack("!Q", self._read(8))[0]
-            mask = self._read(4) if masked else None
-            data = self._read(n) if n else b""
             if mask:
                 data = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
             if opcode == 0x9:   # ping -> pong
@@ -170,7 +179,7 @@ class Bridge:
     def _recv(self, timeout):
         try:
             raw = self.ws.recv_text(max(0.01, timeout))
-        except (TimeoutError, ConnectionError):
+        except TimeoutError:
             return None
         if raw is None:
             return None
@@ -363,5 +372,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except OSError as e:
+        die(str(e))
     except KeyboardInterrupt:
         sys.exit(130)

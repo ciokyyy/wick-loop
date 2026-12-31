@@ -940,5 +940,33 @@ class Pairing(unittest.TestCase):
             cli.main()
         self.assertEqual(out.getvalue(), "session.create T\n")
 
+    def test_miniws_reads_a_frame_already_in_the_buffer(self):
+        cli = load(HERMES_WAKE, "hermes_wake_under_test")
+        ws = cli.MiniWS.__new__(cli.MiniWS)
+        a, b = socket.socketpair()
+        self.addCleanup(a.close); self.addCleanup(b.close)
+        ws.sock, ws.buf = a, bytearray(b"\x81\x05hello")
+        start = time.time()
+        self.assertEqual(ws.recv_text(2), "hello")
+        self.assertLess(time.time() - start, 1.0)
+
+    def test_bridge_recv_propagates_a_disconnect(self):
+        cli = load(HERMES_WAKE, "hermes_wake_under_test")
+        bridge = cli.Bridge.__new__(cli.Bridge)
+        class DeadWS:
+            def recv_text(self, timeout): raise ConnectionError("websocket closed")
+        bridge.ws = DeadWS()
+        with self.assertRaises(ConnectionError): bridge._recv(1)
+
+    def test_a_duplicate_delivery_creates_no_empty_pending_queue(self):
+        with self.p._edit_state() as s: s.setdefault("seen", {})["m1"] = int(time.time())
+        self.assertEqual(self.p._deliver("chatA", "ses_1", "hi", "m1"), "duplicate")
+        self.assertNotIn("chatA", self.p._load_state().get("pending") or {})
+
+    def test_an_empty_pending_queue_is_dropped_not_indexed(self):
+        with self.p._edit_state() as s: s["pending"]["chatGone"] = []
+        self.poll()
+        self.assertNotIn("chatGone", self.p._load_state().get("pending") or {})
+
 if __name__ == "__main__":
     unittest.main()
