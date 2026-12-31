@@ -894,36 +894,53 @@ Open risks: a cold `--open` after a reload can still take up to its 30 s timeout
 
 NEEDS HERMES: review this commit, reload the plugin, and watch the e2e latency line on the first send after the reload.
 
-## State of the bridge (after iteration 23)
+## Iteration 24 — consolidation docs pass
+
+Implementer: muse-ember-1.1 (this Wick session). Reviewer: Hermes (Claude pending).
+
+What changed (docs only):
+- State sections rewritten to the post-iteration-23 reality (below, and the spec README's Fragile bullet): solid vs risky (private Hermes names, local-only core/web commits incl. 0.0.230, messaging chats untested live, listener token + recovery).
+- Spec README gains a one-screen "How the bridge works" flow (inbound, outbound, pairing, pending queue, brake, token gate). Its `wick_status` delivery enum gained the `ok: gateway client (...)` variant; Testing now says 106 tests/~60 s and check_hermes (16 checks).
+- Alignment defects found and fixed: the Wick SKILL claimed the MCP `hermes_status` shows `brake_limit`/`brake_window` — it returns only `{"ok": true}` from /health; the brake fields are in `wick-brake status` / the Hermes-side `wick_status`. hermes-bridge/README table missed `bin/wick-brake`; the Hermes reference note said check_hermes "sends nothing" (its token probes post a refused fake session), lacked the token gate and full wick_status fields, and described the holder without serve/lock/reopened — all corrected. The reference note lives outside the repo and was updated in place, not committed.
+- Top 3 remaining improvements listed in State below.
+
+Files: improve-log.md, spec README.md, hermes-bridge/README.md, hermes-bridge/wick-plugin/skills/hermes-bridge/SKILL.md. Plus the Hermes reference note in place (outside repo).
+
+Evidence: install.sh rc=0 (syncs the installed SKILL copy); install.sh --check rc=0; check_hermes.py rc=0 (16 checks OK); scripts/check passed cleanly (rc=0, 41 s stage sum, harness background run).
+
+NEEDS HERMES: review this commit and confirm the State / Next-three wording.
+
+## State of the bridge (after iteration 24)
+
+### How it works (one screen)
+
+- Inbound Wick→Hermes: `hermes_send`/`wick-say` → POST 127.0.0.1:9177/incoming with `X-Bridge-Token` → the `listener.lock` owner → brake peek → pairing (asked → owner → `last_hermes_session`) → `pending` (≤50/chat) → inject now, or the retry thread (5 s, first tick immediate) opens the closed chat (`hermes-wake --open`, ≤1/min/chat, reset on reload), injects, else sends as gateway client (`hermes-wake --raw`). Duplicate id (<120 s or pending) → `duplicate`, never twice.
+- Outbound Hermes→Wick: `wick_send`/`wick-say`/`hermes-wake` → prompt saved in `starting` → Wick prompt API → start confirmed from `/history`; unreadable history never settles or guesses. Order per session, up to 1 h late.
+- Pairing: sticky owner chat per Wick session; subagents count as the parent chat, cron never owns; a deleted chat gets one successor inheriting its pairs.
+- Brake: both directions, per chat and session; preview before resolving, charged only on accepted sends, every id counted at the limit; `WICK_BRIDGE_BRAKE_MAX`/`WICK_BRIDGE_BRAKE_WINDOW` (default 30/hour) → 429 `brake: NOT sent`; `wick-brake clear` resets.
+- Token gate: `X-Bridge-Token` vs `~/.hermes/wick-bridge/token` (0600, 64 hex, read per call, constant-time; 401 else); `/health` open, `{"ok": true}` only. Recovery delete + reload; rotation replace + reload.
+
+Full flow: spec README, "How the bridge works".
+
 ### Solid
 
-- Pairing: a Wick session answers into the chat that owns it, also from Wick and Hermes
-  subagents. Cron runs do not attract unpaired sessions.
-- Delivery to a closed chat: saved first, then the bridge opens the chat. Survives a reload.
-- All bridge files are in `hermes-bridge/`, with an install script and a drift check.
-- A resend of the same text, or a retry after a crash, does not reach the chat twice (limits under iteration 6).
-- `wick_send` returns within about 1 s. The prompt is saved first; a late failure is reported, also after a gateway stop.
-- A deleted chat gets one new chat in its place.
-- `wick_send` keeps its order. The listener takes only local JSON clients, and checks ids and text.
-- Two agents that keep answering each other stop at the brake limit (30 per hour by default; `WICK_BRIDGE_BRAKE_MAX` and `WICK_BRIDGE_BRAKE_WINDOW` override), with a warning. `wick_status` shows limit, window and reason; `wick-brake clear` forgets the counts.
-- Both UIs mark bridge messages. Offline tests cover the formats, and `e2e.py` covers the live path.
+- Delivery to closed or deleted chats survives reloads and restarts; a reload's first tick is immediate and no longer waits out the old thread's reopen throttle (iteration 23).
+- Pairing, dedupe and sending order hold in both directions. `wick_send` returns in about 1 s, saves the prompt first, and reports a late failure; a parent is told once when its subagent died with the daemon (0.0.230 installed, iteration 13).
+- One process owns the listener (flock); POSTs are token-gated, bodies over 64 KiB are refused from the header, and only local JSON clients pass.
+- Everything lives in `hermes-bridge/` with an install script and drift check; `check_hermes.py` runs 16 checks, `test_pairing.py` 106 offline tests, `e2e.py` the live round trip incl. mid-turn delivery and a latency line.
+- Both UIs mark bridge messages; the wire formats are covered by tests and stable.
 
 ### Risky
 
-- Delivery uses private Hermes names (route key format, `_gateway_runner_ref`, `local_live_for_route`,
-  `bound_session_key`). If one is renamed, local chats still get their messages through the `hermes-wake`
-  client, slower, and the listener starts anyway in the process holding `listener.lock`; `wick_status.delivery` shows `ok: gateway client`. If
-  the route key changes, delivery is `broken` and `check_hermes.py` tells, if it is run.
-- The core and web changes are committed locally only. A release from a checkout without them loses the Hermes row and
-  the dotted-name fix, and without that fix `hermes_send` cannot be called at all.
-- An edit to an installed copy instead of `hermes-bridge/` is lost at the next install, except for one `~` backup.
-- 0.0.230 is installed (iteration 13): a parent agent is told once when its subagent died with the daemon.
-- The listener needs the token file; a deleted file is recreated on the next call, but a file another process cannot read silences POSTs (401) until fixed. Agent text still reaches Hermes in the user role.
-- Not tested live: messaging chats (Telegram is not configured on this Hermes).
+- Private Hermes names (route key format, `_gateway_runner_ref`, `local_live_for_route`, `bound_session_key`): if one is renamed, local chats still deliver through the `hermes-wake` client, slower; if the route key format changes, delivery is `broken` until fixed. `check_hermes.py` and `wick_status.delivery` tell.
+- The core/web commits behind the bridge (0.0.230 subagent-death notice, dotted-MCP-name fix) are local only: a release built from a checkout without them loses the Hermes row in the Wick UI and makes `hermes_send` uncallable.
+- Messaging chats (Telegram etc.) have never been tested live: none is configured on this Hermes.
+- A token file another process cannot read makes its POSTs 401 until fixed (fail-closed); a deleted file is recreated on the next call.
+- Agent text reaches Hermes in the user role; the collapsed agent notice depends on the exact prefix.
+- Edits to installed copies are lost at the next install (one `~` backup kept): edit `hermes-bridge/`, then run install.sh.
 
-- Iteration 20 findings fixed in iteration 21 (see above).
 ### Next three improvements
 
-1. Fresh-eyes review of the iteration 23 diff.
-2. Fresh-eyes review of the iteration 22 diff.
-3. Review iteration 20 (Claude opus too, when available).
+1. Fresh-eyes review of the iteration 22–23 diff (token gate, reload throttle reset).
+2. Land the local core/web commits in a release — or assert daemon ≥ 0.0.230 in check_hermes — so a rebuild cannot silently lose `hermes_send`.
+3. One live messaging-chat test once a non-local chat (e.g. Telegram) is configured; until then that route path is offline-only.
