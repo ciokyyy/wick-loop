@@ -3,7 +3,7 @@ use serde::Deserialize;
 use std::time::{SystemTime, UNIX_EPOCH};
 use utoipa::ToSchema;
 use wick_core::events::{EventKind, SessionEvent};
-use wick_core::steer::{SteerImage, SteerKind};
+use wick_core::steer::{PromptOrigin, SteerImage, SteerKind};
 
 use crate::state::AppState;
 
@@ -39,6 +39,9 @@ pub struct PromptRequest {
     pub files: Vec<PromptFileDto>,
     #[serde(default)]
     pub voice: bool,
+    #[serde(default)]
+    #[schema(value_type = Option<String>)]
+    pub origin: Option<PromptOrigin>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -50,6 +53,9 @@ pub struct SteerRequest {
     pub files: Vec<PromptFileDto>,
     #[serde(default)]
     pub voice: bool,
+    #[serde(default)]
+    #[schema(value_type = Option<String>)]
+    pub origin: Option<PromptOrigin>,
 }
 
 /// Writes this prompt's attachments under the Session's Project and answers the Project-relative
@@ -106,6 +112,7 @@ async fn prepare_prompt(
             images: payload.images,
             files: payload.files,
             voice: payload.voice,
+            origin: payload.origin,
         };
         self::steer(state, id, steer).await?;
         return Ok(PreparedPrompt::Steered);
@@ -133,6 +140,9 @@ async fn prepare_prompt(
     });
     if payload.voice {
         data["voice"] = serde_json::json!(true);
+    }
+    if let Some(origin) = payload.origin {
+        data["origin"] = serde_json::json!(origin);
     }
     let event = SessionEvent::new(id, 0, EventKind::Prompt, data);
     let appended = log
@@ -266,7 +276,13 @@ pub(crate) async fn steer(state: &AppState, id: &str, payload: SteerRequest) -> 
         })
         .collect();
     let entry = queue
-        .enqueue_with_voice(SteerKind::Steer, text, images, payload.voice)
+        .enqueue_with_voice(
+            SteerKind::Steer,
+            text,
+            images,
+            payload.voice,
+            payload.origin,
+        )
         .await;
     let event = SessionEvent::steer_queued(id, &entry);
     let appended = log

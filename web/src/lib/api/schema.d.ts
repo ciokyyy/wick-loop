@@ -1658,6 +1658,7 @@ export interface components {
         PromptRequest: {
             files?: components["schemas"]["PromptFileDto"][];
             images?: components["schemas"]["PromptImageDto"][];
+            origin?: string | null;
             text: string;
             voice?: boolean;
         };
@@ -1814,6 +1815,7 @@ export interface components {
         SteerRequest: {
             files?: components["schemas"]["PromptFileDto"][];
             images?: components["schemas"]["PromptImageDto"][];
+            origin?: string | null;
             text: string;
             voice?: boolean;
         };

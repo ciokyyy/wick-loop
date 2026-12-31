@@ -30,6 +30,7 @@ export interface FeedItem {
   batch?: string;
   optimistic?: boolean;
   voice?: boolean;
+  origin?: 'hermes';
 }
 
 export interface FeedState {
@@ -137,12 +138,14 @@ function reportFromText(value: string): SubagentReport | undefined {
   return { sessionId: m[2], role: m[1], ticketPath: m[3] ?? '', status: m[4], summary: m[5], report: m[6] ?? '' };
 }
 
-// Hermes bridge prompts end with a footer for the model (wick_send, wick-say); the feed hides it.
-const HERMES_FOOTER = /\n\n(?:\[hermes-bridge\] from Hermes session [^\n]*\n[^\n]*\n[^\n]*|\[bridge\] (?:To reply to Hermes \(session |from Hermes)[^\n]*)\s*$/;
+function originOf(data: Record<string, unknown>): 'hermes' | undefined {
+  return data.origin === 'hermes' ? 'hermes' : undefined;
+}
 
-export function hermesBody(value = ''): string | undefined {
-  const m = HERMES_FOOTER.exec(value);
-  return m ? value.slice(0, m.index) : undefined;
+// Bridge prompts end with a footer for the model; the feed hides it.
+export function hermesBody(value = ''): string {
+  const at = Math.max(value.lastIndexOf('\n\n[hermes-bridge] '), value.lastIndexOf('\n\n[bridge] '));
+  return at === -1 ? value : value.slice(0, at);
 }
 
 function statusFromFinish(data: Record<string, unknown>): ToolStatus {
@@ -250,6 +253,7 @@ function deliver(items: FeedItem[], event: SessionEvent, kind: 'steer' | 'notice
   const report = kind === 'steer' ? subagentReport(event.data.report) ?? reportFromText(deliveredText) : undefined;
   const batch = text(event.data.batch).trim() || undefined;
   const voice = event.data.voice === true;
+  const origin = originOf(event.data);
   if (index === -1) {
     return [
       ...items,
@@ -260,6 +264,7 @@ function deliver(items: FeedItem[], event: SessionEvent, kind: 'steer' | 'notice
         report,
         ...(batch ? { batch } : {}),
         ...(voice ? { voice: true } : {}),
+        ...(origin ? { origin } : {}),
         route: routeValue
       }
     ];
@@ -274,6 +279,7 @@ function deliver(items: FeedItem[], event: SessionEvent, kind: 'steer' | 'notice
     ...((report ?? row.report) ? { report: report ?? row.report } : {}),
     ...(batch ? { batch } : {}),
     ...(voice ? { voice: true } : {}),
+    ...(origin ? { origin } : {}),
     route: routeValue,
     optimistic: false
   };
@@ -380,6 +386,7 @@ function applySteerQueued(state: FeedState, data: Record<string, unknown>): Feed
   const imagesCount = number(data.imagesCount) || undefined;
   const batch = text(data.batch).trim() || undefined;
   const voice = data.voice === true;
+  const origin = originOf(data);
   if (data.kind === 'notice') {
     const row: FeedItem = { id: toolId(data) || nextId('notice'), kind: 'notice', text: steerText, route: 'pending' };
     return { ...state, items: [...state.items, row] };
@@ -405,6 +412,7 @@ function applySteerQueued(state: FeedState, data: Record<string, unknown>): Feed
       ...((report ?? existing.report) ? { report: report ?? existing.report } : {}),
       ...(batch ? { batch } : {}),
       ...(voice ? { voice: true } : {}),
+      ...(origin ? { origin } : {}),
       route: delivered ? existing.route : 'pending',
       optimistic: false
     };
@@ -421,6 +429,7 @@ function applySteerQueued(state: FeedState, data: Record<string, unknown>): Feed
         imagesCount,
         ...(batch ? { batch } : {}),
         ...(voice ? { voice: true } : {}),
+        ...(origin ? { origin } : {}),
         report: subagentReport(data.report) ?? reportFromText(steerText),
         route: 'pending'
       }
@@ -442,6 +451,7 @@ export function applyEvent(state: FeedState, event: SessionEvent): FeedState {
 
     case 'prompt': {
       const voice = data.voice === true;
+      const origin = originOf(data);
       const promptText = text(data.text);
       const imagesCount = number(data.imagesCount) || number(data.images);
       const optIndex = state.items.findIndex(
@@ -449,7 +459,7 @@ export function applyEvent(state: FeedState, event: SessionEvent): FeedState {
       );
       if (optIndex !== -1) {
         const next = [...state.items];
-        next[optIndex] = { ...next[optIndex], text: promptText, imagesCount, ...(voice ? { voice: true } : {}), optimistic: false };
+        next[optIndex] = { ...next[optIndex], text: promptText, imagesCount, ...(voice ? { voice: true } : {}), ...(origin ? { origin } : {}), optimistic: false };
         return { ...state, items: next };
       }
       return {
@@ -461,7 +471,8 @@ export function applyEvent(state: FeedState, event: SessionEvent): FeedState {
             kind: 'user',
             text: promptText,
             imagesCount,
-            ...(voice ? { voice: true } : {})
+            ...(voice ? { voice: true } : {}),
+            ...(origin ? { origin } : {})
           }
         ]
       };

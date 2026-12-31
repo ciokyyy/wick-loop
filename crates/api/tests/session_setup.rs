@@ -832,6 +832,49 @@ async fn a_voice_prompt_logs_clean_text_and_notes_the_driver_after_attachments()
 }
 
 #[tokio::test]
+async fn a_bridge_prompt_keeps_its_origin_in_every_event() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, _) = project_state(dir.path(), Arc::new(Driver::default())).await;
+    let mut published = state.event_bus.subscribe();
+    let app = build_router(state.clone());
+    for (path, body, status) in [
+        (
+            "prompt",
+            serde_json::json!({"text": "a", "origin": "hermes"}),
+            StatusCode::OK,
+        ),
+        (
+            "steer",
+            serde_json::json!({"text": "b", "origin": "hermes"}),
+            StatusCode::OK,
+        ),
+        (
+            "prompt",
+            serde_json::json!({"text": "c", "origin": "someone"}),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+    ] {
+        let request = req("POST", &format!("/api/sessions/s1/{path}"), body);
+        assert_eq!(app.clone().oneshot(request).await.unwrap().status(), status);
+    }
+    let mut origins = Vec::new();
+    while let Ok(event) = published.try_recv() {
+        if event.data.get("text").is_some() {
+            origins.push((event.kind, event.data["origin"].clone()));
+        }
+    }
+    let hermes = serde_json::json!("hermes");
+    assert_eq!(
+        origins,
+        [
+            (wick_core::events::EventKind::Prompt, hermes.clone()),
+            (wick_core::events::EventKind::SteerQueued, hermes.clone()),
+            (wick_core::events::EventKind::SteerDelivered, hermes),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn a_voice_steer_keeps_clean_events_and_notes_the_model_after_attachments() {
     let dir = tempfile::tempdir().unwrap();
     let driver = Arc::new(Driver::default());

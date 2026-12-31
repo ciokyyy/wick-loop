@@ -5172,6 +5172,12 @@
               "$ref": "#/components/schemas/PromptImageDto"
             }
           },
+          "origin": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "text": {
             "type": "string"
           },
@@ -5744,6 +5750,12 @@
             "items": {
               "$ref": "#/components/schemas/PromptImageDto"
             }
+          },
+          "origin": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "text": {
             "type": "string"

@@ -70,6 +70,12 @@ pub fn with_voice_note(text: &str, voice: bool) -> String {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PromptOrigin {
+    Hermes,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SteerEntry {
@@ -88,6 +94,8 @@ pub struct SteerEntry {
     pub batch: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub voice: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<PromptOrigin>,
 }
 
 /// An open `spawn(batch=...)` barrier. Members register before their prompt is
@@ -164,7 +172,8 @@ impl SteerQueue {
         text: impl Into<String>,
         images: Vec<SteerImage>,
     ) -> SteerEntry {
-        self.enqueue_with_voice(kind, text, images, false).await
+        self.enqueue_with_voice(kind, text, images, false, None)
+            .await
     }
 
     pub async fn enqueue_with_voice(
@@ -173,8 +182,9 @@ impl SteerQueue {
         text: impl Into<String>,
         images: Vec<SteerImage>,
         voice: bool,
+        origin: Option<PromptOrigin>,
     ) -> SteerEntry {
-        self.enqueue_entry(generate_id("steer"), kind, text, images, voice)
+        self.enqueue_entry(generate_id("steer"), kind, text, images, voice, origin)
             .await
     }
 
@@ -185,7 +195,8 @@ impl SteerQueue {
         text: impl Into<String>,
         images: Vec<SteerImage>,
     ) -> SteerEntry {
-        self.enqueue_entry(id, kind, text, images, false).await
+        self.enqueue_entry(id, kind, text, images, false, None)
+            .await
     }
 
     async fn enqueue_entry(
@@ -195,6 +206,7 @@ impl SteerQueue {
         text: impl Into<String>,
         images: Vec<SteerImage>,
         voice: bool,
+        origin: Option<PromptOrigin>,
     ) -> SteerEntry {
         let entry = SteerEntry {
             id: id.into(),
@@ -208,6 +220,7 @@ impl SteerQueue {
             route: None,
             batch: None,
             voice,
+            origin,
         };
         let mut state = self.state.lock().await;
         state.entries.push(entry.clone());
@@ -256,6 +269,7 @@ impl SteerQueue {
             route: None,
             batch,
             voice: false,
+            origin: None,
         };
         state.entries.push(entry.clone());
         if let Err(error) = self.try_save(&state) {
@@ -388,6 +402,7 @@ impl SteerQueue {
                 route: None,
                 batch: None,
                 voice: false,
+                origin: None,
             };
             insert_before_batch(&mut state, &name, warning.clone());
             released.push(warning);
@@ -693,6 +708,7 @@ fn synthetic_entry(
         route: None,
         batch: Some(batch.to_string()),
         voice: false,
+        origin: None,
     }
 }
 
@@ -833,6 +849,9 @@ pub fn delivered_event(session_id: &str, entry: &SteerEntry, route: &str) -> Ses
     });
     if entry.voice {
         data["voice"] = serde_json::json!(true);
+    }
+    if let Some(origin) = entry.origin {
+        data["origin"] = serde_json::json!(origin);
     }
     if let Some(batch) = &entry.batch {
         data["batch"] = serde_json::json!(batch);
@@ -1152,7 +1171,7 @@ mod tests {
         assert_eq!(event.data["imagesCount"], 0);
         assert!(event.data.get("voice").is_none());
         let voice_entry = queue
-            .enqueue_with_voice(SteerKind::Steer, "spoken", Vec::new(), true)
+            .enqueue_with_voice(SteerKind::Steer, "spoken", Vec::new(), true, None)
             .await;
         let voice_event = delivered_event("ses_parent", &voice_entry, "injected");
         assert_eq!(voice_event.data["voice"], true);
@@ -1406,7 +1425,7 @@ mod tests {
     async fn voice_steer_keeps_clean_events_and_notes_the_model_once() {
         let queue = SteerQueue::new();
         let voice = queue
-            .enqueue_with_voice(SteerKind::Steer, "dictated words", Vec::new(), true)
+            .enqueue_with_voice(SteerKind::Steer, "dictated words", Vec::new(), true, None)
             .await;
         let plain = queue.enqueue(SteerKind::Notice, "plain notice").await;
         assert!(voice.voice);

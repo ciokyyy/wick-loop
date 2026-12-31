@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -51,6 +52,7 @@ class FakeWick(BaseHTTPRequestHandler):
             return self.reply(201, {"id": sid})
         if parts[-2] not in self.server.rows: return self.reply(404, {"error": "not found"})
         self.server.prompts.append((parts[-2], body["text"]))
+        self.server.origins.append(body.get("origin"))
         time.sleep(self.server.engine_start)
         self.reply(self.server.prompt_status, {})
 
@@ -66,6 +68,7 @@ class FakeCtx:
         self.injected, self.chains, self.closed, self.deleted = [], {}, set(), set()
         self.sessions = types.SimpleNamespace(
             lineage=lambda h: next((c for c in self.chains.values() if h in c), []),
+            transcript=lambda h, limit: [{"role": "user", "text": c, "timestamp": time.time()} for to, c in self.injected if to == h],
             get=lambda h: None if h in self.deleted else {"id": h})
     def loaded(self, route):
         return route.startswith(ROUTE) and route[len(ROUTE):] not in self.closed
@@ -77,7 +80,7 @@ class Pairing(unittest.TestCase):
     def setUp(self):
         self.wick = ThreadingHTTPServer(("127.0.0.1", 0), FakeWick)
         self.wick.rows = {"ses_user": {"id": "ses_user", "title": "Fix: login (v2)", "projectId": "p", "updatedAt": 9}}
-        self.wick.prompts = []
+        self.wick.prompts, self.wick.origins = [], []
         self.wick.engine_start, self.wick.prompt_status = 0, 202
         threading.Thread(target=self.wick.serve_forever, daemon=True).start()
         self.addCleanup(self.wick.server_close)
@@ -90,7 +93,7 @@ class Pairing(unittest.TestCase):
         self.p.LOG_PATH = os.path.join(self.dir.name, "bridge.log")
         self.p.WICK_API = f"http://127.0.0.1:{self.wick.server_port}"
         self.ctx = FakeCtx()
-        self.p._holder()["ctx"] = self.ctx
+        self.p._holder().update(ctx=self.ctx, started=True, injected=set())
         gateway = {"gateway": types.ModuleType("gateway"),
                    "gateway.run": types.SimpleNamespace(_gateway_runner_ref=lambda: self.ctx),
                    "gateway.session_context": types.SimpleNamespace(bound_session_key=lambda: ""),
@@ -104,7 +107,7 @@ class Pairing(unittest.TestCase):
         return json.loads(self.p.wick_send({"text": "hi", **args}, session_id=chat))
 
     def incoming(self, wick, **extra):
-        code, _ = self.p.handle_incoming({"wick_session": wick, "text": "yo", **extra})
+        code, _ = self.p.handle_incoming({"wick_session": wick, "text": f"yo {time.time_ns()}", **extra})
         return code, self.ctx.injected[-1][0] if self.ctx.injected else None
 
     def test_two_chats_two_sessions(self):
@@ -270,6 +273,89 @@ class Pairing(unittest.TestCase):
         self.assertIn("broken: cannot import name 'local_live_for_route'", self.delivery())
         del sys.modules["gateway.run"]  # any other process, with or without Hermes on its path
         self.assertEqual(self.delivery(), "unknown: not called inside the gateway")
+
+    def test_a_resend_arrives_once(self):
+        a = self.send("chatA")["wick_session"]
+        self.post(a, "one")
+        code, answer = self.post(a, "one")
+        self.assertEqual((code, answer["duplicate"]), (200, True))
+        self.assertEqual(self.bodies(), ["one"])
+        with mock.patch.object(self.p, "RESEND_S", 0):  # later the same words are a new message
+            self.post(a, "one")
+        self.assertEqual(self.bodies(), ["one", "one"])
+
+    def test_a_resend_of_a_waiting_message_is_refused(self):
+        a = self.send("chatA")["wick_session"]
+        self.ctx.closed.add("chatA")
+        with mock.patch.object(self.p, "RESEND_S", 0):
+            self.assertTrue(self.post(a, "one")[1]["queued"])
+            self.assertTrue(self.post(a, "one")[1]["duplicate"])
+        self.assertEqual(len(self.p._load_state()["pending"]["chatA"]), 1)
+
+    def test_seen_ids_are_bounded(self):
+        a = self.send("chatA")["wick_session"]
+        with mock.patch.object(self.p, "RESEND_S", 0):
+            for i in range(5): self.post(a, str(i))
+        self.assertEqual(len(self.p._load_state()["seen"]), 1)
+
+    def crash_after(self, inject):
+        """The gateway dies while a message is being injected; returns after the restart."""
+        a = self.send("chatA")["wick_session"]
+        real = self.ctx.inject_message
+        def dying(content, **kw):
+            if inject: real(content, **kw)
+            raise SystemExit
+        with mock.patch.object(self.ctx, "inject_message", dying), self.assertRaises(SystemExit):
+            self.post(a, "one")
+        self.p._holder()["injected"] = set()
+        self.poll()
+        self.assertEqual(self.bodies(), ["one"])
+        self.assertEqual(self.p._load_state()["pending"], {})
+
+    def test_crash_after_the_injection_does_not_repeat(self): self.crash_after(True)
+    def test_crash_before_the_injection_does_not_lose(self): self.crash_after(False)
+
+    def test_failed_dequeue_does_not_repeat(self):
+        a = self.send("chatA")["wick_session"]
+        save = self.p._save_state
+        with mock.patch.object(self.p, "_save_state", lambda s: save(s) if not self.ctx.injected else False), \
+             self.assertRaises(OSError):
+            self.post(a, "one")
+        self.assertEqual(len(self.p._load_state()["pending"]["chatA"]), 1)
+        self.ctx.sessions.transcript = lambda h, limit: []  # a busy chat has not stored it yet
+        self.poll()
+        self.assertEqual(self.bodies(), ["one"])
+        self.assertEqual(self.p._load_state()["pending"], {})
+
+    def test_only_the_gateway_listens(self):
+        ctx, port = mock.Mock(), socket.create_server(("127.0.0.1", 0))
+        self.p.PORT = port.getsockname()[1]
+        port.close()
+        self.p.RETRY_S = 0.02
+        self.p._holder()["started"] = False
+        self.addCleanup(self.p._holder().update, handle=None)
+        with mock.patch.dict(sys.modules, {"gateway.run": types.SimpleNamespace(_gateway_runner_ref=lambda: None)}):
+            self.p.register(ctx)  # what every `hermes` command does
+            time.sleep(0.2)
+            self.assertFalse(self.p._listening())
+            self.assertEqual(ctx.register_tool.call_count, 3)
+        time.sleep(0.2)
+        self.assertTrue(self.p._listening())
+
+    def test_a_taken_port_is_retried_and_logged_once(self):
+        with socket.create_server(("127.0.0.1", 0)) as port:
+            self.p.PORT = port.getsockname()[1]
+            self.p._holder().update(started=False, bind_failed=False)
+            self.poll()
+            with open(self.p.LOG_PATH) as f: self.assertEqual(f.read().count("listener bind failed"), 1)
+        self.poll()
+        self.assertTrue(self.p._listening())
+
+    def test_wick_is_told_where_a_prompt_comes_from(self):
+        self.send("chatA")
+        self.run_wick_say("chatA", "more")
+        self.assertEqual(self.wick.origins, ["hermes", "hermes"])
+
     def test_unsaved_message_is_an_error(self):
         a = self.send("chatA")["wick_session"]
         with mock.patch.object(self.p, "_save_state", lambda s: False), self.assertRaises(OSError):

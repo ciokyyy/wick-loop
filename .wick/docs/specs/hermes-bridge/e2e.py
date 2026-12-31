@@ -61,11 +61,19 @@ def run(chat, wick):
                             capture_output=True, text=True, check=True).stdout.strip()
     assert sender == f"Wick · {TOKEN} @wick", sender
 
+    text = notice.split("\n", 1)[1].rsplit("\n\n[wick-bridge ", 1)[0]
+    request = urllib.request.Request(f"http://127.0.0.1:{plugin.PORT}/incoming", headers={"Content-Type": "application/json"},
+                                     data=json.dumps({"wick_session": wick, "text": text}).encode())
+    with urllib.request.urlopen(request, timeout=10) as response: again = json.load(response)
+    assert again.get("duplicate"), again
+    print("resend refused")
+
     pong = wait("answer in the Wick session", lambda: next(
         (e for e in wick_events(wick) if isinstance(e["data"], dict) and str(e["data"].get("text")).startswith(f"pong-{TOKEN}")
          and f"from Hermes session {chat}." in e["data"]["text"]), None))
     print(f"Hermes answered        {pong['at'] / 1000 - start:6.2f} s")
     assert plugin.owner_of(wick, plugin._wick_rows()) == chat
+    assert sum(role == "user" and TOKEN in (text or "") for role, text, _ in hermes_rows(chat)) == 1
 
 
 def main():

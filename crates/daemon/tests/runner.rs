@@ -1290,10 +1290,22 @@ async fn deliver_pending_notes_voice_steer_for_the_model_and_keeps_clean_events(
     queue.complete_batch_member("child1").await;
     queue.set_turn_active(false).await;
     queue
-        .enqueue_with_voice(SteerKind::Steer, "dictated follow-up", Vec::new(), true)
+        .enqueue_with_voice(
+            SteerKind::Steer,
+            "dictated follow-up",
+            Vec::new(),
+            true,
+            None,
+        )
         .await;
     queue
-        .enqueue_with_voice(SteerKind::Steer, "dictated follow-up", Vec::new(), true)
+        .enqueue_with_voice(
+            SteerKind::Steer,
+            "dictated follow-up",
+            Vec::new(),
+            true,
+            None,
+        )
         .await;
 
     let mut delivered = fixture.events.subscribe();

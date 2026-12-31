@@ -76,6 +76,9 @@ impl SessionEvent {
         if entry.voice {
             data["voice"] = serde_json::json!(true);
         }
+        if let Some(origin) = entry.origin {
+            data["origin"] = serde_json::json!(origin);
+        }
         if let Some(batch) = &entry.batch {
             data["batch"] = serde_json::json!(batch);
         }

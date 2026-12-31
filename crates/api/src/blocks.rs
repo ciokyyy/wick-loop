@@ -452,6 +452,7 @@ pub async fn fold_session(
             images: Vec::new(),
             files: Vec::new(),
             voice: false,
+            origin: None,
         },
     )
     .await?;

@@ -184,9 +184,8 @@
 {/if}
 
 {#snippet feedItemRow(item: FeedItem)}
-  {@const fromHermes = item.kind === 'user' || item.kind === 'steer' ? hermesBody(item.text) : undefined}
-  {#if fromHermes !== undefined}
-    {@render hermesRow(item, fromHermes)}
+  {#if item.origin === 'hermes'}
+    {@render hermesRow(item, hermesBody(item.text))}
   {:else if item.kind === 'user'}
     {@render userBubble(item)}
   {:else if item.kind === 'assistant'}

@@ -591,6 +591,18 @@ describe('EventKind exhaustiveness', () => {
   });
 });
 
+describe('prompt origin', () => {
+  it('keeps the Hermes origin of prompts and steers, and no other value', () => {
+    const state = run(
+      ev('prompt', { text: 'a', origin: 'hermes' }, 1),
+      ev('steer_queued', { id: 's', text: 'b', origin: 'hermes' }, 2),
+      ev('steer_delivered', { id: 's', kind: 'steer', text: 'b', route: 'injected', origin: 'hermes' }, 3),
+      ev('steer_delivered', { id: 't', kind: 'steer', text: 'c', route: 'injected', origin: 'other' }, 4)
+    );
+    expect(state.items.map((item) => item.origin)).toEqual(['hermes', 'hermes', undefined]);
+  });
+});
+
 describe('voice metadata', () => {
   it('marks a voiced prompt row from the event data', () => {
     const state = run(ev('prompt', { text: 'dictated words', voice: true }, 1));

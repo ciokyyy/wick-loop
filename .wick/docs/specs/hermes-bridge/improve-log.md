@@ -253,12 +253,64 @@ Backlog items 5 and 6.
 
 - Nothing. The plugin was reloaded twice during this iteration and runs the final code.
 
-## State of the bridge (after iteration 5)
+## Iteration 6 (2026-12-31): no double delivery, listener guard, origin field
+
+### What changed
+
+- Every Wick -> Hermes message has an id: a hash of Wick session, chat and text, shown as `msg=<id>` in the reply note.
+  The same id again within 120 s, or while it still waits, is not sent. The answer has `"duplicate": true`.
+- A crash between injection and save no longer sends blindly again. The entry is marked `tried` first; the retry looks
+  for its id in the chat before it injects.
+- The listener starts only in a process that runs the gateway. A plain `hermes` command never binds port 9177.
+  A failed bind is logged once and tried again every 5 s.
+- Wick core: prompts and steers accept `"origin": "hermes"` and keep it in their events. An unknown value gives 422.
+  The feed row uses it; the footer regex is gone. `wick_send` and `wick-say` send it.
+
+### Files
+
+- `~/.hermes/plugins/wick-bridge/__init__.py`, `~/.local/bin/wick-say`, both skills, README.md, `test_pairing.py`, `e2e.py`.
+- `crates/core/src/{steer,events}.rs`, `crates/api/src/{turn,blocks}.rs`, `crates/api/src/supervision/mod.rs`,
+  `openapi.json`, `web/src/lib/feed.ts`, `web/src/lib/components/FeedRows.svelte`, and their tests.
+
+### Evidence
+
+- `python3 test_pairing.py`: 36 tests OK. The iteration 5 plugin fails 8 of them.
+- `python3 e2e.py` in the live gateway: OK, 0.31 s / 2.08 s / 8.51 s; the resend was refused and the chat held one copy.
+- `hermes sessions list` with the new plugin: no bind attempt in bridge.log, `/health` still answered.
+- `scripts/check` passed cleanly. One earlier run failed only on the time budget of the doc stage (37 s of 30 s) while a
+  live test ran beside it.
+- Release 0.0.227 built, not installed. On a scratch daemon, two prompts with the same footer: the one with origin showed
+  as `Message from Hermes`, the other as a user bubble; `origin: "nobody"` gave 422.
+
+### Open risks
+
+- Until 0.0.227 is installed, the live daemon drops the field and the live feed still uses the footer.
+- After the install, Hermes prompts stored earlier have no origin and show as plain user bubbles.
+- The same text sent on purpose twice within 120 s arrives once. The answer says so.
+- Double delivery is still possible in two rare cases: the id is older than the newest 100 rows of the chat after a
+  crash, or the gateway itself replays a message it had accepted.
+- The crash and the bind retry are tested offline only.
+
+### NEEDS HERMES
+
+Install 0.0.227 when it suits. The command only queues; the daemon restarts itself when it is idle.
+
+```
+cd /root/projects/emberloop-rs
+target/release/wick --version    # wick 0.0.227
+target/release/wick --data-root /root/.local/share/emberloop-rs update --file "$PWD/target/release/wick" --session ses_4bf7e190cd4e
+curl -s http://127.0.0.1:3000/api/version    # after the restart: 0.0.227
+# back to 0.0.226 if needed:
+target/release/wick --data-root /root/.local/share/emberloop-rs update --rollback
+```
+
+## State of the bridge (after iteration 6)
 
 ### Solid
 
 - Pairing: a Wick session answers into the chat that owns it, also after a compaction and from Wick subagents.
 - Delivery to a chat that is not open: saved first, retried every 5 s, survives a reload.
+- A resend of the same text, or a retry after a crash, does not reach the chat twice (limits under iteration 6).
 - `wick_send` returns within about 1 s. A start that fails later is reported to the chat.
 - Both UIs mark bridge messages. Offline tests cover the formats, and `e2e.py` covers the live path.
 
@@ -266,18 +318,16 @@ Backlog items 5 and 6.
 
 - Delivery uses private Hermes names (route key format, `_gateway_runner_ref`, `local_live_for_route`,
   `bound_session_key`). A Hermes update can stop it. Messages then wait in `pending`.
-- The feed row and the dotted-name fix are committed locally only. A release from a checkout without `e373eb0` loses both,
-  and without the dotted-name fix `hermes_send` cannot be called at all.
+- The core and web changes are committed locally only. A release from a checkout without them loses the Hermes row and
+  the dotted-name fix, and without that fix `hermes_send` cannot be called at all.
+- The plugin and the shell helpers are in no repository. Only the backups in the agent-work folder exist.
 - A deleted chat hands over to the last chat that used the bridge. That is a guess, only stated in the answer.
-- A crash between injection and save can deliver a message twice.
 - A Hermes subagent that calls `wick_send` pairs the session with its own id, not with the parent chat.
 - After a compaction, plain `wick-say` falls back to the latest Wick session. `wick_send` does not.
-- Any `hermes` command loads the plugin. With the gateway down it can hold port 9177.
-- Not tested live: Telegram and other messaging chats, and the late failure notice.
+- Not tested live: messaging chats (Telegram is not configured on this Hermes), and the late failure notice.
 
 ### Next three improvements
 
-1. Make a double delivery impossible: give each message an id and skip an id that the chat already has.
-2. Test Telegram live: the learned route, a closed chat, a deleted chat.
-3. An `origin` field on the Wick prompt event, set by the bridge, in place of the footer regex in `feed.ts`. A changed
-   footer then cannot break the row. This needs a Wick core change and a daemon release.
+1. Put the plugin, `wick-say` and `hermes-wake` under version control, with an install script.
+2. Pair a Hermes subagent's `wick_send` with its parent chat, and let plain `wick-say` follow a compaction.
+3. Show the Hermes chat title in the feed row, sent next to `origin`.
