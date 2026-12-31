@@ -4,7 +4,7 @@
 Wick's daemon listens on http://127.0.0.1:3000.
 
 Usage:
-  wick-say "text..."                            # prompt the most recently active Wick session
+  wick-say "text..."                            # this Hermes chat's Wick session (new if none); outside a chat the latest
   wick-say --project proj_xxx "text..."        # prompt that project's latest session (== --title: matching title)
   wick-say --session ses_xxx "text..."         # prompt an explicit Wick session
   wick-say --new --project proj_xxx ["--title T"] "text..."   # force a fresh session first
@@ -13,7 +13,7 @@ Usage:
 
 Default behaviour reuses sessions (few sessions, one conversation per project); pass --new
 to open a new Wick session. From a Hermes chat, plain `wick-say "text"` continues that chat's
-current Wick session. A Wick session can call Hermes back with `hermes-wake`.
+current Wick session and starts one if the chat has none. A Wick session can call Hermes back with `hermes-wake`.
 
 Hints:
   - A Wick session can call back into Hermes with the `hermes-wake` CLI
@@ -99,10 +99,16 @@ def main():
     owner = chat if child else os.environ.get("HERMES_SESSION_ID") or chat
     pairing = load_pairing() if owner else None
     sid = args.session
-    if not sid and pairing and not (args.project or args.title or args.new):
-        current = pairing.active_wick(owner)
+    named = args.session or args.project or args.title or args.new
+    if owner and not named:
+        current = pairing and pairing.active_wick(owner)
         if current in {s.get("id") for s in req("GET", "/api/sessions") or []}:
             sid = current
+        else:
+            args.new = True
+            if pairing:
+                args.title = pairing.DEFAULT_TITLE
+                args.project = pairing._load_state().get("default_project") or pairing.DEFAULT_PROJECT
     if not sid:
         sessions = req("GET", "/api/sessions") or []
         pool = [s for s in sessions if not args.project or s.get("projectId") == args.project]
@@ -114,7 +120,7 @@ def main():
             print(f"reusing session {sid} ({pool[0].get('title') or ''})")
         else:
             if not args.project:
-                ap.error("no existing Wick session to reuse; give --project <id> (see `wick-say projects`)")
+                ap.error("no Wick session to continue; give --project <id> (see `wick-say projects`)")
             body = {"projectId": args.project}
             if args.title:
                 body["title"] = args.title
@@ -135,7 +141,6 @@ def main():
                  f"add --no-wait to fire and forget.")
     res = req("POST", f"/api/sessions/{sid}/prompt", {"text": text, "origin": "hermes"})
     if pairing:
-        named = args.session or args.project or args.title or args.new
         pairing._remember(sid, owner, sent=True, switch=not (child and named))
     print(f"sent to {sid}: {json.dumps(res)[:300] if res is not None else 'ok'}")
 

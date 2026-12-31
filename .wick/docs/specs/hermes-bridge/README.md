@@ -73,7 +73,7 @@ processes the message and answers by calling the opposite tool. No long-held HTT
   chat (Telegram etc.) in `routes`, because it cannot be derived.
 - Fragile: this depends on Hermes internals that are not plugin API: the route key format,
   `gateway.run._gateway_runner_ref`, `local_live_for_route` and `bound_session_key`. After a Hermes update run
-  `python3 e2e.py`. `wick_status`, called by the model in a Hermes chat, checks these
+  `hermes-bridge/check_hermes.py` and `python3 e2e.py`. `wick_status`, called by the model in a Hermes chat, checks these
   names (`delivery`). If delivery stopped, messages wait in `pending`; they are not lost.
 - Wick session id: `ses_<hex>`. In `bash`/`execute`, `WICK_SESSION_DIR` is exported as
   `<data root>/sessions/<sid>` (crates/tools/AGENTS.md); the skill tells the agent to run
@@ -133,6 +133,8 @@ if given).
 A prompt is answered by Wick only when the engine has started. `wick_send` waits 1 s for that (normally 0.3 s for a
 cold session, 0.01 s for a running one), then returns `ok: true`. If the start fails later, the chat gets a notice
 `wick_send to <ses> failed after it was accepted: ...`. Wick's `?async=true` is not used, because it hides that failure.
+The prompt stays in `starting` until the start is confirmed. After a gateway stop the retry thread reads the outcome from
+`GET /api/sessions/<ses>/history`. If the log tells nothing for 130 s, the notice says that Wick shows no start.
 
 HTTP to Wick: `urllib.request`, timeout 15s (prompts 120s), `Content-Type: application/json`, errors returned
 as `{"ok": false, "error": "<status> <body[:200]>"}` (never raise into the agent).
@@ -204,17 +206,18 @@ Older daemons ignore the field. Prompts stored before 0.0.227 have no origin and
    the next chat; with no chat left it waits for the first chat that uses the bridge. Archived is not deleted.
 5. A Hermes subagent uses the pair of its parent chat. A session it names or starts does not become the parent's
    current one, unless the parent has none. Compaction keeps the chat id (Hermes compacts in place).
-6. `wick-say` and `hermes-wake` load this plugin and use the same state, under a file lock.
+6. `wick-say` and `hermes-wake` load this plugin and use the same state, under a file lock. Like `wick_send`, plain
+   `wick-say` starts a Wick session (default project) when the chat has none. Outside a Hermes chat it takes the latest one.
 
 Check: `python3 test_pairing.py` in this folder (offline).
 
 ### State file
 
 `/root/.hermes/wick-bridge/state.json` (created on demand, atomic replace via tmp+rename):
-`{"pairs": {"ses_...": {"hermes_session": "local-...", "title": "...", "updated": 1767...}}, "active": {"local-...": "ses_..."}, "routes": {"<chat id>": "agent:..."}, "pending": {"<first chat id>": [{"wick_session": "ses_...", "content": "...", "at": 1767..., "msg": "<message id>"}]}, "seen": {"<message id>": 1767...}, "last_hermes_session": "local-...", "default_project": "proj_e4b40d5f94a3"}`
+`{"pairs": {"ses_...": {"hermes_session": "local-...", "title": "...", "updated": 1767...}}, "active": {"local-...": "ses_..."}, "routes": {"<chat id>": "agent:..."}, "pending": {"<first chat id>": [{"wick_session": "ses_...", "content": "...", "at": 1767..., "msg": "<message id>"}]}, "seen": {"<message id>": 1767...}, "last_hermes_session": "local-...", "starting": {"<message id>": {"wick_session": "ses_...", "hermes_session": "local-...", "prompt": "<text hash>", "at": 1767...}}, "default_project": "proj_e4b40d5f94a3"}`
 `pairs` maps a Wick session to its owner chat; `active` maps a chat to its current Wick session;
 `pending` holds undelivered messages, at most 50 per chat (count in `wick_status`); `tried` marks one whose injection
-has started. `seen` holds the message ids of the last 120 s.
+has started. `seen` holds the message ids of the last 120 s. `starting` holds the prompts whose engine start is not confirmed yet.
 
 ### Hermes config activation
 
@@ -297,3 +300,5 @@ The source of the plugins and shell helpers is `hermes-bridge/` in this reposito
 - `python3 test_pairing.py`: offline, about 25 s, tests `hermes-bridge/`. Pairing, queue, duplicates, listener guard, formats, both shell helpers.
 - `python3 e2e.py [Wick model]`: refuses to run when the installed copies differ; live round trip and a refused resend, about 15 s. It creates and removes its own Hermes chat and Wick
   session, and costs one short model turn on each side. Run it after each Hermes or Wick update.
+- `hermes-bridge/check_hermes.py`: about 3 s, checks the private Hermes names against the installed Hermes and plugin. Sends nothing,
+  costs nothing, exit code 1 when one is broken. Run it after each Hermes update, before `e2e.py`.

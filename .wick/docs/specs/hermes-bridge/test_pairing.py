@@ -43,7 +43,11 @@ class FakeWick(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
-    def do_GET(self): self.reply(200, list(self.server.rows.values()))
+    def do_GET(self):
+        if "/history" not in self.path: return self.reply(200, list(self.server.rows.values()))
+        before = int((re.search(r"before=(\d+)", self.path) or [0, 10**9])[1])
+        self.reply(200, [e for e in self.server.events if e["seq"] < before][-100:])
+    def event(self, kind, **data): self.server.log(kind, **data)
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         parts = self.path.split("?")[0].split("/")
@@ -54,6 +58,7 @@ class FakeWick(BaseHTTPRequestHandler):
         if parts[-2] not in self.server.rows: return self.reply(404, {"error": "not found"})
         self.server.prompts.append((parts[-2], body["text"]))
         self.server.origins.append(body.get("origin"))
+        self.event("prompt", text=body["text"])
         time.sleep(self.server.engine_start)
         self.reply(self.server.prompt_status, {})
 
@@ -84,6 +89,8 @@ class Pairing(unittest.TestCase):
         self.wick.rows = {"ses_user": {"id": "ses_user", "title": "Fix: login (v2)", "projectId": "p", "updatedAt": 9}}
         self.wick.prompts, self.wick.origins = [], []
         self.wick.engine_start, self.wick.prompt_status = 0, 202
+        events = self.wick.events = []
+        self.wick.log = lambda kind, **data: events.append({"seq": len(events) + 1, "kind": kind, "at": int(time.time() * 1000), "data": data})
         threading.Thread(target=self.wick.serve_forever, daemon=True).start()
         self.addCleanup(self.wick.server_close)
         self.addCleanup(self.wick.shutdown)
@@ -196,6 +203,52 @@ class Pairing(unittest.TestCase):
         self.assertTrue(self.send("chatA")["ok"])
         time.sleep(0.6)
         self.assertIn(f"wick_send to {a} failed after it was accepted: 500", self.bodies()[0])
+
+    def stopped_gateway(self):
+        """A gateway that stops between the accepted prompt and the answer of the engine."""
+        a = self.send("chatA")["wick_session"]
+        self.p.ACK_S, self.wick.engine_start = 0.05, 0.2
+        with mock.patch.object(self.p, "_settle", lambda *_: None):
+            self.assertTrue(self.send("chatA")["ok"])
+            time.sleep(0.4)
+        self.assertEqual(len(self.p._load_state()["starting"]), 1)
+        self.wick.log("status", state="working")
+        return a
+
+    def test_a_failed_start_is_told_after_a_gateway_stop(self):
+        a = self.stopped_gateway()
+        self.poll()
+        self.assertEqual(self.bodies(), [])  # not decided yet
+        self.wick.log("error", message="claude did not init", terminal=True)
+        self.wick.log("status", state="idle")
+        for i in range(150): self.wick.log("timing")  # the prompt is not on the newest page
+        self.poll()
+        self.assertEqual(self.bodies(), [f"wick_send to {a} failed after it was accepted: claude did not init"])
+        self.assertEqual(self.p._load_state()["starting"], {})
+
+    def test_a_good_start_is_not_told_after_a_gateway_stop(self):
+        self.stopped_gateway()
+        self.wick.log("assistant_chunk", text="OK")
+        self.wick.log("error", message="later trouble", terminal=True)
+        self.poll()
+        self.assertEqual((self.bodies(), self.p._load_state()["starting"]), ([], {}))
+
+    def test_a_start_wick_knows_nothing_about_is_told_once(self):
+        a = self.stopped_gateway()
+        self.p.START_S = -10
+        with mock.patch.object(self.p, "WICK_API", "http://127.0.0.1:1"): self.poll()
+        self.assertEqual(self.bodies(), [])  # Wick is down: ask again later
+        self.poll()
+        self.assertEqual(len(self.bodies()), 1)
+        self.assertIn(f"wick_send to {a} was accepted, but Wick shows no start", self.bodies()[0])
+
+    def test_a_confirmed_start_is_forgotten(self):
+        self.send("chatA")
+        self.p.ACK_S, self.wick.engine_start = 0.05, 0.2
+        self.send("chatA")
+        self.assertEqual(len(self.p._load_state()["starting"]), 1)
+        time.sleep(0.4)
+        self.assertEqual(self.p._load_state()["starting"], {})
 
     def test_reload_delivers_what_waited(self):
         a = self.send("chatA")["wick_session"]
@@ -500,6 +553,16 @@ class Pairing(unittest.TestCase):
              mock.patch.dict(os.environ, {"HERMES_SESSION_ID": chat}), contextlib.redirect_stdout(out):
             cli.main()
         return self.wick.prompts[-1][0]
+
+    def test_plain_wick_say_starts_a_session_for_a_new_chat(self):
+        a = self.run_wick_say("chatA", "go")
+        self.assertEqual(self.wick.rows[a], {"id": a, "title": "Hermes", "projectId": self.p.DEFAULT_PROJECT, "updatedAt": 1})
+        self.assertEqual(self.run_wick_say("chatA", "more"), a)
+        self.wick.rows["ses_gone"] = {**self.wick.rows.pop(a), "id": "ses_gone"}
+        b = self.run_wick_say("chatA", "after a delete")
+        self.assertNotIn(b, (a, "ses_user"))
+        self.assertEqual(self.run_wick_say("chatA", "more"), b)
+        self.assertEqual(self.run_wick_say("", "from a plain shell"), "ses_user")
 
     def test_wick_say_pairs_and_continues(self):
         a = self.run_wick_say("chatA", "--project", "p", "--title", "T", "--new", "go")

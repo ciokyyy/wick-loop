@@ -86,7 +86,7 @@ def _edit_state(must=False):
     with open(STATE_PATH + ".lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         s = _load_state()
-        for key in ("pairs", "active", "routes", "pending"): s.setdefault(key, {})
+        for key in ("pairs", "active", "routes", "pending", "starting"): s.setdefault(key, {})
         s.setdefault("default_project", DEFAULT_PROJECT)
         yield s
         if not _save_state(s) and must: raise OSError("bridge state not saved")
@@ -244,6 +244,7 @@ def _retry_pending():
                 for chat in list(_load_state().get("pending") or {}):
                     if _gone(_lineage(chat)): _rehome(chat)
                     elif _flush(chat) and _reopen(chat): _flush(chat)
+                _check_starts()
         except Exception as e: _log(f"retry failed: {e}")
         time.sleep(RETRY_S)
 
@@ -309,24 +310,64 @@ def _err(status, body):
 
 def _prompt(wick_session, text, hermes_session):
     """Wick answers a prompt only when the engine has started. Past ACK_S this returns 202, and a later
-    failure comes back to the chat as a notice."""
+    failure comes back to the chat as a notice. `starting` keeps the prompt until then: see _check_starts."""
+    sent_at = time.time()
     answer = Future()
     threading.Thread(target=lambda: answer.set_result(_wick(
         "POST", f"/api/sessions/{wick_session}/prompt", {"text": text, "origin": "hermes"}, timeout=START_S)), daemon=True).start()
     try: return answer.result(ACK_S)
     except NotYet: pass
+    key = _msg_id(wick_session, text, sent_at)
+    start = {"wick_session": wick_session, "hermes_session": hermes_session, "prompt": _msg_id(text), "at": sent_at}
+    with _edit_state() as s: s["starting"][key] = start
     def report(done):
         st, body = done.result()
-        if st in (200, 201, 202): return
-        _log(f"late wick_send failure {wick_session}: {st} {body[:200]}")
-        if hermes_session:
-            rows = _wick_rows()
-            title, msg = wick_title(wick_session, rows), _msg_id(wick_session, text, time.time())
-            _deliver((_target(wick_session, rows, hermes_session) or [hermes_session])[0], wick_session,
-                     f"{notice_prefix(title)}wick_send to {wick_session} failed after it was accepted: {st} {body[:200]}\n\n[wick-bridge msg={msg}]", msg)
+        _settle(key, start, None if st in (200, 201, 202) else f"failed after it was accepted: {st} {body[:200]}")
     answer.add_done_callback(report)
     return 202, ""
 
+def _settle(key, start, failure):
+    """Tells the chat first and forgets the start second. A stop in between repeats the notice, and its id drops
+    the repeat."""
+    wick_session, hermes_session = start["wick_session"], start["hermes_session"]
+    if failure and hermes_session:
+        rows = _wick_rows()
+        text = f"{notice_prefix(wick_title(wick_session, rows))}wick_send to {wick_session} {failure}\n\n[wick-bridge msg={key}]"
+        if _deliver((_target(wick_session, rows, hermes_session) or [hermes_session])[0], wick_session, text, key) is None: return
+    if failure: _log(f"late wick_send failure {wick_session}: {failure}")
+    with _edit_state() as s: s["starting"].pop(key, None)
+
+def _start_failure(start):
+    """What Wick's event log says about a prompt: "" when its engine started, the error when it did not, None when
+    the log does not tell."""
+    after, before = [], ""
+    while True:
+        st, body = _wick("GET", f"/api/sessions/{start['wick_session']}/history?limit=100{before}")
+        page = json.loads(body) if st == 200 else []
+        after = [e for e in page if e["at"] >= start["at"] * 1000] + after
+        if not page or page[0]["at"] < start["at"] * 1000: break
+        before = f"&before={page[0]['seq']}"
+    sent = next((i for i, e in enumerate(after) if e["kind"] in ("prompt", "steer_queued")
+                 and _msg_id(e["data"].get("text")) == start["prompt"]), None)
+    if sent is None: return None
+    if after[sent]["kind"] == "steer_queued": return ""
+    error = None
+    for e in after[sent + 1:]:
+        if e["kind"] == "error" and e["data"].get("terminal"): error = e["data"].get("message") or "error"
+        elif e["kind"] in ("assistant_chunk", "thinking_chunk", "tool_started", "usage") or e["data"].get("state") in ("idle", "cancelled"):
+            return error or ""
+    return error
+
+def _check_starts():
+    """A gateway stop ends the wait for these answers."""
+    starts = _load_state().get("starting")
+    rows = _wick_rows() if starts else {}
+    if not rows: return
+    for key, start in starts.items():
+        error = _start_failure(start) if start["wick_session"] in rows else None
+        if error is None and time.time() - start["at"] < START_S + 10: continue  # the request itself can still answer
+        _settle(key, start, "was accepted, but Wick shows no start. Check that session before you send the text again."
+                if error is None else error and f"failed after it was accepted: {error[:200]}")
 def bridge_footer(wick_session, hermes_session):
     # Naming the asking chat lets a second chat get its answer without taking over the pair.
     to = f', hermes_session="{hermes_session}"' if hermes_session else ""
