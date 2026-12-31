@@ -290,6 +290,9 @@ Backlog items 5 and 6.
 - Double delivery is still possible in two rare cases: the id is older than the newest 100 rows of the chat after a
   crash, or the gateway itself replays a message it had accepted.
 - The crash and the bind retry are tested offline only.
+- Found while reporting: Hermes closes a chat about 5 minutes after its last turn when no client views it
+  (last turn 01:48:36, agent released 01:53:36). `hermes_send` then waits until someone opens the chat; it does not wake
+  it. This report waited 38 s, until `hermes-wake` opened the chat, and arrived once.
 
 ### NEEDS HERMES
 
@@ -321,6 +324,7 @@ target/release/wick --data-root /root/.local/share/emberloop-rs update --rollbac
 - The core and web changes are committed locally only. A release from a checkout without them loses the Hermes row and
   the dotted-name fix, and without that fix `hermes_send` cannot be called at all.
 - The plugin and the shell helpers are in no repository. Only the backups in the agent-work folder exist.
+- A message for a chat that Hermes closed (about 5 minutes without a viewer) waits until someone opens it.
 - A deleted chat hands over to the last chat that used the bridge. That is a guess, only stated in the answer.
 - A Hermes subagent that calls `wick_send` pairs the session with its own id, not with the parent chat.
 - After a compaction, plain `wick-say` falls back to the latest Wick session. `wick_send` does not.
@@ -328,6 +332,7 @@ target/release/wick --data-root /root/.local/share/emberloop-rs update --rollbac
 
 ### Next three improvements
 
-1. Put the plugin, `wick-say` and `hermes-wake` under version control, with an install script.
-2. Pair a Hermes subagent's `wick_send` with its parent chat, and let plain `wick-say` follow a compaction.
-3. Show the Hermes chat title in the feed row, sent next to `origin`.
+1. Let the bridge open a closed chat itself, as `hermes-wake` does. Now an answer that takes longer than about 5 minutes
+   waits unseen.
+2. Put the plugin, `wick-say` and `hermes-wake` under version control, with an install script.
+3. Pair a Hermes subagent's `wick_send` with its parent chat, and let plain `wick-say` follow a compaction.
